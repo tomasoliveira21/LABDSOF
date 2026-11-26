@@ -22,6 +22,7 @@ import pt.isep.labdsof.events.domain.GlobalRole;
 import pt.isep.labdsof.events.domain.GlobalRoleGrant;
 import pt.isep.labdsof.events.domain.MapSourceType;
 import pt.isep.labdsof.events.domain.Membership;
+import pt.isep.labdsof.events.domain.PoiType;
 import pt.isep.labdsof.events.domain.PointOfInterest;
 import pt.isep.labdsof.events.domain.Team;
 import pt.isep.labdsof.events.domain.TeamPermission;
@@ -52,6 +53,10 @@ class InMemoryPorts implements Events, LocalCopies, ProcessedMessages, AccessAud
   /** The points a map version started with, as point_of_interest's updated_by and updated_at record them. */
   record PointWrite(int points, UUID actor, Instant at) {}
 
+  /** A point change as US-20 records it: never the point's name (M-10). */
+  record PointAudited(UUID userId, UUID eventId, Instant at, int mapVersion, UUID poiId, PoiType type,
+      String action) {}
+
   final Map<UUID, Event> events = new HashMap<>();
   final Map<List<UUID>, Membership> memberships = new HashMap<>();
   final Set<UUID> processed = new HashSet<>();
@@ -78,6 +83,8 @@ class InMemoryPorts implements Events, LocalCopies, ProcessedMessages, AccessAud
   final List<VenueMapVersion> mapVersions = new ArrayList<>();
   final List<PointOfInterest> points = new ArrayList<>();
   final List<PointWrite> pointWrites = new ArrayList<>();
+  /** The point changes recorded by the {@link MapAudit} port (US-20). */
+  final List<PointAudited> pointAudits = new ArrayList<>();
   final Map<String, byte[]> files = new LinkedHashMap<>();
   final List<String> deletedFiles = new ArrayList<>();
   final List<MapSourceType> rendered = new ArrayList<>();
@@ -85,6 +92,13 @@ class InMemoryPorts implements Events, LocalCopies, ProcessedMessages, AccessAud
 
   /** Set to simulate a volume that cannot be written (US-19 D9). */
   boolean fileWriteFails;
+
+  /**
+   * Set to the outcome the adapter reports for a point write that matched no live row, so the answer the use case
+   * gives each one can be tested: the point was deleted between the read and the write ({@code GONE}) or changed
+   * by another request from the same read ({@code CONFLICT}). Neither is reachable sequentially (US-20 D2).
+   */
+  VenueMaps.Write pointWriteOutcome;
 
   /** Set to simulate the row failing after the file was written, which must leave no file behind (D9). */
   boolean mapStoreFails;
@@ -311,6 +325,48 @@ class InMemoryPorts implements Events, LocalCopies, ProcessedMessages, AccessAud
     pointWrites.add(new PointWrite(added.size(), actor, at));
   }
 
+  @Override
+  public int currentVersionOf(UUID eventId) {
+    return mapVersions.stream().filter(version -> version.eventId().equals(eventId))
+        .mapToInt(VenueMapVersion::version).max().orElse(0);
+  }
+
+  @Override
+  public Optional<PointOfInterest> findLivePoint(UUID eventId, int mapVersion, UUID poiId) {
+    return points.stream()
+        .filter(point -> point.eventId().equals(eventId) && point.mapVersion() == mapVersion
+            && point.poiId().equals(poiId) && !point.deleted())
+        .findFirst();
+  }
+
+  @Override
+  public void addPoint(PointOfInterest point, UUID actor, Instant at) {
+    addPoints(List.of(point), actor, at);
+  }
+
+  /**
+   * The guard of the real adapter: the row must still be the live point the use case read (US-20 D2). Neither
+   * outcome is reachable with a sequential request, so {@link #pointWriteOutcome} forces them; the real ones live
+   * in {@code JdbcVenueMapsIT}.
+   */
+  @Override
+  public VenueMaps.Write replacePoint(PointOfInterest point, UUID actor, Instant at) {
+    if (pointWriteOutcome != null) {
+      return pointWriteOutcome;
+    }
+    var live = findLivePoint(point.eventId(), point.mapVersion(), point.poiId());
+    if (live.isEmpty()) {
+      return VenueMaps.Write.GONE;
+    }
+    if (live.get().version() != point.version() - 1) {
+      return VenueMaps.Write.CONFLICT;
+    }
+    points.remove(live.get());
+    points.add(point);
+    pointWrites.add(new PointWrite(1, actor, at));
+    return VenueMaps.Write.STORED;
+  }
+
   /** The rendering adapter is tested on real files; here the PNG is a marker, so the use case is what is seen. */
   @Override
   public byte[] toPng(byte[] source, MapSourceType type) {
@@ -330,6 +386,12 @@ class InMemoryPorts implements Events, LocalCopies, ProcessedMessages, AccessAud
   public void delete(String file) {
     deletedFiles.add(file);
     files.remove(file);
+  }
+
+  @Override
+  public void pointChanged(UUID userId, UUID eventId, Instant at, int mapVersion, UUID poiId, PoiType type,
+      String action) {
+    pointAudits.add(new PointAudited(userId, eventId, at, mapVersion, poiId, type, action));
   }
 
   @Override

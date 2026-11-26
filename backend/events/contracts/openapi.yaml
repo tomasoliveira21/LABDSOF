@@ -6,11 +6,12 @@ info:
     Events, teams with their permissions and help categories, venue map versions and points of
     interest (API outline §3). Contract-first (C7): the server interfaces and DTOs are generated
     from this file. Sprint B endpoints only; #192 implements GET /events/{eventId}, US-16 the teams,
-    US-17 their permissions and US-11 the publish, the other operations answer 501 until their
-    stories (US-06, US-19, US-20, US-21, US-27). The members of an event are served by Auth & Users (ADR-013). Every /api/v1 call needs
+    US-17 their permissions, US-11 the publish, US-19 the map upload, US-06 and US-07 the create and
+    the list, and US-20 the points of interest. Only the map reads answer 501 now, until US-21 and
+    US-27. The members of an event are served by Auth & Users (ADR-013). Every /api/v1 call needs
     a valid access token issued by Keycloak to the web app (audience farol-api); /api/v1/status is
-    the only diagnostic exception. The point type codes are proposed until US-20; the report type codes
-    are confirmed (features.md §6.1, 21 November 2026) and the report stories use the same list.
+    the only diagnostic exception. The point type codes are confirmed by US-20, as the report type
+    codes are (features.md §6.1, 21 November 2026) and the report stories use the same list.
 servers:
   - url: /
 tags:
@@ -387,6 +388,10 @@ paths:
       tags: [Map]
       operationId: createPointOfInterest
       summary: Place a point of interest (US-20); Map.Edit, or Transport.Edit for a TransportStop (API outline D8)
+      description: >-
+        Placed on the event's current map version only: any other version is 404
+        (US-20 D1). Transport.Edit reaches this operation for a TransportStop but not
+        its PATCH or DELETE, which the contract leaves to Map.Edit (question on #69).
       requestBody:
         required: true
         content:
@@ -422,6 +427,10 @@ paths:
       tags: [Map]
       operationId: updatePointOfInterest
       summary: Move or rename a point of interest (US-20); Map.Edit
+      description: >-
+        Only the event's current map version takes writes: an older version, a point
+        of another event or version, and one already removed are all the same 404
+        (US-20 D1, D4). The type is not changeable.
       requestBody:
         required: true
         content:
@@ -443,10 +452,16 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
     delete:
       tags: [Map]
       operationId: deletePointOfInterest
       summary: Remove a point of interest (US-20); Map.Edit
+      description: >-
+        A soft delete: the point leaves the map and PointOfInterestChanged carries
+        deleted = true, which is how Transports learns a stop is gone (US-20 D4). A
+        second removal is 404.
       responses:
         '204':
           description: The point is removed
@@ -456,6 +471,8 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
 components:
   securitySchemes:
     bearerAuth:
