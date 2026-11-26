@@ -76,4 +76,39 @@ The gates of [`README.md`](README.md), unchanged, on `backend/events`. Baseline 
 
 ## 6. Handoff and changelog
 
-*(appended as the work goes)*
+### State — F1 done
+
+`PointOfInterest.placed`, `changed` and `asDeleted` are in, with `InvalidPointException`. `PointOfInterestTest`: **43 tests**, up from 25. Branch `feature/69-points-of-interest` on top of `feature/61-create-event` (#257), commits `cc88d73` (this spec) and `14ed0ee` (F1).
+
+**Why `InvalidPointException extends IllegalArgumentException`:** the name bound is one rule and the canonical constructor enforces it for every point — the ones a request carries *and* the ones the JDBC mapper reads back — so narrowing it to a request-only type would have meant two checks of one rule. Extending keeps the 25 existing assertions true; being a type of its own is what lets the advice answer `400` while a plain `IllegalArgumentException` stays a `500`. `MapPosition`'s own guard is untouched, because its javadoc already said a coordinate out of bounds *read back from the database* is broken data, not a caller's mistake — so `placed` and `changed` check coordinates **before** building one, the shape US-06 D8 used for the date range.
+
+### What F2 to F5 still need, in order
+
+**F2 — application.** A `PointService` with three use cases, all reusing `EventReader.with(Permission)` and the `acceptsChanges()` check of D6 (copy `MapService.editor`, which is four lines). The `VenueMaps` port gains:
+
+| Method | Why |
+|---|---|
+| `int currentVersionOf(UUID eventId)` | D1: only the highest version takes writes. No such read exists yet — `nextVersionOf` locks and increments, which is the *upload's* need, not this one. `0` for an event with no map. |
+| `Optional<PointOfInterest> findLivePoint(UUID eventId, int mapVersion, UUID poiId)` | D1 and D4: another event's, another version's and an already-deleted point are all the same `404`. |
+| `Write addPoint(PointOfInterest, UUID actor, Instant at)` | No guard needed: a new point brings its own id (D2). |
+| `Write replacePoint(PointOfInterest, UUID actor, Instant at)` | D2: `WHERE poi_id = :id AND version = :version - 1 AND deleted_at IS NULL`, so a lost race is a `409` and a deleted point is a `404`. Serves the `PATCH` **and** the `DELETE` — a soft delete is a write of a deleted point, not a different statement. |
+
+`PointEvents.changed(point, actor, at)` next to `MapEvents`/`TeamEvents`, routing key `point-of-interest.changed`, payload `poiId`, `mapVersion`, `type`, `name`, `position`, `deleted` (§7.4). The `Transport.Edit` branch of D3 goes here: `POST` of a `TransportStop` accepts either permission, everything else needs `Map.Edit`.
+
+**F3 — adapters.** `JdbcVenueMaps` for the four methods above; the three controller methods replacing their `501` in `MapController`; `InvalidPointException` → `400` and `PointChangedConcurrentlyException` → `409` in `ProblemDetailsAdvice`; `openapi.yaml` gains the `409` on `PATCH` and `DELETE` (D2) and loses the three `501` descriptions.
+
+**F4 — the event.** `point-of-interest.changed.schema.json` in `backend/events/contracts/events/`, and the `EventContractIT` case through the real broker. The binding `farol.events → transports.events-events` with `point-of-interest.changed` **already exists**, so no topology change.
+
+**F5 — documentation.** `CHANGELOG.md`, `local-delivery.md` §0, the dated note in API outline §3, the smoke, the front-end note and the D3 question on #69.
+
+### Traps already known, from the stories before this one
+
+- **`ContractIT` breaks in three places when an operation stops answering `501`:** its `STORIES` map, the *N operations belong to later stories* count, and — the one #192's spec never recorded — a `@CsvSource` row asserting a path is `405`. US-06 hit all three.
+- **`ContractIT.everyGeneratedClassIsCovered`** fails for any new generated model with no case in `models()`. Nothing new is generated here unless the contract gains a schema.
+- **The module's test schema is shared by every `*IT`:** never assert `count(*)` over a table or the size of a list; take a baseline or filter by own id.
+- **PIT finds the branches only an IT can reach.** US-06's lost-race branch needed a forced-outcome knob on `InMemoryPorts`; D2's `409` and `GONE` outcomes here will need the same, as US-11 and US-19 both did.
+- **A `@CsvSource` cannot carry an apostrophe** (it is the quote character), and **`OutgoingEvent.payload` is a `Map.copyOf`** whose iteration order changes per JVM, so `containsExactly` on it passes under Surefire and fails under PIT.
+
+### Open question for the team, not decided here
+
+**D3's asymmetry:** the contract gives `Transport.Edit` the `POST` of a `TransportStop` but not its `PATCH` or `DELETE`, so a member who may place a transport stop cannot rename or remove it. Built as written; the question is on #69. Changing it is `features.md` §4.2's meaning and needs a meeting note (README §2).
