@@ -6,6 +6,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
 import pt.isep.labdsof.events.application.MapAudit;
+import pt.isep.labdsof.events.domain.PoiType;
 import pt.isep.labdsof.events.domain.MapSourceType;
 
 /**
@@ -29,5 +30,21 @@ class LoggingMapAudit implements MapAudit {
         .addKeyValue("sourceContentType", sourceType.contentType())
         .addKeyValue("sourceSizeBytes", sourceSizeBytes)
         .log("Uploaded a venue map version (US-19)");
+  }
+
+  @Override
+  public void pointChanged(UUID userId, UUID eventId, Instant at, int mapVersion, UUID poiId, PoiType type,
+      String action) {
+    // The type says what kind of place it is; the name never appears, because an EventAdmin writes it freely and
+    // it may well name a person or a business (US-20, M-10)
+    log.atInfo()
+        .addKeyValue("userId", userId.toString())
+        .addKeyValue("eventId", eventId.toString())
+        .addKeyValue("at", at.toString())
+        .addKeyValue("mapVersion", mapVersion)
+        .addKeyValue("poiId", poiId.toString())
+        .addKeyValue("type", type.name())
+        .addKeyValue("action", action)
+        .log("Changed a point of interest (US-20)");
   }
 }

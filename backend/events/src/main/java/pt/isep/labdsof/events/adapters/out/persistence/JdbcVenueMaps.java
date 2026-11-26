@@ -122,6 +122,83 @@ class JdbcVenueMaps implements VenueMaps {
     }
   }
 
+  /**
+   * The event's current version, {@code 0} for an event with no map. No lock: two members editing different
+   * points of one map have no reason to queue, and the version they name is checked against this read inside the
+   * same transaction (US-20 D1).
+   */
+  @Override
+  public int currentVersionOf(UUID eventId) {
+    return jdbc.sql("SELECT coalesce(max(version), 0) FROM venue_map_version WHERE event_id = :eventId")
+        .param(EVENT_ID, eventId)
+        .query(Integer.class)
+        .single();
+  }
+
+  @Override
+  public Optional<PointOfInterest> findLivePoint(UUID eventId, int mapVersion, UUID poiId) {
+    // All three keys: another event's point, another version's and a deleted one are the same empty answer (D1)
+    return jdbc.sql("""
+        SELECT poi_id, event_id, map_version, type, name, x, y, version
+        FROM point_of_interest
+        WHERE event_id = :eventId AND map_version = :mapVersion AND poi_id = :poiId AND deleted_at IS NULL
+        """)
+        .param(EVENT_ID, eventId)
+        .param(MAP_VERSION, mapVersion)
+        .param("poiId", poiId)
+        .query(JdbcVenueMaps::point)
+        .optional();
+  }
+
+  @Override
+  public void addPoint(PointOfInterest point, UUID actor, Instant at) {
+    addPoints(List.of(point), actor, at);
+  }
+
+  /**
+   * The guard of US-20 D2: the row must still be the live point the use case read. A miss is read back in the
+   * same transaction, so it sees the row that blocked it — a point still live at another version lost a race and
+   * is a {@code 409}; anything else (deleted meanwhile, or never there) is the {@code 404} of D1 and D4.
+   *
+   * <p>One statement serves the move, the rename and the removal: a soft delete is a write of a deleted point.
+   */
+  @Override
+  public Write replacePoint(PointOfInterest point, UUID actor, Instant at) {
+    var updated = jdbc.sql("""
+        UPDATE point_of_interest
+        SET name = :name, x = :x, y = :y, version = :version, updated_at = :at, updated_by = :actor,
+            deleted_at = CASE WHEN :deleted THEN :at ELSE NULL END
+        WHERE poi_id = :poiId AND event_id = :eventId AND map_version = :mapVersion
+          AND version = :version - 1 AND deleted_at IS NULL
+        """)
+        .param("name", point.name())
+        .param("x", point.position().x())
+        .param("y", point.position().y())
+        .param("version", point.version())
+        .param("at", Timestamp.from(at))
+        .param("actor", actor)
+        .param("deleted", point.deleted())
+        .param("poiId", point.poiId())
+        .param(EVENT_ID, point.eventId())
+        .param(MAP_VERSION, point.mapVersion())
+        .update();
+    return updated == 1 ? Write.STORED : missedPoint(point);
+  }
+
+  private Write missedPoint(PointOfInterest point) {
+    return jdbc.sql("""
+        SELECT 1 FROM point_of_interest
+        WHERE poi_id = :poiId AND event_id = :eventId AND map_version = :mapVersion AND deleted_at IS NULL
+        """)
+        .param("poiId", point.poiId())
+        .param(EVENT_ID, point.eventId())
+        .param(MAP_VERSION, point.mapVersion())
+        .query(Integer.class)
+        .optional()
+        .map(live -> Write.CONFLICT)
+        .orElse(Write.GONE);
+  }
+
   private static PointOfInterest point(ResultSet rs, int row) throws SQLException {
     return new PointOfInterest(
         rs.getObject("poi_id", UUID.class),

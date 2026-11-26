@@ -17,18 +17,21 @@ import pt.isep.labdsof.events.adapters.in.web.generated.model.PointOfInterest;
 import pt.isep.labdsof.events.adapters.in.web.generated.model.PointOfInterestChange;
 import pt.isep.labdsof.events.application.MapReader;
 import pt.isep.labdsof.events.application.MapService;
+import pt.isep.labdsof.events.application.PointService;
 import pt.isep.labdsof.events.domain.InvalidMapFileException;
 
 @RestController
 class MapController implements MapApi {
 
   private final MapService maps;
+  private final PointService points;
 
   private final MapReader reader;
 
-  MapController(MapService maps, MapReader reader) {
+  MapController(MapService maps, MapReader reader, PointService points) {
     this.maps = maps;
     this.reader = reader;
+    this.points = points;
   }
 
   @Override
@@ -67,20 +70,34 @@ class MapController implements MapApi {
         .header("X-Content-Type-Options", "nosniff").body(new FileSystemResource(image));
   }
 
+  /** US-20 AC-1: the point as the back office now sees it. */
   @Override
   public ResponseEntity<PointOfInterest> createPointOfInterest(UUID eventId, Integer version,
       NewPointOfInterest newPointOfInterest) {
-    throw new NotYetImplementedException("US-20");
+    var placed = points.place(TokenIdentity.currentUserId(), eventId, version,
+        pt.isep.labdsof.events.domain.PoiType.valueOf(newPointOfInterest.type().getValue()),
+        newPointOfInterest.name(), newPointOfInterest.position().x(), newPointOfInterest.position().y());
+    return ResponseEntity.status(HttpStatus.CREATED).body(MapResponse.point(placed));
   }
 
+  /**
+   * US-20 AC-2: the move, the rename, or both. A body with neither is the domain's {@code 400}, so the position
+   * is passed as a pair of boxed coordinates rather than defaulted here (D8).
+   */
   @Override
   public ResponseEntity<PointOfInterest> updatePointOfInterest(UUID eventId, Integer version, UUID poiId,
       PointOfInterestChange pointOfInterestChange) {
-    throw new NotYetImplementedException("US-20");
+    var position = pointOfInterestChange.position();
+    var changed = points.change(TokenIdentity.currentUserId(), eventId, version, poiId,
+        pointOfInterestChange.name(), position == null ? null : position.x(),
+        position == null ? null : position.y());
+    return ResponseEntity.ok(MapResponse.point(changed));
   }
 
+  /** US-20 AC-2: the removal, a soft delete so Transports learns the stop is gone (D4). */
   @Override
   public ResponseEntity<Void> deletePointOfInterest(UUID eventId, Integer version, UUID poiId) {
-    throw new NotYetImplementedException("US-20");
+    points.remove(TokenIdentity.currentUserId(), eventId, version, poiId);
+    return ResponseEntity.noContent().build();
   }
 }

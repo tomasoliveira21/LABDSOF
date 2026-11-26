@@ -3,6 +3,7 @@ package pt.isep.labdsof.events.application;
 import java.time.Instant;
 import java.util.UUID;
 import pt.isep.labdsof.events.domain.MapSourceType;
+import pt.isep.labdsof.events.domain.PoiType;
 
 /**
  * Port. US-19 D11: an upload is recorded with who made it and when. The row keeps {@code uploaded_by} and
@@ -13,4 +14,12 @@ import pt.isep.labdsof.events.domain.MapSourceType;
 public interface MapAudit {
 
   void uploaded(UUID userId, UUID eventId, Instant at, int version, MapSourceType sourceType, long sourceSizeBytes);
+
+  /**
+   * US-20: a point was placed, moved, renamed or removed. The {@code action} says which, the type says what kind
+   * of place it is — and **never the point's name**, which an EventAdmin writes freely and which may well name a
+   * person or a business (M-10).
+   */
+  void pointChanged(UUID userId, UUID eventId, Instant at, int mapVersion, UUID poiId, PoiType type,
+      String action);
 }
