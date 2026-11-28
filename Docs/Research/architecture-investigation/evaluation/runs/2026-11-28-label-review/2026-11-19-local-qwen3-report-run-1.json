@@ -1,6 +1,6 @@
 {
   "kind": "reported-provider-predictions",
-  "dataset_labels": "synthetic draft, not independently reviewed",
+  "dataset_labels": "synthetic; reviewed by one teammate on 22 November 2026 (#149), not expert ground truth",
   "split": [
     "test"
   ],

@@ -12,7 +12,9 @@
         "field": "minimum_priority",
         "old": "Medium",
         "new": "High",
-        "tags": "urgent added",
+        "tags": [
+          "urgent"
+        ],
         "comment": "https://github.com/tomasoliveira21/LABDSOF/pull/235#discussion_r4657998951"
       },
       {
@@ -29,14 +31,16 @@
         "field": "minimum_priority",
         "old": "High",
         "new": "Medium",
-        "tags": "urgent replaced by plain",
+        "tags": [
+          "plain"
+        ],
         "comment": "https://github.com/tomasoliveira21/LABDSOF/pull/235#discussion_r4658000188"
       }
     ]
   },
   "package_sha256": {
     "cases.jsonl": "0467c432e00feb5793c3f96d30dbb7ed6498d7255230b32536a516c96d21d1f9",
-    "holdout.jsonl": "d044bffa9cbac3c55aab791f33b09e669f4e54d404548193db6ef9abae3077de",
+    "holdout.jsonl": "450722e629b6b796b461f8ca61a3371120a55d56669e29db07e3847ae5cfb3d3",
     "dev-extra.jsonl": "e555b91ab2961491e541bc815b81284f86a1712787dbf8339a481fbaa8a67eb6"
   },
   "original_runs_verify_at": "6bb71f72b070e27fd3f5942e4e1f7fc6e35f7886",

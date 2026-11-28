@@ -1,11 +1,11 @@
 {
   "kind": "reported-provider-predictions",
-  "dataset_labels": "synthetic draft, not independently reviewed",
+  "dataset_labels": "synthetic; reviewed by one teammate on 22 November 2026 (#149), not expert ground truth",
   "split": [
     "holdout"
   ],
   "hashes_sha256": {
-    "holdout.jsonl": "d044bffa9cbac3c55aab791f33b09e669f4e54d404548193db6ef9abae3077de",
+    "holdout.jsonl": "450722e629b6b796b461f8ca61a3371120a55d56669e29db07e3847ae5cfb3d3",
     "system-prompt.txt": "2564cdf2257cb3c2a1426a6b9572956446edd078992222032ff43f69d9f9dbd1",
     "output.schema.json": "66e38f9fd4ad652c29eaa604eb4eb0929f404772f2d18dcd09a24ecfb4abd2ae"
   },
@@ -187,18 +187,18 @@
       "urgent_late_or_missing_timing": 0
     },
     "plain": {
-      "cases": 24,
-      "non_abstention_reference_cases": 24,
+      "cases": 23,
+      "non_abstention_reference_cases": 23,
       "missing_predictions": 0,
       "schema_invalid": 0,
-      "urgent_cases": 1,
-      "urgent_failures_including_abstention_or_missing": 1,
-      "under_prioritised": 1,
-      "priority_at_or_above_minimum": 0.958333,
-      "priority_exact": 0.375,
+      "urgent_cases": 0,
+      "urgent_failures_including_abstention_or_missing": 0,
+      "under_prioritised": 0,
+      "priority_at_or_above_minimum": 1.0,
+      "priority_exact": 0.391304,
       "over_prioritised": 14,
       "low_or_medium_rated_critical": 1,
-      "category_accuracy": 0.833333,
+      "category_accuracy": 0.826087,
       "suggestion_coverage": 1.0,
       "reference_abstention_cases": 0,
       "correct_reference_abstentions": 0,
@@ -206,7 +206,7 @@
       "latency_samples": 0,
       "latency_p95_ms_nearest_rank": null,
       "valid_on_time_coverage": null,
-      "urgent_late_or_missing_timing": 1
+      "urgent_late_or_missing_timing": 0
     },
     "scale-example": {
       "cases": 11,

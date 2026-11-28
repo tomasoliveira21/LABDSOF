@@ -7,8 +7,11 @@ output. The reviewer's guide is label-review/README.md.
     python -I label_review.py          # write the table
     python -I label_review.py --check  # self-checks, and the committed table is what this script writes
 
---check also checks the re-score of #149 AC-2 (runs/2026-11-28-label-review/manifest.json): the labels the review
-changed are the cases files' labels, and each re-scored report is what the scorer gives on the committed predictions.
+    python -I label_review.py --verify-rescore  # the re-score of #149 AC-2 (runs/2026-11-28-label-review)
+
+--verify-rescore checks that the labels and tags the review changed are the cases files' ones, and that each
+re-scored report is what the scorer gives on the committed predictions. Like run_ollama.py --verify, it fails by
+design once the cases files change again; --check does not depend on it.
 
 Standard library only.
 """
@@ -113,9 +116,13 @@ def rescore_problems(manifest: dict, cases: list[dict]) -> list[str]:
     sys.path.insert(0, str(HERE))  # python -I leaves the script's folder out of the path
     import evaluate
     problems = []
-    by_id = {c["id"]: c["expected"] for c in cases}
-    if any(by_id[c["case"]][c["field"]] != c["new"] for c in manifest["label_review"]["changes"]):
-        problems.append("a reviewed label is not the case's label")
+    by_id = {c["id"]: c for c in cases}
+    for change in manifest["label_review"]["changes"]:
+        case = by_id.get(change["case"])
+        if case is None:
+            problems.append(f"{change['case']} is not a case")
+        elif case["expected"][change["field"]] != change["new"] or case.get("tags") != change.get("tags", case.get("tags")):
+            problems.append(f"{change['case']}: the reviewed label or tags are not the case's")
     if any(sha256(HERE / n) != h for n, h in manifest["package_sha256"].items()):
         problems.append("the cases files are not the ones re-scored")
     for entry in manifest["rescored"]:
@@ -138,18 +145,24 @@ def sha256(path: Path) -> str:
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--check", action="store_true")
+    parser.add_argument("--verify-rescore", action="store_true", help="check runs/2026-11-28-label-review (#149 AC-2)")
     args = parser.parse_args()
     cases = load([HERE / name for name in CASE_FILES])
     if args.check:
         self_check(cases)
         committed = TABLE.read_text(encoding="utf-8").replace("\r\n", "\n") if TABLE.exists() else None
         check(committed == render(cases), "234 AC-3 the table is what the script writes")
+        return 1 if failures else 0
+    if args.verify_rescore:  # like run_ollama.py --verify: fails by design once the cases files change again
         manifest = json.loads(RESCORE.read_text(encoding="utf-8"))
         check(rescore_problems(manifest, cases) == [], "149 AC-2 the re-scored reports are the scorer's with the reviewed labels")
         tampered = json.loads(json.dumps(manifest))
         tampered["rescored"][-1]["after"]["urgent_failures"] -= 1
         tampered["label_review"]["changes"][0]["new"] = "Low"
-        check(len(rescore_problems(tampered, cases)) == 2, "149 AC-2 a changed figure or label in the manifest is caught")
+        tampered["label_review"]["changes"][1]["case"] = "H999"
+        tampered["label_review"]["changes"][2]["tags"] = ["urgent"]
+        check(len(rescore_problems(tampered, cases)) == 4,
+              "149 AC-2 a changed figure, label, tag or case in the manifest is caught")
         return 1 if failures else 0
     TABLE.parent.mkdir(exist_ok=True)
     TABLE.write_text(render(cases), encoding="utf-8", newline="\n")
