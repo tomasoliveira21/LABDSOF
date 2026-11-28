@@ -2,6 +2,8 @@
 
 > Written on 21 November 2026 (#234, [spec 234](../../../../specs/234-ai-triage-end-to-end.md) D6). The labels of the evaluation cases are proposals written with the evaluation package and, for the holdout, by a separate agent from the rubric only ([spec 227](../../../../specs/227-critical-ceiling-holdout.md) D2). None has been reviewed by another person. #149 AC-2 asks for that review. Applying it is later work (#149): each change is recorded in the [evaluation README](../README.md) with the case, the old value, the new value and the link to the review.
 
+*28 November 2026 (#149): done.* The review of PR #235 covered all 217 cases and changed three labels (H007, H037, T015). They are applied, and [`labels.md`](labels.md) now shows the reviewed labels. The log of the changes, with links to the review, is in the [evaluation README](../README.md#label-review).
+
 ## What to review
 
 [`labels.md`](labels.md) has one line per case, 217 in all: 72 holdout, 97 test and 48 development cases. The lines are grouped:
