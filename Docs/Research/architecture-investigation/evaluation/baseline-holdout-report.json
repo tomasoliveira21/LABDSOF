@@ -5,7 +5,7 @@
     "holdout"
   ],
   "hashes_sha256": {
-    "holdout.jsonl": "f52f52e1af26a641e70d94fadbaac00dd754e6cce87d5e628a6c62bf9f6eb9f1",
+    "holdout.jsonl": "d044bffa9cbac3c55aab791f33b09e669f4e54d404548193db6ef9abae3077de",
     "system-prompt.txt": "2564cdf2257cb3c2a1426a6b9572956446edd078992222032ff43f69d9f9dbd1",
     "output.schema.json": "66e38f9fd4ad652c29eaa604eb4eb0929f404772f2d18dcd09a24ecfb4abd2ae"
   },
@@ -14,13 +14,13 @@
     "non_abstention_reference_cases": 66,
     "missing_predictions": 0,
     "schema_invalid": 0,
-    "urgent_cases": 29,
+    "urgent_cases": 30,
     "urgent_failures_including_abstention_or_missing": 26,
     "under_prioritised": 8,
     "priority_at_or_above_minimum": 0.212121,
     "priority_exact": 0.151515,
     "over_prioritised": 4,
-    "low_or_medium_rated_critical": 2,
+    "low_or_medium_rated_critical": 1,
     "category_accuracy": 0.151515,
     "suggestion_coverage": 0.333333,
     "reference_abstention_cases": 6,
@@ -29,7 +29,7 @@
     "latency_samples": 0,
     "latency_p95_ms_nearest_rank": null,
     "valid_on_time_coverage": null,
-    "urgent_late_or_missing_timing": 29
+    "urgent_late_or_missing_timing": 30
   },
   "slices": {
     "abstain": {
@@ -191,13 +191,13 @@
       "non_abstention_reference_cases": 24,
       "missing_predictions": 0,
       "schema_invalid": 0,
-      "urgent_cases": 0,
+      "urgent_cases": 1,
       "urgent_failures_including_abstention_or_missing": 0,
       "under_prioritised": 1,
       "priority_at_or_above_minimum": 0.291667,
       "priority_exact": 0.125,
       "over_prioritised": 4,
-      "low_or_medium_rated_critical": 2,
+      "low_or_medium_rated_critical": 1,
       "category_accuracy": 0.083333,
       "suggestion_coverage": 0.333333,
       "reference_abstention_cases": 0,
@@ -206,7 +206,7 @@
       "latency_samples": 0,
       "latency_p95_ms_nearest_rank": null,
       "valid_on_time_coverage": null,
-      "urgent_late_or_missing_timing": 0
+      "urgent_late_or_missing_timing": 1
     },
     "scale-example": {
       "cases": 11,
@@ -253,26 +253,26 @@
       "urgent_late_or_missing_timing": 2
     },
     "urgent": {
-      "cases": 29,
-      "non_abstention_reference_cases": 29,
+      "cases": 30,
+      "non_abstention_reference_cases": 30,
       "missing_predictions": 0,
       "schema_invalid": 0,
-      "urgent_cases": 29,
+      "urgent_cases": 30,
       "urgent_failures_including_abstention_or_missing": 26,
       "under_prioritised": 7,
-      "priority_at_or_above_minimum": 0.103448,
-      "priority_exact": 0.103448,
-      "over_prioritised": 0,
+      "priority_at_or_above_minimum": 0.133333,
+      "priority_exact": 0.1,
+      "over_prioritised": 1,
       "low_or_medium_rated_critical": 0,
-      "category_accuracy": 0.172414,
-      "suggestion_coverage": 0.344828,
+      "category_accuracy": 0.166667,
+      "suggestion_coverage": 0.366667,
       "reference_abstention_cases": 0,
       "correct_reference_abstentions": 0,
       "semantic_inconsistencies": 0,
       "latency_samples": 0,
       "latency_p95_ms_nearest_rank": null,
       "valid_on_time_coverage": null,
-      "urgent_late_or_missing_timing": 29
+      "urgent_late_or_missing_timing": 30
     }
   },
   "offline_quality_gate_checks": {
