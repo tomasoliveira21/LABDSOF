@@ -70,11 +70,10 @@ class ContractIT extends IntegrationTest {
 
   @Test
   @DisplayName("US-27 AC-1 the live list declares no status filter")
-  @SuppressWarnings("unchecked")
   void noStatusFilter() throws Exception {
-    var list = (Map<String, Object>) paths().get("/api/v1/events/{eventId}/help-requests").get("get");
-    var names = ((List<Map<String, Object>>) list.get("parameters")).stream()
-        .map(p -> p.containsKey("$ref") ? p.get("$ref") : p.get("name")).toList();
+    var list = (Map<?, ?>) paths().get("/api/v1/events/{eventId}/help-requests").get("get");
+    var names = ((List<?>) list.get("parameters")).stream()
+        .map(p -> (Map<?, ?>) p).<Object>map(p -> p.containsKey("$ref") ? p.get("$ref") : p.get("name")).toList();
     assertThat(names).contains("mine").doesNotContain("status");
   }
 
