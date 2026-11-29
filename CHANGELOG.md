@@ -2,6 +2,12 @@
 
 All notable changes to the repository documentation. Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [Unreleased] · 2026-11-27 · Immediate access-token refusal after logout (US-02, #60)
+
+- The gateway checks session activity in Keycloak for protected API calls. A token from an ended session gets `401`.
+- Introspection failures record their type, identity-provider status when available, and the request correlation ID.
+- Compose smoke coverage checks the same access token before and after RP-initiated logout. See the [US-02 spec](Docs/specs/US-02-logout.md) for realm setup.
+
 ## [Unreleased] · 2026-11-28 · Field team sees routed requests (US-31, #78, Bruno de Abreu Lopes)
 
 **Why:** a request routed to a team (US-29) must reach the phones of that team's members (US-31, ≤ 5 s). Spec: [`Docs/specs/US-31-field-team-tasks.md`](Docs/specs/US-31-field-team-tasks.md).
@@ -63,6 +69,11 @@ All notable changes to the repository documentation. Format based on [Keep a Cha
 - **The page is built in this story, by agreement with the web app's owner** (Tomás Oliveira, 26 November 2026), as an exception to decision 13 of 15 November 2026 and the specs README (*Workflow*).
 - After the review of PR #258: the event's status is read again under the lock, the routes are ordered by a new `created_at` (in `V2`), a `404` before the page's first answer waits up to six polls, and a `429`/`503` gets a calmer message.
 - Routes are added only through the API until a team form exists; a note proposes that US-37's form (#98) lists them too. Changing or removing a route is US-37.
+
+## [Unreleased] · 2026-11-27 · Event access isolation and refusal audits (US-14, #64)
+
+- Reports and Transports record authorization refusals via audit ports, with the event, account, time, refusal and request correlation ID. Unit tests verify audit decisions and integration tests cover cross-event reads and writes.
+- The [US-14 spec](Docs/specs/US-14-event-data-isolation.md) records coverage across services, including Badges account isolation.
 
 ## [Unreleased] · 2026-11-26 · Join an event by QR code or link (US-12, #63, Tiago Teixeira)
 
