@@ -266,6 +266,10 @@ class LiveListIT extends IntegrationTest {
   @DisplayName("US-27 AC-1 each request on the list carries its map point, category and priority")
   void mapPoint() throws Exception {
     var id = submit("Friend fainted near the bar");
+    // Submitted a minute ago: only the PATCH, not the 30 s window for new requests, can list it again
+    var minuteAgo = Instant.now().minusSeconds(60);
+    setTimes(id, "submitted_at", minuteAgo);
+    setTimes(id, "updated_at", minuteAgo);
     var first = poll(null);
     Map<String, Object> location = JsonPath.read(first, "$.items[0].location");
     assertThat(location).containsExactlyInAnyOrderEntriesOf(Map.of("mapVersion", 3, "x", 0.42, "y", 0.77));
@@ -297,6 +301,8 @@ class LiveListIT extends IntegrationTest {
   void ownMapVersion() throws Exception {
     var older = submitAt(1, 0.5, 0.25);
     var edge = submitAt(2, 0.0, 1.0);
+    // Distinct arrival times, so the order does not depend on a coarse clock
+    setTimes(older, "submitted_at", Instant.now().minusSeconds(5));
 
     var body = poll(null);
     assertThat(ids(body)).containsExactly(older, edge);
