@@ -507,11 +507,19 @@ paths:
       tags: [Field tasks]
       operationId: acceptFieldTask
       summary: Accept a task; the help request becomes OnTheWay (US-32)
-      description: Member of the task's team. 409 when another member already accepted it.
-      x-farol-status: planned
+      description: >-
+        Implemented (US-32): requires HelpRequests.Respond in the event (403 without it), and the task must be of
+        one of the caller's own teams that are not deleted and respond; any other task, or a non-member, gets 404
+        without revealing it. An Open task becomes Accepted by the caller and its help request OnTheWay, recorded
+        as the member's status change, so the control room's and the participant's next poll show it. 409 when
+        another member already accepted it (the team's list shows who), or when the task is no longer Open; the
+        caller's own acceptance again answers 200 and changes nothing, so a retry is safe (spec US-32 D1 to D4).
+      x-farol-status: implemented
       responses:
         '200':
           $ref: '#/components/responses/FieldTaskView'
+        '400':
+          $ref: '#/components/responses/Invalid'
         '401':
           $ref: '#/components/responses/Unauthenticated'
         '403':
@@ -829,6 +837,7 @@ components:
         acceptedBy:
           type: string
           nullable: true
+          description: The user ID of the member who accepted the task (US-32); null while it is Open.
         dispatchedAt:
           type: string
           format: date-time
