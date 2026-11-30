@@ -154,6 +154,17 @@ public record HelpRequest(
     return moveTo(HelpRequestStatus.OnTheWay, now);
   }
 
+  /**
+   * The member who accepted its task resolved it (US-33 D3; decision 6): OnTheWay becomes Resolved; any other status
+   * is a conflict.
+   */
+  public Decision resolve(Instant now) {
+    if (status != HelpRequestStatus.OnTheWay) {
+      throw new RequestConflictException("The request can no longer be resolved");
+    }
+    return moveTo(HelpRequestStatus.Resolved, now);
+  }
+
   private void requireOpen() {
     if (status == HelpRequestStatus.Closed) {
       throw new RequestConflictException("The request is closed");

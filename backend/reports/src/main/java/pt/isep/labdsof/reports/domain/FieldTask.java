@@ -29,4 +29,30 @@ public record FieldTask(UUID id, UUID teamId, Status status, String acceptedBy, 
     return new FieldTask(id, teamId, Status.Accepted, userId, dispatchedAt, now.truncatedTo(ChronoUnit.MICROS),
         request);
   }
+
+  /**
+   * The member who accepted the task resolves it (US-33 D1, D2): Accepted becomes Resolved; their own resolve again is
+   * a retry and changes nothing; another member's task, an Open task or a cancelled one is a conflict.
+   */
+  public FieldTask resolve(String userId, Instant now) {
+    if (status == Status.Open) {
+      throw new RequestConflictException("Accept the task first");
+    }
+    if (status == Status.Cancelled) {
+      throw new RequestConflictException("The task is no longer open");
+    }
+    if (!userId.equals(acceptedBy)) {
+      throw new RequestConflictException("Another member accepted this task");
+    }
+    if (status == Status.Resolved) {
+      return this;
+    }
+    return new FieldTask(id, teamId, Status.Resolved, acceptedBy, dispatchedAt, now.truncatedTo(ChronoUnit.MICROS),
+        request);
+  }
+
+  /** This task with its request as it is now. */
+  public FieldTask withRequest(HelpRequest current) {
+    return new FieldTask(id, teamId, status, acceptedBy, dispatchedAt, updatedAt, current);
+  }
 }

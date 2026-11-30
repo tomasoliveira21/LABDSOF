@@ -11,7 +11,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 
-/** US-32: a member of the task's team accepts it (spec US-32 D2). */
+/** US-32 and US-33: a member of the task's team accepts it, and then resolves it (specs US-32 D2, US-33 D1, D2). */
 class FieldTaskTest {
 
   static final Instant DISPATCHED = Instant.parse("2027-05-08T23:14:05Z");
@@ -59,6 +59,56 @@ class FieldTaskTest {
     for (var acceptedBy : new String[] {null, "ines"}) {
       var ended = task(status, acceptedBy);
       assertThatThrownBy(() -> ended.accept("ines", LATER)).isInstanceOf(RequestConflictException.class)
+          .hasMessage("The task is no longer open");
+    }
+  }
+
+  // US-33: the member who accepted the task resolves it (spec US-33 D1, D2)
+
+  @Test
+  @DisplayName("US-33 AC-1 an accepted task is resolved by the member who accepted it")
+  void resolve() {
+    var accepted = task(FieldTask.Status.Accepted, "ines");
+
+    var resolved = accepted.resolve("ines", LATER);
+
+    assertThat(resolved.status()).isEqualTo(FieldTask.Status.Resolved);
+    assertThat(resolved.acceptedBy()).isEqualTo("ines");
+    assertThat(resolved.updatedAt()).isEqualTo(LATER.truncatedTo(ChronoUnit.MICROS));
+    assertThat(resolved).usingRecursiveComparison().ignoringFields("status", "updatedAt").isEqualTo(accepted);
+  }
+
+  @Test
+  @DisplayName("US-33 AC-1 resolving again is a retry")
+  void resolveRetry() {
+    var resolved = task(FieldTask.Status.Resolved, "ines");
+    assertThat(resolved.resolve("ines", LATER)).isSameAs(resolved);
+  }
+
+  @ParameterizedTest
+  @EnumSource(value = FieldTask.Status.class, names = {"Accepted", "Resolved"})
+  @DisplayName("US-33 AC-1 a task another member accepted cannot be resolved by me")
+  void resolveAnother(FieldTask.Status status) {
+    var taken = task(status, "rui");
+    assertThatThrownBy(() -> taken.resolve("ines", LATER)).isInstanceOf(RequestConflictException.class)
+        .hasMessage("Another member accepted this task");
+  }
+
+  @Test
+  @DisplayName("US-33 AC-1 an open task must be accepted first")
+  void resolveOpen() {
+    var open = task(FieldTask.Status.Open, null);
+    assertThatThrownBy(() -> open.resolve("ines", LATER)).isInstanceOf(RequestConflictException.class)
+        .hasMessage("Accept the task first");
+  }
+
+  @Test
+  @DisplayName("US-33 AC-1 a cancelled task cannot be resolved")
+  void resolveCancelled() {
+    // Even by the member who had accepted it
+    for (var acceptedBy : new String[] {null, "ines"}) {
+      var cancelled = task(FieldTask.Status.Cancelled, acceptedBy);
+      assertThatThrownBy(() -> cancelled.resolve("ines", LATER)).isInstanceOf(RequestConflictException.class)
           .hasMessage("The task is no longer open");
     }
   }
