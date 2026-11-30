@@ -2,6 +2,18 @@
 
 All notable changes to the repository documentation. Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [Unreleased] · 2026-11-30 · Accept a request (US-32, #79, Bruno de Abreu Lopes)
+
+**Why:** once a request reaches a field team's phones (US-31), one member must take it, so the control room and the participant know someone is on the way (US-32). Spec: [`Docs/specs/US-32-accept-field-task.md`](Docs/specs/US-32-accept-field-task.md).
+
+### Added
+- `POST /api/v1/events/{eventId}/field-tasks/{taskId}/accept` (`HelpRequests.Respond`, a task of one of the caller's own responding teams): the `Open` task becomes `Accepted` by the caller and its help request `OnTheWay`, recorded as the member's `status` history entry; the control room's and the participant's next poll show it. `409` when another member already accepted it, which the team's list shows, or when the task is no longer `Open`; a retry of one's own acceptance answers `200` and writes nothing. Two members accepting at once: one wins, under the request's lock.
+- `AcceptFieldTaskIT`, `FieldTaskTest`, and two smoke checks of the accept through the gateway.
+
+### Changed
+- `contracts/openapi.yaml`: `acceptFieldTask` implemented, with its `400`; `FieldTask.acceptedBy` described. Dated note in the API outline §4.1; the write column of the help request in the security and privacy assessment names the accept.
+- *Proposed, for the owner's review* (spec D1, D3): another team's task is `404`, not `403`, and an EventAdmin outside the task's team cannot accept it; the control room sees who accepted in the request's history, with no `acceptedBy` in its list.
+
 ## [Unreleased] · 2026-11-27 · Immediate access-token refusal after logout (US-02, #60)
 
 - The gateway checks session activity in Keycloak for protected API calls. A token from an ended session gets `401`.
