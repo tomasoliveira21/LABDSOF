@@ -297,8 +297,9 @@ public class HelpRequestService {
           audit.refused(actor.userId(), eventId, clock.instant(), Refusal.NOT_VISIBLE);
           return new NotFoundException();
         });
-    var request = helpRequests.findForUpdate(eventId, listed.request().id()).orElseThrow();
-    var task = fieldTasks.findTask(eventId, taskId).orElseThrow();
+    // Gone while the lock was awaited (a cascade from the request): the 404 of any missing request (G8 review)
+    var request = helpRequests.findForUpdate(eventId, listed.request().id()).orElseThrow(NotFoundException::new);
+    var task = fieldTasks.findTask(eventId, taskId).orElseThrow(NotFoundException::new);
     var now = clock.instant();
     var accepted = task.accept(actor.userId(), now);
     if (accepted == task) {

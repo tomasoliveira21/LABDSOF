@@ -222,6 +222,18 @@ class AcceptFieldTaskIT extends IntegrationTest {
     // The adapter never overwrites a task that is not Open, whoever calls it (D4)
     assertThatThrownBy(() -> fieldTasks.accept(event, UUID.fromString(awayTask), nurse, Instant.now()))
         .isInstanceOf(IllegalStateException.class);
+    // Nor a task of another purpose (US-52), which the team's list and the accept never show (G8 review)
+    var verify = UUID.randomUUID();
+    jdbc.sql("""
+        INSERT INTO field_task (id, event_id, help_request_id, team_id, purpose, status, dispatched_at, updated_at,
+            version)
+        VALUES (:id, :event, :request, :team, 'Verify', 'Open', now(), now(), 1)
+        """).param("id", verify).param("event", event).param("request", UUID.fromString(closed))
+        .param("team", nursing).update();
+    assertThat(accept(verify.toString(), JWKS.valid(nurse)).statusCode()).isEqualTo(404);
+    assertThatThrownBy(() -> fieldTasks.accept(event, verify, nurse, Instant.now()))
+        .isInstanceOf(IllegalStateException.class);
+    assertThat(taskRow(verify.toString())).containsEntry("status", "Open");
   }
 
   @Test

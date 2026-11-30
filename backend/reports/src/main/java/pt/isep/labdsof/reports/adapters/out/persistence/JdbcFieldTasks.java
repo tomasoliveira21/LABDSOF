@@ -93,7 +93,7 @@ class JdbcFieldTasks implements FieldTasks {
   public void accept(UUID eventId, UUID taskId, String userId, Instant at) {
     var updated = jdbc.sql("""
         UPDATE field_task SET status = 'Accepted', accepted_by = :userId, updated_at = :at, version = version + 1
-        WHERE event_id = :eventId AND id = :taskId AND status = 'Open'
+        WHERE event_id = :eventId AND id = :taskId AND status = 'Open' AND purpose = 'Assist'
         """)
         .param(EVENT_ID, eventId)
         .param("taskId", taskId)

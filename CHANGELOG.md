@@ -12,7 +12,7 @@ All notable changes to the repository documentation. Format based on [Keep a Cha
 
 ### Changed
 - `contracts/openapi.yaml`: `acceptFieldTask` implemented, with its `400`; `FieldTask.acceptedBy` described. Dated note in the API outline §4.1; the write column of the help request in the security and privacy assessment names the accept.
-- *Proposed, for the owner's review* (spec D1, D3): another team's task is `404`, not `403`, and an EventAdmin outside the task's team cannot accept it; the control room sees who accepted in the request's history, with no `acceptedBy` in its list.
+- *Proposed, for the owner's review* (spec D1, D3): another team's task is `404`, not `403`, and an EventAdmin outside the task's team cannot accept it; the control room sees who accepted in the request's history, with no `acceptedBy` in its list. *Proposed, for the team's review* (D3): a request routed without an acknowledge goes from `Submitted` straight to `OnTheWay`, which decision 6 of 15 November 2026 does not list (it records `Seen → OnTheWay`).
 
 ## [Unreleased] · 2026-11-27 · Immediate access-token refusal after logout (US-02, #60)
 
