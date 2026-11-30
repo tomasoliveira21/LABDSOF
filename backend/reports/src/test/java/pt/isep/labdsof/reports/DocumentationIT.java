@@ -163,6 +163,16 @@ class DocumentationIT {
     specNamesRealTests(ROOT.resolve("Docs/specs/US-32-accept-field-task.md"), "US-32", 20, 2);
   }
 
+  @Test
+  @DisplayName("US-33 AC-1 the changelog and the API outline have the story, and every test its spec names exists")
+  void us33SpecNamesRealTests() throws Exception {
+    assertThat(Files.readString(ROOT.resolve("CHANGELOG.md")))
+        .contains("Mark a request resolved (US-33, #80, Bruno de Abreu Lopes)");
+    assertThat(Files.readString(ROOT.resolve("Docs/Technical/api-outline.md")))
+        .contains("30 November 2026 (#80, US-33)");
+    specNamesRealTests(ROOT.resolve("Docs/specs/US-33-resolve-field-task.md"), "US-33", 20, 1);
+  }
+
   static void specNamesRealTests(Path spec, String prefix, int atLeast, int criteria) throws Exception {
     String tests;
     try (var files = Files.walk(Path.of("src/test/java"))) {
