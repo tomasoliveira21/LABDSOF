@@ -12,7 +12,7 @@ All notable changes to the repository documentation. Format based on [Keep a Cha
 
 ### Changed
 - `contracts/openapi.yaml`: `resolveFieldTask` implemented, with its `400`. Dated note in the API outline §4.1; the write column of the help request in the security and privacy assessment names the resolve.
-- *Proposed, for the owner's review* (spec D1, D6): another member's task is `409`, not `403`; a member who left the team can no longer resolve the task they accepted (`404`), and the control room closes the request instead.
+- *Proposed, for the owner's review* (spec D1, D6): another member's task is `409`, not `403`; a member who left the team can no longer resolve the task they accepted (`404`, or `403` when no responding team is left), and the control room closes the request instead.
 
 ## [Unreleased] · 2026-11-30 · Accept a request (US-32, #79, Bruno de Abreu Lopes)
 
