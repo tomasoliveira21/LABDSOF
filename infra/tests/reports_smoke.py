@@ -106,6 +106,11 @@ def main(env_path: str) -> int:
     idp.check(call(gateway, accept, None, {}) == 401, "accepting a task needs a token (401)")
     idp.check(call(gateway, accept, token, {}) == 404,
               "accepting a task answers 404 to a user who is not a member of the event")
+    # US-33 (#80): resolving a task goes through the gateway
+    resolve = f"{tasks}/{uuid.uuid4()}/resolve"
+    idp.check(call(gateway, resolve, None, {}) == 401, "resolving a task needs a token (401)")
+    idp.check(call(gateway, resolve, token, {}) == 404,
+              "resolving a task answers 404 to a user who is not a member of the event")
 
     for failure in idp.failures:
         print(f"::error::{failure}")

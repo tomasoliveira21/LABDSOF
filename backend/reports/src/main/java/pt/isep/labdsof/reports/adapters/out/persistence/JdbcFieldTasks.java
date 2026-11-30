@@ -14,8 +14,8 @@ import pt.isep.labdsof.reports.application.FieldTasks;
 import pt.isep.labdsof.reports.domain.FieldTask;
 
 /**
- * The field tasks (spec US-29 D4), a team's list of them (US-31 D2) and their acceptance (US-32 D2, D4). Every
- * statement is filtered by event (ADR-003 decision 3).
+ * The field tasks (spec US-29 D4), a team's list of them (US-31 D2), their acceptance (US-32 D2, D4) and resolve
+ * (US-33 D2, D4). Every statement is filtered by event (ADR-003 decision 3).
  */
 @Repository
 class JdbcFieldTasks implements FieldTasks {
@@ -103,6 +103,24 @@ class JdbcFieldTasks implements FieldTasks {
     if (updated != 1) {
       // Under the request's lock the task was read Open: anything else is a writer that skipped that lock
       throw new IllegalStateException("field task " + taskId + " is not open");
+    }
+  }
+
+  @Override
+  public void resolve(UUID eventId, UUID taskId, String userId, Instant at) {
+    var updated = jdbc.sql("""
+        UPDATE field_task SET status = 'Resolved', updated_at = :at, version = version + 1
+        WHERE event_id = :eventId AND id = :taskId AND status = 'Accepted' AND accepted_by = :userId
+          AND purpose = 'Assist'
+        """)
+        .param(EVENT_ID, eventId)
+        .param("taskId", taskId)
+        .param("userId", userId)
+        .param("at", Timestamp.from(at))
+        .update();
+    if (updated != 1) {
+      // Under the request's lock the task was read Accepted by this member: anything else skipped that lock
+      throw new IllegalStateException("field task " + taskId + " is not accepted by this member");
     }
   }
 
