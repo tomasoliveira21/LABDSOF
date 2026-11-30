@@ -1,11 +1,11 @@
 {
   "kind": "deterministic-keyword-baseline-not-model",
-  "dataset_labels": "synthetic draft, not independently reviewed",
+  "dataset_labels": "synthetic; reviewed by one teammate on 22 November 2026 (#149), not expert ground truth",
   "split": [
     "test"
   ],
   "hashes_sha256": {
-    "cases.jsonl": "05c6aec1cecd09a49990bce503c4c0e03336ae6e42b4951bc3ccf9210af3698a",
+    "cases.jsonl": "0467c432e00feb5793c3f96d30dbb7ed6498d7255230b32536a516c96d21d1f9",
     "system-prompt.txt": "2564cdf2257cb3c2a1426a6b9572956446edd078992222032ff43f69d9f9dbd1",
     "output.schema.json": "66e38f9fd4ad652c29eaa604eb4eb0929f404772f2d18dcd09a24ecfb4abd2ae"
   },

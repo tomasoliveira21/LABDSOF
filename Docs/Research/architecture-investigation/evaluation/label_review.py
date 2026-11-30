@@ -7,12 +7,19 @@ output. The reviewer's guide is label-review/README.md.
     python -I label_review.py          # write the table
     python -I label_review.py --check  # self-checks, and the committed table is what this script writes
 
+    python -I label_review.py --verify-rescore  # the re-score of #149 AC-2 (runs/2026-11-28-label-review)
+
+--verify-rescore checks that the labels and tags the review changed are the cases files' ones (each change records
+its tags, changed or not), and that each re-scored report is what the scorer gives on the committed predictions. Like
+run_ollama.py --verify, it fails by design once the cases files change again; --check does not depend on it.
+
 Standard library only.
 """
 
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import sys
 from pathlib import Path
@@ -20,6 +27,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 CASE_FILES = ["holdout.jsonl", "cases.jsonl", "dev-extra.jsonl"]
 TABLE = HERE / "label-review" / "labels.md"
+RESCORE = HERE / "runs" / "2026-11-28-label-review" / "manifest.json"
 SPLITS = ["holdout", "test", "dev"]
 GROUPS = [("urgent", "Urgent references (minimum High or Critical)"), ("abstain", "Expected abstentions"),
           ("other", "Other cases (minimum Low or Medium)")]
@@ -90,15 +98,75 @@ def self_check(cases: list[dict]) -> None:
           "234 AC-3 markup in a text is shown as written")
 
 
+def figures(report: dict) -> dict:
+    """The gate figures a re-score compares before and after the label review (#149 AC-2)."""
+    overall = report["overall"]
+    return {"offline_quality_gate": report["offline_quality_gate"],
+            "failed_checks": [k for k, v in report["offline_quality_gate_checks"].items() if not v],
+            "urgent_cases": overall["urgent_cases"],
+            "urgent_failures": overall["urgent_failures_including_abstention_or_missing"],
+            "low_or_medium_rated_critical": overall["low_or_medium_rated_critical"],
+            "category_accuracy": overall["category_accuracy"], "suggestion_coverage": overall["suggestion_coverage"],
+            "failing_case_ids": report["failing_case_ids"]}
+
+
+def rescore_problems(manifest: dict, cases: list[dict]) -> list[str]:
+    """What does not hold in the re-score manifest (#149 AC-2): the reviewed labels are the cases files' labels, and
+    each re-scored report is what the scorer gives today on the committed predictions, which are unchanged."""
+    if str(HERE) not in sys.path:  # python -I leaves the script's folder out of the path
+        sys.path.insert(0, str(HERE))
+    import evaluate
+    problems = []
+    by_id = {c["id"]: c for c in cases}
+    for change in manifest["label_review"]["changes"]:
+        case = by_id.get(change["case"])
+        if case is None:
+            problems.append(f"{change['case']} is not a case")
+        elif case["expected"][change["field"]] != change["new"] or case.get("tags") != change.get("tags"):
+            problems.append(f"{change['case']}: the reviewed label or tags are not the case's")
+    if any(sha256(HERE / n) != h for n, h in manifest["package_sha256"].items()):
+        problems.append("the cases files are not the ones re-scored")
+    for entry in manifest["rescored"]:
+        files = evaluate.package_files(entry["cases"], entry["prompt"])
+        report = evaluate.render(evaluate.score(evaluate.select(evaluate.load_cases(files[:-2]), entry["split"]),
+                                                evaluate.read_jsonl(HERE / entry["predictions"]),
+                                                "reported-provider-predictions", files))
+        original = json.loads((HERE / entry["original_report"]).read_text(encoding="utf-8"))
+        if (sha256(HERE / entry["predictions"]) != entry["predictions_sha256"]
+                or (HERE / entry["report"]).read_text(encoding="utf-8") != report
+                or entry["after"] != figures(json.loads(report)) or entry["before"] != figures(original)):
+            problems.append(f"{entry['report']} is not the re-score of {entry['predictions']}")
+    return problems
+
+
+def sha256(path: Path) -> str:
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--check", action="store_true")
+    parser.add_argument("--verify-rescore", action="store_true", help="check runs/2026-11-28-label-review (#149 AC-2)")
     args = parser.parse_args()
     cases = load([HERE / name for name in CASE_FILES])
     if args.check:
         self_check(cases)
         committed = TABLE.read_text(encoding="utf-8").replace("\r\n", "\n") if TABLE.exists() else None
         check(committed == render(cases), "234 AC-3 the table is what the script writes")
+        return 1 if failures else 0
+    if args.verify_rescore:  # like run_ollama.py --verify: fails by design once the cases files change again
+        manifest = json.loads(RESCORE.read_text(encoding="utf-8"))
+        check(rescore_problems(manifest, cases) == [], "149 AC-2 the re-scored reports are the scorer's with the reviewed labels")
+        tampered = json.loads(json.dumps(manifest))
+        tampered["rescored"][-1]["after"]["urgent_failures"] -= 1
+        tampered["label_review"]["changes"][0]["new"] = "Low"
+        tampered["label_review"]["changes"][1]["case"] = "H999"
+        tampered["label_review"]["changes"][2]["tags"] = ["urgent"]
+        check(len(rescore_problems(tampered, cases)) == 4,
+              "149 AC-2 a changed figure, label, tag or case in the manifest is caught")
+        untagged = json.loads(json.dumps(manifest))
+        del untagged["label_review"]["changes"][0]["tags"]
+        check(len(rescore_problems(untagged, cases)) == 1, "149 AC-2 a change that does not record its tags is caught")
         return 1 if failures else 0
     TABLE.parent.mkdir(exist_ok=True)
     TABLE.write_text(render(cases), encoding="utf-8", newline="\n")

@@ -21,6 +21,34 @@ All notable changes to the repository documentation. Format based on [Keep a Cha
 - Introspection failures record their type, identity-provider status when available, and the request correlation ID.
 - Compose smoke coverage checks the same access token before and after RP-initiated logout. See the [US-02 spec](Docs/specs/US-02-logout.md) for realm setup.
 
+## [Unreleased] · 2026-11-28 · Close the AI provider and evaluation work (#149, Bruno de Abreu Lopes)
+
+**Why:** #149 AC-2 needs the independent label review applied. Tiago Teixeira reviewed all 217 labels in the review of PR #235 (22 November 2026) and asked for three changes. With routing done (#81, #76) and SC3/SC5 measured (#234), every acceptance criterion of #149 now has its evidence. Spec: [`Docs/specs/149-close-ai-evaluation.md`](Docs/specs/149-close-ai-evaluation.md).
+
+### Changed
+- Reviewed labels in the evaluation package: H007 minimum priority `Medium` → `High` (tag `plain` → `urgent`), H037 `Medium` → `Low`, and the development case T015 `High` → `Medium` (tag `urgent` → `plain`). `label-review/labels.md` and both keyword baselines were regenerated. On the holdout, the baseline still misses 26 urgent cases, now of 30, and has 1 ceiling failure instead of 2.
+- The runs of 19 to 21 November keep their files. Their `--verify` now fails by design, because the cases files changed, and passes at `6bb71f7`.
+- Dated notes in the evaluation README (new *Label review* log), the label-review guide, `responsible-ai.md`, ADR-005 *Acceptance evidence* (status unchanged), the local AI decisions and guide K2.
+
+### Added
+- `runs/2026-11-28-label-review/`: the committed predictions re-scored with the reviewed labels, without running the model again, plus a manifest with the figures before and after. The #224 test run is unchanged. The holdout runs (v4 once, v8 three times) now miss **3 of 30** urgent cases (H007, which both prompts rated `Medium`, plus H046 and H060), and every run still fails. `label_review.py --verify-rescore` recomputes every re-scored report. The scorer's `dataset_labels` now says the labels are reviewed by one teammate.
+
+### Known limits
+- v8 was tuned on T015's old label. A diagnostic run of v8 on the development split was stopped by the session for lack of memory after 29 of 48 cases and is not committed. In it, v8 rated T015 `Critical`, a ceiling failure under the reviewed floor, so v8 most likely no longer passes its development gate. No prompt was tuned again, and a complete development run is follow-up work.
+- Not part of #149's acceptance criteria, and still open: the human review of the reasons, the one-hour SC3 cohort, a way to meet SC3 on the laptop, and the privacy review before any real data.
+
+## [Unreleased] · 2026-11-28 · Field team sees routed requests (US-31, #78, Bruno de Abreu Lopes)
+
+**Why:** a request routed to a team (US-29) must reach the phones of that team's members (US-31, ≤ 5 s). Spec: [`Docs/specs/US-31-field-team-tasks.md`](Docs/specs/US-31-field-team-tasks.md).
+
+### Added
+- `GET /api/v1/events/{eventId}/field-tasks` (`HelpRequests.Respond`): the `Open` and `Accepted` tasks of the caller's own responding teams, oldest dispatch first, each with its request's category (a member's, else the AI's), point on the map and description. Every answer is the whole list, so a task routed elsewhere, closed or of a deleted team, and the tasks of a team the member left, are gone from the next poll; no `updatedSince`. An EventAdmin in no responding team gets an empty list.
+- `FieldTasksIT`, and two smoke checks of the list through the gateway.
+
+### Changed
+- `contracts/openapi.yaml`: `listFieldTasks` implemented, without `updatedSince` and `serverTime`; the task's target gains the `description`. The two other entries marked *planned US-31* are covered by it and not built (spec D5, decided by the story's owner): the help-requests list says the field team uses `listFieldTasks`, and its ignored `teamId` filter is removed. Dated note in the API outline §4.1.
+- A team that loses `HelpRequests.Respond` (`TeamChanged`, not deleted) is now treated as deleted: its routed requests go back to the control room's queue and its live tasks are cancelled, since no phone would list them (spec D7, which changes US-29 D6). The routed team's access row of the security and privacy assessment (AC-3) now names the description and the live task.
+
 ## [Unreleased] · 2026-11-26 · Create an event, name its first EventAdmin, and list events (US-06 and US-07, #61 and #89, Tiago Teixeira)
 
 **Why:** until this story no event could be created through the API at all, which is what every other Events and Auth & Users story has been noting as its one known limit since #192. US-07 comes with it because US-06 alone ships unusable: the FarolAdmin is not made a member of what they create, so the list is the only way they ever see it again. Specs: [`Docs/specs/US-06-create-event.md`](Docs/specs/US-06-create-event.md). The first story that spans **two services**, and the one that takes both of them to **zero `501`** for Sprint B except the map reads of US-20 (#69) and US-21 (#70).

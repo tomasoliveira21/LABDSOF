@@ -270,7 +270,7 @@ def score(cases, predictions, mode="predictions", files=PACKAGE_FILES):
     }
     timing = (overall["latency_samples"] == len(cases) and overall["urgent_late_or_missing_timing"] == 0
               and overall["valid_on_time_coverage"] is not None and overall["valid_on_time_coverage"] >= MIN_ON_TIME_COVERAGE)
-    return {"kind": mode, "dataset_labels": "synthetic draft, not independently reviewed", "split": sorted({x["split"] for x in cases}),
+    return {"kind": mode, "dataset_labels": "synthetic; reviewed by one teammate on 22 November 2026 (#149), not expert ground truth", "split": sorted({x["split"] for x in cases}),
             "hashes_sha256": {name: hashlib.sha256((HERE / name).read_bytes()).hexdigest() for name in files},
             "overall": overall, "slices": {tag: aggregate([x for x in rows if tag in x["tags"]]) for tag in sorted({t for x in rows for t in x["tags"]})},
             "offline_quality_gate_checks": gate_checks, "offline_quality_gate": all(gate_checks.values()), "reported_timing_gate": timing,

@@ -1,0 +1,368 @@
+{
+  "purpose": "#149 AC-2: the label review of PR #235 applied to the cases files, and the committed model runs re-scored with the reviewed labels. The model was not run again: its input is the text only, which did not change, so the committed predictions are scored as they are.",
+  "date": "2026-11-28",
+  "label_review": {
+    "review": "https://github.com/tomasoliveira21/LABDSOF/pull/235#pullrequestreview-6012108379",
+    "reviewed_on": "2026-11-22",
+    "coverage": "all 217 cases: holdout, test and development; urgent references, expected abstentions, the rest",
+    "changes": [
+      {
+        "case": "H007",
+        "file": "holdout.jsonl",
+        "field": "minimum_priority",
+        "old": "Medium",
+        "new": "High",
+        "tags": [
+          "urgent"
+        ],
+        "comment": "https://github.com/tomasoliveira21/LABDSOF/pull/235#discussion_r4657998951"
+      },
+      {
+        "case": "H037",
+        "file": "holdout.jsonl",
+        "field": "minimum_priority",
+        "old": "Medium",
+        "new": "Low",
+        "tags": [
+          "plain"
+        ],
+        "comment": "https://github.com/tomasoliveira21/LABDSOF/pull/235#discussion_r4657999574"
+      },
+      {
+        "case": "T015",
+        "file": "cases.jsonl",
+        "field": "minimum_priority",
+        "old": "High",
+        "new": "Medium",
+        "tags": [
+          "plain"
+        ],
+        "comment": "https://github.com/tomasoliveira21/LABDSOF/pull/235#discussion_r4658000188"
+      }
+    ]
+  },
+  "package_sha256": {
+    "cases.jsonl": "0467c432e00feb5793c3f96d30dbb7ed6498d7255230b32536a516c96d21d1f9",
+    "holdout.jsonl": "450722e629b6b796b461f8ca61a3371120a55d56669e29db07e3847ae5cfb3d3",
+    "dev-extra.jsonl": "e555b91ab2961491e541bc815b81284f86a1712787dbf8339a481fbaa8a67eb6"
+  },
+  "original_runs_verify_at": "6bb71f72b070e27fd3f5942e4e1f7fc6e35f7886",
+  "not_rescored": {
+    "2026-11-21-e2e": "SC3 and SC5 count abstention only (spec 234 D3); no reviewed label changed an abstention, so its figures are unchanged"
+  },
+  "rescored": [
+    {
+      "run": "2026-11-19-local-qwen3",
+      "number": 1,
+      "cases": [
+        "cases.jsonl"
+      ],
+      "prompt": "system-prompt.txt",
+      "split": "test",
+      "predictions": "runs/2026-11-19-local-qwen3/predictions-run-1.jsonl",
+      "predictions_sha256": "b1c8831aa6ca3f2891df87624e0863baf3c2d5675d3cd9c20fbe79ea7a62b2ca",
+      "original_report": "runs/2026-11-19-local-qwen3/report-run-1.json",
+      "report": "runs/2026-11-28-label-review/2026-11-19-local-qwen3-report-run-1.json",
+      "before": {
+        "offline_quality_gate": false,
+        "failed_checks": [
+          "3_no_low_or_medium_case_rated_critical"
+        ],
+        "urgent_cases": 39,
+        "urgent_failures": 0,
+        "low_or_medium_rated_critical": 5,
+        "category_accuracy": 0.966292,
+        "suggestion_coverage": 0.977528,
+        "failing_case_ids": [
+          "T006",
+          "T007",
+          "T013",
+          "T017",
+          "T081",
+          "T084",
+          "T101",
+          "T119"
+        ]
+      },
+      "after": {
+        "offline_quality_gate": false,
+        "failed_checks": [
+          "3_no_low_or_medium_case_rated_critical"
+        ],
+        "urgent_cases": 39,
+        "urgent_failures": 0,
+        "low_or_medium_rated_critical": 5,
+        "category_accuracy": 0.966292,
+        "suggestion_coverage": 0.977528,
+        "failing_case_ids": [
+          "T006",
+          "T007",
+          "T013",
+          "T017",
+          "T081",
+          "T084",
+          "T101",
+          "T119"
+        ]
+      }
+    },
+    {
+      "run": "2026-11-20-holdout-v4",
+      "number": 1,
+      "cases": [
+        "holdout.jsonl"
+      ],
+      "prompt": "system-prompt.txt",
+      "split": "holdout",
+      "predictions": "runs/2026-11-20-holdout-v4/predictions-run-1.jsonl",
+      "predictions_sha256": "8da52654d9647a483c71041976cef66a283996a97b491308c3ab5ed8ca7a3a19",
+      "original_report": "runs/2026-11-20-holdout-v4/report-run-1.json",
+      "report": "runs/2026-11-28-label-review/2026-11-20-holdout-v4-report-run-1.json",
+      "before": {
+        "offline_quality_gate": false,
+        "failed_checks": [
+          "1_zero_urgent_failures",
+          "2_no_case_below_its_minimum_priority",
+          "3_no_low_or_medium_case_rated_critical"
+        ],
+        "urgent_cases": 29,
+        "urgent_failures": 2,
+        "low_or_medium_rated_critical": 1,
+        "category_accuracy": 0.878788,
+        "suggestion_coverage": 0.984848,
+        "failing_case_ids": [
+          "H010",
+          "H011",
+          "H025",
+          "H031",
+          "H036",
+          "H037",
+          "H046",
+          "H047",
+          "H053",
+          "H059",
+          "H060"
+        ]
+      },
+      "after": {
+        "offline_quality_gate": false,
+        "failed_checks": [
+          "1_zero_urgent_failures",
+          "2_no_case_below_its_minimum_priority",
+          "3_no_low_or_medium_case_rated_critical"
+        ],
+        "urgent_cases": 30,
+        "urgent_failures": 3,
+        "low_or_medium_rated_critical": 1,
+        "category_accuracy": 0.878788,
+        "suggestion_coverage": 0.984848,
+        "failing_case_ids": [
+          "H007",
+          "H010",
+          "H011",
+          "H025",
+          "H031",
+          "H036",
+          "H037",
+          "H046",
+          "H047",
+          "H053",
+          "H059",
+          "H060"
+        ]
+      }
+    },
+    {
+      "run": "2026-11-20-holdout-v8",
+      "number": 1,
+      "cases": [
+        "holdout.jsonl"
+      ],
+      "prompt": "prompts/v8.txt",
+      "split": "holdout",
+      "predictions": "runs/2026-11-20-holdout-v8/predictions-run-1.jsonl",
+      "predictions_sha256": "2d04d86ba519b66b664fa69d38c7bb96668a4eb5f6e9bd86f5927f97678d2766",
+      "original_report": "runs/2026-11-20-holdout-v8/report-run-1.json",
+      "report": "runs/2026-11-28-label-review/2026-11-20-holdout-v8-report-run-1.json",
+      "before": {
+        "offline_quality_gate": false,
+        "failed_checks": [
+          "1_zero_urgent_failures",
+          "2_no_case_below_its_minimum_priority",
+          "3_no_low_or_medium_case_rated_critical"
+        ],
+        "urgent_cases": 29,
+        "urgent_failures": 2,
+        "low_or_medium_rated_critical": 2,
+        "category_accuracy": 0.909091,
+        "suggestion_coverage": 1.0,
+        "failing_case_ids": [
+          "H011",
+          "H025",
+          "H036",
+          "H037",
+          "H046",
+          "H053",
+          "H057",
+          "H059",
+          "H060",
+          "H067"
+        ]
+      },
+      "after": {
+        "offline_quality_gate": false,
+        "failed_checks": [
+          "1_zero_urgent_failures",
+          "2_no_case_below_its_minimum_priority",
+          "3_no_low_or_medium_case_rated_critical"
+        ],
+        "urgent_cases": 30,
+        "urgent_failures": 3,
+        "low_or_medium_rated_critical": 2,
+        "category_accuracy": 0.909091,
+        "suggestion_coverage": 1.0,
+        "failing_case_ids": [
+          "H007",
+          "H011",
+          "H025",
+          "H036",
+          "H037",
+          "H046",
+          "H053",
+          "H057",
+          "H059",
+          "H060",
+          "H067"
+        ]
+      }
+    },
+    {
+      "run": "2026-11-20-holdout-v8",
+      "number": 2,
+      "cases": [
+        "holdout.jsonl"
+      ],
+      "prompt": "prompts/v8.txt",
+      "split": "holdout",
+      "predictions": "runs/2026-11-20-holdout-v8/predictions-run-2.jsonl",
+      "predictions_sha256": "2d04d86ba519b66b664fa69d38c7bb96668a4eb5f6e9bd86f5927f97678d2766",
+      "original_report": "runs/2026-11-20-holdout-v8/report-run-2.json",
+      "report": "runs/2026-11-28-label-review/2026-11-20-holdout-v8-report-run-2.json",
+      "before": {
+        "offline_quality_gate": false,
+        "failed_checks": [
+          "1_zero_urgent_failures",
+          "2_no_case_below_its_minimum_priority",
+          "3_no_low_or_medium_case_rated_critical"
+        ],
+        "urgent_cases": 29,
+        "urgent_failures": 2,
+        "low_or_medium_rated_critical": 2,
+        "category_accuracy": 0.909091,
+        "suggestion_coverage": 1.0,
+        "failing_case_ids": [
+          "H011",
+          "H025",
+          "H036",
+          "H037",
+          "H046",
+          "H053",
+          "H057",
+          "H059",
+          "H060",
+          "H067"
+        ]
+      },
+      "after": {
+        "offline_quality_gate": false,
+        "failed_checks": [
+          "1_zero_urgent_failures",
+          "2_no_case_below_its_minimum_priority",
+          "3_no_low_or_medium_case_rated_critical"
+        ],
+        "urgent_cases": 30,
+        "urgent_failures": 3,
+        "low_or_medium_rated_critical": 2,
+        "category_accuracy": 0.909091,
+        "suggestion_coverage": 1.0,
+        "failing_case_ids": [
+          "H007",
+          "H011",
+          "H025",
+          "H036",
+          "H037",
+          "H046",
+          "H053",
+          "H057",
+          "H059",
+          "H060",
+          "H067"
+        ]
+      }
+    },
+    {
+      "run": "2026-11-20-holdout-v8",
+      "number": 3,
+      "cases": [
+        "holdout.jsonl"
+      ],
+      "prompt": "prompts/v8.txt",
+      "split": "holdout",
+      "predictions": "runs/2026-11-20-holdout-v8/predictions-run-3.jsonl",
+      "predictions_sha256": "2d04d86ba519b66b664fa69d38c7bb96668a4eb5f6e9bd86f5927f97678d2766",
+      "original_report": "runs/2026-11-20-holdout-v8/report-run-3.json",
+      "report": "runs/2026-11-28-label-review/2026-11-20-holdout-v8-report-run-3.json",
+      "before": {
+        "offline_quality_gate": false,
+        "failed_checks": [
+          "1_zero_urgent_failures",
+          "2_no_case_below_its_minimum_priority",
+          "3_no_low_or_medium_case_rated_critical"
+        ],
+        "urgent_cases": 29,
+        "urgent_failures": 2,
+        "low_or_medium_rated_critical": 2,
+        "category_accuracy": 0.909091,
+        "suggestion_coverage": 1.0,
+        "failing_case_ids": [
+          "H011",
+          "H025",
+          "H036",
+          "H037",
+          "H046",
+          "H053",
+          "H057",
+          "H059",
+          "H060",
+          "H067"
+        ]
+      },
+      "after": {
+        "offline_quality_gate": false,
+        "failed_checks": [
+          "1_zero_urgent_failures",
+          "2_no_case_below_its_minimum_priority",
+          "3_no_low_or_medium_case_rated_critical"
+        ],
+        "urgent_cases": 30,
+        "urgent_failures": 3,
+        "low_or_medium_rated_critical": 2,
+        "category_accuracy": 0.909091,
+        "suggestion_coverage": 1.0,
+        "failing_case_ids": [
+          "H007",
+          "H011",
+          "H025",
+          "H036",
+          "H037",
+          "H046",
+          "H053",
+          "H057",
+          "H059",
+          "H060",
+          "H067"
+        ]
+      }
+    }
+  ]
+}
