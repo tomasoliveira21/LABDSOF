@@ -142,6 +142,18 @@ public record HelpRequest(
     return moveTo(HelpRequestStatus.Closed, now);
   }
 
+  /**
+   * A member of the routed team accepted its task (US-32 D3; decision 6): Seen, or Submitted when the control room
+   * routed it without an acknowledge (proposed, for the team's review), becomes OnTheWay; any other status is a
+   * conflict.
+   */
+  public Decision putOnTheWay(Instant now) {
+    if (status != HelpRequestStatus.Submitted && status != HelpRequestStatus.Seen) {
+      throw new RequestConflictException("The request can no longer be accepted");
+    }
+    return moveTo(HelpRequestStatus.OnTheWay, now);
+  }
+
   private void requireOpen() {
     if (status == HelpRequestStatus.Closed) {
       throw new RequestConflictException("The request is closed");

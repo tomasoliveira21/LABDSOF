@@ -37,6 +37,7 @@ import pt.isep.labdsof.reports.domain.Membership;
 import pt.isep.labdsof.reports.domain.NotTriagedReason;
 import pt.isep.labdsof.reports.domain.Permission;
 import pt.isep.labdsof.reports.domain.Priority;
+import pt.isep.labdsof.reports.domain.RequestConflictException;
 import pt.isep.labdsof.reports.domain.Team.TeamPermission;
 import pt.isep.labdsof.reports.domain.Team;
 import pt.isep.labdsof.reports.domain.SubmitLimit;
@@ -1199,5 +1200,118 @@ class HelpRequestServiceTest {
     }
     var otherEvent = UUID.randomUUID();
     assertThatThrownBy(() -> service.fieldTasks(otherEvent, "admin")).isInstanceOf(NotFoundException.class);
+  }
+
+  // US-32: accept a task (spec US-32 D1 to D4)
+
+  static final Instant ACCEPTED = DECIDED.plusSeconds(30);
+
+  /** The service at ACCEPTED, with ines and rui in Nursing and one task of Nursing routed at DECIDED. */
+  HelpRequestService acceptService() {
+    respondingTeam(NURSING, Category.Health);
+    member("ines", Role.RegularUser, NURSING);
+    member("rui", Role.RegularUser, NURSING);
+    return operatorService();
+  }
+
+  HelpRequestService at(Instant now) {
+    clock = Clock.fixed(now, ZoneOffset.UTC);
+    return service();
+  }
+
+  @Test
+  @DisplayName("US-32 AC-1 accepting an open task puts the request on the way")
+  void acceptTask() {
+    var request = routed(acceptService(), NURSING);
+    var taskId = ports.tasks.get(0).id();
+
+    var task = at(ACCEPTED).accept(EVENT, actor("ines"), taskId);
+
+    assertThat(task.id()).isEqualTo(taskId);
+    assertThat(task.status()).isEqualTo(FieldTask.Status.Accepted);
+    assertThat(task.acceptedBy()).isEqualTo("ines");
+    assertThat(task.updatedAt()).isEqualTo(ACCEPTED);
+    assertThat(task.dispatchedAt()).isEqualTo(DECIDED);
+    var saved = ports.find(EVENT, request.id()).orElseThrow();
+    assertThat(saved.status()).isEqualTo(HelpRequestStatus.OnTheWay);
+    assertThat(saved.updatedAt()).isEqualTo(ACCEPTED);
+    assertThat(task.request()).isEqualTo(saved);
+    assertThat(ports.decisions).last().isEqualTo(new InMemoryPorts.Decision(request.id(), actor("ines"), ACCEPTED,
+        List.of(new HelpRequestChange("status", "Submitted", "OnTheWay"))));
+    assertThat(ports.tasks).singleElement().isEqualTo(
+        new InMemoryPorts.Task(taskId, EVENT, request.id(), NURSING, "Accepted", "ines", DECIDED, ACCEPTED));
+    assertThat(service().fieldTasks(EVENT, "rui")).singleElement()
+        .extracting(FieldTask::status, FieldTask::acceptedBy).containsExactly(FieldTask.Status.Accepted, "ines");
+  }
+
+  @Test
+  @DisplayName("US-32 AC-1 a retry of my own accept changes nothing")
+  void acceptRetry() {
+    routed(acceptService(), NURSING);
+    var taskId = ports.tasks.get(0).id();
+    var first = at(ACCEPTED).accept(EVENT, actor("ines"), taskId);
+    var decisions = ports.decisions.size();
+
+    var retried = at(ACCEPTED.plusSeconds(5)).accept(EVENT, actor("ines"), taskId);
+
+    assertThat(retried).isEqualTo(first);
+    assertThat(ports.decisions).hasSize(decisions);
+  }
+
+  @Test
+  @DisplayName("US-32 AC-2 a task another member accepted cannot be accepted")
+  void acceptTaken() {
+    routed(acceptService(), NURSING);
+    var taskId = ports.tasks.get(0).id();
+    at(ACCEPTED).accept(EVENT, actor("ines"), taskId);
+    var decisions = ports.decisions.size();
+    var tasks = List.copyOf(ports.tasks);
+
+    assertThatThrownBy(() -> at(ACCEPTED.plusSeconds(1)).accept(EVENT, actor("rui"), taskId))
+        .isInstanceOf(RequestConflictException.class).hasMessage("Another member already accepted this task");
+    assertThat(ports.decisions).hasSize(decisions);
+    assertThat(ports.tasks).isEqualTo(tasks);
+  }
+
+  @Test
+  @DisplayName("US-32 AC-2 a cancelled task cannot be accepted")
+  void acceptCancelled() {
+    var service = acceptService();
+    respondingTeam(SECURITY, Category.Safety);
+    var request = routed(service, NURSING);
+    var taskId = ports.tasks.get(0).id();
+    service.route(EVENT, actor("miguel"), request.id(), SECURITY);
+
+    assertThatThrownBy(() -> at(ACCEPTED).accept(EVENT, actor("ines"), taskId))
+        .isInstanceOf(RequestConflictException.class).hasMessage("The task is no longer open");
+    assertThat(ports.find(EVENT, request.id()).orElseThrow().status()).isEqualTo(HelpRequestStatus.Submitted);
+  }
+
+  @Test
+  @DisplayName("US-32 AC-2 only a member of the task's team may accept")
+  void acceptAccess() {
+    var service = acceptService();
+    respondingTeam(SECURITY, Category.Safety);
+    member("guard", Role.RegularUser, SECURITY);
+    member("ana", Role.RegularUser);
+    member("admin", Role.EventAdmin);
+    ports.upsertIfNewer(new Membership(EVENT, "gone", Role.RegularUser, Status.Removed, Set.of(NURSING), 1));
+    routed(service, NURSING);
+    var taskId = ports.tasks.get(0).id();
+    var accepting = at(ACCEPTED);
+
+    for (var user : List.of("ana", "miguel")) {
+      assertThatThrownBy(() -> accepting.accept(EVENT, actor(user), taskId)).isInstanceOf(ForbiddenException.class);
+    }
+    for (var user : List.of("guard", "admin", "nobody", "gone")) {
+      assertThatThrownBy(() -> accepting.accept(EVENT, actor(user), taskId)).isInstanceOf(NotFoundException.class);
+    }
+    assertThatThrownBy(() -> accepting.accept(EVENT, actor("ines"), UUID.randomUUID()))
+        .isInstanceOf(NotFoundException.class);
+    assertThatThrownBy(() -> accepting.accept(UUID.randomUUID(), actor("ines"), taskId))
+        .isInstanceOf(NotFoundException.class);
+    assertThat(ports.tasks).singleElement().extracting(InMemoryPorts.Task::status).isEqualTo("Open");
+    assertThat(refusals).contains(new RefusedAccess("ana", EVENT, ACCEPTED, Refusal.MISSING_PERMISSION),
+        new RefusedAccess("guard", EVENT, ACCEPTED, Refusal.NOT_VISIBLE));
   }
 }

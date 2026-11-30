@@ -3,6 +3,7 @@ package pt.isep.labdsof.reports.application;
 import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 import pt.isep.labdsof.reports.domain.FieldTask;
 
@@ -17,4 +18,13 @@ public interface FieldTasks {
 
   /** The live tasks (Open, Accepted) of these teams of the event, with their requests, oldest dispatch first. */
   List<FieldTask> live(UUID eventId, Collection<UUID> teamIds);
+
+  /** The task of the event with its request; empty for an unknown task or one of another event (US-32 D1). */
+  Optional<FieldTask> findTask(UUID eventId, UUID taskId);
+
+  /**
+   * Accepts the Open task for the member at {@code at} (US-32 D2). Called under the request's lock; a task that is no
+   * longer Open is never overwritten (D4).
+   */
+  void accept(UUID eventId, UUID taskId, String userId, Instant at);
 }
