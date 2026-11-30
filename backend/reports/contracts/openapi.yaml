@@ -115,8 +115,10 @@ paths:
         participant view, whatever their permissions (spec US-24 D1). Without updatedSince, every own
         request, Closed ones included; with it, every own request changed after it. Same serverTime
         overlap. Poll every 3 s while the request screen is open (spec US-24 D5).
+        The venue map of the control room reads this list: each item has its point on the map version it
+        names, its category and its priority (US-27, spec D1). There is no status filter (spec US-27 D2): a
+        status parameter is ignored, and the page filters what it holds.
         A field team lists the requests routed to it through listFieldTasks, not here (spec US-31 D5).
-        Planned: the status filter (US-27); until then it is ignored.
       x-farol-status: implemented
       parameters:
         - $ref: '#/components/parameters/UpdatedSince'
@@ -128,11 +130,6 @@ paths:
           schema:
             type: boolean
             default: false
-        - name: status
-          in: query
-          description: Planned (US-27); ignored for now.
-          schema:
-            $ref: '#/components/schemas/HelpRequestStatus'
       responses:
         '200':
           description: The requests changed since updatedSince, and the serverTime to send next time.

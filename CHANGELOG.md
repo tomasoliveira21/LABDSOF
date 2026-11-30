@@ -14,6 +14,19 @@ All notable changes to the repository documentation. Format based on [Keep a Cha
 - `contracts/openapi.yaml`: `acceptFieldTask` implemented, with its `400`; `FieldTask.acceptedBy` described. Dated note in the API outline §4.1; the write column of the help request in the security and privacy assessment names the accept.
 - *Proposed, for the owner's review* (spec D1, D3): another team's task is `404`, not `403`, and an EventAdmin outside the task's team cannot accept it; the control room sees who accepted in the request's history, with no `acceptedBy` in its list. *Proposed, for the team's review* (D3): a request routed without an acknowledge goes from `Submitted` straight to `OnTheWay`, which decision 6 of 15 November 2026 does not list (it records `Seen → OnTheWay`).
 
+## [Unreleased] · 2026-11-29 · Help requests on the map (US-27, #74, Bruno de Abreu Lopes)
+
+**Why:** the control room must see where each help request is (US-27). Spec: [`Docs/specs/US-27-help-requests-on-map.md`](Docs/specs/US-27-help-requests-on-map.md).
+
+### Added
+- Acceptance tests that the control room's live list (`GET /api/v1/events/{eventId}/help-requests`, US-26) gives the venue map what it draws: each request's point with the map version it was placed on, its category and its priority (`null` until set). No new endpoint: the map polls the same list (spec D1).
+
+### Changed
+- The `status` filter of the live list is removed from `openapi.yaml` and the API outline: with `updatedSince`, a filtered poll would never send a request that left the status, so the map could not drop it; the page filters what it holds (spec D2). A `status` sent anyway is ignored.
+
+### Known limits
+- The map page is the web app's (what it needs is on #74). An older map version is read from the Events service (`GET …/map-versions/{version}`, US-21, #70).
+
 ## [Unreleased] · 2026-11-27 · Immediate access-token refusal after logout (US-02, #60)
 
 - The gateway checks session activity in Keycloak for protected API calls. A token from an ended session gets `401`.

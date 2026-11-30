@@ -12,6 +12,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
@@ -66,6 +67,20 @@ class ContractIT extends IntegrationTest {
       }
     });
     assertThat(served).containsExactlyInAnyOrderElementsOf(operations("implemented"));
+  }
+
+  @Test
+  @DisplayName("US-27 AC-1 the live list declares no status filter")
+  void noStatusFilter() throws Exception {
+    Map<?, ?> contract = new Yaml().load(Files.readString(Path.of("contracts/openapi.yaml")));
+    var shared = (Map<?, ?>) ((Map<?, ?>) contract.get("components")).get("parameters");
+    var list = (Map<?, ?>) paths().get("/api/v1/events/{eventId}/help-requests").get("get");
+    // A shared parameter ($ref) counts by the name of the component it points to
+    var names = ((List<?>) list.get("parameters")).stream().map(p -> (Map<?, ?>) p)
+        .map(p -> p.containsKey("$ref")
+            ? (Map<?, ?>) shared.get(p.get("$ref").toString().replace("#/components/parameters/", "")) : p)
+        .map(p -> p.get("name").toString().toLowerCase(Locale.ROOT)).toList();
+    assertThat(names).contains("updatedsince", "mine").doesNotContain("status");
   }
 
   @Test
