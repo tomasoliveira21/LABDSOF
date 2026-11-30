@@ -6,11 +6,13 @@ import java.util.UUID;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import pt.isep.labdsof.reports.domain.Membership;
+import pt.isep.labdsof.reports.domain.Permission;
 import pt.isep.labdsof.reports.domain.Team;
 
 /**
- * Applies MembershipChanged and TeamChanged to the local copies: idempotent and by version (ADR-004). A team's deletion
- * also sends the requests routed to it back to the control room's queue and cancels their tasks (US-29 D6, US-16).
+ * Applies MembershipChanged and TeamChanged to the local copies: idempotent and by version (ADR-004). A team that is
+ * deleted, or no longer has HelpRequests.Respond, sends the requests routed to it back to the control room's queue and
+ * cancels their tasks (US-29 D6, US-16; US-31 G8 review: no phone would list them).
  */
 @Service
 public class LocalCopyService {
@@ -48,17 +50,19 @@ public class LocalCopyService {
     if (!copies.upsertIfNewer(team)) {
       return Outcome.STALE;
     }
-    if (team.deleted()) {
+    // A deleted team grants nothing, so this covers the deletion too
+    if (!team.grants(Permission.HELP_REQUESTS_RESPOND)) {
       returnToQueue(team);
     }
     return Outcome.APPLIED;
   }
 
   /**
-   * After the team's copy, which the upsert keeps locked: each request routed to it, locked as a member's decision
-   * locks it, then its task (the route's order, D5). No history entry: a system change (D6). The task is cancelled
-   * even when the request stays (Resolved or Closed), so no live task is left with the deleted team (G8 review); a
-   * request routed elsewhere since it was listed is left alone.
+   * For a team that is deleted or does not hold HelpRequests.Respond (US-31 D7), which also runs, and finds nothing,
+   * for any change to a team that never responded. After the team's copy, which the upsert keeps locked: each request
+   * routed to it, locked as a member's decision locks it, then its task (the route's order, D5). No history entry: a
+   * system change (D6). The task is cancelled even when the request stays (Resolved or Closed), so no live task is
+   * left with a team that cannot answer it (G8 review); a request routed elsewhere since it was listed is left alone.
    */
   private void returnToQueue(Team team) {
     var now = clock.instant();
