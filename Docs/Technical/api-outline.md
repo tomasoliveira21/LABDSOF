@@ -254,7 +254,7 @@ See [FieldTaskStatus](domain-model.md#fieldtaskstatus) for valid transitions by 
     {
       "id": "ft-55…",
       "purpose": "Assist",             // Assist (help request) | Verify | Fix (report)
-      "status": "Open",                // Open | Accepted | Answered | Resolved | Cancelled
+      "status": "Open",                // Open | Accepted | Resolved | Cancelled
       "teamId": "tm-03…",
       "target": { "kind": "HelpRequest", "id": "hr-81…", "category": "Health",
                   "location": { "mapVersion": 3, "x": 0.42, "y": 0.77 },

@@ -134,6 +134,23 @@ class FieldTasksIT extends IntegrationTest {
   }
 
   @Test
+  @DisplayName("US-31 AC-1 an Accepted task stays in the list with the member who accepted it")
+  void accepted() throws Exception {
+    var open = routed(nursing);
+    var accepted = routed(nursing);
+    // Accepting is US-32: set the row directly, as its accept will
+    jdbc.sql("UPDATE field_task SET status = 'Accepted', accepted_by = :nurse WHERE help_request_id = :id")
+        .param("nurse", nurse).param("id", UUID.fromString(accepted)).update();
+
+    var response = tasks(JWKS.valid(nurse));
+
+    assertThat(response.statusCode()).as(response.body()).isEqualTo(200);
+    assertThat(JsonPath.<List<String>>read(response.body(), "$.items[*].target.id")).containsExactly(open, accepted);
+    assertThat(JsonPath.<List<String>>read(response.body(), "$.items[*].status")).containsExactly("Open", "Accepted");
+    assertThat(JsonPath.<String>read(response.body(), "$.items[1].acceptedBy")).isEqualTo(nurse);
+  }
+
+  @Test
   @DisplayName("US-31 AC-2 a request routed to another team is not listed")
   void otherTeam() throws Exception {
     var mine = routed(nursing);

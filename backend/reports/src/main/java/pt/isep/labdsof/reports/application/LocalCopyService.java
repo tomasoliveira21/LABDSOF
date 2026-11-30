@@ -58,10 +58,11 @@ public class LocalCopyService {
   }
 
   /**
-   * After the team's copy, which the upsert keeps locked: each request routed to it, locked as a member's decision
-   * locks it, then its task (the route's order, D5). No history entry: a system change (D6). The task is cancelled
-   * even when the request stays (Resolved or Closed), so no live task is left with the deleted team (G8 review); a
-   * request routed elsewhere since it was listed is left alone.
+   * For a team that is deleted or does not hold HelpRequests.Respond (US-31 D7), which also runs, and finds nothing,
+   * for any change to a team that never responded. After the team's copy, which the upsert keeps locked: each request
+   * routed to it, locked as a member's decision locks it, then its task (the route's order, D5). No history entry: a
+   * system change (D6). The task is cancelled even when the request stays (Resolved or Closed), so no live task is
+   * left with a team that cannot answer it (G8 review); a request routed elsewhere since it was listed is left alone.
    */
   private void returnToQueue(Team team) {
     var now = clock.instant();
