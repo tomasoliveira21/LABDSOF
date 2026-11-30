@@ -8,6 +8,22 @@ All notable changes to the repository documentation. Format based on [Keep a Cha
 - Introspection failures record their type, identity-provider status when available, and the request correlation ID.
 - Compose smoke coverage checks the same access token before and after RP-initiated logout. See the [US-02 spec](Docs/specs/US-02-logout.md) for realm setup.
 
+## [Unreleased] · 2026-11-28 · Close the AI provider and evaluation work (#149, Bruno de Abreu Lopes)
+
+**Why:** #149 AC-2 needs the independent label review applied. Tiago Teixeira reviewed all 217 labels in the review of PR #235 (22 November 2026) and asked for three changes. With routing done (#81, #76) and SC3/SC5 measured (#234), every acceptance criterion of #149 now has its evidence. Spec: [`Docs/specs/149-close-ai-evaluation.md`](Docs/specs/149-close-ai-evaluation.md).
+
+### Changed
+- Reviewed labels in the evaluation package: H007 minimum priority `Medium` → `High` (tag `plain` → `urgent`), H037 `Medium` → `Low`, and the development case T015 `High` → `Medium` (tag `urgent` → `plain`). `label-review/labels.md` and both keyword baselines were regenerated. On the holdout, the baseline still misses 26 urgent cases, now of 30, and has 1 ceiling failure instead of 2.
+- The runs of 19 to 21 November keep their files. Their `--verify` now fails by design, because the cases files changed, and passes at `6bb71f7`.
+- Dated notes in the evaluation README (new *Label review* log), the label-review guide, `responsible-ai.md`, ADR-005 *Acceptance evidence* (status unchanged), the local AI decisions and guide K2.
+
+### Added
+- `runs/2026-11-28-label-review/`: the committed predictions re-scored with the reviewed labels, without running the model again, plus a manifest with the figures before and after. The #224 test run is unchanged. The holdout runs (v4 once, v8 three times) now miss **3 of 30** urgent cases (H007, which both prompts rated `Medium`, plus H046 and H060), and every run still fails. `label_review.py --verify-rescore` recomputes every re-scored report. The scorer's `dataset_labels` now says the labels are reviewed by one teammate.
+
+### Known limits
+- v8 was tuned on T015's old label. A diagnostic run of v8 on the development split was stopped by the session for lack of memory after 29 of 48 cases and is not committed. In it, v8 rated T015 `Critical`, a ceiling failure under the reviewed floor, so v8 most likely no longer passes its development gate. No prompt was tuned again, and a complete development run is follow-up work.
+- Not part of #149's acceptance criteria, and still open: the human review of the reasons, the one-hour SC3 cohort, a way to meet SC3 on the laptop, and the privacy review before any real data.
+
 ## [Unreleased] · 2026-11-28 · Field team sees routed requests (US-31, #78, Bruno de Abreu Lopes)
 
 **Why:** a request routed to a team (US-29) must reach the phones of that team's members (US-31, ≤ 5 s). Spec: [`Docs/specs/US-31-field-team-tasks.md`](Docs/specs/US-31-field-team-tasks.md).
