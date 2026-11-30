@@ -9,9 +9,9 @@ output. The reviewer's guide is label-review/README.md.
 
     python -I label_review.py --verify-rescore  # the re-score of #149 AC-2 (runs/2026-11-28-label-review)
 
---verify-rescore checks that the labels and tags the review changed are the cases files' ones, and that each
-re-scored report is what the scorer gives on the committed predictions. Like run_ollama.py --verify, it fails by
-design once the cases files change again; --check does not depend on it.
+--verify-rescore checks that the labels and tags the review changed are the cases files' ones (each change records
+its tags, changed or not), and that each re-scored report is what the scorer gives on the committed predictions. Like
+run_ollama.py --verify, it fails by design once the cases files change again; --check does not depend on it.
 
 Standard library only.
 """
@@ -113,7 +113,8 @@ def figures(report: dict) -> dict:
 def rescore_problems(manifest: dict, cases: list[dict]) -> list[str]:
     """What does not hold in the re-score manifest (#149 AC-2): the reviewed labels are the cases files' labels, and
     each re-scored report is what the scorer gives today on the committed predictions, which are unchanged."""
-    sys.path.insert(0, str(HERE))  # python -I leaves the script's folder out of the path
+    if str(HERE) not in sys.path:  # python -I leaves the script's folder out of the path
+        sys.path.insert(0, str(HERE))
     import evaluate
     problems = []
     by_id = {c["id"]: c for c in cases}
@@ -121,7 +122,7 @@ def rescore_problems(manifest: dict, cases: list[dict]) -> list[str]:
         case = by_id.get(change["case"])
         if case is None:
             problems.append(f"{change['case']} is not a case")
-        elif case["expected"][change["field"]] != change["new"] or case.get("tags") != change.get("tags", case.get("tags")):
+        elif case["expected"][change["field"]] != change["new"] or case.get("tags") != change.get("tags"):
             problems.append(f"{change['case']}: the reviewed label or tags are not the case's")
     if any(sha256(HERE / n) != h for n, h in manifest["package_sha256"].items()):
         problems.append("the cases files are not the ones re-scored")
@@ -163,6 +164,9 @@ def main() -> int:
         tampered["label_review"]["changes"][2]["tags"] = ["urgent"]
         check(len(rescore_problems(tampered, cases)) == 4,
               "149 AC-2 a changed figure, label, tag or case in the manifest is caught")
+        untagged = json.loads(json.dumps(manifest))
+        del untagged["label_review"]["changes"][0]["tags"]
+        check(len(rescore_problems(untagged, cases)) == 1, "149 AC-2 a change that does not record its tags is caught")
         return 1 if failures else 0
     TABLE.parent.mkdir(exist_ok=True)
     TABLE.write_text(render(cases), encoding="utf-8", newline="\n")

@@ -23,6 +23,9 @@
         "field": "minimum_priority",
         "old": "Medium",
         "new": "Low",
+        "tags": [
+          "plain"
+        ],
         "comment": "https://github.com/tomasoliveira21/LABDSOF/pull/235#discussion_r4657999574"
       },
       {
