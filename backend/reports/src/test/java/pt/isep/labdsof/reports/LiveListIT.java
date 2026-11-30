@@ -261,4 +261,67 @@ class LiveListIT extends IntegrationTest {
   void badToken(String token) throws Exception {
     assertThat(get(path(), token).statusCode()).isEqualTo(401);
   }
+
+  @Test
+  @DisplayName("US-27 AC-1 each request on the list carries its map point, category and priority")
+  void mapPoint() throws Exception {
+    var id = submit("Friend fainted near the bar");
+    // Submitted a minute ago: only the PATCH, not the 30 s window for new requests, can list it again
+    var minuteAgo = Instant.now().minusSeconds(60);
+    setTimes(id, "submitted_at", minuteAgo);
+    setTimes(id, "updated_at", minuteAgo);
+    var first = poll(null);
+    Map<String, Object> location = JsonPath.read(first, "$.items[0].location");
+    assertThat(location).containsExactlyInAnyOrderEntriesOf(Map.of("mapVersion", 3, "x", 0.42, "y", 0.77));
+    // Not triaged yet: on the map at its point, without a category or a priority (spec US-27 D1)
+    assertThat(JsonPath.<Object>read(first, "$.items[0].category")).isNull();
+    assertThat(JsonPath.<Object>read(first, "$.items[0].priority")).isNull();
+
+    var changed = patch(path() + "/" + id, JWKS.valid(operator),
+        "{\"category\":\"Health\",\"priority\":\"High\"}");
+    assertThat(changed.statusCode()).as(changed.body()).isEqualTo(200);
+
+    var next = poll(JsonPath.read(first, "$.serverTime"));
+    assertThat(ids(next)).containsExactly(id);
+    assertThat(JsonPath.<String>read(next, "$.items[0].category")).isEqualTo("Health");
+    assertThat(JsonPath.<String>read(next, "$.items[0].priority")).isEqualTo("High");
+    assertThat(JsonPath.<Map<String, Object>>read(next, "$.items[0].location")).isEqualTo(location);
+  }
+
+  String submitAt(int mapVersion, double x, double y) throws Exception {
+    var created = post(path(), JWKS.valid(participant), """
+        {"clientRequestId":"%s","location":{"mapVersion":%d,"x":%s,"y":%s},"description":"here"}
+        """.formatted(UUID.randomUUID(), mapVersion, x, y));
+    assertThat(created.statusCode()).as(created.body()).isEqualTo(201);
+    return JsonPath.read(created.body(), "$.id");
+  }
+
+  @Test
+  @DisplayName("US-27 AC-1 requests placed on different map versions keep their own version")
+  void ownMapVersion() throws Exception {
+    var older = submitAt(1, 0.5, 0.25);
+    var edge = submitAt(2, 0.0, 1.0);
+    // Distinct arrival times, so the order does not depend on a coarse clock
+    setTimes(older, "submitted_at", Instant.now().minusSeconds(5));
+
+    var body = poll(null);
+    assertThat(ids(body)).containsExactly(older, edge);
+    // Each point stays on the version it names, never moved to the latest (spec US-27 D3, ADR-007)
+    assertThat(JsonPath.<Map<String, Object>>read(body, "$.items[0].location"))
+        .containsExactlyInAnyOrderEntriesOf(Map.of("mapVersion", 1, "x", 0.5, "y", 0.25));
+    Map<String, Object> onEdge = JsonPath.read(body, "$.items[1].location");
+    assertThat(onEdge).containsEntry("mapVersion", 2);
+    assertThat(((Number) onEdge.get("x")).doubleValue()).isZero();
+    assertThat(((Number) onEdge.get("y")).doubleValue()).isEqualTo(1.0);
+  }
+
+  @Test
+  @DisplayName("US-27 AC-1 a status parameter does not filter the list")
+  void noStatusFilter() throws Exception {
+    var id = submit("help");
+    // No status filter in the contract (spec US-27 D2): a client that sends one still gets the whole list
+    var response = get(path() + "?status=Closed", JWKS.valid(operator));
+    assertThat(response.statusCode()).isEqualTo(200);
+    assertThat(ids(response.body())).containsExactly(id);
+  }
 }
