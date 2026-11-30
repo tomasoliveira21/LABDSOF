@@ -32,8 +32,8 @@ import pt.isep.labdsof.reports.domain.TriageState;
 /**
  * Use cases on help requests: submit (persistence and outbox), read one (#194), the live list (US-26), the control
  * room's triage decisions (US-35), the acknowledge and the change history (US-28), the close (US-30), the field
- * team's tasks (US-31). The control room's reads and decisions answer the default team, derived from the current copy
- * of the event's teams (spec US-34 AC-2, D4).
+ * team's tasks (US-31) and their acceptance (US-32). The control room's reads and decisions answer the default team,
+ * derived from the current copy of the event's teams (spec US-34 AC-2, D4).
  */
 @Service
 public class HelpRequestService {
@@ -277,6 +277,40 @@ public class HelpRequestService {
       throw new ForbiddenException();
     }
     return fieldTasks.live(eventId, access.respondingTeamIds());
+  }
+
+  /**
+   * A member of the task's team accepts it and its request goes on the way, recorded as the member's change (US-32 D1
+   * to D4). Only HelpRequests.Respond (403); a task of none of the caller's responding teams, or a non-member, gets
+   * 404. The request is locked, as every change of it and of its task, and the task read again under the lock, so of
+   * two members accepting at once the second gets 409. The caller's own acceptance again writes nothing.
+   */
+  @Transactional
+  public FieldTask accept(UUID eventId, Actor actor, UUID taskId) {
+    var access = access(eventId, actor.userId());
+    if (!access.has(Permission.HELP_REQUESTS_RESPOND)) {
+      audit.refused(actor.userId(), eventId, clock.instant(), Refusal.MISSING_PERMISSION);
+      throw new ForbiddenException();
+    }
+    var listed = fieldTasks.findTask(eventId, taskId).filter(t -> access.respondingTeamIds().contains(t.teamId()))
+        .orElseThrow(() -> {
+          audit.refused(actor.userId(), eventId, clock.instant(), Refusal.NOT_VISIBLE);
+          return new NotFoundException();
+        });
+    var request = helpRequests.findForUpdate(eventId, listed.request().id()).orElseThrow();
+    var task = fieldTasks.findTask(eventId, taskId).orElseThrow();
+    var now = clock.instant();
+    var accepted = task.accept(actor.userId(), now);
+    if (accepted == task) {
+      return task;
+    }
+    var decision = request.putOnTheWay(now);
+    helpRequests.saveDecision(decision.request(), actor, decision.changes());
+    fieldTasks.accept(eventId, taskId, actor.userId(), accepted.updatedAt());
+    log.info("Task {} accepted, request {}: {} -> {}", taskId, request.id(), request.status(),
+        decision.request().status());
+    return new FieldTask(accepted.id(), accepted.teamId(), accepted.status(), accepted.acceptedBy(),
+        accepted.dispatchedAt(), accepted.updatedAt(), decision.request());
   }
 
   /** Every recorded change of a request of the event, oldest first; only HelpRequests.Triage (US-28 D4, D7). */

@@ -653,4 +653,32 @@ class HelpRequestTest {
     var changed = withTriage(SUGGESTED).change(Category.Safety, null, LATER).request();
     assertThat(changed.effectiveCategory()).isEqualTo(Category.Safety);
   }
+
+  // US-32: accept (spec US-32 D3)
+
+  @ParameterizedTest
+  @ValueSource(strings = {"Submitted", "Seen"})
+  @DisplayName("US-32 AC-1 a Submitted or Seen request goes on the way, recorded as a status change")
+  void putOnTheWay(String status) {
+    var request = withStatus(HelpRequestStatus.valueOf(status)).withTriage(SUGGESTED, NOW.plusSeconds(4));
+
+    var decision = request.putOnTheWay(LATER);
+
+    var onTheWay = decision.request();
+    assertThat(onTheWay.status()).isEqualTo(HelpRequestStatus.OnTheWay);
+    assertThat(onTheWay.version()).isEqualTo(request.version() + 1);
+    assertThat(onTheWay.updatedAt()).isEqualTo(LATER.truncatedTo(java.time.temporal.ChronoUnit.MICROS));
+    assertThat(onTheWay).usingRecursiveComparison().ignoringFields("status", "updatedAt", "version")
+        .isEqualTo(request);
+    assertThat(decision.changes()).containsExactly(new HelpRequestChange("status", status, "OnTheWay"));
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = {"OnTheWay", "Resolved", "Closed"})
+  @DisplayName("US-32 AC-2 only a Submitted or Seen request can go on the way")
+  void putOnTheWayOnlyBeforeIt(String status) {
+    var request = withStatus(HelpRequestStatus.valueOf(status));
+    assertThatThrownBy(() -> request.putOnTheWay(LATER)).isInstanceOf(RequestConflictException.class)
+        .hasMessage("The request can no longer be accepted");
+  }
 }

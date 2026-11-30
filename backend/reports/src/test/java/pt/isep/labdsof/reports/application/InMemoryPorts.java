@@ -33,8 +33,15 @@ class InMemoryPorts implements HelpRequests, FieldTasks, LocalCopies, Outbox, Pr
   final List<Decision> decisions = new ArrayList<>();
   final List<Task> tasks = new ArrayList<>();
 
-  /** One field task, in the order dispatched (US-29 D4). */
-  record Task(UUID id, UUID eventId, UUID requestId, UUID teamId, String status, Instant at) {}
+  /** One field task, in the order dispatched (US-29 D4); {@code at} is its last change. */
+  record Task(UUID id, UUID eventId, UUID requestId, UUID teamId, String status, String acceptedBy,
+      Instant dispatchedAt, Instant at) {
+
+    /** A task nobody accepted, last changed when dispatched or ended at {@code at}. */
+    Task(UUID id, UUID eventId, UUID requestId, UUID teamId, String status, Instant at) {
+      this(id, eventId, requestId, teamId, status, null, at, at);
+    }
+  }
 
   /** One member decision saved through {@link #saveDecision}. */
   record Decision(UUID requestId, Actor actor, Instant changedAt, List<HelpRequestChange> changes) {}
@@ -145,16 +152,35 @@ class InMemoryPorts implements HelpRequests, FieldTasks, LocalCopies, Outbox, Pr
   @Override
   public void cancelLive(UUID eventId, UUID requestId, Instant at) {
     tasks.replaceAll(t -> t.eventId().equals(eventId) && t.requestId().equals(requestId) && live(t)
-        ? new Task(t.id(), t.eventId(), t.requestId(), t.teamId(), "Cancelled", at) : t);
+        ? new Task(t.id(), t.eventId(), t.requestId(), t.teamId(), "Cancelled", t.acceptedBy(), t.dispatchedAt(), at)
+        : t);
   }
 
   /** In the order dispatched; an Open task's last change is its dispatch (US-31 D2). */
   @Override
   public List<FieldTask> live(UUID eventId, Collection<UUID> teamIds) {
     return tasks.stream().filter(t -> t.eventId().equals(eventId) && teamIds.contains(t.teamId()) && live(t))
-        .map(t -> new FieldTask(t.id(), t.teamId(), FieldTask.Status.valueOf(t.status()), null, t.at(), t.at(),
-            requests.get(t.requestId())))
-        .toList();
+        .map(this::fieldTask).toList();
+  }
+
+  @Override
+  public Optional<FieldTask> findTask(UUID eventId, UUID taskId) {
+    return tasks.stream().filter(t -> t.eventId().equals(eventId) && t.id().equals(taskId)).findFirst()
+        .map(this::fieldTask);
+  }
+
+  /** As the adapter: only an Open task, so an acceptance is never overwritten (US-32 D4). */
+  @Override
+  public void accept(UUID eventId, UUID taskId, String userId, Instant at) {
+    var task = tasks.stream().filter(t -> t.eventId().equals(eventId) && t.id().equals(taskId)).findFirst()
+        .filter(t -> t.status().equals("Open")).orElseThrow(() -> new IllegalStateException("task not open"));
+    tasks.set(tasks.indexOf(task), new Task(task.id(), eventId, task.requestId(), task.teamId(), "Accepted", userId,
+        task.dispatchedAt(), at));
+  }
+
+  private FieldTask fieldTask(Task t) {
+    return new FieldTask(t.id(), t.teamId(), FieldTask.Status.valueOf(t.status()), t.acceptedBy(), t.dispatchedAt(),
+        t.at(), requests.get(t.requestId()));
   }
 
   private static boolean live(Task task) {

@@ -39,8 +39,8 @@ D1 and D3 are marked *Proposed, for the owner's review*: the documents leave the
 | # | Feature | Tests |
 |---|---|---|
 | F1 | Domain: `FieldTask.accept` (D2), `HelpRequest.putOnTheWay` (D3) | `FieldTaskTest`, `HelpRequestTest` |
-| F2 | Application: `HelpRequestService.accept` with `FieldTasks.find` and `FieldTasks.accept` (D1 to D5) | `HelpRequestServiceTest` |
-| F3 | Out adapter: `JdbcFieldTasks.find` and `accept` (D2, D4) | `AcceptFieldTaskIT` |
+| F2 | Application: `HelpRequestService.accept` with `FieldTasks.findTask` and `FieldTasks.accept` (D1 to D5) | `HelpRequestServiceTest` |
+| F3 | Out adapter: `JdbcFieldTasks.findTask` and `accept` (D2, D4) | `AcceptFieldTaskIT` |
 | F4 | In adapter: the endpoint, the contract marked implemented (D1, D2); a smoke check through the gateway | `AcceptFieldTaskIT`, `ContractIT` |
 | F5 | Documentation | `DocumentationIT` |
 
