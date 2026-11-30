@@ -65,4 +65,23 @@ D1 and D3 are marked *Proposed, for the owner's review*: the documents leave the
 
 ## 6. Handoff
 
-_Filled as the work goes on._
+**30 November 2026**, in an unattended run asked for by the story's owner, who left the decisions marked *Proposed* for review (§3).
+
+- Baseline on `feature/78-field-team-tasks` (`e00f2ee`, the head of #261): `mvn -B -ntp -f backend/reports/pom.xml verify` green: 186 unit tests, 276 integration tests, JaCoCo 98.3 % lines and 96.4 % branches, PIT 267 of 267 mutations killed.
+- Built test first, feature by feature (§4). Red before green: the domain and service tests did not compile before `FieldTask.accept`, `HelpRequest.putOnTheWay`, `FieldTasks.findTask`/`accept` and `HelpRequestService.accept` existed; `AcceptFieldTaskIT` failed on 9 of its 15 tests with the service but without the endpoint (the six `401` cases already passed, as the security filter runs first); `DocumentationIT` could not pass before the changelog and the API outline had the story.
+- **G8 independent review** (`code-review` at `high` on `e00f2ee...HEAD`), 5 findings:
+  - (1) *important, kept and marked proposed:* decision 6 of 15 November 2026 records `Seen → OnTheWay`, and accepting a request routed without an acknowledge goes `Submitted → OnTheWay`. The same record says routing keeps the status, so the two together leave this case open; D3 now weighs the options and marks the transition *Proposed, for the team's review* (a line in the next meeting record if the team accepts it).
+  - (2) *nit, fixed:* a request or task gone while the lock was awaited (a cascade from the request) answered `500`; it is now the `404` of any missing request. Not covered by a test: it needs a row deleted while another transaction waits on its lock.
+  - (3) *nit, kept:* `findTask` maps every status, and `FieldTask.Status` has no `Answered`. Only a Verify task is ever answered (API outline §4), and `findTask` reads `Assist` tasks only, so an `Assist` row is never `Answered`.
+  - (4) *nit, kept:* a member who left the team gets `404` when they retry their accept; D6 now says so (they no longer list the task either).
+  - (5) *nit, fixed test first:* the adapter's update accepted a task of any purpose; it now requires `Assist`, as the list and the read. `AcceptFieldTaskIT` (`US-32 AC-2 a task routed away or closed cannot be accepted`) failed on the old update for a Verify task.
+- **G6** guard: no blocking finding, no warning. Test census 1407 → 1429.
+- **G1** (after the G8 fixes) `mvn -B -ntp -f backend/reports/pom.xml verify`: 201 unit tests, 292 integration tests, JaCoCo 98.3 % lines and 96.6 % branches (≥ 90 %), PIT 287 of 287 mutations killed on `domain` and `application` (≥ 80 %).
+- **G5** smoke on a fresh stack (`down --volumes`, images rebuilt, `up -d --wait`, every check step of the `ci` job, the observability profile included, `down --volumes`) on `cfeecc6`: 13 of 14 steps pass, with the two new accept checks through the gateway (`401` without a token, `404` for a non-member). The logout step (US-02) fails locally because the gateway image does not build in Docker on this machine (`CorrelationIdTest`: 2 failures inside `docker build`, passing on the host and in CI), so the stack ran an older gateway image without the US-02 check; nothing in this story touches the gateway. The `ci` job runs the same steps on this PR. `smoke.sh` matched `ci.yml`.
+- **G2** `AcceptFieldTaskIT`: real PostgreSQL and RabbitMQ (the Compose images, the production migrations, `setup.sh`); tasks are dispatched by real routes over HTTP, accepted over HTTP (two members at once included), closed over HTTP, and the team deleted through `LocalCopyService`. No database or broker mock.
+- **G3** `AcceptFieldTaskIT`: every bad token → 401; a participant and a control-room member → 403; a member of another team, an EventAdmin outside the team and an unknown task → 404 with the same body; a non-member, a removed member, a member of another event and a valid token without `sub` → 404 with the body of an unknown event; a malformed event or task ID → 400.
+- **G4** `contracts/openapi.yaml`: `acceptFieldTask` implemented, with its `400`; `FieldTask.acceptedBy` described. `ContractIT` passes. No event schema changes.
+- **G7** `CHANGELOG.md`, the API outline (a dated note in §4.1), the security and privacy assessment (the help request's write column), this spec; `DocumentationIT` checks that every test named here exists (at least 20 names, both ACs covered).
+- **Stacked:** the PR's base is `feature/78-field-team-tasks` until #261 is merged; then its base becomes `main` and `main` is merged in.
+- **Pages:** what the phone and the participant's page need is in the PR's hand-off section, for the web app's owner (decision 13).
+- Not done, and not claimed: resolving (US-33), the pages.
