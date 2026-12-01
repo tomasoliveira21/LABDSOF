@@ -66,4 +66,20 @@ D1 and D6 are marked *Proposed, for the owner's review*: the documents leave the
 
 ## 6. Handoff
 
-_Filled in as the work proceeds._
+**30 November 2026**, in a session with the story's owner, who asked for the recommended options to be taken and left marked *Proposed* for review (§3).
+
+- Baseline on `main` (`382405e`): `mvn -B -ntp -f backend/reports/pom.xml verify` ran 201 unit tests and 297 integration tests, with JaCoCo 98.5 % lines and 96.8 % branches. Three AI timing tests failed under load (`TriageFallbackIT` `aiStopped` and `failingAi`, `TriageIT` `abstention`, an HTTP timeout), so PIT did not run; the two classes passed when run again on the same commit (17 of 17), and nothing in this story touches the triage.
+- Built test first, feature by feature (§4). Red before green: the domain, service and integration tests did not compile before `FieldTask.resolve`, `HelpRequest.resolve`, `FieldTasks.resolve` and `HelpRequestService.resolve` existed; `DocumentationIT` could not pass before the changelog and the API outline had the story. The access rule and the lock of the accept moved into one private method that both use (`lockedTask`), with no change of behaviour (`AcceptFieldTaskIT` unchanged and green).
+- **G8 independent review** (`code-review` at `high` on the branch against `main`), no correctness finding, 3 nits:
+  - (1) *fixed:* the outline, the changelog and D6 promised `404` to a member who left the team; it is `403` when no responding team is left. Now said everywhere.
+  - (2) *fixed in the wording:* the retry of D2 is safe only while the member is still in the team; a member who left after a resolve that succeeded gets `403` or `404` on the retry, while the request is `Resolved` all the same. D2, D6 and the contract say so.
+  - (3) *kept:* D1 and D6 are recorded in the changelog and not in a meeting record; they are proposed for the owner's review, and a line goes into the next meeting record once reviewed, as US-32's.
+- **G6** guard: no blocking finding, no warning. Test census 1434 → 1456.
+- **G1** `mvn -B -ntp -f backend/reports/pom.xml verify`: 216 unit tests, 313 integration tests, JaCoCo 98.5 % lines and 96.9 % branches (≥ 90 %), PIT 302 of 302 mutations killed on `domain` and `application` (≥ 80 %).
+- **G5** smoke on a fresh stack (`down --volumes`, images rebuilt, `up -d --wait`, every check step of the `ci` job, the observability profile included, `down --volumes`) on `9210e27`: 14 of 15 steps pass, with the two new resolve checks through the gateway (`401` without a token, `404` for a non-member). The logout step (US-02) fails locally because the gateway image does not build in Docker on this machine (as for US-32), so the stack ran an older gateway image without the US-02 check; nothing in this story touches the gateway. The `ci` job runs the same steps on this PR. `smoke.sh` matched `ci.yml`.
+- **G2** `ResolveFieldTaskIT`: real PostgreSQL and RabbitMQ (the Compose images, the production migrations, `setup.sh`); tasks are dispatched by real routes, accepted and resolved over HTTP, closed over HTTP (a resolve and a close at once included), and the team deleted through `LocalCopyService`. No database or broker mock.
+- **G3** `ResolveFieldTaskIT`: every bad token → 401; a participant and a control-room member → 403; a member of another team, an EventAdmin outside the team, a member moved to another team and an unknown task → 404 with the same body; a non-member, a removed member, a member of another event and a valid token without `sub` → 404 with the body of an unknown event; a malformed event or task ID → 400.
+- **G4** `contracts/openapi.yaml`: `resolveFieldTask` implemented, with its `400`. `ContractIT` passes. No event schema changes.
+- **G7** `CHANGELOG.md`, the API outline (a dated note in §4.1), the security and privacy assessment (the help request's write column), this spec; `DocumentationIT` checks that every test named here exists (at least 20 names).
+- **Pages:** what the phone, the participant's page and the control room need is in the PR's hand-off section, for the web app's owner (decision 13).
+- Not done, and not claimed: *Fix* tasks of community reports (US-53), the pages.
