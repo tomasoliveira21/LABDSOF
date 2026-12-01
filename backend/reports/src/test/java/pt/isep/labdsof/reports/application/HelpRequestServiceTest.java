@@ -1371,8 +1371,10 @@ class HelpRequestServiceTest {
     var requestId = ports.tasks.get(0).requestId();
     at(ACCEPTED.plusSeconds(60)).close(EVENT, actor("miguel"), requestId);
     var decisions = ports.decisions.size();
+    var resolving = at(RESOLVED);
+    var ines = actor("ines");
 
-    assertThatThrownBy(() -> at(RESOLVED).resolve(EVENT, actor("ines"), taskId))
+    assertThatThrownBy(() -> resolving.resolve(EVENT, ines, taskId))
         .isInstanceOf(RequestConflictException.class).hasMessage("The task is no longer open");
     assertThat(ports.find(EVENT, requestId).orElseThrow().status()).isEqualTo(HelpRequestStatus.Closed);
     assertThat(ports.decisions).hasSize(decisions);
@@ -1390,21 +1392,24 @@ class HelpRequestServiceTest {
     var resolving = at(RESOLVED);
     var decisions = ports.decisions.size();
 
-    assertThatThrownBy(() -> resolving.resolve(EVENT, actor("rui"), taskId))
+    var rui = actor("rui");
+    var ines = actor("ines");
+    var unknownTask = UUID.randomUUID();
+    var unknownEvent = UUID.randomUUID();
+
+    assertThatThrownBy(() -> resolving.resolve(EVENT, rui, taskId))
         .isInstanceOf(RequestConflictException.class).hasMessage("Another member accepted this task");
-    for (var user : List.of("ana", "miguel")) {
-      assertThatThrownBy(() -> resolving.resolve(EVENT, actor(user), taskId)).isInstanceOf(ForbiddenException.class);
+    for (var user : List.of(actor("ana"), actor("miguel"))) {
+      assertThatThrownBy(() -> resolving.resolve(EVENT, user, taskId)).isInstanceOf(ForbiddenException.class);
     }
-    for (var user : List.of("guard", "admin", "nobody", "gone")) {
-      assertThatThrownBy(() -> resolving.resolve(EVENT, actor(user), taskId)).isInstanceOf(NotFoundException.class);
+    for (var user : List.of(actor("guard"), actor("admin"), actor("nobody"), actor("gone"))) {
+      assertThatThrownBy(() -> resolving.resolve(EVENT, user, taskId)).isInstanceOf(NotFoundException.class);
     }
-    assertThatThrownBy(() -> resolving.resolve(EVENT, actor("ines"), UUID.randomUUID()))
-        .isInstanceOf(NotFoundException.class);
-    assertThatThrownBy(() -> resolving.resolve(UUID.randomUUID(), actor("ines"), taskId))
-        .isInstanceOf(NotFoundException.class);
+    assertThatThrownBy(() -> resolving.resolve(EVENT, ines, unknownTask)).isInstanceOf(NotFoundException.class);
+    assertThatThrownBy(() -> resolving.resolve(unknownEvent, ines, taskId)).isInstanceOf(NotFoundException.class);
     // D6: moved to another responding team, the member who accepted it gets the 404 of any task not theirs
     ports.upsertIfNewer(new Membership(EVENT, "ines", Role.RegularUser, Status.Active, Set.of(SECURITY), 2));
-    assertThatThrownBy(() -> resolving.resolve(EVENT, actor("ines"), taskId)).isInstanceOf(NotFoundException.class);
+    assertThatThrownBy(() -> resolving.resolve(EVENT, ines, taskId)).isInstanceOf(NotFoundException.class);
     assertThat(ports.tasks).singleElement().extracting(InMemoryPorts.Task::status).isEqualTo("Accepted");
     assertThat(ports.decisions).hasSize(decisions);
     assertThat(refusals).contains(new RefusedAccess("ana", EVENT, RESOLVED, Refusal.MISSING_PERMISSION),

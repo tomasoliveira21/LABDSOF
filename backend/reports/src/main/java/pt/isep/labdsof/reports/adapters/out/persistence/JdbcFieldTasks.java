@@ -21,6 +21,7 @@ import pt.isep.labdsof.reports.domain.FieldTask;
 class JdbcFieldTasks implements FieldTasks {
 
   private static final String EVENT_ID = "eventId";
+  private static final String TASK_ID = "taskId";
 
   /** A help-request task joined to its request, as {@link JdbcHelpRequests#map} reads it; the WHERE follows. */
   private static final String SELECT = "SELECT " + JdbcHelpRequests.COLUMNS + """
@@ -84,7 +85,7 @@ class JdbcFieldTasks implements FieldTasks {
   public Optional<FieldTask> findTask(UUID eventId, UUID taskId) {
     return jdbc.sql(SELECT + "  AND f.id = :taskId")
         .param(EVENT_ID, eventId)
-        .param("taskId", taskId)
+        .param(TASK_ID, taskId)
         .query(JdbcFieldTasks::map)
         .optional();
   }
@@ -96,7 +97,7 @@ class JdbcFieldTasks implements FieldTasks {
         WHERE event_id = :eventId AND id = :taskId AND status = 'Open' AND purpose = 'Assist'
         """)
         .param(EVENT_ID, eventId)
-        .param("taskId", taskId)
+        .param(TASK_ID, taskId)
         .param("userId", userId)
         .param("at", Timestamp.from(at))
         .update();
@@ -114,7 +115,7 @@ class JdbcFieldTasks implements FieldTasks {
           AND purpose = 'Assist'
         """)
         .param(EVENT_ID, eventId)
-        .param("taskId", taskId)
+        .param(TASK_ID, taskId)
         .param("userId", userId)
         .param("at", Timestamp.from(at))
         .update();

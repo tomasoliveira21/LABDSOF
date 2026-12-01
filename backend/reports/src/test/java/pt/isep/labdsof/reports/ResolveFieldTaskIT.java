@@ -208,7 +208,8 @@ class ResolveFieldTaskIT extends IntegrationTest {
         """).param("id", verify).param("event", event).param("request", UUID.fromString(closed))
         .param("team", nursing).param("nurse", nurse).update();
     assertThat(resolve(verify.toString(), JWKS.valid(nurse)).statusCode()).isEqualTo(404);
-    assertThatThrownBy(() -> fieldTasks.resolve(event, verify, nurse, Instant.now()))
+    var now = Instant.now();
+    assertThatThrownBy(() -> fieldTasks.resolve(event, verify, nurse, now))
         .isInstanceOf(IllegalStateException.class);
     assertThat(taskRow(verify.toString())).containsEntry("status", "Accepted");
   }
