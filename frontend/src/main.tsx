@@ -1,7 +1,11 @@
 import { createRoot } from "react-dom/client";
-import Farol from "./App";
-import WebApp from "./session/WebApp";
+import App from "./App";
 import "./styles.css";
 
+const { pathname, search, hash } = window.location;
+if (pathname === "/demo" || pathname === "/demo/") {
+  window.history.replaceState(null, "", "/" + search + hash);
+}
+
 const root = document.getElementById("root");
-if (root) createRoot(root).render(location.pathname === "/demo" ? <Farol /> : <WebApp />);
+if (root) createRoot(root).render(<App />);

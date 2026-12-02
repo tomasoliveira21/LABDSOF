@@ -142,7 +142,15 @@ def main(env_path: str) -> int:
 
     # 2. Happy path: Authorization Code + PKCE (S256) for a seeded participant
     verifier, challenge = pkce_pair()
-    status, location = log_in(base, redirect_uri, "rita@farol.test", password, challenge)
+    session, status, action, page = start_login(base, redirect_uri, challenge)
+    check(status == 200 and 'class="farol-login"' in page and "css/farol.css" in page
+          and "Iniciar sessão" in page and f'href="{web_origin}/"' in page,
+          "web client sees the Portuguese Farol login and a link back to its home page")
+    if not action:
+        print("::error::Keycloak did not offer the login form")
+        return 1
+    status, headers, _ = request(session, action, {"username": "rita@farol.test", "password": password})
+    location = headers.get("Location", "")
     code = urllib.parse.parse_qs(urllib.parse.urlparse(location or "").query).get("code", [None])[0]
     check(status == 302 and bool(code) and location.startswith(redirect_uri),
           "seeded user logs in and is sent back to the web app with a code")

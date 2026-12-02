@@ -59,6 +59,11 @@ export async function apiFetch(path: `/api/v1/${string}`, init: RequestInit = {}
   if (!keycloak.token) throw new Error("No active session");
   const headers = new Headers(init.headers);
   headers.set("Authorization", `Bearer ${keycloak.token}`);
-  if (!headers.has("Accept")) headers.set("Accept", "application/json");
+  if (!headers.has("Accept")) headers.set("Accept", "application/json, application/problem+json");
   return fetch(target, { ...init, headers, credentials: "omit" });
+}
+
+export function diagnosticFetch(path: "/api/v1/status" | `/status/${string}`, signal: AbortSignal) {
+  const target = new URL(path, gateway);
+  return fetch(target, { signal, cache: "no-store", credentials: "omit" });
 }

@@ -321,6 +321,8 @@ services:
     image: farol-keycloak:${VERSION:-dev}
     build:
       context: ./keycloak
+      additional_contexts:
+        farol-assets: ../frontend/public/assets
     command: ["start", "--optimized", "--import-realm"]
     depends_on:
       postgres:

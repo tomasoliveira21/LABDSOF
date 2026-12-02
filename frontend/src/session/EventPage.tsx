@@ -1,54 +1,89 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
+import { Icon } from "../farol/icon";
+import { VenuePresentation } from "../farol/presentation";
 import BusSection from "../transport/BusSection";
+import ControlRoom from "../operations/ControlRoom";
+import EventSetup from "../operations/EventSetup";
+import FieldTeam from "../operations/FieldTeam";
+import TeamAdmin from "../operations/TeamAdmin";
+import VenueMap from "../operations/VenueMap";
+import { eventApi } from "../operations/api";
+import type { EventInfo } from "../operations/types";
+import { Feedback, Loading } from "../operations/ui";
+import { useApi } from "../operations/useApi";
 import HelpRequests from "./HelpRequests";
-import { apiFetch } from "./client";
-import { canOpen } from "./eventPath";
 import { eventStatuses } from "./MembershipList";
 import type { Membership } from "./MembershipList";
+import type { EventView } from "./eventViews";
+import { participantViews } from "./eventViews";
 
-type State = { status: "loading" | "error" | "gone" } | { status: "ready"; event: Membership };
+const headings: Record<EventView, { name: string; instruction: string }> = {
+  map: { name: "Mapa do recinto", instruction: "Localiza entradas, serviços e pontos de apoio." },
+  notices: { name: "Avisos", instruction: "" },
+  transports: { name: "Transportes", instruction: "Consulta os autocarros que passam junto ao recinto." },
+  requests: { name: "Os meus pedidos", instruction: "Acompanha os pedidos enviados à equipa do evento." },
+  venue: { name: "Recinto em 3D", instruction: "Explora a miniatura ilustrativa do recinto." },
+  control: { name: "Sala de controlo", instruction: "Acompanha a fila e encaminha os pedidos do evento." },
+  field: { name: "Equipa no terreno", instruction: "Consulta os pedidos atribuídos e atualiza o seu estado." },
+  teams: { name: "Equipas e membros", instruction: "" },
+  setup: { name: "Configuração", instruction: "" },
+};
 
-/** US-41 D9: an event's page, reached from "Os meus eventos"; its sections are added by their stories. */
-export default function EventPage({ eventId }: { eventId: string }) {
-  const [state, setState] = useState<State>({ status: "loading" });
-  const [attempt, setAttempt] = useState(0);
+export default function EventPage({ membership, view, userId, onView, onEventChange }: {
+  membership: Membership; view: EventView; userId: string; onView: (view: EventView) => void; onEventChange: () => void;
+}) {
+  const { eventId } = membership;
+  const event = useApi<EventInfo>(eventApi(eventId), { waitForProjection: true });
+  const [helpOpen, setHelpOpen] = useState(false);
+  const [sent, setSent] = useState<string>();
+  const heading = headings[view];
 
-  useEffect(() => {
-    const request = new AbortController();
-    async function loadEvent() {
-      try {
-        const response = await apiFetch("/api/v1/me/memberships", { signal: request.signal });
-        if (!response.ok) throw new Error("Membership request failed");
-        const events: Membership[] = await response.json();
-        const event = events.find(candidate => candidate.eventId === eventId);
-        if (!request.signal.aborted) setState(event && canOpen(event) ? { status: "ready", event } : { status: "gone" });
-      } catch {
-        if (!request.signal.aborted) setState({ status: "error" });
-      }
-    }
-    void loadEvent();
-    return () => request.abort();
-  }, [eventId, attempt]);
+  function refresh() {
+    onEventChange();
+    event.refresh();
+  }
 
-  return <section className="member-card event-page" aria-labelledby="event-title">
-    <a href="/" className="event-back">← Os meus eventos</a>
-    {state.status === "loading" && <p role="status">A carregar o evento…</p>}
-    {state.status === "error" && <>
-      <p role="alert">Não foi possível carregar o evento.</p>
-      <button type="button" className="member-primary" onClick={() => {
-        setState({ status: "loading" });
-        setAttempt(value => value + 1);
-      }}>Tentar novamente</button>
-    </>}
-    {state.status === "gone" && <p role="alert">Este evento não está disponível.</p>}
-    {state.status === "ready" && <>
-      <h1 id="event-title">{state.event.eventName ?? "Evento sem detalhes disponíveis"}</h1>
-      <p className="event-status">
-        {(state.event.eventStatus && eventStatuses[state.event.eventStatus]) ?? "Estado indisponível"}
-        {" · "}{state.event.role === "EventAdmin" ? "Administração" : "Participação"}
-      </p>
-      <HelpRequests eventId={eventId} canSubmit={state.event.eventStatus === "Published"}/>
-      <BusSection eventId={eventId}/>
-    </>}
+  if (!event.data) return <section className="member-card">
+    {event.loading && <Loading>A carregar o evento…</Loading>}
+    <Feedback error={event.error} retry={refresh} />
   </section>;
+
+  const canSubmit = event.data.status === "Published";
+  const isAdmin = membership.role === "EventAdmin";
+  return <>
+    <div className="page-header">
+      <div>
+        <div className="breadcrumb"><Icon name="pin" size={14} /> {event.data.name}</div>
+        <h1>{heading.name}</h1>
+        {heading.instruction && <p>{heading.instruction}</p>}
+      </div>
+      {canSubmit && Object.hasOwn(participantViews, view) && <button className="help-cta" type="button"
+        onClick={() => {setSent(undefined); setHelpOpen(true);}}><Icon name="cross" size={21} /> Pedir ajuda</button>}
+    </div>
+    {sent && view === "requests" && <div className="notification" role="status"><Icon name="check" size={19} />
+      <span>Pedido enviado. Referência <code>{sent}</code>.</span>
+      <button type="button" aria-label="Fechar confirmação" onClick={() => setSent(undefined)}><Icon name="x" size={18} /></button>
+    </div>}
+    {view === "map" && <VenueMap eventId={eventId} onVenue={() => onView("venue")} />}
+    {view === "transports" && <BusSection eventId={eventId} />}
+    {view === "notices" && <div className="information-list">
+      <article><span className="information-icon"><Icon name="bell" /></span><div>
+        <h2>Avisos indisponíveis</h2><p>A publicação de avisos ainda não está disponível na aplicação.</p>
+      </div></article>
+    </div>}
+    {view === "venue" && <section className="venue-page"><VenuePresentation /></section>}
+    {view === "control" && <ControlRoom eventId={eventId} />}
+    {view === "field" && <FieldTeam eventId={eventId} userId={userId} />}
+    {view === "teams" && <TeamAdmin eventId={eventId} editable={isAdmin && ["Draft", "Published"].includes(event.data.status)} />}
+    {view === "setup" && <div className="member-card">
+      <small>{eventStatuses[event.data.status]} · {event.data.organiserName}</small>
+      <EventSetup event={event.data} isAdmin={isAdmin} onRefresh={refresh} />
+    </div>}
+    <HelpRequests eventId={eventId} canSubmit={canSubmit} open={helpOpen} showList={view === "requests"}
+      onClose={() => setHelpOpen(false)} onSent={id => {
+        setSent(id);
+        setHelpOpen(false);
+        onView("requests");
+      }} />
+  </>;
 }

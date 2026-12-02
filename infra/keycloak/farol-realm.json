@@ -1,6 +1,10 @@
 {
   "realm": "farol",
   "displayName": "Farol",
+  "loginTheme": "farol",
+  "internationalizationEnabled": true,
+  "supportedLocales": ["pt"],
+  "defaultLocale": "pt",
   "enabled": true,
   "sslRequired": "external",
   "registrationAllowed": false,
