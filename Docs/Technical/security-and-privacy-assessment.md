@@ -1,7 +1,7 @@
 # Security and Privacy Assessment
 
 > LABDSOF 2026/27 · Sprint A · Assignment §7.1.2 (deliverable 9: *initial threat model, sensitive data, access-control requirements, data-minimisation measures, retention considerations*), §6.4, §6.6 and §11
-> **Guide item:** E5. **Status (25 October 2026):** first version, **to review with the team**. **Updated 29 October 2026** (#159): retention and backups (§7) follow the values the team decided for NFR-13 and NFR-19. **Retention and consent confirmed by the team on 26 October 2026** ([NFRs §5](../Product/non-functional-requirements.md#5-validated-with-the-team-on-26-october-2026)). **Updated 31 October 2026** (#162): ADR-005 and ADR-012 accepted, K1 chose a local model, and the Sprint A skeleton is assessed in §9.1. **Updated 15 November 2026** ([meeting of 15 November 2026](../Meetings/2026-11-15-sprint-a-review-and-sprint-b-planning.md)): the help-request text is required and is the only input to the AI (the participant no longer chooses a category), `Theft` is replaced by `Infrastructure`, T4 is decided (ADR-006), and the demo runs only on the laptop (§9). **Updated 22 November 2026** (#75, [record of 22 November 2026](../Meetings/2026-11-22-help-request-history-names.md)): where Reports keeps display names (§3, M-7) and what account deletion does not remove yet (§7, §12). Controls that are already decided link to their ADR or NFR; every new control or number is marked **[PROPOSED]**. Apart from the Sprint A skeleton (§9.1), nothing is implemented yet, so this assesses the design, and §11 names the test that will prove each control. The threat model is updated with the implementation in Sprint C (assignment §7.3.2, item 6).
+> **Guide item:** E5. **Status (25 October 2026):** first version, **to review with the team**. **Updated 29 October 2026** (#159): retention and backups (§7) follow the values the team decided for NFR-13 and NFR-19. **Retention and consent confirmed by the team on 26 October 2026** ([NFRs §5](../Product/non-functional-requirements.md#5-validated-with-the-team-on-26-october-2026)). **Updated 31 October 2026** (#162): ADR-005 and ADR-012 accepted, K1 chose a local model, and the Sprint A skeleton is assessed in §9.1. **Updated 15 November 2026** ([meeting of 15 November 2026](../Meetings/2026-11-15-sprint-a-review-and-sprint-b-planning.md)): the help-request text is required and is the only input to the AI (the participant no longer chooses a category), `Theft` is replaced by `Infrastructure`, T4 is decided (ADR-006), and the demo runs only on the laptop (§9). **Updated 22 November 2026** (#75, [record of 22 November 2026](../Meetings/2026-11-22-help-request-history-names.md)): where Reports keeps display names (§3, M-7) and what account deletion does not remove yet (§7, §12). **Updated 2 December 2026** (#147): the privacy review before real data (§8.6) does not clear real data. Controls that are already decided link to their ADR or NFR; every new control or number is marked **[PROPOSED]**. Apart from the Sprint A skeleton (§9.1), nothing is implemented yet, so this assesses the design, and §11 names the test that will prove each control. The threat model is updated with the implementation in Sprint C (assignment §7.3.2, item 6).
 > **Sources:** [`architecture.md`](architecture.md), [`domain-model.md`](domain-model.md), [ADR-003](adr/0003-database-and-data-ownership.md), [ADR-004](adr/0004-service-communication.md), [ADR-005](adr/0005-ai-triage-provider-and-evaluation.md), [ADR-006](adr/0006-identity-and-access.md), [ADR-007](adr/0007-venue-map-representation.md), [ADR-011](adr/0011-deployment-and-infrastructure.md), [ADR-012](adr/0012-observability.md), [ADR-013](adr/0013-api-gateway.md), [`features.md`](../Product/features.md), the [non-functional requirements](../Product/non-functional-requirements.md), [`local-delivery.md`](local-delivery.md), the [local observability plan](plans/local-observability.md), the [API outline](api-outline.md) (#123, merged on 26 October 2026 in #124) and the [Responsible AI assessment](../Research/architecture-investigation/responsible-ai.md).
 
 ## Summary
@@ -10,7 +10,7 @@
 - **The top risk is one event, or one participant, reading another's data** (SC8). The cross-event controls are decided (ADR-003, ADR-006). This assessment adds the check *inside* an event, with its test (T6).
 - **Three findings need a change before the features that depend on them are built:** the FarolAdmin bootstrap trusts an unverified e-mail (T4; decided on 15 November 2026), phones cannot log in to the local demo safely over plain HTTP (§9; the demo runs only on the laptop since 15 November 2026), and the triage message carries the help-request text through RabbitMQ (T11).
 - **Retention, decided (NFR-13, NFR-19):** help-request content is deleted 30 days after the event closes, and only anonymous statistics stay. Container logs rotate at 10 MiB × 2 files, metrics are kept 1 day and no traces are stored. The six databases are dumped before every demo and every update, and each dump is kept at most 30 days.
-- **The MVP uses only test accounts and synthetic data** (assignment §11). A real deployment would also need a DPIA and data-processing agreements with the organisers and with any hosted AI provider (§12).
+- **The MVP uses only test accounts and synthetic data** (assignment §11). A real deployment would also need a DPIA and data-processing agreements with the organisers and with any hosted AI provider (§12). Real data is not cleared: §8.6 lists what must be true first (2 December 2026).
 
 ## 1. Scope and method
 
@@ -255,6 +255,25 @@ The gate of ADR-005, item 5, written as a checklist **[PROPOSED]**. All of it mu
 - [ ] The provider is named in the privacy notice (§8.4).
 
 A local model (Ollama) avoids the transfer altogether; this is one reason K1 chose it (27 October 2026, NFR-20), so this checklist applies only if the hosted alternative is resumed.
+
+### 8.6 Privacy review before real data
+
+*2 December 2026, António Guerra, owner of this assessment ([#147](https://github.com/tomasoliveira21/LABDSOF/issues/147)).* Decision 5 of [ADR-005](adr/0005-ai-triage-provider-and-evaluation.md) keeps the AI on synthetic data until this assessment reviews the data flow. **Result: real data is not cleared.** Farol stays on test accounts and synthetic data (M-13) for the whole course.
+
+Checked in the code on the same day:
+
+- Reports sends the AI only the description (`OllamaTriageModel`). The model runs in the `ai` container of Compose, with no published port and `OLLAMA_NO_CLOUD` set, so the text does not leave the laptop (NFR-20).
+- The triage message carries only `requestId` (`TriageListener`, M-5), so no help-request text goes through RabbitMQ.
+
+Before any real person's data enters Farol, all of this must be true:
+
+1. A data-protection impact assessment (GDPR art. 35) is done, with the rest of what §12 lists for a real deployment: data-processing agreements with each organiser, a published privacy notice and a contact for data requests.
+2. The consent records of §8.3 and §8.4 are built (US-03, US-12). No service stores them yet.
+3. The redaction of M-4 is built: phone numbers, e-mail addresses and document numbers are replaced before the AI call. It is not built yet.
+4. The retention clean-up jobs of §7 run (finding 13). No job deletes help requests yet.
+5. If the hosted AI alternative is resumed, every item of §8.5 is true.
+
+**Phones over HTTPS:** not needed while the demo runs only on the laptop, on `localhost` (finding 2, 15 November 2026). If phones join the demo (the phone's location, Sprint C), the gateway, Keycloak's login pages and the web container are served only over HTTPS first (§9).
 
 ## 9. The local demo environment
 
