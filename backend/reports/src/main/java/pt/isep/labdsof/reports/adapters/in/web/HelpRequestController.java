@@ -49,7 +49,7 @@ import pt.isep.labdsof.reports.domain.TriageState;
 
 /**
  * Help requests, the control room's triage decisions, acknowledge, route, close and history, the field team's tasks and
- * their acceptance, and the triage status (API outline §4, contracts/openapi.yaml). The caller is always the token's
+ * their acceptance and resolve, and the triage status (API outline §4, contracts/openapi.yaml). The caller is always the token's
  * sub.
  */
 @RestController
@@ -224,6 +224,12 @@ class HelpRequestController {
   @PostMapping(value = "/field-tasks/{taskId}/accept", produces = "application/json")
   FieldTaskView accept(@PathVariable UUID eventId, @PathVariable UUID taskId, @AuthenticationPrincipal Jwt jwt) {
     return fieldTask(service.accept(eventId, actor(jwt), taskId));
+  }
+
+  /** The member who accepted the task resolves it, and its request (US-33 AC-1, spec D1 to D3). */
+  @PostMapping(value = "/field-tasks/{taskId}/resolve", produces = "application/json")
+  FieldTaskView resolve(@PathVariable UUID eventId, @PathVariable UUID taskId, @AuthenticationPrincipal Jwt jwt) {
+    return fieldTask(service.resolve(eventId, actor(jwt), taskId));
   }
 
   private static FieldTaskView fieldTask(FieldTask task) {

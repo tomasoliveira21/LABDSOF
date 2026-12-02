@@ -25,6 +25,19 @@ All notable changes to the repository documentation. Format based on [Keep a Cha
 ### Changed
 - Dated notes in ADR-005 and the AI provider plan link to §8.6. The status of ADR-005 is not changed.
 
+## [Unreleased] · 2026-11-30 · Mark a request resolved (US-33, #80, Bruno de Abreu Lopes)
+
+**Why:** once a member is on the way (US-32), they must say when the help is given, so the control room and the participant know it is over (US-33). Spec: [`Docs/specs/US-33-resolve-field-task.md`](Docs/specs/US-33-resolve-field-task.md).
+
+### Added
+- `POST /api/v1/events/{eventId}/field-tasks/{taskId}/resolve` (`HelpRequests.Respond`, a task of one of the caller's own responding teams, accepted by the caller): the task becomes `Resolved` and its help request goes `OnTheWay` → `Resolved`, recorded as the member's `status` history entry; the control room's and the participant's next poll show it, and the task leaves the team's list. `409` when the task is not accepted yet, was accepted by another member, or was cancelled; a retry of one's own resolve answers `200` and writes nothing. A resolve racing a close or the team's deletion comes out in one order, under the request's lock.
+- `ResolveFieldTaskIT`, and two smoke checks of the resolve through the gateway.
+- Review of PR #265: once the control room closes the request, a retry of the resolve is `409` *The task is no longer open* instead of `200` with the request's description and map point (spec D2).
+
+### Changed
+- `contracts/openapi.yaml`: `resolveFieldTask` implemented, with its `400`. Dated note in the API outline §4.1; the write column of the help request in the security and privacy assessment names the resolve.
+- *Proposed, for the owner's review* (spec D1, D6): another member's task is `409`, not `403`; a member who left the team can no longer resolve the task they accepted (`404`, or `403` when no responding team is left), and the control room closes the request instead.
+
 ## [Unreleased] · 2026-11-30 · Accept a request (US-32, #79, Bruno de Abreu Lopes)
 
 **Why:** once a request reaches a field team's phones (US-31), one member must take it, so the control room and the participant know someone is on the way (US-32). Spec: [`Docs/specs/US-32-accept-field-task.md`](Docs/specs/US-32-accept-field-task.md).
