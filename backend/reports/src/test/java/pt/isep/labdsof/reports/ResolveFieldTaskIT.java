@@ -239,7 +239,7 @@ class ResolveFieldTaskIT extends IntegrationTest {
   }
 
   @Test
-  @DisplayName("US-33 AC-1 once resolved, a route is refused, a close is allowed and the team's deletion changes nothing")
+  @DisplayName("US-33 AC-1 once resolved, a route is refused, a close is allowed and ends the retry, and the team's deletion changes nothing")
   void afterResolve() throws Exception {
     var closed = accepted();
     var kept = accepted();
@@ -253,6 +253,11 @@ class ResolveFieldTaskIT extends IntegrationTest {
     assertThat(taskRow(task(closed))).containsEntry("status", "Resolved");
     assertThat(statusHistory(closed)).last().satisfies(e -> assertThat(e).containsEntry("oldValue", "Resolved")
         .containsEntry("newValue", "Closed"));
+    // A retry once closed no longer answers the description and the point (review of PR #265, privacy)
+    var retry = resolve(task(closed), JWKS.valid(nurse));
+    assertThat(retry.statusCode()).isEqualTo(409);
+    assertThat(JsonPath.<String>read(retry.body(), "$.detail")).isEqualTo("The task is no longer open");
+    assertThat(retry.body()).doesNotContain("description", "location");
 
     localCopies.apply(UUID.randomUUID(), RouteRequestIT.team(nursing, event, "Nursing", Category.Health, true, 2,
         Permission.HELP_REQUESTS_RESPOND));

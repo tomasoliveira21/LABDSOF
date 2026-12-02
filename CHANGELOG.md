@@ -19,6 +19,7 @@ All notable changes to the repository documentation. Format based on [Keep a Cha
 ### Added
 - `POST /api/v1/events/{eventId}/field-tasks/{taskId}/resolve` (`HelpRequests.Respond`, a task of one of the caller's own responding teams, accepted by the caller): the task becomes `Resolved` and its help request goes `OnTheWay` → `Resolved`, recorded as the member's `status` history entry; the control room's and the participant's next poll show it, and the task leaves the team's list. `409` when the task is not accepted yet, was accepted by another member, or was cancelled; a retry of one's own resolve answers `200` and writes nothing. A resolve racing a close or the team's deletion comes out in one order, under the request's lock.
 - `ResolveFieldTaskIT`, and two smoke checks of the resolve through the gateway.
+- Review of PR #265: once the control room closes the request, a retry of the resolve is `409` *The task is no longer open* instead of `200` with the request's description and map point (spec D2).
 
 ### Changed
 - `contracts/openapi.yaml`: `resolveFieldTask` implemented, with its `400`. Dated note in the API outline §4.1; the write column of the help request in the security and privacy assessment names the resolve.

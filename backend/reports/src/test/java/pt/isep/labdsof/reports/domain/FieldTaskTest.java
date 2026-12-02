@@ -81,8 +81,18 @@ class FieldTaskTest {
   @Test
   @DisplayName("US-33 AC-1 resolving again is a retry")
   void resolveRetry() {
-    var resolved = task(FieldTask.Status.Resolved, "ines");
+    var resolved = task(FieldTask.Status.Resolved, "ines").withRequest(HelpRequestTest.withStatus(
+        HelpRequestStatus.Resolved));
     assertThat(resolved.resolve("ines", LATER)).isSameAs(resolved);
+  }
+
+  @Test
+  @DisplayName("US-33 AC-1 once the request is closed, resolving again is a conflict (review of PR #265)")
+  void resolveRetryClosed() {
+    var resolved = task(FieldTask.Status.Resolved, "ines").withRequest(HelpRequestTest.withStatus(
+        HelpRequestStatus.Closed));
+    assertThatThrownBy(() -> resolved.resolve("ines", LATER)).isInstanceOf(RequestConflictException.class)
+        .hasMessage("The task is no longer open");
   }
 
   @ParameterizedTest
