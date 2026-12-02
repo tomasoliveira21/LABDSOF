@@ -681,4 +681,31 @@ class HelpRequestTest {
     assertThatThrownBy(() -> request.putOnTheWay(LATER)).isInstanceOf(RequestConflictException.class)
         .hasMessage("The request can no longer be accepted");
   }
+
+  // US-33: resolve (spec US-33 D3)
+
+  @Test
+  @DisplayName("US-33 AC-1 an OnTheWay request is resolved, recorded as a status change")
+  void resolve() {
+    var request = withStatus(HelpRequestStatus.OnTheWay).withTriage(SUGGESTED, NOW.plusSeconds(4));
+
+    var decision = request.resolve(LATER);
+
+    var resolved = decision.request();
+    assertThat(resolved.status()).isEqualTo(HelpRequestStatus.Resolved);
+    assertThat(resolved.version()).isEqualTo(request.version() + 1);
+    assertThat(resolved.updatedAt()).isEqualTo(LATER.truncatedTo(java.time.temporal.ChronoUnit.MICROS));
+    assertThat(resolved).usingRecursiveComparison().ignoringFields("status", "updatedAt", "version")
+        .isEqualTo(request);
+    assertThat(decision.changes()).containsExactly(new HelpRequestChange("status", "OnTheWay", "Resolved"));
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = {"Submitted", "Seen", "Resolved", "Closed"})
+  @DisplayName("US-33 AC-1 only an OnTheWay request can be resolved")
+  void resolveOnlyOnTheWay(String status) {
+    var request = withStatus(HelpRequestStatus.valueOf(status));
+    assertThatThrownBy(() -> request.resolve(LATER)).isInstanceOf(RequestConflictException.class)
+        .hasMessage("The request can no longer be resolved");
+  }
 }

@@ -178,6 +178,16 @@ class InMemoryPorts implements HelpRequests, FieldTasks, LocalCopies, Outbox, Pr
         task.dispatchedAt(), at));
   }
 
+  /** As the adapter: only a task Accepted by that member (US-33 D4). */
+  @Override
+  public void resolve(UUID eventId, UUID taskId, String userId, Instant at) {
+    var task = tasks.stream().filter(t -> t.eventId().equals(eventId) && t.id().equals(taskId)).findFirst()
+        .filter(t -> t.status().equals("Accepted") && userId.equals(t.acceptedBy()))
+        .orElseThrow(() -> new IllegalStateException("task not accepted by " + userId));
+    tasks.set(tasks.indexOf(task), new Task(task.id(), eventId, task.requestId(), task.teamId(), "Resolved", userId,
+        task.dispatchedAt(), at));
+  }
+
   private FieldTask fieldTask(Task t) {
     return new FieldTask(t.id(), t.teamId(), FieldTask.Status.valueOf(t.status()), t.acceptedBy(), t.dispatchedAt(),
         t.at(), requests.get(t.requestId()));

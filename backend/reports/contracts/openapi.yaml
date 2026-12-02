@@ -534,11 +534,20 @@ paths:
       tags: [Field tasks]
       operationId: resolveFieldTask
       summary: Mark the help request resolved (US-33)
-      description: Only the member who accepted the task. 409 when the task is not Accepted.
-      x-farol-status: planned
+      description: >-
+        Implemented (US-33): the access rule of acceptFieldTask (HelpRequests.Respond in the event, else 403; a task
+        of one of the caller's own responding teams, else 404 without revealing it), and only the member who accepted
+        the task. The Accepted task becomes Resolved and its help request goes from OnTheWay to Resolved, recorded as
+        the member's status change, so the control room's and the participant's next poll show it; the task leaves the
+        team's list. 409 when the task is still Open ("Accept the task first"), was accepted by another member, or was
+        cancelled; the caller's own resolve again answers 200 and changes nothing, so a retry is safe while the caller
+        is in the team (spec US-33 D1 to D6).
+      x-farol-status: implemented
       responses:
         '200':
           $ref: '#/components/responses/FieldTaskView'
+        '400':
+          $ref: '#/components/responses/Invalid'
         '401':
           $ref: '#/components/responses/Unauthenticated'
         '403':

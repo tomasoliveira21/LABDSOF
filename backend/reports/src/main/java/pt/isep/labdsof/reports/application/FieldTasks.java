@@ -27,4 +27,10 @@ public interface FieldTasks {
    * longer Open is never overwritten (D4).
    */
   void accept(UUID eventId, UUID taskId, String userId, Instant at);
+
+  /**
+   * Resolves the task the member accepted, at {@code at} (US-33 D2). Called under the request's lock; a task not
+   * Accepted by that member is never overwritten (D4).
+   */
+  void resolve(UUID eventId, UUID taskId, String userId, Instant at);
 }
