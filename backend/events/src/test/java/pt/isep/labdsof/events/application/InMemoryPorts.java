@@ -3,6 +3,7 @@ package pt.isep.labdsof.events.application;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Path;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -267,6 +268,21 @@ class InMemoryPorts implements Events, LocalCopies, ProcessedMessages, AccessAud
   }
 
   // US-19: the venue map ports
+
+  @Override
+  public Optional<VenueMapVersion> current(UUID eventId) {
+    throw new UnsupportedOperationException();
+  }
+
+  @Override
+  public Optional<String> imageName(UUID eventId, int version) {
+    throw new UnsupportedOperationException();
+  }
+
+  @Override
+  public Optional<Path> find(String file) {
+    throw new UnsupportedOperationException();
+  }
 
   @Override
   public int nextVersionOf(UUID eventId) {

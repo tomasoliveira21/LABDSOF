@@ -59,6 +59,6 @@ export async function apiFetch(path: `/api/v1/${string}`, init: RequestInit = {}
   if (!keycloak.token) throw new Error("No active session");
   const headers = new Headers(init.headers);
   headers.set("Authorization", `Bearer ${keycloak.token}`);
-  headers.set("Accept", "application/json");
+  if (!headers.has("Accept")) headers.set("Accept", "application/json");
   return fetch(target, { ...init, headers, credentials: "omit" });
 }

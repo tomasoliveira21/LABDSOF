@@ -5,11 +5,13 @@ import java.sql.SQLException;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
 import pt.isep.labdsof.events.application.VenueMaps;
 import pt.isep.labdsof.events.domain.MapPosition;
+import pt.isep.labdsof.events.domain.MapSourceType;
 import pt.isep.labdsof.events.domain.PoiType;
 import pt.isep.labdsof.events.domain.PointOfInterest;
 import pt.isep.labdsof.events.domain.VenueMapVersion;
@@ -43,6 +45,28 @@ class JdbcVenueMaps implements VenueMaps {
         .param(EVENT_ID, eventId)
         .query(Integer.class)
         .single();
+  }
+
+  @Override
+  public Optional<VenueMapVersion> current(UUID eventId) {
+    return jdbc.sql("""
+        SELECT version, image_file, source_content_type, source_size_bytes, uploaded_at, uploaded_by
+        FROM venue_map_version WHERE event_id = :eventId ORDER BY version DESC LIMIT 1
+        """)
+        .param(EVENT_ID, eventId)
+        .query((row, number) -> new VenueMapVersion(eventId, row.getInt("version"), row.getString("image_file"),
+            MapSourceType.ofContentType(row.getString("source_content_type")), row.getLong("source_size_bytes"),
+            row.getTimestamp("uploaded_at").toInstant(), row.getObject("uploaded_by", UUID.class), List.of()))
+        .optional();
+  }
+
+  @Override
+  public Optional<String> imageName(UUID eventId, int version) {
+    return jdbc.sql("SELECT image_file FROM venue_map_version WHERE event_id = :eventId AND version = :mapVersion")
+        .param(EVENT_ID, eventId)
+        .param(MAP_VERSION, version)
+        .query(String.class)
+        .optional();
   }
 
   @Override

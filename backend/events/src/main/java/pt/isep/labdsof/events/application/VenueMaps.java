@@ -2,6 +2,7 @@ package pt.isep.labdsof.events.application;
 
 import java.time.Instant;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 import pt.isep.labdsof.events.domain.PointOfInterest;
 import pt.isep.labdsof.events.domain.VenueMapVersion;
@@ -15,6 +16,10 @@ public interface VenueMaps {
    * events never wait for each other.
    */
   int nextVersionOf(UUID eventId);
+
+  Optional<VenueMapVersion> current(UUID eventId);
+
+  Optional<String> imageName(UUID eventId, int version);
 
   /** Stores the version. Its number comes from {@link #nextVersionOf}, in the same transaction. */
   void add(VenueMapVersion version);

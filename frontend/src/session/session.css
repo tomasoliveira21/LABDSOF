@@ -18,3 +18,22 @@
 .member-event-list a { color: inherit; }
 .event-back { display: inline-block; margin-bottom: .75rem; color: #234664; }
 .event-status { color: #35546f; margin-top: -.25rem; }
+
+.help-requests { margin: 1.5rem 0; }
+.help-requests fieldset { display: grid; gap: .75rem; min-width: 0; margin: 0; padding: 0; border: 0; }
+.help-requests textarea { width: 100%; min-height: 5rem; resize: vertical; font: inherit; padding: .5rem; }
+.help-requests code { overflow-wrap: anywhere; }
+.help-map { display: block; position: relative; overflow: hidden; width: 100%; border: 0; padding: 0; cursor: crosshair; }
+.help-map img { display: block; width: 100%; height: auto; }
+.help-pin {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  width: 1.15rem;
+  height: 1.15rem;
+  border-radius: 50%;
+  border: 2px solid white;
+  background: #b51a24;
+  pointer-events: none;
+}
+.help-coordinates { display: flex; flex-wrap: wrap; gap: 1rem; }
+.help-coordinates label { display: grid; }

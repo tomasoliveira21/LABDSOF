@@ -5,6 +5,7 @@ import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
+import java.util.Optional;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
@@ -41,6 +42,12 @@ class VolumeMapFiles implements MapFiles {
     } catch (IOException e) {
       throw new UncheckedIOException("the map image could not be written", e);
     }
+  }
+
+  @Override
+  public Optional<Path> find(String file) {
+    var path = resolved(file);
+    return Files.isRegularFile(path) ? Optional.of(path) : Optional.empty();
   }
 
   @Override
