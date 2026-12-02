@@ -2,7 +2,7 @@ package pt.isep.labdsof.events.adapters.in.web;
 
 import java.io.IOException;
 import java.util.UUID;
-import org.springframework.core.io.PathResource;
+import org.springframework.core.io.FileSystemResource;
 import org.springframework.core.io.Resource;
 import org.springframework.http.CacheControl;
 import org.springframework.http.MediaType;
@@ -64,7 +64,7 @@ class MapController implements MapApi {
   public ResponseEntity<Resource> getMapImage(UUID eventId, Integer version) {
     var image = reader.image(TokenIdentity.currentUserId(), eventId, version);
     return ResponseEntity.ok().contentType(MediaType.IMAGE_PNG).cacheControl(CacheControl.noStore())
-        .header("X-Content-Type-Options", "nosniff").body(new PathResource(image));
+        .header("X-Content-Type-Options", "nosniff").body(new FileSystemResource(image));
   }
 
   @Override
