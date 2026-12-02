@@ -28,6 +28,11 @@ public enum MapSourceType {
     return contentType;
   }
 
+  public static MapSourceType ofContentType(String contentType) {
+    return Arrays.stream(values()).filter(type -> type.contentType.equals(contentType)).findFirst()
+        .orElseThrow(() -> new IllegalArgumentException("Invalid stored map content type"));
+  }
+
   public boolean isPdf() {
     return this == PDF;
   }
