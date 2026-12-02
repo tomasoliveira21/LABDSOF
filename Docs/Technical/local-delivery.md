@@ -131,7 +131,21 @@ Run the smoke test after every update or rollback.
   `docker compose -f infra/compose.yaml exec -T postgres pg_dump -U <superuser> -Fc <database> > backups/<database>.dump` (one per database; `backups/` is in `.gitignore`).
 - Restore one database: `docker compose -f infra/compose.yaml exec -T postgres pg_restore -U <superuser> --clean -d <database> < backups/<database>.dump`, then restart that service.
 - What this covers: going back to a known demo state, and moving that state to the backup laptop. What it does **not** cover: messages in RabbitMQ queues (no backup of queued messages), and the loss of the laptop's disk between dumps. The RPO for disk loss is **not guaranteed**. Retention is decided (NFR-19, [assessment §7](security-and-privacy-assessment.md)); only backup in production stays out of scope (guide D5, 🔮).
-- The time to roll back and to restore (RTO) is measured once the Sprint B slice has databases, and written here; the in-memory Sprint A skeleton cannot measure it (§9, #166). Until then, no recovery figure is claimed.
+- The Sprint B rehearsal now includes a tagged rollback, broker recovery and the Events map files; see [the dated rehearsal](evidence/271-release-recovery.md). It was performed on the same laptop with separate Compose projects. The backup-laptop rehearsal remains to be recorded.
+
+### Six databases and event maps
+
+Pause synthetic writes, including map uploads, while taking the backup. The database dumps and the map archive are separate files, so they need a quiet window to represent the same state. Use an ignored `backups/` directory and transfer the env file separately. Use the same image revision and database owner configuration for the restore.
+
+```sh
+mkdir -p backups
+sh infra/release-backup.sh backup farol infra/.env backups/sprint-b
+sh infra/release-backup.sh restore farol-restore infra/.env backups/sprint-b
+```
+
+Build the required images on the target machine first and use a fresh Compose project. Stop the source stack first if it shares the target's loopback ports. A complete backup contains six PostgreSQL dumps and `events-maps.tar` for `/var/lib/farol/maps`. The `complete` marker excludes interrupted backups. The restore refuses projects with existing containers or volumes. It starts PostgreSQL to initialise the owners, restores each dump transactionally and loads the map archive into the new Events volume before starting the stack. If a restore fails, inspect the target and use a fresh project for a new attempt.
+
+RabbitMQ is bootstrapped from the versioned topology. Its live queues are outside the archive. Run the authenticated identity and Reports smokes and verify the same synthetic request, its status and the map after restoring.
 
 ## 7. Smoke test
 
