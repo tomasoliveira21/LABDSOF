@@ -2,6 +2,16 @@
 
 All notable changes to the repository documentation. Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [Unreleased] · 2026-12-02 · Privacy review before real data (#147, António Guerra)
+
+**Why:** decision 5 of ADR-005 keeps the AI on synthetic data until the security and privacy assessment reviews the data flow, and the tracker #147 asks for that review before real incident data and for phones over HTTPS before demos on real phones. Nobody had written it.
+
+### Added
+- Security and privacy assessment §8.6: real data is **not cleared**, and Farol stays on test accounts and synthetic data for the course. It records what was checked in the code (the AI gets only the description and runs on the laptop; the triage message carries only `requestId`) and what must be true before real data: a DPIA with the rest of §12, the consent records (US-03, US-12), the redaction of M-4, the retention clean-up jobs, and §8.5 if a hosted AI is resumed. Phones over HTTPS are not needed while the demo runs only on the laptop.
+
+### Changed
+- Dated notes in ADR-005 and the AI provider plan link to §8.6. The status of ADR-005 is not changed.
+
 ## [Unreleased] · 2026-11-30 · Mark a request resolved (US-33, #80, Bruno de Abreu Lopes)
 
 **Why:** once a member is on the way (US-32), they must say when the help is given, so the control room and the participant know it is over (US-33). Spec: [`Docs/specs/US-33-resolve-field-task.md`](Docs/specs/US-33-resolve-field-task.md).

@@ -309,9 +309,7 @@ class ContractIT extends IntegrationTest {
       + "Content-Type: image/png\r\n\r\nnot really a png\r\n--farol-boundary--\r\n";
 
   private static final Map<String, String> STORIES = Map.ofEntries(
-      Map.entry("GET /api/v1/events/{eventId}/map-versions/current", "US-21 and US-22"),
       Map.entry("GET /api/v1/events/{eventId}/map-versions/{version}", "US-27"),
-      Map.entry("GET /api/v1/events/{eventId}/map-versions/{version}/image", "US-21"),
       Map.entry("POST /api/v1/events/{eventId}/map-versions/{version}/points-of-interest", "US-20"),
       Map.entry("PATCH /api/v1/events/{eventId}/map-versions/{version}/points-of-interest/{poiId}", "US-20"),
       Map.entry("DELETE /api/v1/events/{eventId}/map-versions/{version}/points-of-interest/{poiId}", "US-20"));
@@ -374,12 +372,13 @@ class ContractIT extends IntegrationTest {
   }
 
   @Test
-  @DisplayName("192 AC-4 six operations of the contract belong to later stories, none of the Events, Teams or "
-      + "map upload among them")
+  @DisplayName("192 AC-4 four operations of the contract belong to later stories, none of the Events, Teams or "
+      + "map upload and participant reads among them")
   void laterStoriesAreTheContractOperationsButWhatIsImplemented() {
-    assertThat(laterStoryOperations().toList()).hasSize(6).doesNotContain("GET /api/v1/status",
+    assertThat(laterStoryOperations().toList()).hasSize(4).doesNotContain("GET /api/v1/status",
         "POST /api/v1/events", "GET /api/v1/events",
         "POST /api/v1/events/{eventId}/publish", "POST /api/v1/events/{eventId}/map-versions",
+        "GET /api/v1/events/{eventId}/map-versions/current", "GET /api/v1/events/{eventId}/map-versions/{version}/image",
         "GET /api/v1/events/{eventId}", "GET /api/v1/events/{eventId}/teams",
         "POST /api/v1/events/{eventId}/teams", "PATCH /api/v1/events/{eventId}/teams/{teamId}",
         "DELETE /api/v1/events/{eventId}/teams/{teamId}",

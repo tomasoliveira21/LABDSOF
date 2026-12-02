@@ -263,9 +263,8 @@ def main(env_path: str, project: str | None = None) -> int:
               "(US-19)" + ("" if status in (400, 415) else f" (got {status})"))
 
     status, headers, body = call(gateway, f"/api/v1/events/{uuid.uuid4()}/map-versions/current", rita)
-    idp.check(is_problem(status, headers, body, 501) and "US-21" in str(problem(body).get("detail", "")),
-              "an operation of a later story (GET /api/v1/events/{id}/map-versions/current) gets 501 Problem "
-              "Details naming its story" + ("" if status == 501 else f" (got {status})"))
+    idp.check(is_problem(status, headers, body, 404) and problem(body).get("detail") == NOT_FOUND,
+              "an outsider gets the same 404 for the current venue map")
 
     # US-06 and US-07 (#61, #89): the two platform operations. Rita is no FarolAdmin — the only one is the
     # bootstrap account, which is not driven here — so both refuse her and the smoke still writes nothing.

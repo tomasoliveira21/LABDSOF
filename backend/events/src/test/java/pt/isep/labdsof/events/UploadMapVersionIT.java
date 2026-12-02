@@ -147,6 +147,32 @@ class UploadMapVersionIT extends IntegrationTest {
   }
 
   @Test
+  @DisplayName("268 a participant reads the latest map and its PNG, and an outsider cannot")
+  void participantReadsTheMap() {
+    var event = published();
+    var admin = admin(event);
+    var participant = UUID.randomUUID();
+    member(event, participant, Role.RegularUser, Status.Active, 1);
+    var token = JWKS.valid(participant.toString());
+    ApiClient.assertProblem(api().get(path(event) + "/current", token), 404);
+    assertThat(upload(event, admin, png()).statusCode()).isEqualTo(201);
+    assertThat(upload(event, admin, png()).statusCode()).isEqualTo(201);
+
+    var metadata = api().get(path(event) + "/current", token);
+    assertThat(metadata.statusCode()).isEqualTo(200);
+    assertThat(ApiClient.json(metadata)).containsEntry("version", 2);
+    var image = api().get(path(event) + "/2/image", token);
+    assertThat(image.statusCode()).isEqualTo(200);
+    assertThat(image.headers().firstValue("Content-Type")).contains("image/png");
+    assertThat(image.headers().firstValue("X-Content-Type-Options")).contains("nosniff");
+    assertThat(image.headers().firstValue("Cache-Control")).contains("no-store");
+    var outsider = JWKS.valid(UUID.randomUUID().toString());
+    ApiClient.assertProblem(api().get(path(event) + "/current", outsider), 404);
+    ApiClient.assertProblem(api().get(path(event) + "/2/image", outsider), 404);
+    ApiClient.assertProblem(api().get(path(event) + "/3/image", token), 404);
+  }
+
+  @Test
   @DisplayName("US-19 AC-1 each upload becomes the next version and keeps the one before it")
   void eachUploadIsTheNextVersion() {
     var event = published();
