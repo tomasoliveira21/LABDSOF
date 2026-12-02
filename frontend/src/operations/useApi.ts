@@ -1,11 +1,13 @@
 import { useEffect, useRef, useState } from "react";
 import { startVisiblePolling } from "../session/polling";
-import { ApiError, errorMessage, jsonApi } from "./api";
+import { ApiError, awaitProjection, errorMessage, jsonApi } from "./api";
 import type { ApiPath } from "./api";
 
 type Result<T> = { path: ApiPath; data?: T; error?: string; forbidden?: boolean };
 
-export function useApi<T>(path?: ApiPath, period?: number) {
+export function useApi<T>(path?: ApiPath, { period, waitForProjection = false }: {
+  period?: number; waitForProjection?: boolean;
+} = {}) {
   const [result, setResult] = useState<Result<T>>();
   const [revision, setRevision] = useState(0);
 
@@ -16,7 +18,8 @@ export function useApi<T>(path?: ApiPath, period?: number) {
     async function read(signal: AbortSignal) {
       if (denied) return;
       try {
-        const data = await jsonApi<T>(url, { signal, cache: "no-store" });
+        const load = () => jsonApi<T>(url, { signal, cache: "no-store" });
+        const data = await (waitForProjection ? awaitProjection(load, signal) : load());
         if (!signal.aborted) setResult({ path: url, data });
       } catch (error) {
         if (signal.aborted) return;
@@ -34,7 +37,7 @@ export function useApi<T>(path?: ApiPath, period?: number) {
     const controller = new AbortController();
     void read(controller.signal);
     return () => controller.abort();
-  }, [path, period, revision]);
+  }, [path, period, revision, waitForProjection]);
 
   const current = result?.path === path ? result : undefined;
   return { ...current, loading: Boolean(path && !current), refresh: () => setRevision(value => value + 1) };

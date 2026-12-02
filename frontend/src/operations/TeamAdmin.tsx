@@ -1,6 +1,6 @@
 import { useState } from "react";
 import type { FormEvent } from "react";
-import { eventApi, writeApi } from "./api";
+import { awaitProjection, eventApi, writeApi } from "./api";
 import { categories, permissions, reportTypes } from "./labels";
 import type { Member, Permission, ReportType, Team, TeamPermission } from "./types";
 import { Feedback, Loading } from "./ui";
@@ -37,14 +37,14 @@ function TeamEditor({ eventId, team, onRefresh, editable }: {
     }, "Permissões guardadas.");
   }
 
-  return <li className="ops-team">
+  return <li className="member-ops-team">
     <details>
       <summary>{team.name}</summary>
       {!editable ? <ul>{team.permissions.map(({ permission }) => <li key={permission}>{permissions[permission]}</li>)}</ul>
-        : <div className="ops-grid">
-        <form onSubmit={editTeam} className="ops-form">
+        : <div className="member-ops-grid">
+        <form onSubmit={editTeam} className="member-ops-form">
           <label>Nome da equipa<input name="name" defaultValue={team.name} required maxLength={100} /></label>
-          <fieldset className="ops-choice">
+          <fieldset className="member-ops-choice">
             <legend>Categorias de ajuda</legend>
             {Object.entries(categories).map(([category, label]) => <label key={category}>
               <input type="checkbox" name="category" value={category}
@@ -54,8 +54,8 @@ function TeamEditor({ eventId, team, onRefresh, editable }: {
           <button type="submit" disabled={edit.busy}>Guardar equipa</button>
           <Feedback {...edit} />
         </form>
-        <form onSubmit={setPermissions} className="ops-form">
-          <fieldset className="ops-choice">
+        <form onSubmit={setPermissions} className="member-ops-form">
+          <fieldset className="member-ops-choice">
             <legend>Permissões da equipa</legend>
             {Object.entries(permissions).map(([permission, label]) => <label key={permission}>
               <input type="checkbox" name="permission" value={permission}
@@ -65,7 +65,7 @@ function TeamEditor({ eventId, team, onRefresh, editable }: {
                 }} />{label}
             </label>)}
           </fieldset>
-          {review && <fieldset className="ops-choice">
+          {review && <fieldset className="member-ops-choice">
             <legend>Tipos de ocorrência que a equipa pode rever</legend>
             {Object.entries(reportTypes).map(([type, label]) => <label key={type}>
               <input type="checkbox" name="reportType" value={type} defaultChecked={team.permissions
@@ -76,8 +76,8 @@ function TeamEditor({ eventId, team, onRefresh, editable }: {
           <Feedback {...access} />
         </form>
       </div>}
-      {editable && <div className="ops-actions">
-        <button type="button" className="ops-danger" disabled={remove.busy} onClick={() => {
+      {editable && <div className="member-ops-actions">
+        <button type="button" className="member-ops-danger" disabled={remove.busy} onClick={() => {
           if (!window.confirm(`Remover a equipa «${team.name}» deste evento?`)) return;
           void remove.run(async () => {
             await writeApi(path, "DELETE");
@@ -109,14 +109,14 @@ function MemberTeams({ eventId, teams }: { eventId: string; teams: Team[] }) {
     event.preventDefault();
     if (!member || !team) return;
     void changes.run(async () => {
-      await writeApi(`${base}/members/${member.userId}/teams/${team.teamId}`, belongs ? "DELETE" : "PUT");
+      await awaitProjection(() => writeApi(`${base}/members/${member.userId}/teams/${team.teamId}`, belongs ? "DELETE" : "PUT"));
       members.refresh();
     }, belongs ? "Membro removido da equipa." : "Membro adicionado à equipa.");
   }
 
-  return <section className="ops-section">
+  return <section className="member-ops-section">
     <h3>Membros do evento</h3>
-    <div className="ops-fields">
+    <div className="member-ops-fields">
       <label>Filtrar por função<select value={role} onChange={event => setRole(event.target.value)}>
         <option value="">Todas</option><option value="EventAdmin">EventAdmin</option><option value="RegularUser">Participante</option>
       </select></label>
@@ -128,8 +128,8 @@ function MemberTeams({ eventId, teams }: { eventId: string; teams: Team[] }) {
     {members.loading && <Loading />}
     <Feedback error={members.error} retry={members.refresh} />
     {members.data?.length === 0 && <p>Sem membros para estes filtros.</p>}
-    {!!members.data?.length && <form className="ops-form" onSubmit={changeMembership}>
-      <div className="ops-fields">
+    {!!members.data?.length && <form className="member-ops-form" onSubmit={changeMembership}>
+      <div className="member-ops-fields">
         <label>Membro<select required value={member?.userId ?? ""} onChange={event => setMemberId(event.target.value)}>
           <option value="">Selecionar membro</option>
           {members.data.map(item => <option key={item.userId} value={item.userId}>{item.displayName}</option>)}
@@ -165,9 +165,9 @@ export default function TeamAdmin({ eventId, editable }: { eventId: string; edit
     }, "Equipa criada.");
   }
 
-  return <section className="ops-section">
+  return <section className="member-ops-section">
     <h2>Equipas e membros</h2>
-    {editable && <form className="ops-form" onSubmit={createTeam}>
+    {editable && <form className="member-ops-form" onSubmit={createTeam}>
       <label>Nome da nova equipa<input name="name" required maxLength={100} /></label>
       <button type="submit" className="member-primary" disabled={create.busy}>Criar equipa</button>
     </form>}
@@ -175,7 +175,7 @@ export default function TeamAdmin({ eventId, editable }: { eventId: string; edit
     {teams.loading && <Loading />}
     <Feedback error={teams.error} retry={teams.refresh} />
     {teams.data?.length === 0 && <p>O evento ainda não tem equipas.</p>}
-    <ul className="ops-list">{teams.data?.map(team =>
+    <ul className="member-ops-list">{teams.data?.map(team =>
       <TeamEditor key={team.teamId} eventId={eventId} team={team} onRefresh={teams.refresh} editable={editable} />
     )}</ul>
     <MemberTeams eventId={eventId} teams={teams.data ?? []} />

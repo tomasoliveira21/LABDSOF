@@ -52,7 +52,7 @@ export default function HelpRequests({ eventId, canSubmit }: { eventId: string; 
         if (!response.ok) throw new Error("Map request failed");
         const { version, pointsOfInterest }: MapVersion = await response.json();
         const image = await apiFetch(`${path}/map-versions/${version}/image`, {
-          signal, headers: { Accept: "image/png" },
+          signal, headers: { Accept: "image/png, application/problem+json" },
         });
         if (!image.ok) throw new Error("Map image request failed");
         const png = await image.blob();
@@ -232,7 +232,7 @@ export default function HelpRequests({ eventId, canSubmit }: { eventId: string; 
           </button></div>
         </li>)}
       </ul>}
-      {selected && <section className="ops-detail" aria-label="Detalhe do meu pedido">
+      {selected && <section className="member-ops-detail" aria-label="Detalhe do meu pedido">
         <h3>Detalhe do meu pedido</h3>
         {detail.loading && <Loading />}
         <Feedback error={detail.error} retry={detail.refresh} />

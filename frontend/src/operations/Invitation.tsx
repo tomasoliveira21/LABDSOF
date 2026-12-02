@@ -1,6 +1,6 @@
 import { useState } from "react";
 import type { FormEvent } from "react";
-import { eventApi, writeApi } from "./api";
+import { ApiError, awaitProjection, eventApi, jsonApi, writeApi } from "./api";
 import { Feedback } from "./ui";
 import { useAction } from "./useApi";
 
@@ -26,7 +26,7 @@ export function InvitationEntry() {
     setInvalid(true);
   }
 
-  return <form className="ops-form ops-invitation" onSubmit={open}>
+  return <form className="member-ops-form member-ops-invitation" onSubmit={open}>
     <label>Link de convite<input name="invitation" type="text" required /></label>
     <button type="submit">Abrir convite</button>
     {invalid && <p role="alert">Usa um link de convite deste Farol.</p>}
@@ -35,14 +35,23 @@ export function InvitationEntry() {
 
 export default function Invitation({ eventId }: { eventId: string }) {
   const action = useAction();
+  const [joined, setJoined] = useState(false);
   return <section className="member-card">
     <h1>Convite para evento</h1>
-    <button className="member-primary" type="button" disabled={action.busy} onClick={() => {
+    {joined && <p role="status">Adesão confirmada. <a href={`/events/${eventId}`}>Abrir evento</a></p>}
+    {!joined && <button className="member-primary" type="button" disabled={action.busy} onClick={() => {
       void action.run(async () => {
-        await writeApi(`${eventApi(eventId)}/members/me`, "POST");
-        window.location.assign(`/events/${eventId}`);
+        const path = eventApi(eventId);
+        await awaitProjection(() => writeApi(`${path}/members/me`, "POST"));
+        setJoined(true);
+        try {
+          await awaitProjection(() => jsonApi(path));
+          window.location.assign(`/events/${eventId}`);
+        } catch (error) {
+          if (!(error instanceof ApiError) || error.response.status !== 404) throw error;
+        }
       });
-    }}>Aderir ao evento</button>
+    }}>Aderir ao evento</button>}
     <Feedback error={action.error} />
   </section>;
 }

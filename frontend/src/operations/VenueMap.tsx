@@ -25,7 +25,7 @@ export function VenueMapImage({ eventId, version, pins = [], onSelect }: {
     let url: string | undefined;
     async function read() {
       try {
-        const response = await assertOk(await apiFetch(path, { signal, headers: { Accept: "image/png" } }));
+        const response = await assertOk(await apiFetch(path, { signal, headers: { Accept: "image/png, application/problem+json" } }));
         const blob = await response.blob();
         if (signal.aborted) return;
         url = URL.createObjectURL(blob);
@@ -45,13 +45,13 @@ export function VenueMapImage({ eventId, version, pins = [], onSelect }: {
   if (!current) return <Loading>A carregar a imagem do mapa…</Loading>;
   if (current.error) return <Feedback error={current.error} retry={() => setAttempt(value => value + 1)} />;
 
-  return <figure className="ops-map">
-    <div className="ops-map-image">
+  return <figure className="member-ops-map">
+    <div className="member-ops-map-image">
       <img src={current.url} alt="Mapa do recinto" />
       {pins.map(pin => onSelect
-        ? <button type="button" className="ops-pin" key={pin.id} aria-label={pin.label} title={pin.label}
+        ? <button type="button" className="member-ops-pin" key={pin.id} aria-label={pin.label} title={pin.label}
             style={{ left: `${pin.x * 100}%`, top: `${pin.y * 100}%` }} onClick={() => onSelect(pin.id)}><Icon name={pin.icon ?? "pin"} size={14} /></button>
-        : <span className="ops-pin" key={pin.id} title={pin.label}
+        : <span className="member-ops-pin" key={pin.id} title={pin.label}
             style={{ left: `${pin.x * 100}%`, top: `${pin.y * 100}%` }} aria-hidden="true"><Icon name={pin.icon ?? "pin"} size={14} /></span>)}
     </div>
     <figcaption>Mapa do recinto · versão {version}</figcaption>
@@ -63,11 +63,11 @@ export default function VenueMap({ eventId }: { eventId: string }) {
   if (current.loading) return <Loading>A carregar o mapa do recinto…</Loading>;
   if (!current.data) return <Feedback error={current.error} retry={current.refresh} />;
   const { version, pointsOfInterest } = current.data;
-  return <section className="ops-section">
+  return <section className="member-ops-section">
     <h2>Mapa do recinto</h2>
     <VenueMapImage eventId={eventId} version={version}
       pins={pointsOfInterest.map(poi => ({ id: poi.poiId, label: poi.name, icon: poiIcons[poi.type], ...poi.position }))} />
-    {pointsOfInterest.length > 0 && <ul className="ops-map-key">
+    {pointsOfInterest.length > 0 && <ul className="member-ops-map-key">
       {pointsOfInterest.map(poi => <li key={poi.poiId}><Icon name={poiIcons[poi.type]} size={15} /> <strong>{poi.name}</strong> · {poiTypes[poi.type]}</li>)}
     </ul>}
     <button type="button" onClick={current.refresh}>Atualizar mapa</button>

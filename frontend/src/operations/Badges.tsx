@@ -12,7 +12,7 @@ export default function Badges() {
     {badges.loading && <Loading />}
     <Feedback error={badges.error} retry={badges.refresh} />
     {badges.data?.length === 0 && <p>Ainda não ganhaste distintivos.</p>}
-    <ul className="ops-list">{badges.data?.map(badge => <li key={`${badge.track}/${badge.eventId ?? ""}`}>
+    <ul className="member-ops-list">{badges.data?.map(badge => <li key={`${badge.track}/${badge.eventId ?? ""}`}>
       <strong>{badgeNames[badge.track]}</strong> · {tiers[badge.tier]}
       <p>{badge.qualifyingCount} ações contabilizadas</p>
       {badge.eventId && <a href={`/events/${badge.eventId}`}>Abrir evento</a>}

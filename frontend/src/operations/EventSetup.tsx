@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import type { FormEvent } from "react";
-import { eventApi, writeApi } from "./api";
+import { awaitProjection, eventApi, writeApi } from "./api";
 import type { EventInfo, MapVersion } from "./types";
 import { Feedback } from "./ui";
 import { useAction } from "./useApi";
@@ -20,7 +20,7 @@ function EventInvitation({ link }: { link: string }) {
     return () => { cancelled = true; };
   }, [url]);
 
-  return <section className="ops-invite">
+  return <section className="member-ops-invite">
     <h3>Convite do evento</h3>
     {image && <img src={image} alt="Código QR de convite para o evento" width={192} height={192} />}
     {failed && <p>O código QR não está disponível. O link de convite continua acessível.</p>}
@@ -64,14 +64,14 @@ export default function EventSetup({ event, isAdmin, onRefresh }: {
     const values = new FormData(form);
     const name = String(values.get("name")).trim();
     void transport.run(async () => {
-      await writeApi(`${base}/transport-options`, "POST", {
+      await awaitProjection(() => writeApi(`${base}/transport-options`, "POST", {
         mode: "ExternalBus", externalRoute: values.get("route"), ...(name && { name }),
-      });
+      }));
       form.reset();
     }, "Rota externa adicionada ao evento.");
   }
 
-  return <section className="ops-section">
+  return <section className="member-ops-section">
     <h2>Configuração do evento</h2>
     {isAdmin && event.status === "Draft" && <button className="member-primary" type="button" disabled={action.busy}
       onClick={() => void action.run(async () => {
@@ -80,10 +80,10 @@ export default function EventSetup({ event, isAdmin, onRefresh }: {
       }, "Evento publicado.")}>Publicar evento</button>}
     <Feedback {...action} />
     {isAdmin && event.joinLink && <EventInvitation key={event.joinLink} link={event.joinLink} />}
-    {["Draft", "Published"].includes(event.status) && <div className="ops-grid">
+    {["Draft", "Published"].includes(event.status) && <div className="member-ops-grid">
       <section>
         <h3>Carregar mapa do recinto</h3>
-        <form className="ops-form" onSubmit={uploadMap}>
+        <form className="member-ops-form" onSubmit={uploadMap}>
           <label>Mapa em PNG, JPEG ou PDF (até 20 MB)
             <input name="file" type="file" accept="image/png,image/jpeg,application/pdf" required
               onChange={change => change.currentTarget.setCustomValidity("")} />
@@ -94,7 +94,7 @@ export default function EventSetup({ event, isAdmin, onRefresh }: {
       </section>
       <section>
         <h3>Adicionar rota externa</h3>
-        <form className="ops-form" onSubmit={addBus}>
+        <form className="member-ops-form" onSubmit={addBus}>
           <label>Referência da rota<input name="route" required maxLength={20} /></label>
           <label>Nome da rota (opcional)<input name="name" maxLength={100} /></label>
           <button type="submit" className="member-primary" disabled={transport.busy}>Adicionar rota de autocarro</button>

@@ -11,6 +11,7 @@ type HistoryItem = {
   field: "category" | "priority" | "status" | "routedTeamId" | "triage";
   oldValue: string | null;
   newValue: string | null;
+  actorUserId: string;
   actorName: string | null;
   changedAt: string;
 };
@@ -28,13 +29,13 @@ function History({ changes, teams }: { changes: HistoryItem[]; teams: Team[] }) 
     return labels[code] ?? code;
   }
 
-  return <section className="ops-section">
+  return <section className="member-ops-section">
     <h3>Histórico do pedido</h3>
-    {changes.length === 0 ? <p>O pedido ainda não tem alterações.</p> : <ol className="ops-list">
+    {changes.length === 0 ? <p>O pedido ainda não tem alterações.</p> : <ol className="member-ops-list">
       {changes.map((change, index) => <li key={`${change.changedAt}/${change.field}/${index}`}>
         <strong>{fields[change.field]}</strong>: {value(change.field, change.oldValue)} → {value(change.field, change.newValue)}
         <div><time dateTime={change.changedAt}>{formatTime.format(new Date(change.changedAt))}</time>
-          {change.actorName && ` · ${change.actorName}`}</div>
+          {` · ${change.actorName ?? change.actorUserId}`}</div>
       </li>)}
     </ol>}
   </section>;
@@ -44,7 +45,7 @@ function ControlDetail({ eventId, requestId, onRefresh, teams }: {
   eventId: string; requestId: string; onRefresh: () => void; teams: Team[];
 }) {
   const path = `${eventApi(eventId)}/help-requests/${requestId}` as const;
-  const detail = useApi<ControlRequest>(path, 3_000);
+  const detail = useApi<ControlRequest>(path, { period: 3_000 });
   const history = useApi<Items<HistoryItem>>(`${path}/history`);
   const action = useAction();
   const [pickedTeam, setPickedTeam] = useState<string>();
@@ -80,20 +81,20 @@ function ControlDetail({ eventId, requestId, onRefresh, teams }: {
   const responders = teams.filter(team => team.permissions.some(permission => permission.permission === "HelpRequests.Respond"));
   const preferred = pickedTeam ?? request?.routedTeamId ?? request?.defaultTeamId;
   const selectedTeam = responders.some(team => team.teamId === preferred) ? preferred : undefined;
-  return <div className="ops-detail">
+  return <div className="member-ops-detail">
     {detail.loading && <Loading>A carregar pedido…</Loading>}
     <Feedback error={detail.error} retry={refresh} />
     {request && <>
       <h3>Detalhe do pedido</h3>
-      <p className="ops-description">{request.description}</p>
-      <dl className="ops-facts">
+      <p className="member-ops-description">{request.description}</p>
+      <dl className="member-ops-facts">
         <div><dt>Estado</dt><dd>{requestStatuses[request.status]}</dd></div>
         <div><dt>Categoria</dt><dd>{labelOf(categories, request.category)}</dd></div>
         <div><dt>Prioridade</dt><dd>{labelOf(priorities, request.priority)}</dd></div>
         <div><dt>Equipa</dt><dd>{teams.find(team => team.teamId === request.routedTeamId)?.name
           ?? (request.routedTeamId ? "Equipa atribuída" : "Por encaminhar")}</dd></div>
       </dl>
-      <section className="ops-triage">
+      <section className="member-ops-triage">
         <h4>Triagem</h4>
         <p>{triageLabels[request.triage.state]}
           {request.triage.notTriagedReason && ` · ${fallbackReasons[request.triage.notTriagedReason] ?? request.triage.notTriagedReason}`}
@@ -104,20 +105,20 @@ function ControlDetail({ eventId, requestId, onRefresh, teams }: {
         </div>}
       </section>
       {request.status !== "Closed" && <>
-        <div className="ops-actions">
+        <div className="member-ops-actions">
           {request.status === "Submitted" && <button type="button" disabled={action.busy}
             onClick={() => post("acknowledge", "Pedido marcado como visto.")}>Marcar como visto</button>}
           {request.triage.state === "Suggested" && <button type="button" disabled={action.busy}
             onClick={() => post("accept-suggestion", "Sugestão aceite.")}>Aceitar sugestão</button>}
         </div>
-        <form className="ops-form" onSubmit={update}>
-          <div className="ops-fields">
+        <form className="member-ops-form" onSubmit={update}>
+          <div className="member-ops-fields">
             <label>Categoria<select name="category"><option value="">Manter categoria</option><Options labels={categories} /></select></label>
             <label>Prioridade<select name="priority"><option value="">Manter prioridade</option><Options labels={priorities} /></select></label>
           </div>
           <button type="submit" disabled={action.busy}>Guardar triagem manual</button>
         </form>
-        {["Submitted", "Seen"].includes(request.status) && <form className="ops-form" onSubmit={event => {
+        {["Submitted", "Seen"].includes(request.status) && <form className="member-ops-form" onSubmit={event => {
           event.preventDefault();
           if (selectedTeam) post("route", "Pedido encaminhado.", { teamId: selectedTeam });
         }}>
@@ -129,7 +130,7 @@ function ControlDetail({ eventId, requestId, onRefresh, teams }: {
           </select></label>
           <button type="submit" className="member-primary" disabled={action.busy || !selectedTeam}>Encaminhar pedido</button>
         </form>}
-        <button type="button" className="ops-danger" disabled={action.busy} onClick={() => {
+        <button type="button" className="member-ops-danger" disabled={action.busy} onClick={() => {
           if (window.confirm("Fechar este pedido de ajuda?")) post("close", "Pedido fechado.");
         }}>Fechar pedido</button>
       </>}
@@ -143,8 +144,8 @@ function ControlDetail({ eventId, requestId, onRefresh, teams }: {
 
 export default function ControlRoom({ eventId }: { eventId: string }) {
   const base = eventApi(eventId);
-  const queue = useApi<Items<ControlRequest>>(`${base}/help-requests`, 2_000);
-  const health = useApi<{ available: boolean; reason: string | null }>(queue.data ? `${base}/triage-status` : undefined, 2_000);
+  const queue = useApi<Items<ControlRequest>>(`${base}/help-requests`, { period: 2_000 });
+  const health = useApi<{ available: boolean; reason: string | null }>(queue.data ? `${base}/triage-status` : undefined, { period: 2_000 });
   const teams = useApi<Team[]>(queue.data ? `${base}/teams` : undefined);
   const [selected, setSelected] = useState<string>();
   const [mapVersion, setMapVersion] = useState<number>();
@@ -157,23 +158,23 @@ export default function ControlRoom({ eventId }: { eventId: string }) {
     setMapVersion(request.location.mapVersion);
   }
 
-  return <section className="ops-section">
+  return <section className="member-ops-section">
     <h2>Sala de controlo</h2>
     {queue.loading && <Loading>A carregar a fila de pedidos…</Loading>}
     <Feedback error={queue.error} retry={queue.refresh} />
     {queue.data && <>
-      {health.data && !health.data.available && <p className="ops-callout" role="status">
+      {health.data && !health.data.available && <p className="member-ops-callout" role="status">
         Triagem automática indisponível. Os pedidos continuam a chegar e podem ser triados manualmente.
         {health.data.reason && ` ${fallbackReasons[health.data.reason] ?? ""}`}
       </p>}
       <Feedback error={health.error} retry={health.refresh} />
       <Feedback error={teams.error} retry={teams.refresh} />
       {requests.length === 0 && <p>Sem pedidos ativos neste evento.</p>}
-      <div className="ops-workspace">
+      <div className="member-ops-workspace">
         <div>
           {requests.length > 0 && <>
             <h3>Fila de pedidos</h3>
-            <ul className="ops-list ops-queue">
+            <ul className="member-ops-list member-ops-queue">
               {requests.map(request => <li key={request.id}><button type="button" aria-pressed={selected === request.id}
                 onClick={() => select(request)}>
                 <strong>{request.description}</strong>

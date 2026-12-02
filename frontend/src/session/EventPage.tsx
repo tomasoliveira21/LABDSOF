@@ -20,7 +20,7 @@ type Panel = keyof typeof participantTabs | keyof typeof staffTabs;
 export default function EventPage({ eventId, staff, userId }: { eventId: string; staff: boolean; userId: string }) {
   const members = useApi<Membership[]>("/api/v1/me/memberships");
   const membership = members.data?.find(candidate => candidate.eventId === eventId);
-  const event = useApi<EventInfo>(membership ? eventApi(eventId) : undefined);
+  const event = useApi<EventInfo>(membership ? eventApi(eventId) : undefined, { waitForProjection: true });
   const [panel, setPanel] = useState<Panel>(staff ? "control" : "participant");
   const panels = { ...participantTabs, ...staffTabs };
   const isAdmin = membership?.role === "EventAdmin";
@@ -35,13 +35,13 @@ export default function EventPage({ eventId, staff, userId }: { eventId: string;
     <Feedback error={members.error ?? event.error} retry={refresh} />
     {members.data && !membership && <p role="alert">Este evento não está disponível.</p>}
     {event.data && <>
-      <header className="ops-event-header">
+      <header className="member-ops-event-header">
         <h1 id="event-title">{event.data.name}</h1>
         <p className="event-status">{eventStatuses[event.data.status]} · {event.data.organiserName}</p>
         <p>{event.data.dates.start} – {event.data.dates.end}</p>
-        {event.data.description && <p className="ops-description">{event.data.description}</p>}
+        {event.data.description && <p className="member-ops-description">{event.data.description}</p>}
       </header>
-      <nav className="ops-tabs" aria-label="Áreas do evento">
+      <nav className="member-ops-tabs" aria-label="Áreas do evento">
         {Object.entries(panels).map(([id, label]) => <button key={id} type="button"
           aria-pressed={id === panel} onClick={() => setPanel(id as Panel)}>{label}</button>)}
       </nav>

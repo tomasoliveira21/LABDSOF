@@ -8,21 +8,21 @@ import { VenueMapImage } from "./VenueMap";
 
 export default function FieldTeam({ eventId, userId }: { eventId: string; userId: string }) {
   const path = `${eventApi(eventId)}/field-tasks` as const;
-  const tasks = useApi<{ items: FieldTask[] }>(path, 2_000);
+  const tasks = useApi<{ items: FieldTask[] }>(path, { period: 2_000 });
   const action = useAction();
   const [selected, setSelected] = useState("");
   const detail = tasks.data?.items.find(task => task.id === selected);
   const taken = (task: FieldTask) => task.status === "Accepted"
     ? task.acceptedBy === userId ? "Aceite por ti" : "Aceite por outro membro" : taskStatuses[task.status];
 
-  return <section className="ops-section">
+  return <section className="member-ops-section">
     <h2>Equipa no terreno</h2>
     {tasks.loading && <Loading>A carregar os pedidos atribuídos…</Loading>}
     <Feedback error={tasks.error} retry={tasks.refresh} />
     <Feedback {...action} />
     {tasks.data?.items.length === 0 && <p>As tuas equipas não têm pedidos ativos.</p>}
-    <div className="ops-workspace">
-      <ul className="ops-list ops-queue">
+    <div className="member-ops-workspace">
+      <ul className="member-ops-list member-ops-queue">
         {tasks.data?.items.map(task => <li key={task.id}>
           <button type="button" aria-pressed={selected === task.id} onClick={() => setSelected(task.id)}>
             <strong>{task.target.description}</strong>
@@ -30,9 +30,9 @@ export default function FieldTeam({ eventId, userId }: { eventId: string; userId
           </button>
         </li>)}
       </ul>
-      {detail && <div className="ops-detail">
+      {detail && <div className="member-ops-detail">
         <h3>Pedido atribuído</h3>
-        <p className="ops-description">{detail.target.description}</p>
+        <p className="member-ops-description">{detail.target.description}</p>
         <p>{labelOf(categories, detail.target.category)} · {taken(detail)}</p>
         <p>Última alteração <time dateTime={detail.updatedAt}>{formatTime.format(new Date(detail.updatedAt))}</time></p>
         <VenueMapImage eventId={eventId} version={detail.target.location.mapVersion}

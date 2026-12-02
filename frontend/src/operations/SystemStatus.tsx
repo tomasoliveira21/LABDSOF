@@ -34,7 +34,7 @@ export default function SystemStatus() {
 
   return <section className="member-card">
     <h1>Estado dos serviços</h1>
-    {!states ? <Loading /> : <ul className="ops-list">
+    {!states ? <Loading /> : <ul className="member-ops-list">
       {Object.entries(services).map(([service, label]) => <li key={service}>
         <strong>{label}</strong> · {states[service] ? "Operacional" : "Indisponível"}
       </li>)}
