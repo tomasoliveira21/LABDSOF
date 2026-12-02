@@ -194,6 +194,23 @@ class RouteTableTest {
   }
 
   @Test
+  void diagnosticsAllowReadOnlyCorsForConfiguredOrigins() throws Exception {
+    var status = send(request("/status/reports").header("Origin", WEB_ORIGIN).GET().build());
+    assertThat(status.statusCode()).isEqualTo(200);
+    assertThat(status.headers().firstValue("Access-Control-Allow-Origin")).contains(WEB_ORIGIN);
+    assertThat(status.headers().firstValue("Access-Control-Allow-Credentials")).isEmpty();
+
+    var denied = send(request("/status/reports").header("Origin", "http://untrusted.example").GET().build());
+    assertThat(denied.statusCode()).isEqualTo(403);
+    assertThat(denied.headers().firstValue("Access-Control-Allow-Origin")).isEmpty();
+
+    var write = send(request("/status/reports").header("Origin", WEB_ORIGIN)
+        .header("Access-Control-Request-Method", "POST")
+        .method("OPTIONS", HttpRequest.BodyPublishers.noBody()).build());
+    assertThat(write.statusCode()).isEqualTo(403);
+  }
+
+  @Test
   void corsRejectsAnUnknownOrigin() throws Exception {
     var response = send(request("/api/v1/me")
         .header("Origin", "http://untrusted.example")

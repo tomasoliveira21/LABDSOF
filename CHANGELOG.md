@@ -2,6 +2,14 @@
 
 All notable changes to the repository documentation. Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [Unreleased] · 2026-12-02 · Integrated web app (#276)
+
+### Added
+
+- Authenticated event invitations, venue map and individual request details, platform administration, event setup,
+  team and membership management, control room, field assignments, badges and a system status screen.
+- The [browser API coverage inventory](Docs/Technical/evidence/276-browser-api.md) lists the available operations.
+
 ## [Unreleased] · 2026-12-02 · Privacy review before real data (#147, António Guerra)
 
 **Why:** decision 5 of ADR-005 keeps the AI on synthetic data until the security and privacy assessment reviews the data flow, and the tracker #147 asks for that review before real incident data and for phones over HTTPS before demos on real phones. Nobody had written it.

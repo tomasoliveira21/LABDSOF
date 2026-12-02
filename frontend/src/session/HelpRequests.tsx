@@ -3,18 +3,13 @@ import type { FormEvent, MouseEvent } from "react";
 import { apiFetch } from "./client";
 import { startVisiblePolling } from "./polling";
 
-const statuses = {
-  Submitted: "Enviado",
-  Seen: "Visto",
-  OnTheWay: "A caminho",
-  Resolved: "Resolvido",
-  Closed: "Fechado",
-};
-const formatTime = new Intl.DateTimeFormat("pt-PT", { dateStyle: "short", timeStyle: "short" });
+import { Icon } from "../farol/icon";
+import { formatTime, requestStatuses as statuses } from "../operations/labels";
+import type { MapVersion, ParticipantRequest as SavedRequest, Point, PointOfInterest } from "../operations/types";
+import { Feedback, Loading } from "../operations/ui";
+import { useApi } from "../operations/useApi";
 
-type SavedRequest = { id: string; description: string; status: keyof typeof statuses; updatedAt: string };
-type Point = { x: number; y: number };
-type VenueMap = { version: number; url: string };
+type VenueMap = { version: number; url: string; firstAid: PointOfInterest[] };
 type Pending = { fingerprint: string; id: string };
 type MapState = { state: "loading" | "unavailable" | "error" } | { state: "ready"; map: VenueMap };
 
@@ -34,6 +29,10 @@ export default function HelpRequests({ eventId, canSubmit }: { eventId: string; 
   const [busy, setBusy] = useState(false);
   const [submitError, setSubmitError] = useState("");
   const [confirmed, setConfirmed] = useState("");
+  const [selected, setSelected] = useState<string>();
+  const detail = useApi<SavedRequest>(selected && !denied ? `${path}/help-requests/${selected}` : undefined);
+  const recent = items?.find(item => item.id === detail.data?.id);
+  const request = recent && detail.data && recent.updatedAt > detail.data.updatedAt ? recent : detail.data;
   const pending = useRef<Pending>(undefined);
   const submission = useRef<AbortController>(undefined);
   const revision = useRef(0);
@@ -51,7 +50,7 @@ export default function HelpRequests({ eventId, canSubmit }: { eventId: string; 
           return;
         }
         if (!response.ok) throw new Error("Map request failed");
-        const { version }: { version: number } = await response.json();
+        const { version, pointsOfInterest }: MapVersion = await response.json();
         const image = await apiFetch(`${path}/map-versions/${version}/image`, {
           signal, headers: { Accept: "image/png" },
         });
@@ -59,7 +58,7 @@ export default function HelpRequests({ eventId, canSubmit }: { eventId: string; 
         const png = await image.blob();
         if (signal.aborted) return;
         url = URL.createObjectURL(png);
-        setMap({ state: "ready", map: { version, url } });
+        setMap({ state: "ready", map: { version, url, firstAid: pointsOfInterest.filter(poi => poi.type === "FirstAid") } });
       } catch {
         if (!signal.aborted) setMap({ state: "error" });
       }
@@ -147,8 +146,11 @@ export default function HelpRequests({ eventId, canSubmit }: { eventId: string; 
       }
       if (!response.ok) {
         if (response.status === 422) reloadMap();
+        const retryAfter = response.headers.get("Retry-After");
+        const retryDelay = retryAfter && /^\d+$/.test(retryAfter) ? Number(retryAfter) : undefined;
         setSubmitError(response.status === 429
-          ? "Atingiste o limite de pedidos. Aguarda antes de tentar novamente."
+          ? retryDelay === undefined ? "Atingiste o limite de pedidos. Aguarda antes de tentar novamente."
+            : `Atingiste o limite de pedidos. Tenta novamente dentro de ${retryDelay} s.`
           : response.status === 422
             ? "O mapa ou o evento mudou. Confirma o local no mapa atualizado."
             : "O pedido não foi confirmado. Tenta novamente.");
@@ -191,6 +193,10 @@ export default function HelpRequests({ eventId, canSubmit }: { eventId: string; 
               <img src={map.map.url} alt="Mapa do recinto" />
               {point && <span className="help-pin" aria-hidden="true"
                 style={{ left: `${point.x * 100}%`, top: `${point.y * 100}%` }} />}
+              {submitError && map.map.firstAid.map(poi => <span className="help-pin help-first-aid" key={poi.poiId}
+                title={poi.name} style={{ left: `${poi.position.x * 100}%`, top: `${poi.position.y * 100}%` }}>
+                <Icon name="cross" size={14} />
+              </span>)}
             </button>
             <div className="help-coordinates">
               <label>Posição horizontal
@@ -207,6 +213,9 @@ export default function HelpRequests({ eventId, canSubmit }: { eventId: string; 
             disabled={!point || map.state !== "ready" || !description.trim()}>{busy ? "A enviar…" : "Enviar pedido"}</button>
         </fieldset>
         {submitError && <p role="alert">{submitError}</p>}
+        {submitError && map.state === "ready" && map.map.firstAid.length > 0 && <p>Primeiros socorros: {
+          map.map.firstAid.map(poi => poi.name).join(", ")
+        }</p>}
         {confirmed && <p role="status">Pedido enviado. Referência <code>{confirmed}</code>.</p>}
       </form>}
       <h3>Os meus pedidos</h3>
@@ -218,8 +227,23 @@ export default function HelpRequests({ eventId, canSubmit }: { eventId: string; 
           <strong>{statuses[item.status]}</strong>
           <p>{item.description}</p>
           <small>Última alteração <time dateTime={item.updatedAt}>{formatTime.format(new Date(item.updatedAt))}</time></small>
+          <div><button type="button" aria-pressed={selected === item.id} onClick={() => setSelected(item.id)}>
+            Ver detalhe
+          </button></div>
         </li>)}
       </ul>}
+      {selected && <section className="ops-detail" aria-label="Detalhe do meu pedido">
+        <h3>Detalhe do meu pedido</h3>
+        {detail.loading && <Loading />}
+        <Feedback error={detail.error} retry={detail.refresh} />
+        {request && <>
+          <p>{request.description}</p>
+          <p><strong>{statuses[request.status]}</strong> · Última alteração {
+            <time dateTime={request.updatedAt}>{formatTime.format(new Date(request.updatedAt))}</time>}</p>
+          <small>Referência <code>{request.id}</code></small>
+        </>}
+        <div><button type="button" onClick={() => setSelected(undefined)}>Voltar à lista</button></div>
+      </section>}
     </>}
   </section>;
 }

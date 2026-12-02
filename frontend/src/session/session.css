@@ -37,3 +37,5 @@
 }
 .help-coordinates { display: flex; flex-wrap: wrap; gap: 1rem; }
 .help-coordinates label { display: grid; }
+
+.help-first-aid { display: grid; place-items: center; width: 1.4rem; height: 1.4rem; color: white; background: #186546; }

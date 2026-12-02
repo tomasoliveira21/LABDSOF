@@ -62,3 +62,8 @@ export async function apiFetch(path: `/api/v1/${string}`, init: RequestInit = {}
   if (!headers.has("Accept")) headers.set("Accept", "application/json");
   return fetch(target, { ...init, headers, credentials: "omit" });
 }
+
+export function diagnosticFetch(path: "/api/v1/status" | `/status/${string}`, signal: AbortSignal) {
+  const target = new URL(path, gateway);
+  return fetch(target, { signal, cache: "no-store", credentials: "omit" });
+}

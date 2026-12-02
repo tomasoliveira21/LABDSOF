@@ -104,6 +104,11 @@ class GatewaySecurity {
 
     var source = new UrlBasedCorsConfigurationSource();
     source.registerCorsConfiguration("/api/v1/**", config);
+    var diagnostics = new CorsConfiguration();
+    diagnostics.setAllowedOrigins(allowedOrigins);
+    diagnostics.setAllowedMethods(List.of("GET"));
+    diagnostics.setAllowCredentials(false);
+    source.registerCorsConfiguration("/status/*", diagnostics);
     return source;
   }
 }
