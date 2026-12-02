@@ -14,6 +14,7 @@ writes `<phase>-requests.jsonl` (one row per case, no text), `<phase>-summary.js
 from __future__ import annotations
 
 import argparse
+import datetime
 import contextlib
 import hashlib
 import http.server
@@ -41,6 +42,8 @@ CASES = "holdout.jsonl"
 PROFILE = {"interval_s": 30, "poll_s": 2, "deadline_s": 30, "sc5_grace_s": 2, "cases": CASES, "order": "file"}
 PARTICIPANTS = ["rita@farol.test", "sofia@farol.test", "ines@farol.test", "nuno@farol.test"]
 OPERATOR = "miguel@farol.test"
+OPERATIONAL_INTERVAL_S = 50
+OPERATIONAL_WINDOW_S = 3600
 TOKEN_RENEW_S = 180  # access tokens live 300 s
 LOG_LINE = re.compile(r"Triage of request ([0-9a-f-]{36}): \w+ .* in (\d+) ms")
 failures: list[str] = []
@@ -75,7 +78,7 @@ def outcome(row: dict) -> str:
 
 def valid_on_time(row: dict, deadline_ms: int) -> bool:
     return (row["http_status"] == 201 and row["state"] == "Suggested" and row["suggested_category"] is not None
-            and row["suggested_priority"] is not None and row["e2e_ms"] is not None and row["e2e_ms"] <= deadline_ms)
+            and row["suggested_priority"] is not None and row["e2e_ms"] is not None and 0 <= row["e2e_ms"] <= deadline_ms)
 
 
 def summarise(rows: list[dict], profile: dict = PROFILE, phase: str | None = None) -> dict:
@@ -250,20 +253,44 @@ def seed(stack: Stack, event: uuid.UUID, team: uuid.UUID) -> None:
               % (team, event, values, event, subs[OPERATOR], team))
 
 
-def run(phase: str, out: Path, env_path: str, project: str, trial: bool = False) -> int:
+def run(phase: str, out: Path, env_path: str, project: str, trial: bool = False,
+        operational_event: uuid.UUID | None = None, map_version: int = 1) -> int:
     stack = Stack(env_path, project)
     # --trial: three synthetic texts, not holdout cases, to check the stack before a measured run
     cases = [{"id": f"X{i}", "input": {"text": f"Teste de funcionamento {i}: a casa de banho junto ao palco está fechada."},
               "expected": {"abstain": False}} for i in range(1, 4)] if trial else load_cases()
-    event, team = uuid.uuid4(), uuid.uuid4()
-    seed(stack, event, team)
+    event = operational_event or uuid.uuid4()
+    if operational_event is None:
+        seed(stack, event, uuid.uuid4())
     stack.log_in([*PARTICIPANTS, OPERATOR])
     stack.keep_fresh()
     base = f"/api/v1/events/{event}"
+    interval = OPERATIONAL_INTERVAL_S if operational_event else PROFILE["interval_s"]
+    if operational_event:
+        actors = [(email, f"{base}/help-requests?mine=true") for email in PARTICIPANTS]
+        actors.append((OPERATOR, f"{base}/help-requests"))
+        for email, path in actors:
+            status, _ = stack.call(path, email)
+            if status != 200:
+                raise RuntimeError(f"{email} cannot read the prepared event's requests: HTTP {status}")
+        if phase == "sc3":
+            status, triage = stack.call(f"{base}/triage-status", OPERATOR)
+            if status != 200 or not (triage or {}).get("available"):
+                raise RuntimeError("The prepared event's triage provider is unavailable")
+        out.mkdir(parents=True, exist_ok=True)
+        manifest = {"event": str(event), "map_version": map_version, "interval_s": interval,
+                    "submission_window_s": OPERATIONAL_WINDOW_S, "deadline_s": PROFILE["deadline_s"],
+                    "cases_sha256": sha256(HERE / CASES), "fixture": "real producers; API-prepared synthetic event"}
+        with (out / f"{phase}-operational-profile.json").open("x", encoding="utf-8") as file:
+            json.dump(manifest, file, indent=2)
+            file.write("\n")
     sent: dict[str, dict] = {}   # request id -> row
     order: list[str] = []        # request ids in submission order
     rows: list[dict] = []
     status_log: list[dict] = []
+    if operational_event:
+        window_start = datetime.datetime.fromisoformat(stack.sql("SELECT clock_timestamp()")[0][0])
+        window_end = window_start + datetime.timedelta(seconds=OPERATIONAL_WINDOW_S)
     t0 = time.monotonic()
 
     def poll() -> None:
@@ -285,13 +312,13 @@ def run(phase: str, out: Path, env_path: str, project: str, trial: bool = False)
 
     for i, case in enumerate(cases):
         account = PARTICIPANTS[i % len(PARTICIPANTS)]
-        wait_until(t0 + i * PROFILE["interval_s"])
+        wait_until(t0 + i * interval)
         start = time.monotonic()
         code, body = stack.call(f"{base}/help-requests", account, {
             "clientRequestId": str(uuid.uuid4()), "description": case["input"]["text"],
-            "location": {"mapVersion": 1, "x": 0.5, "y": 0.5}})
+            "location": {"mapVersion": map_version, "x": 0.5, "y": 0.5}})
         row = {"case": case["id"], "abstain_expected": case["expected"]["abstain"], "account": account.split("@")[0],
-               "slot_s": i * PROFILE["interval_s"], "sent_s": round(start - t0, 1), "http_status": code, "submit_ms": round((time.monotonic() - start) * 1000),
+               "slot_s": i * interval, "sent_s": round(start - t0, 1), "http_status": code, "submit_ms": round((time.monotonic() - start) * 1000),
                "request_id": (body or {}).get("id"), "submitted_at": None, "stored_at": None, "state": None,
                "not_triaged_reason": None, "suggested_category": None, "suggested_priority": None, "e2e_ms": None,
                "worker_ms": None, "first_seen_ms": None, "not_triaged_seen_ms": None, "out_of_order_polls": 0,
@@ -301,13 +328,18 @@ def run(phase: str, out: Path, env_path: str, project: str, trial: bool = False)
             sent[row["request_id"]] = row
             order.append(row["request_id"])
         print(f"{phase} {case['id']} {code} t={time.monotonic() - t0:.0f}s", flush=True)
-    wait_until(time.monotonic() + PROFILE["deadline_s"] + PROFILE["sc5_grace_s"] + 4)
+    last_deadline = time.monotonic() + PROFILE["deadline_s"] + PROFILE["sc5_grace_s"] + 4
+    if operational_event:
+        last_deadline = max(last_deadline, t0 + OPERATIONAL_WINDOW_S + PROFILE["deadline_s"])
+    wait_until(last_deadline)
 
     # One snapshot after every deadline (spec D3)
+    stored_at = "coalesce(t.suggestion_stored_at, t.updated_at)" if operational_event else "t.updated_at"
+    to_ms = "ceil" if operational_event else "round"
     for request_id, submitted, stored, state, category, priority, reason, e2e in stack.sql(
-            "SELECT r.id, r.submitted_at, t.updated_at, t.state, coalesce(t.suggested_category, ''), "
+            f"SELECT r.id, r.submitted_at, {stored_at}, t.state, coalesce(t.suggested_category, ''), "
             "coalesce(t.suggested_priority, ''), coalesce(t.not_triaged_reason, ''), "
-            "round(extract(epoch FROM t.updated_at - r.submitted_at) * 1000) "
+            f"{to_ms}(extract(epoch FROM {stored_at} - r.submitted_at) * 1000) "
             f"FROM help_request r JOIN triage_suggestion t ON t.request_id = r.id WHERE r.event_id = '{event}'"):
         if request_id in sent:
             sent[request_id].update(submitted_at=submitted, stored_at=stored, state=state,
@@ -327,6 +359,21 @@ def run(phase: str, out: Path, env_path: str, project: str, trial: bool = False)
     (out / f"{phase}-requests.jsonl").write_text("".join(json.dumps(r) + "\n" for r in rows), encoding="utf-8")
     (out / f"{phase}-status.jsonl").write_text("".join(json.dumps(s) + "\n" for s in status_log), encoding="utf-8")
     summary = summarise(rows, phase=phase)
+    if operational_event and phase == "sc3":
+        window = [row for row in rows if row["submitted_at"] is not None
+                  and window_start <= datetime.datetime.fromisoformat(row["submitted_at"]) < window_end]
+        eligible = len(window)
+        valid = sum(valid_on_time(row, PROFILE["deadline_s"] * 1000) for row in window)
+        complete = eligible == len(cases)
+        summary["operational"] = {"window_start": window_start.isoformat(), "window_end": window_end.isoformat(),
+                                  "attempted": len(cases), "eligible": eligible, "valid_on_time": valid,
+                                  "rate": round(valid / eligible, 4) if eligible else None,
+                                  "complete": complete, "pass": bool(eligible) and complete and valid / eligible >= .95}
+        try:
+            summary["operational"]["ai_peak_memory_bytes"] = int(stack.compose(
+                "--profile", "ai", "exec", "-T", "ai", "cat", "/sys/fs/cgroup/memory.peak").strip())
+        except (ValueError, subprocess.SubprocessError):
+            summary["operational"]["ai_peak_memory_bytes"] = None
     (out / f"{phase}-summary.json").write_text(json.dumps(summary, indent=2) + "\n", encoding="utf-8")
     print(json.dumps(summary, indent=2))
     return 0
@@ -474,10 +521,17 @@ def main() -> int:
     parser.add_argument("--project", default="farol-234")
     parser.add_argument("--verify", type=Path, metavar="RUN_DIR")
     parser.add_argument("--trial", action="store_true", help="with --run: three synthetic texts instead of the holdout")
+    parser.add_argument("--operational-event", type=uuid.UUID,
+                        help="use a pre-provisioned published synthetic event, with a one-hour arrival profile")
+    parser.add_argument("--map-version", type=int, default=1, help="published map version for the operational event")
     parser.add_argument("--self-test", action="store_true")
     args = parser.parse_args()
     if args.run:
-        return run(args.run, args.out, args.env, args.project, args.trial)
+        if args.out is None:
+            parser.error("--run requires --out")
+        if args.operational_event and (args.trial or args.map_version < 1):
+            parser.error("--operational-event requires the full holdout and a positive --map-version")
+        return run(args.run, args.out, args.env, args.project, args.trial, args.operational_event, args.map_version)
     if args.verify:
         verify(args.verify)
     if args.self_test:
