@@ -4,15 +4,20 @@ All notable changes to the repository documentation. Format based on [Keep a Cha
 
 ## [Unreleased] · 2026-12-02 · Integrated web app (#276)
 
+**Why:** the Sprint B showcase needs participants, operators and field teams to complete their workflows in the Farol interface.
+
 ### Added
 
 - Authenticated event invitations, venue map and individual request details, platform administration, event setup,
   team and membership management, control room, field assignments, badges and a system status screen.
 - The original dark Farol interface opens at `/` and uses the authenticated API and the map uploaded for each event. The Keycloak sign-in page uses the Farol header and colours, with Portuguese labels.
+- Field team members can mark requests they accepted as resolved (US-33, #265).
+- Automated tests cover sign-in returns, invitations, event views and retries while service data catches up.
 - The [browser API coverage inventory](Docs/Technical/evidence/276-browser-api.md) lists the available operations.
 
 ### Fixed
 
+- Sign-in preserves the invitation query so the code reaches the invitation page.
 - Internal links keep the current session when switching pages, and browser Back and Forward restore the selected page and event view.
 
 ## [Unreleased] · 2026-12-02 · Privacy review before real data (#147, António Guerra)

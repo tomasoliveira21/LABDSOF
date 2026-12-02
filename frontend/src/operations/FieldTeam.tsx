@@ -14,12 +14,14 @@ export default function FieldTeam({ eventId, userId }: { eventId: string; userId
   const action = useAction();
   const [selected, setSelected] = useState("");
   const detail = tasks.data?.items.find(task => task.id === selected);
+  const canResolve = detail?.status === "Accepted" && detail.acceptedBy === userId;
   const taken = (task: FieldTask) => task.status === "Accepted"
     ? task.acceptedBy === userId ? "Aceite por ti" : "Aceite por outro membro" : taskStatuses[task.status];
 
   return <section aria-label="Equipa no terreno">
     {tasks.loading && <Loading>A carregar os pedidos atribuídos…</Loading>}
     <Feedback error={tasks.error} retry={tasks.refresh} />
+    {!detail && <Feedback {...action} />}
     {tasks.data && <div className="field-grid">
       <section className="ops-queue">
         <div className="section-bar"><span><Icon name="shield" size={18} /> Pedidos atribuídos</span>
@@ -43,14 +45,16 @@ export default function FieldTeam({ eventId, userId }: { eventId: string; userId
           </div>
           <VenueMapImage key={detail.target.location.mapVersion} eventId={eventId} version={detail.target.location.mapVersion} compact
             pins={[{ ...detail.target.location, id: detail.target.id, label: "Local do pedido", icon: "alert" }]} />
-          {detail.status === "Open" && <button type="button" className="accept-action" disabled={action.busy}
+          {(detail.status === "Open" || canResolve) && <button type="button" className="accept-action" disabled={action.busy}
             onClick={() => void action.run(async () => {
               try {
-                await writeApi(`${path}/${detail.id}/accept`, "POST");
+                await writeApi<FieldTask>(`${path}/${detail.id}/${canResolve ? "resolve" : "accept"}`, "POST");
               } finally {
                 tasks.refresh();
               }
-            }, "Pedido aceite. O participante já pode ver que estás a caminho.")}><Icon name="route" size={18} /> Aceitar pedido</button>}
+            }, canResolve ? "Pedido marcado como resolvido." : "Pedido aceite. O participante já pode ver que estás a caminho.")}>
+            <Icon name={canResolve ? "check" : "route"} size={18} /> {canResolve ? "Marcar como resolvido" : "Aceitar pedido"}
+          </button>}
           <Feedback {...action} />
         </div> : <EmptyPanel icon="map" title="Seleciona um pedido">Vê onde a pessoa precisa de ajuda.</EmptyPanel>}
       </DetailPanel>

@@ -3,7 +3,7 @@ import type { MouseEvent } from "react";
 import { Icon } from "./farol/icon";
 import { VenuePresentation } from "./farol/presentation";
 import Badges from "./operations/Badges";
-import Invitation, { InvitationEntry, invitationEventId } from "./operations/Invitation";
+import Invitation, { InvitationEntry } from "./operations/Invitation";
 import PlatformAdmin from "./operations/PlatformAdmin";
 import SystemStatus from "./operations/SystemStatus";
 import { Feedback, Loading } from "./operations/ui";
@@ -14,25 +14,14 @@ import type { Membership } from "./session/MembershipList";
 import { apiFetch, initializeSession, login, logout, onSessionEnd } from "./session/client";
 import type { Account } from "./session/client";
 import { canOpen, eventIdFromPath, isEventPath } from "./session/eventPath";
+import { adminLink, canReturnTo, invitationEventId, navigation, postLoginPath } from "./session/routes";
 import { participantViews, staffViews, viewFromSearch } from "./session/eventViews";
 import type { EventView } from "./session/eventViews";
 import "./session/session.css";
 import "./operations/operations.css";
 
 const redirectKey = "farol-post-login-path";
-const navigation = [
-  { path: "/eventos", title: "Os meus eventos", icon: "map" },
-  { path: "/staff", title: "Equipa", icon: "shield" },
-  { path: "/distintivos", title: "Distintivos", icon: "spark" },
-  { path: "/sistema", title: "Estado dos serviços", icon: "info" },
-];
-const adminLink = { path: "/administracao", title: "Administração", icon: "monitor" };
 const loginError = "Não foi possível iniciar sessão. Tenta novamente.";
-
-function canReturnTo(path: string) {
-  return path === "/" || path === adminLink.path
-    || navigation.some(link => link.path === path) || Boolean(eventIdFromPath(path) || invitationEventId(path));
-}
 
 export default function App() {
   const [account, setAccount] = useState<Account>();
@@ -76,8 +65,7 @@ export default function App() {
           if (window.location.pathname === "/callback") {
             const target = sessionStorage.getItem(redirectKey);
             sessionStorage.removeItem(redirectKey);
-            const returnPath = target && canReturnTo(target.split("?")[0]) ? target : "/";
-            window.history.replaceState(null, "", returnPath);
+            window.history.replaceState(null, "", postLoginPath(target));
             setLocation(new URL(window.location.href));
           }
           setLoading(false);
@@ -125,7 +113,7 @@ export default function App() {
   async function signIn() {
     setError("");
     try {
-      if (canReturnTo(pathname)) sessionStorage.setItem(redirectKey, pathname + (invitation ? "" : search));
+      if (canReturnTo(pathname)) sessionStorage.setItem(redirectKey, pathname + search);
       await login();
     } catch { setError(loginError); }
   }

@@ -1,28 +1,20 @@
 import { useState } from "react";
 import type { FormEvent } from "react";
 import { ApiError, awaitProjection, eventApi, jsonApi, writeApi } from "./api";
+import { invitationDestination } from "../session/routes";
 import { Feedback } from "./ui";
 import { useAction } from "./useApi";
-
-const invitationPath = /^\/join\/([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})\/?$/;
-
-export function invitationEventId(path: string) {
-  return invitationPath.exec(path)?.[1];
-}
 
 export function InvitationEntry() {
   const [invalid, setInvalid] = useState(false);
   function open(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    try {
-      const value = new FormData(event.currentTarget).get("invitation");
-      const url = new URL(String(value).trim(), window.location.origin);
-      const eventId = invitationEventId(url.pathname);
-      if (url.origin === window.location.origin && eventId) {
-        window.location.assign(url.pathname + url.search);
-        return;
-      }
-    } catch { /* Show the same message for invalid or foreign links. */ }
+    const value = new FormData(event.currentTarget).get("invitation");
+    const destination = invitationDestination(String(value), window.location.origin);
+    if (destination) {
+      window.location.assign(destination);
+      return;
+    }
     setInvalid(true);
   }
 
