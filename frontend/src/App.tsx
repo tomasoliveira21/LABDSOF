@@ -29,7 +29,7 @@ const adminLink = { path: "/administracao", title: "Administração", icon: "mon
 const loginError = "Não foi possível iniciar sessão. Tenta novamente.";
 
 function canReturnTo(path: string) {
-  return path === "/" || path === "/demo" || path === "/demo/" || path === adminLink.path
+  return path === "/" || path === adminLink.path
     || navigation.some(link => link.path === path) || Boolean(eventIdFromPath(path) || invitationEventId(path));
 }
 
@@ -42,7 +42,7 @@ export default function App() {
   const pathname = window.location.pathname;
   const invitation = invitationEventId(pathname);
   const explicitEvent = eventIdFromPath(pathname);
-  const home = pathname === "/" || pathname === "/demo" || pathname === "/demo/";
+  const home = pathname === "/";
   const platformAdmin = account?.globalRoles.includes("FarolAdmin");
   const memberships = useApi<Membership[]>(account ? "/api/v1/me/memberships" : undefined);
   const openEvents = (memberships.data ?? []).filter(canOpen);
@@ -74,7 +74,7 @@ export default function App() {
           if (window.location.pathname === "/callback") {
             const target = sessionStorage.getItem(redirectKey);
             sessionStorage.removeItem(redirectKey);
-            const returnPath = target && canReturnTo(target.split("?")[0]) ? target : "/demo";
+            const returnPath = target && canReturnTo(target.split("?")[0]) ? target : "/";
             window.history.replaceState(null, "", returnPath);
             setView(viewFromSearch(window.location.search));
           }
@@ -127,7 +127,7 @@ export default function App() {
   return <div className={`app${account ? " app-signed" : ""}`}>
     <a className="skip" href="#conteudo">Saltar para o conteúdo</a>
     <header className="topbar">
-      <a className="wordmark" href="/demo" aria-label="Farol, início">
+      <a className="wordmark" href="/" aria-label="Farol, início">
         <span className="brand-symbol"><Icon name="mark" size={24} /></span><span>Farol</span>
       </a>
       {eventName && <div className="header-event"><span className="top-divider" /><Icon name="pin" size={17} /><span>{eventName}</span></div>}
@@ -155,7 +155,7 @@ export default function App() {
         <p>Vê o mapa, consulta os transportes e pede ajuda à equipa do evento.</p>
         {loading ? <Loading>A verificar a sessão…</Loading> : <>
           <Feedback error={error} />
-          <button className="enter-demo" type="button" onClick={() => void signIn()}>Iniciar sessão <Icon name="arrow-right" /></button>
+          <button className="sign-in" type="button" onClick={() => void signIn()}>Iniciar sessão <Icon name="arrow-right" /></button>
         </>}
       </div>
       <VenuePresentation welcome />

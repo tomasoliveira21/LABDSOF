@@ -8,7 +8,7 @@ All notable changes to the repository documentation. Format based on [Keep a Cha
 
 - Authenticated event invitations, venue map and individual request details, platform administration, event setup,
   team and membership management, control room, field assignments, badges and a system status screen.
-- The original dark Farol interface at `/demo` now uses the authenticated API and the map uploaded for each event.
+- The original dark Farol interface opens at `/` and uses the authenticated API and the map uploaded for each event. The Keycloak sign-in page uses the Farol header and colours, with Portuguese labels.
 - The [browser API coverage inventory](Docs/Technical/evidence/276-browser-api.md) lists the available operations.
 
 ## [Unreleased] · 2026-12-02 · Privacy review before real data (#147, António Guerra)

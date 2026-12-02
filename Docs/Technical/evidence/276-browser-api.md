@@ -1,6 +1,6 @@
 # Browser API coverage
 
-[Issue #276](https://github.com/tomasoliveira21/LABDSOF/issues/276). The contracts and controllers on `main` at `bd82915` provide 35 implemented product operations plus six public diagnostics. Paths below use `/api/v1` unless they start with `/status/`. The functional app uses the configured gateway and the current Keycloak account. The dark interface is available at `/demo` and at the root path. Its welcome page, sidebar, mobile navigation, help dialog, control-room queue and field-team sheet use the original design. The venue plan comes from the event's uploaded map. The 3D miniature is illustrative; event notices await their product API.
+[Issue #276](https://github.com/tomasoliveira21/LABDSOF/issues/276). The contracts and controllers on `main` at `bd82915` provide 35 implemented product operations plus six public diagnostics. Paths below use `/api/v1` unless they start with `/status/`. The functional app uses the configured gateway and the current Keycloak account. The dark interface opens at the root path. The Keycloak sign-in page uses the Farol design. Older `/demo` links redirect to the root and retain their view parameters. Its welcome page, sidebar, mobile navigation, help dialog, control-room queue and field-team sheet use the original design. The venue plan comes from the event's uploaded map. The 3D miniature is illustrative; event notices await their product API.
 
 | Browser flow | Implemented operations |
 | --- | --- |
@@ -40,3 +40,7 @@ The Docker frontend build ran all 17 existing JavaScript tests and TypeScript ch
 Repeated the Compose and Chrome rehearsal against the dark `/demo` entry point. Desktop and 430 px mobile browser sessions used real Keycloak accounts and synthetic event data. Chrome received a successful response for every method/path pair in the inventory, including both help-request list variants. The rehearsal exercised the Keycloak return to the application, the venue image and zoom controls, the help dialog and notification, the control-room queue and map, acceptance from the mobile field-team sheet, and status updates returning to the participant. It also checked the administration, QR invitation, transport, badge and diagnostic screens in the same shell.
 
 A deterministic local WireMock response exercised acceptance of an AI suggestion. Restarting Reports with the AI URL unset exercised the live unavailability banner and showed that the next request still arrived. The frontend image passed 17 JavaScript tests and TypeScript validation.
+
+## Sign-in and home route verification
+
+Chrome checked the Farol sign-in at desktop and 360 px widths. An incorrect password displayed a Portuguese error, a valid sign-in at the root opened the event, and a valid sign-in from an event link returned to that event. Sign-out returned to the root, and the legacy link retained its view parameters. The Compose identity and logout smoke tests passed, including the rendered theme, PKCE and immediate refusal of the previous token after logout.

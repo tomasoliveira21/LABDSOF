@@ -29,7 +29,7 @@ export function login() {
 }
 
 export function logout() {
-  return keycloak.logout({ redirectUri: new URL("/demo", window.location.origin).href });
+  return keycloak.logout({ redirectUri: new URL("/", window.location.origin).href });
 }
 
 export function onSessionEnd(callback: () => void) {

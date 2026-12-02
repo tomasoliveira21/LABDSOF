@@ -1,0 +1,195 @@
+/* Match the Farol header, surface and form colours from the web app. */
+html.login-pf body.farol-login {
+    --farol-base: #0c1627;
+    --farol-panel: #111f34;
+    --farol-field: #172941;
+    --farol-stroke: #2b405c;
+    --farol-text: #f0f4fa;
+    --farol-muted: #aabbd0;
+    --farol-accent: #f5c770;
+    --farol-accent-hover: #ffda96;
+    --farol-urgent: #ff9ca0;
+    --pf-v5-global--Color--100: var(--farol-text);
+    --pf-v5-global--Color--200: var(--farol-muted);
+
+    min-height: 100dvh;
+    background: var(--farol-base);
+    color: var(--farol-text);
+    color-scheme: dark;
+    font-family: Geist, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+}
+
+.farol-login .pf-v5-c-login {
+    display: block;
+    padding: 0;
+    background: none;
+}
+
+.farol-login .pf-v5-c-login__container {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto 1fr;
+    row-gap: 0;
+    min-height: 100dvh;
+    width: 100%;
+    max-width: none;
+    padding: 0;
+}
+
+.farol-login #kc-header {
+    display: flex;
+    align-items: center;
+    min-height: 72px;
+    margin: 0;
+    padding: 0 32px;
+    background: #101b2e;
+    border-bottom: 1px solid #24364d;
+}
+
+.farol-login #kc-header-wrapper {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    margin: 0;
+    font-size: 24px;
+    font-weight: 750;
+    letter-spacing: -.06em;
+    text-transform: none;
+}
+
+.farol-login #kc-header-wrapper::before {
+    content: "";
+    width: 37px;
+    height: 37px;
+    background: url("../img/farol.svg") center / contain no-repeat;
+}
+
+.farol-login .pf-v5-c-login__main {
+    align-self: center;
+    justify-self: center;
+    width: min(440px, calc(100% - 32px));
+    margin: 32px 0;
+    padding: clamp(20px, 5vw, 32px);
+    border: 1px solid var(--farol-stroke);
+    border-radius: 14px;
+    background: var(--farol-panel);
+    box-shadow: none;
+}
+
+.farol-login .pf-v5-c-login__main-header {
+    margin-bottom: 24px;
+    padding: 0;
+    border: 0;
+}
+
+.farol-login #kc-page-title {
+    color: var(--farol-text);
+    font-family: inherit;
+    font-size: clamp(1.75rem, 5vw, 2.25rem);
+    font-weight: 750;
+    line-height: 1.1;
+    letter-spacing: -.045em;
+}
+
+.farol-login .pf-v5-c-login__main-body {
+    padding: 0;
+}
+
+.farol-login .pf-v5-c-form__label,
+.farol-login .pf-v5-c-check__label {
+    color: var(--farol-text);
+}
+
+.farol-login .pf-v5-c-form-control,
+.farol-login .pf-v5-c-button.pf-m-control {
+    min-height: 44px;
+    border: 1px solid var(--farol-stroke);
+    border-radius: 8px;
+    background: var(--farol-field);
+    color: var(--farol-text);
+}
+
+.farol-login .pf-v5-c-form-control::before,
+.farol-login .pf-v5-c-form-control::after,
+.farol-login .pf-v5-c-button.pf-m-control::after,
+.farol-login .pf-v5-c-button.pf-m-primary::after {
+    border: 0;
+}
+
+.farol-login .pf-v5-c-form-control input {
+    min-height: 42px;
+    color: var(--farol-text);
+    caret-color: var(--farol-accent);
+}
+
+.farol-login .pf-v5-c-input-group {
+    gap: 4px;
+}
+
+.farol-login .pf-v5-c-form-control.pf-m-error {
+    border-color: var(--farol-urgent);
+}
+
+.farol-login .pf-v5-c-helper-text__item-text.pf-m-error {
+    color: var(--farol-urgent);
+}
+
+.farol-login .pf-v5-c-check__input {
+    accent-color: var(--farol-accent);
+}
+
+.farol-login .pf-v5-c-button.pf-m-primary {
+    min-height: 46px;
+    border: 0;
+    border-radius: 9px;
+    background: var(--farol-accent);
+    color: #172133;
+    font-weight: 750;
+}
+
+.farol-login .pf-v5-c-button.pf-m-primary:hover {
+    background: var(--farol-accent-hover);
+}
+
+.farol-login :is(a, button, input):focus-visible {
+    outline: 2px solid var(--farol-accent);
+    outline-offset: 3px;
+}
+
+.farol-login .pf-v5-c-form-control:focus-within {
+    outline: 2px solid var(--farol-accent);
+    outline-offset: 2px;
+}
+
+.farol-login .pf-v5-c-form-control input:focus-visible {
+    outline: none;
+}
+
+.farol-login .farol-home {
+    display: inline-block;
+    margin-top: 20px;
+    color: var(--farol-muted);
+    font-size: .875rem;
+    text-underline-offset: .2em;
+}
+
+.farol-login .farol-home:hover {
+    color: var(--farol-accent-hover);
+}
+
+@media (max-width: 740px) {
+    .farol-login #kc-header {
+        min-height: 60px;
+        padding-inline: 14px;
+    }
+
+    .farol-login #kc-header-wrapper {
+        gap: 7px;
+        font-size: 22px;
+    }
+
+    .farol-login #kc-header-wrapper::before {
+        width: 33px;
+        height: 33px;
+    }
+}
