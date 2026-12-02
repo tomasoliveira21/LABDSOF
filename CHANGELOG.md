@@ -11,6 +11,10 @@ All notable changes to the repository documentation. Format based on [Keep a Cha
 - The original dark Farol interface opens at `/` and uses the authenticated API and the map uploaded for each event. The Keycloak sign-in page uses the Farol header and colours, with Portuguese labels.
 - The [browser API coverage inventory](Docs/Technical/evidence/276-browser-api.md) lists the available operations.
 
+### Fixed
+
+- Internal links keep the current session when switching pages, and browser Back and Forward restore the selected page and event view.
+
 ## [Unreleased] · 2026-12-02 · Privacy review before real data (#147, António Guerra)
 
 **Why:** decision 5 of ADR-005 keeps the AI on synthetic data until the security and privacy assessment reviews the data flow, and the tracker #147 asks for that review before real incident data and for phones over HTTPS before demos on real phones. Nobody had written it.

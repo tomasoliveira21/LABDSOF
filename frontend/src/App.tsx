@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import type { MouseEvent } from "react";
 import { Icon } from "./farol/icon";
 import { VenuePresentation } from "./farol/presentation";
 import Badges from "./operations/Badges";
@@ -38,8 +39,9 @@ export default function App() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [leaving, setLeaving] = useState(false);
-  const [view, setView] = useState<EventView>(() => viewFromSearch(window.location.search));
-  const pathname = window.location.pathname;
+  const [location, setLocation] = useState(() => new URL(window.location.href));
+  const { pathname, search } = location;
+  const view = viewFromSearch(search);
   const invitation = invitationEventId(pathname);
   const explicitEvent = eventIdFromPath(pathname);
   const home = pathname === "/";
@@ -76,23 +78,40 @@ export default function App() {
             sessionStorage.removeItem(redirectKey);
             const returnPath = target && canReturnTo(target.split("?")[0]) ? target : "/";
             window.history.replaceState(null, "", returnPath);
-            setView(viewFromSearch(window.location.search));
+            setLocation(new URL(window.location.href));
           }
           setLoading(false);
         }
       }
     }
     void restore();
-    function restoreView() {
-      setView(viewFromSearch(window.location.search));
+    function restoreLocation() {
+      setLocation(new URL(window.location.href));
     }
-    window.addEventListener("popstate", restoreView);
+    window.addEventListener("popstate", restoreLocation);
     return () => {
       request.abort();
       unsubscribe();
-      window.removeEventListener("popstate", restoreView);
+      window.removeEventListener("popstate", restoreLocation);
     };
   }, []);
+
+  function followInternalLink(event: MouseEvent<HTMLDivElement>) {
+    if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    if (!(event.target instanceof Element)) return;
+    const link = event.target.closest("a[href]");
+    if (!(link instanceof HTMLAnchorElement) || link.hasAttribute("download")
+        || (link.target && link.target !== "_self")) return;
+
+    const destination = new URL(link.href);
+    if (destination.origin !== location.origin || destination.hash || !canReturnTo(destination.pathname)) return;
+
+    event.preventDefault();
+    if (destination.href === window.location.href) return;
+    window.history.pushState(null, "", destination);
+    setLocation(destination);
+    window.scrollTo(0, 0);
+  }
 
   function changeView(next: EventView) {
     if (next === view) return;
@@ -100,13 +119,13 @@ export default function App() {
     url.searchParams.delete("area");
     url.searchParams.set("view", next);
     window.history.pushState(null, "", url);
-    setView(next);
+    setLocation(url);
   }
 
   async function signIn() {
     setError("");
     try {
-      if (canReturnTo(pathname)) sessionStorage.setItem(redirectKey, pathname + (invitation ? "" : window.location.search));
+      if (canReturnTo(pathname)) sessionStorage.setItem(redirectKey, pathname + (invitation ? "" : search));
       await login();
     } catch { setError(loginError); }
   }
@@ -124,7 +143,7 @@ export default function App() {
   const eventNavigation = Object.entries(operationalView ? staffViews : participantViews);
   const eventName = membership?.eventName;
 
-  return <div className={`app${account ? " app-signed" : ""}`}>
+  return <div className={`app${account ? " app-signed" : ""}`} onClick={followInternalLink}>
     <a className="skip" href="#conteudo">Saltar para o conteúdo</a>
     <header className="topbar">
       <a className="wordmark" href="/" aria-label="Farol, início">
