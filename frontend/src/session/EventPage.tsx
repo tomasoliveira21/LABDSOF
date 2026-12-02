@@ -1,4 +1,6 @@
 import { useState } from "react";
+import { Icon } from "../farol/icon";
+import { VenuePresentation } from "../farol/presentation";
 import BusSection from "../transport/BusSection";
 import ControlRoom from "../operations/ControlRoom";
 import EventSetup from "../operations/EventSetup";
@@ -12,49 +14,76 @@ import { useApi } from "../operations/useApi";
 import HelpRequests from "./HelpRequests";
 import { eventStatuses } from "./MembershipList";
 import type { Membership } from "./MembershipList";
+import type { EventView } from "./eventViews";
+import { participantViews } from "./eventViews";
 
-const participantTabs = { participant: "Pedidos e transportes", map: "Mapa do recinto" };
-const staffTabs = { control: "Sala de controlo", field: "Equipa no terreno", teams: "Equipas e membros", setup: "Configuração" };
-type Panel = keyof typeof participantTabs | keyof typeof staffTabs;
+const headings: Record<EventView, { name: string; instruction: string }> = {
+  map: { name: "Mapa do recinto", instruction: "Localiza entradas, serviços e pontos de apoio." },
+  notices: { name: "Avisos", instruction: "" },
+  transports: { name: "Transportes", instruction: "Consulta os autocarros que passam junto ao recinto." },
+  requests: { name: "Os meus pedidos", instruction: "Acompanha os pedidos enviados à equipa do evento." },
+  venue: { name: "Recinto em 3D", instruction: "Explora a miniatura ilustrativa do recinto." },
+  control: { name: "Sala de controlo", instruction: "Acompanha a fila e encaminha os pedidos do evento." },
+  field: { name: "Equipa no terreno", instruction: "Consulta os pedidos atribuídos e atualiza o seu estado." },
+  teams: { name: "Equipas e membros", instruction: "" },
+  setup: { name: "Configuração", instruction: "" },
+};
 
-export default function EventPage({ eventId, staff, userId }: { eventId: string; staff: boolean; userId: string }) {
-  const members = useApi<Membership[]>("/api/v1/me/memberships");
-  const membership = members.data?.find(candidate => candidate.eventId === eventId);
-  const event = useApi<EventInfo>(membership ? eventApi(eventId) : undefined, { waitForProjection: true });
-  const [panel, setPanel] = useState<Panel>(staff ? "control" : "participant");
-  const panels = { ...participantTabs, ...staffTabs };
-  const isAdmin = membership?.role === "EventAdmin";
+export default function EventPage({ membership, view, userId, onView, onEventChange }: {
+  membership: Membership; view: EventView; userId: string; onView: (view: EventView) => void; onEventChange: () => void;
+}) {
+  const { eventId } = membership;
+  const event = useApi<EventInfo>(eventApi(eventId), { waitForProjection: true });
+  const [helpOpen, setHelpOpen] = useState(false);
+  const [sent, setSent] = useState<string>();
+  const heading = headings[view];
+
   function refresh() {
-    members.refresh();
+    onEventChange();
     event.refresh();
   }
 
-  return <section className="member-card event-page" aria-labelledby="event-title">
-    <a href={staff ? "/staff" : "/"} className="event-back">← Os meus eventos</a>
-    {(members.loading || event.loading) && <Loading>A carregar o evento…</Loading>}
-    <Feedback error={members.error ?? event.error} retry={refresh} />
-    {members.data && !membership && <p role="alert">Este evento não está disponível.</p>}
-    {event.data && <>
-      <header className="member-ops-event-header">
-        <h1 id="event-title">{event.data.name}</h1>
-        <p className="event-status">{eventStatuses[event.data.status]} · {event.data.organiserName}</p>
-        <p>{event.data.dates.start} – {event.data.dates.end}</p>
-        {event.data.description && <p className="member-ops-description">{event.data.description}</p>}
-      </header>
-      <nav className="member-ops-tabs" aria-label="Áreas do evento">
-        {Object.entries(panels).map(([id, label]) => <button key={id} type="button"
-          aria-pressed={id === panel} onClick={() => setPanel(id as Panel)}>{label}</button>)}
-      </nav>
-      {panel === "participant" && <>
-        <HelpRequests eventId={eventId} canSubmit={event.data.status === "Published"} />
-        <BusSection eventId={eventId} />
-      </>}
-      {panel === "map" && <VenueMap eventId={eventId} />}
-      {panel === "control" && <ControlRoom eventId={eventId} />}
-      {panel === "field" && <FieldTeam eventId={eventId} userId={userId} />}
-      {panel === "teams" && <TeamAdmin eventId={eventId} editable={Boolean(isAdmin)
-        && ["Draft", "Published"].includes(event.data.status)} />}
-      {panel === "setup" && <EventSetup event={event.data} isAdmin={Boolean(isAdmin)} onRefresh={refresh} />}
-    </>}
+  if (!event.data) return <section className="member-card">
+    {event.loading && <Loading>A carregar o evento…</Loading>}
+    <Feedback error={event.error} retry={refresh} />
   </section>;
+
+  const canSubmit = event.data.status === "Published";
+  const isAdmin = membership.role === "EventAdmin";
+  return <>
+    <div className="page-header">
+      <div>
+        <div className="breadcrumb"><Icon name="pin" size={14} /> {event.data.name}</div>
+        <h1>{heading.name}</h1>
+        {heading.instruction && <p>{heading.instruction}</p>}
+      </div>
+      {canSubmit && Object.hasOwn(participantViews, view) && <button className="help-cta" type="button"
+        onClick={() => {setSent(undefined); setHelpOpen(true);}}><Icon name="cross" size={21} /> Pedir ajuda</button>}
+    </div>
+    {sent && view === "requests" && <div className="notification" role="status"><Icon name="check" size={19} />
+      <span>Pedido enviado. Referência <code>{sent}</code>.</span>
+      <button type="button" aria-label="Fechar confirmação" onClick={() => setSent(undefined)}><Icon name="x" size={18} /></button>
+    </div>}
+    {view === "map" && <VenueMap eventId={eventId} onVenue={() => onView("venue")} />}
+    {view === "transports" && <BusSection eventId={eventId} />}
+    {view === "notices" && <div className="information-list">
+      <article><span className="information-icon"><Icon name="bell" /></span><div>
+        <h2>Avisos indisponíveis</h2><p>A publicação de avisos ainda não está disponível na aplicação.</p>
+      </div></article>
+    </div>}
+    {view === "venue" && <section className="venue-page"><VenuePresentation /></section>}
+    {view === "control" && <ControlRoom eventId={eventId} />}
+    {view === "field" && <FieldTeam eventId={eventId} userId={userId} />}
+    {view === "teams" && <TeamAdmin eventId={eventId} editable={isAdmin && ["Draft", "Published"].includes(event.data.status)} />}
+    {view === "setup" && <div className="member-card">
+      <small>{eventStatuses[event.data.status]} · {event.data.organiserName}</small>
+      <EventSetup event={event.data} isAdmin={isAdmin} onRefresh={refresh} />
+    </div>}
+    <HelpRequests eventId={eventId} canSubmit={canSubmit} open={helpOpen} showList={view === "requests"}
+      onClose={() => setHelpOpen(false)} onSent={id => {
+        setSent(id);
+        setHelpOpen(false);
+        onView("requests");
+      }} />
+  </>;
 }

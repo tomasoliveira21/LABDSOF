@@ -166,7 +166,6 @@ export default function TeamAdmin({ eventId, editable }: { eventId: string; edit
   }
 
   return <section className="member-ops-section">
-    <h2>Equipas e membros</h2>
     {editable && <form className="member-ops-form" onSubmit={createTeam}>
       <label>Nome da nova equipa<input name="name" required maxLength={100} /></label>
       <button type="submit" className="member-primary" disabled={create.busy}>Criar equipa</button>

@@ -1,5 +1,7 @@
 import { useState } from "react";
+import { Icon } from "../farol/icon";
 import { eventApi, writeApi } from "./api";
+import DetailPanel, { EmptyPanel } from "./DetailPanel";
 import { categories, formatTime, labelOf, taskStatuses } from "./labels";
 import type { FieldTask } from "./types";
 import { Feedback, Loading } from "./ui";
@@ -15,37 +17,43 @@ export default function FieldTeam({ eventId, userId }: { eventId: string; userId
   const taken = (task: FieldTask) => task.status === "Accepted"
     ? task.acceptedBy === userId ? "Aceite por ti" : "Aceite por outro membro" : taskStatuses[task.status];
 
-  return <section className="member-ops-section">
-    <h2>Equipa no terreno</h2>
+  return <section aria-label="Equipa no terreno">
     {tasks.loading && <Loading>A carregar os pedidos atribuídos…</Loading>}
     <Feedback error={tasks.error} retry={tasks.refresh} />
-    <Feedback {...action} />
-    {tasks.data?.items.length === 0 && <p>As tuas equipas não têm pedidos ativos.</p>}
-    <div className="member-ops-workspace">
-      <ul className="member-ops-list member-ops-queue">
-        {tasks.data?.items.map(task => <li key={task.id}>
-          <button type="button" aria-pressed={selected === task.id} onClick={() => setSelected(task.id)}>
+    {tasks.data && <div className="field-grid">
+      <section className="ops-queue">
+        <div className="section-bar"><span><Icon name="shield" size={18} /> Pedidos atribuídos</span>
+          <span className="count">{tasks.data.items.length}</span></div>
+        {tasks.data.items.length ? <div className="request-list">{tasks.data.items.map(task =>
+          <button key={task.id} type="button" className={selected === task.id ? "request-selected" : undefined}
+            aria-pressed={selected === task.id} onClick={() => setSelected(task.id)}>
+            <div className="row-ref"><span className="reference">{task.target.id.slice(0, 8).toUpperCase()}</span>
+              <span className="status">{taken(task)}</span></div>
             <strong>{task.target.description}</strong>
-            <span>{labelOf(categories, task.target.category)} · {taken(task)}</span>
-          </button>
-        </li>)}
-      </ul>
-      {detail && <div className="member-ops-detail">
-        <h3>Pedido atribuído</h3>
-        <p className="member-ops-description">{detail.target.description}</p>
-        <p>{labelOf(categories, detail.target.category)} · {taken(detail)}</p>
-        <p>Última alteração <time dateTime={detail.updatedAt}>{formatTime.format(new Date(detail.updatedAt))}</time></p>
-        <VenueMapImage eventId={eventId} version={detail.target.location.mapVersion}
-          pins={[{ ...detail.target.location, id: detail.target.id, label: "Local do pedido" }]} />
-        {detail.status === "Open" && <button type="button" className="member-primary" disabled={action.busy}
-          onClick={() => void action.run(async () => {
-            try {
-              await writeApi(`${path}/${detail.id}/accept`, "POST");
-            } finally {
-              tasks.refresh();
-            }
-          }, "Pedido aceite. O participante já pode ver que estás a caminho.")}>Aceitar pedido</button>}
-      </div>}
-    </div>
+          </button>)}</div> : <EmptyPanel icon="check" title="Sem pedidos atribuídos">Os pedidos encaminhados aparecem aqui.</EmptyPanel>}
+      </section>
+      <DetailPanel label="Painel da equipa" open={Boolean(detail)} onClose={() => setSelected("")}>
+        {detail ? <div className="detail-content field-detail">
+          <div className="request-heading"><span className="reference">{detail.target.id.slice(0, 8).toUpperCase()}</span>
+            <h2>Pedido atribuído</h2><span className="status">{taken(detail)}</span></div>
+          <p className="request-description">{detail.target.description}</p>
+          <div className="field-instructions">
+            <h3>{labelOf(categories, detail.target.category)}</h3>
+            <p>Última alteração <time dateTime={detail.updatedAt}>{formatTime.format(new Date(detail.updatedAt))}</time></p>
+          </div>
+          <VenueMapImage key={detail.target.location.mapVersion} eventId={eventId} version={detail.target.location.mapVersion} compact
+            pins={[{ ...detail.target.location, id: detail.target.id, label: "Local do pedido", icon: "alert" }]} />
+          {detail.status === "Open" && <button type="button" className="accept-action" disabled={action.busy}
+            onClick={() => void action.run(async () => {
+              try {
+                await writeApi(`${path}/${detail.id}/accept`, "POST");
+              } finally {
+                tasks.refresh();
+              }
+            }, "Pedido aceite. O participante já pode ver que estás a caminho.")}><Icon name="route" size={18} /> Aceitar pedido</button>}
+          <Feedback {...action} />
+        </div> : <EmptyPanel icon="map" title="Seleciona um pedido">Vê onde a pessoa precisa de ajuda.</EmptyPanel>}
+      </DetailPanel>
+    </div>}
   </section>;
 }

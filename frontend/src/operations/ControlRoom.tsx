@@ -1,8 +1,11 @@
 import { useState } from "react";
 import type { FormEvent } from "react";
+import { Icon } from "../farol/icon";
+import DetailPanel, { EmptyPanel } from "./DetailPanel";
+import { RequestBadge } from "./RequestBadge";
 import { eventApi, writeApi } from "./api";
 import { categories, fallbackReasons, formatTime, labelOf, priorities, requestStatuses } from "./labels";
-import type { ControlRequest, Team } from "./types";
+import type { ControlRequest, MapVersion, Team } from "./types";
 import { Feedback, Loading, Options } from "./ui";
 import { useAction, useApi } from "./useApi";
 import { VenueMapImage } from "./VenueMap";
@@ -29,13 +32,14 @@ function History({ changes, teams }: { changes: HistoryItem[]; teams: Team[] }) 
     return labels[code] ?? code;
   }
 
-  return <section className="member-ops-section">
+  return <section className="history-section">
     <h3>Histórico do pedido</h3>
-    {changes.length === 0 ? <p>O pedido ainda não tem alterações.</p> : <ol className="member-ops-list">
-      {changes.map((change, index) => <li key={`${change.changedAt}/${change.field}/${index}`}>
-        <strong>{fields[change.field]}</strong>: {value(change.field, change.oldValue)} → {value(change.field, change.newValue)}
-        <div><time dateTime={change.changedAt}>{formatTime.format(new Date(change.changedAt))}</time>
-          {` · ${change.actorName ?? change.actorUserId}`}</div>
+    {changes.length === 0 ? <p>O pedido ainda não tem alterações.</p> : <ol className="history">
+      {[...changes].reverse().map((change, index) => <li key={`${change.changedAt}/${change.field}/${index}`}>
+        <span className="history-dot" />
+        <div><strong>{fields[change.field]}</strong>: {value(change.field, change.oldValue)} → {value(change.field, change.newValue)}
+          <small><time dateTime={change.changedAt}>{formatTime.format(new Date(change.changedAt))}</time>
+            {` · ${change.actorName ?? change.actorUserId}`}</small></div>
       </li>)}
     </ol>}
   </section>;
@@ -81,12 +85,13 @@ function ControlDetail({ eventId, requestId, onRefresh, teams }: {
   const responders = teams.filter(team => team.permissions.some(permission => permission.permission === "HelpRequests.Respond"));
   const preferred = pickedTeam ?? request?.routedTeamId ?? request?.defaultTeamId;
   const selectedTeam = responders.some(team => team.teamId === preferred) ? preferred : undefined;
-  return <div className="member-ops-detail">
+  return <div className="detail-content">
     {detail.loading && <Loading>A carregar pedido…</Loading>}
     <Feedback error={detail.error} retry={refresh} />
     {request && <>
-      <h3>Detalhe do pedido</h3>
-      <p className="member-ops-description">{request.description}</p>
+      <div className="request-heading"><span className="reference">{request.id.slice(0, 8).toUpperCase()}</span>
+        <h2>Detalhe do pedido</h2><RequestBadge status={request.status} /></div>
+      <p className="request-description">{request.description}</p>
       <dl className="member-ops-facts">
         <div><dt>Estado</dt><dd>{requestStatuses[request.status]}</dd></div>
         <div><dt>Categoria</dt><dd>{labelOf(categories, request.category)}</dd></div>
@@ -94,8 +99,8 @@ function ControlDetail({ eventId, requestId, onRefresh, teams }: {
         <div><dt>Equipa</dt><dd>{teams.find(team => team.teamId === request.routedTeamId)?.name
           ?? (request.routedTeamId ? "Equipa atribuída" : "Por encaminhar")}</dd></div>
       </dl>
-      <section className="member-ops-triage">
-        <h4>Triagem</h4>
+      <div className="triage-box"><Icon name="spark" size={18} /><div>
+        <strong>Triagem</strong>
         <p>{triageLabels[request.triage.state]}
           {request.triage.notTriagedReason && ` · ${fallbackReasons[request.triage.notTriagedReason] ?? request.triage.notTriagedReason}`}
         </p>
@@ -103,7 +108,7 @@ function ControlDetail({ eventId, requestId, onRefresh, teams }: {
           <strong>Sugestão: {labelOf(categories, request.triage.suggestedCategory)} · {labelOf(priorities, request.triage.suggestedPriority)}</strong>
           {request.triage.suggestedReason && <p>{request.triage.suggestedReason}</p>}
         </div>}
-      </section>
+      </div></div>
       {request.status !== "Closed" && <>
         <div className="member-ops-actions">
           {request.status === "Submitted" && <button type="button" disabled={action.busy}
@@ -128,7 +133,7 @@ function ControlDetail({ eventId, requestId, onRefresh, teams }: {
               {team.name}{team.teamId === request.defaultTeamId ? " (sugerida)" : ""}
             </option>)}
           </select></label>
-          <button type="submit" className="member-primary" disabled={action.busy || !selectedTeam}>Encaminhar pedido</button>
+          <button type="submit" className="dispatch-action" disabled={action.busy || !selectedTeam}>Encaminhar pedido <Icon name="arrow-right" size={17} /></button>
         </form>}
         <button type="button" className="member-ops-danger" disabled={action.busy} onClick={() => {
           if (window.confirm("Fechar este pedido de ajuda?")) post("close", "Pedido fechado.");
@@ -147,54 +152,64 @@ export default function ControlRoom({ eventId }: { eventId: string }) {
   const queue = useApi<Items<ControlRequest>>(`${base}/help-requests`, { period: 2_000 });
   const health = useApi<{ available: boolean; reason: string | null }>(queue.data ? `${base}/triage-status` : undefined, { period: 2_000 });
   const teams = useApi<Team[]>(queue.data ? `${base}/teams` : undefined);
+  const currentMap = useApi<MapVersion>(queue.data ? `${base}/map-versions/current` : undefined);
   const [selected, setSelected] = useState<string>();
+  const [controlView, setControlView] = useState<"queue" | "map">("queue");
   const [mapVersion, setMapVersion] = useState<number>();
   const requests = queue.data?.items ?? [];
   const versions = [...new Set(requests.map(request => request.location.mapVersion))].sort((a, b) => b - a);
-  const currentVersion = mapVersion && versions.includes(mapVersion) ? mapVersion : versions[0];
+  const currentVersion = mapVersion && versions.includes(mapVersion) ? mapVersion : versions[0] ?? currentMap.data?.version;
 
   function select(request: ControlRequest) {
     setSelected(request.id);
     setMapVersion(request.location.mapVersion);
   }
 
-  return <section className="member-ops-section">
-    <h2>Sala de controlo</h2>
+  return <section aria-label="Sala de controlo">
     {queue.loading && <Loading>A carregar a fila de pedidos…</Loading>}
     <Feedback error={queue.error} retry={queue.refresh} />
     {queue.data && <>
-      {health.data && !health.data.available && <p className="member-ops-callout" role="status">
-        Triagem automática indisponível. Os pedidos continuam a chegar e podem ser triados manualmente.
+      {health.data && !health.data.available && <div className="manual-banner" role="status"><Icon name="info" size={19} /><span>
+        <strong>Triagem automática indisponível.</strong> Define a categoria e a prioridade manualmente.
         {health.data.reason && ` ${fallbackReasons[health.data.reason] ?? ""}`}
-      </p>}
+      </span></div>}
       <Feedback error={health.error} retry={health.refresh} />
       <Feedback error={teams.error} retry={teams.refresh} />
-      {requests.length === 0 && <p>Sem pedidos ativos neste evento.</p>}
-      <div className="member-ops-workspace">
-        <div>
-          {requests.length > 0 && <>
-            <h3>Fila de pedidos</h3>
-            <ul className="member-ops-list member-ops-queue">
-              {requests.map(request => <li key={request.id}><button type="button" aria-pressed={selected === request.id}
-                onClick={() => select(request)}>
-                <strong>{request.description}</strong>
-                <span>{requestStatuses[request.status]} · {labelOf(priorities, request.priority)}</span>
-              </button></li>)}
-            </ul>
-          </>}
-          {currentVersion !== undefined && <>
-            {versions.length > 1 && <label>Versão do mapa<select value={currentVersion}
-              onChange={event => setMapVersion(Number(event.target.value))}>
-              {versions.map(version => <option key={version} value={version}>{version}</option>)}
-            </select></label>}
-            <VenueMapImage eventId={eventId} version={currentVersion} pins={requests
-              .filter(request => request.location.mapVersion === currentVersion)
-              .map(request => ({ ...request.location, id: request.id, label: request.description }))}
-            onSelect={id => setSelected(id)} />
-          </>}
-        </div>
-        {selected && <ControlDetail key={selected} eventId={eventId} requestId={selected}
-          teams={teams.data ?? []} onRefresh={queue.refresh} />}
+      <div className="control-switch" aria-label="Vista da sala de controlo">
+        <button type="button" aria-pressed={controlView === "queue"} onClick={() => setControlView("queue")}><Icon name="list" /> Fila</button>
+        <button type="button" aria-pressed={controlView === "map"} onClick={() => setControlView("map")}><Icon name="map" /> Mapa</button>
+      </div>
+      <div className={`ops-grid view-${controlView}`}>
+        <section className="ops-queue">
+          <div className="section-bar"><span><Icon name="list" size={18} /> Fila de pedidos</span><span className="count">{requests.length}</span></div>
+          {requests.length ? <div className="request-list">
+            {requests.map(request => <button key={request.id} type="button"
+              className={selected === request.id ? "request-selected" : undefined} aria-pressed={selected === request.id}
+              onClick={() => select(request)}>
+              <div className="row-ref"><span className="reference">{request.id.slice(0, 8).toUpperCase()}</span><RequestBadge status={request.status} /></div>
+              <strong>{request.description}</strong><span className="count">{labelOf(priorities, request.priority)}</span>
+            </button>)}
+          </div> : <EmptyPanel icon="check" title="Sem pedidos ativos" />}
+        </section>
+        <section className="ops-map">
+          <div className="section-bar"><span><Icon name="map" size={18} /> Planta do recinto</span></div>
+          {versions.length > 1 && <label className="form-field live-map-versions">Versão do mapa<select value={currentVersion}
+            onChange={event => setMapVersion(Number(event.target.value))}>
+            {versions.map(version => <option key={version} value={version}>{version}</option>)}
+          </select></label>}
+          {currentVersion !== undefined
+            ? <VenueMapImage key={currentVersion} eventId={eventId} version={currentVersion} pins={requests
+                .filter(request => request.location.mapVersion === currentVersion)
+                .map(request => ({ ...request.location, id: request.id, label: request.description, icon: "alert",
+                  highlighted: selected === request.id }))}
+                onSelect={id => setSelected(id)} />
+            : <Feedback error={currentMap.error} retry={currentMap.refresh} />}
+        </section>
+        <DetailPanel label="Painel do pedido" open={Boolean(selected)} onClose={() => setSelected(undefined)}>
+          {selected ? <ControlDetail key={selected} eventId={eventId} requestId={selected}
+            teams={teams.data ?? []} onRefresh={queue.refresh} />
+            : <EmptyPanel icon="pin" title="Seleciona um pedido">Abre um item da fila ou um marcador no mapa.</EmptyPanel>}
+        </DetailPanel>
       </div>
     </>}
   </section>;
