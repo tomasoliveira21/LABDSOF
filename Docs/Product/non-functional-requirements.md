@@ -122,8 +122,8 @@ Rule (#176, 3 December 2026): **Sprint B** only where a test or evidence is alre
 | NFR | Sprint | Test or evidence | Issue | Status (3 December 2026) |
 |---|---|---|---|---|
 | NFR-01 | C | – | [#281] | Not measured |
-| NFR-02 | C | [`LiveListIT`][live] (visible without reloading, no timing) | [#281], [#282] (L3) | Not measured |
-| NFR-03 | C | [end-to-end run of 21 November 2026][e2e] (36 min, serial) | [#269], [PR #275] | Measured, not met (0.924, not a one-hour cohort) |
+| NFR-02 | C | [`LiveListIT`][live] (a new request within 5 s through the API, not in the browser) | [#281], [#282] (L3) | Not measured |
+| NFR-03 | C (the one-hour cohort of #269 is still in an open PR) | [end-to-end run of 21 November 2026][e2e] (36 min, serial) | [#269], [PR #275] | Measured, not met (0.924, not a one-hour cohort) |
 | NFR-04 | C | – | [#281], [#282] (L2); US-44 [#103] | Not measured |
 | NFR-05 | C | – | [#282] | Not measured |
 | NFR-06 | C | – (the histogram is not built) | [#282] | Not measured |
@@ -137,7 +137,7 @@ Rule (#176, 3 December 2026): **Sprint B** only where a test or evidence is alre
 | NFR-14 | B | `SecurityIT` (Auth & Users, Events, Reports, Transports); Reports [`EventAccessTest`][access] | – | Verified on every PR |
 | NFR-15 | B; C for the role change | `SecurityIT` and `SecurityProblemsTest`; CI smoke [`identity_smoke.py`][idsmoke], [`logout_smoke.py`][logout] | [#283] (role change ≤ 5 s) | Tokens verified; role change not tested |
 | NFR-16 | B | [`ChangeHistoryIT`][history] | – | Verified on every PR; the database query after the suite is not run |
-| NFR-17 | B | Gateway [`RouteTableTest`][routes] (429 with `Retry-After`); Reports [`SubmitLimitTest`][limit] | [#282] (k6); US-48 [#106] | Limits verified on every PR; reports limit not built |
+| NFR-17 | B | Gateway [`RouteTableTest`][routes] (429 with `Retry-After`); Reports [`SubmitLimitTest`][limit] | [#282] (k6); US-48 [#106] | Limits verified on every PR; community-reports limit (US-48) not built |
 | NFR-18 | C | – | [#283] (gitleaks) | Not in CI |
 | NFR-19 | C | – | US-03 [#86], US-05 [#88]; [#283] (clean-up jobs) | Not built |
 | NFR-20 | B | [`TriagePackageIT`][package] (the prompt and schema are the evaluated files); [evaluation package][eval] | – | Verified on every PR |
@@ -170,7 +170,7 @@ Rule (#176, 3 December 2026): **Sprint B** only where a test or evidence is alre
 | Integration | Testcontainers (PostgreSQL, RabbitMQ, same Flyway migrations), WireMock for the AI and Porto Digital | `mvn verify`, every PR | Resilience, security and data (NFR-07 to NFR-11, NFR-14 to NFR-17, NFR-20, NFR-21, NFR-27, NFR-31) |
 | Stack smoke | Compose and the Python scripts in [`infra/tests`][smoke] | CI, every PR | Deployment and identity (NFR-15, NFR-26, NFR-30, NFR-33) |
 | Frontend unit | `node --test` ([`frontend/tests`][fetests]) | By hand (not in CI) | Page logic only |
-| End-to-end and UI | **Playwright** (chosen on 3 December 2026): network throttling, Chromium and WebKit, `@axe-core/playwright` | CI, against the Compose stack ([#281]) | Browser timings and pages (NFR-01, NFR-02, NFR-04, NFR-24, NFR-25 automated part, NFR-32 partial) |
+| End-to-end and UI | **Playwright** (chosen in #176 on 3 December 2026, to be confirmed by the team): network throttling, Chromium and WebKit, `@axe-core/playwright` | CI, against the Compose stack ([#281]) | Browser timings and pages (NFR-01, NFR-02, NFR-04, NFR-24, NFR-25 automated part, NFR-32 partial) |
 | Load | k6, scenarios L1–L5 of [`architecture.md` §10.1][peak] | By hand on the demo laptop ([#282]) | NFR-02 and NFR-04 under load, NFR-05, NFR-06, NFR-12, NFR-17 |
 | AI evaluation | The evaluation scripts and the one-hour cohort ([evaluation package][eval]) | By hand ([#269]) | NFR-03, NFR-22 |
 | Drills and reviews | Rollback and restore, alert drills, usability test, manual accessibility check; evidence under `Docs/Technical/evidence/` | By hand ([#271], [#283], [#284]) | NFR-13, NFR-23, NFR-25, NFR-29, NFR-34 |
