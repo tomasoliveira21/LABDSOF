@@ -1,7 +1,7 @@
 # Non-Functional Requirements
 
 > LABDSOF 2026/27 · Sprint A · Assignment §6 (Common Technical Requirements), §8.3–8.5 and §9 (*Requirements and quality attributes*)
-> **Status (24 October 2026):** one list of the quality attributes already spread across the repository, for the Sprint A deck (meeting with the professor of 22 October 2026, *Presentation contents*; #137). **No new decisions:** every target comes from the linked source. **[PROPOSED]** targets are not agreed by the team yet; **[PENDING]** means no target exists yet, with the owner from the [architecture decisions guide](../Technical/architecture-decisions-guide.md) (owners table). **Updated the same day:** the success-criteria targets confirmed, SC6 raised to 15 s, the outbox alert and the accessibility target set (§4). **Updated on 26 October 2026:** the resilience values are merged ([#52](https://github.com/tomasoliveira21/LABDSOF/pull/52), #43, 25 October 2026) and checked against [`architecture.md`](../Technical/architecture.md) §6, §9.1 and §10.1, unchanged; NFR-03 follows the triage coverage aligned in #145; NFR-19 takes the retention and consent proposals of the [Security and Privacy Assessment](../Technical/security-and-privacy-assessment.md) (#143). **Validated with the team on 26 October 2026:** every **[PROPOSED]** target is confirmed, and the **[PENDING]** ones get a value (§5); no target is left open (§3).
+> **Status (24 October 2026):** one list of the quality attributes already spread across the repository, for the Sprint A deck (meeting with the professor of 22 October 2026, *Presentation contents*; #137). **No new decisions:** every target comes from the linked source. **[PROPOSED]** targets are not agreed by the team yet; **[PENDING]** means no target exists yet, with the owner from the [architecture decisions guide](../Technical/architecture-decisions-guide.md) (owners table). **Updated the same day:** the success-criteria targets confirmed, SC6 raised to 15 s, the outbox alert and the accessibility target set (§4). **Updated on 26 October 2026:** the resilience values are merged ([#52](https://github.com/tomasoliveira21/LABDSOF/pull/52), #43, 25 October 2026) and checked against [`architecture.md`](../Technical/architecture.md) §6, §9.1 and §10.1, unchanged; NFR-03 follows the triage coverage aligned in #145; NFR-19 takes the retention and consent proposals of the [Security and Privacy Assessment](../Technical/security-and-privacy-assessment.md) (#143). **Validated with the team on 26 October 2026:** every **[PROPOSED]** target is confirmed, and the **[PENDING]** ones get a value (§5); no target is left open (§3). **Updated on 3 December 2026 (#176):** NFR-03, NFR-12 and NFR-13 say how they are measured, with the changes to NFR-03 and NFR-12 *Proposed, to be confirmed in the Sprint B review*; every NFR has a sprint and a test, evidence or issue (§7), and a short test strategy (§8).
 > Legend: see [`product-vision.md`](product-vision.md#legend).
 
 Functional requirements (features and user stories) are in [`features.md`](features.md). This page lists how well Farol must do them: each requirement has a measurable target and the test, demo or metric that proves it. Categories follow the ISO/IEC 25010 quality characteristics; observability (assignment §6.7) and privacy (GDPR) are listed on their own because the assignment asks for them separately. The architecture drivers behind most of them are in [`architecture.md` §1](../Technical/architecture.md#1-architecture-drivers).
@@ -28,7 +28,7 @@ Functional requirements (features and user stories) are in [`features.md`](featu
 |---|---|---|---|---|---|
 | NFR-01 | Performance efficiency | The participant app opens fast, even on a weak venue network | QR scan to venue map, logged in: ≤ 5 s cold, ≤ 1 s from cache | Automated test with network throttling (slow 3G) | [SC1](product-vision.md#5-measurable-success-criteria) · [driver D3](../Technical/architecture.md#1-architecture-drivers) |
 | NFR-02 | Performance efficiency | A help request reaches the event team at once, without reloading | Submit to visible in the backoffice: p95 ≤ 5 s; same ≤ 5 s for a routed request on a responder's phone | Automated end-to-end test; under load in k6 scenario L3 | [SC2](product-vision.md#5-measurable-success-criteria) · [US-31](features.md#71-dor-check-and-split) |
-| NFR-03 | Performance efficiency | The AI triage suggestion arrives in time | Submission to stored suggestion ≤ **30 s** (team decision); in operation ≥ 95 % valid suggestions stored within 30 s over a one-hour window; errors, timeouts and abstentions count as misses, including an abstention on a request with no text ([definition](../Technical/adr/0005-ai-triage-provider-and-evaluation.md#coverage-definition-aligned-26-october-2026-145), #145) | Timer in the triage worker; load test with the evaluation set; SLI on the dashboard | [SC3](product-vision.md#5-measurable-success-criteria) · [ADR-005](../Technical/adr/0005-ai-triage-provider-and-evaluation.md) · [observability](../Research/architecture-investigation/observability.md#slis-and-proposed-slos-i2) |
+| NFR-03 | Performance efficiency | The AI triage suggestion arrives in time | Submission to stored suggestion ≤ **30 s** (team decision); in operation ≥ 95 % valid suggestions stored within 30 s over a one-hour window; errors, timeouts and abstentions count as misses, including an abstention on a request with no text ([definition](../Technical/adr/0005-ai-triage-provider-and-evaluation.md#coverage-definition-aligned-26-october-2026-145), #145). *Proposed on 3 December 2026, to be confirmed in the Sprint B review (#176):* the target holds for one request every 30 s on a fixed schedule (#234 D1, accepted on 22 November 2026), one model call at a time, measured with the real model in a complete one-hour cohort with at least 20 eligible requests on the demo laptop (#269); concurrent arrivals are not covered (§7.1) | Timer in the triage worker; load test with the evaluation set; SLI on the dashboard | [SC3](product-vision.md#5-measurable-success-criteria) · [ADR-005](../Technical/adr/0005-ai-triage-provider-and-evaluation.md) · [observability](../Research/architecture-investigation/observability.md#slis-and-proposed-slos-i2) |
 | NFR-04 | Performance efficiency | Announcements reach participants who have the app open | Publish to visible on an open app ≤ 15 s (polling every 10 s plus the server time) | Automated end-to-end test; during k6 scenario L2 | [SC6](product-vision.md#5-measurable-success-criteria) · [US-44](features.md#f10--announcements) |
 | NFR-05 | Performance efficiency | Hold the read peak at the end of a concert with one instance per service | ≈ 1,300 read req/s for 10 min plus 1 help request/s: errors < 1 %, server p95 < 500 ms, p99 < 1.5 s, 0 lost help requests; stress limit goal ≥ 1.5 × peak | k6 scenarios L1–L5, run by hand in Sprint C (*performance evidence*, §7.3.2 item 7) | [driver D2](../Technical/architecture.md#1-architecture-drivers) · guide J3, C5 · [`architecture.md` §10.1](../Technical/architecture.md#101-peak-load-and-scaling-j3) |
 | NFR-06 | Performance efficiency | Saving a help request is fast | API ingress to database/outbox commit: p95 ≤ 2 s over 15 min | Histogram metric | [ADR-012](../Technical/adr/0012-observability.md) · [observability](../Research/architecture-investigation/observability.md#slis-and-proposed-slos-i2) |
@@ -37,8 +37,8 @@ Functional requirements (features and user stories) are in [`features.md`](featu
 | NFR-09 | Reliability: fault tolerance | A service or the broker being down does not stop the others | Other services keep working; with RabbitMQ down, help requests are still saved (outbox) and catch up when it returns | Integration tests that stop the broker and the AI separately | [`architecture.md` §9](../Technical/architecture.md#9-degraded-modes) · [ADR-004](../Technical/adr/0004-service-communication.md) · [ADR-011](../Technical/adr/0011-deployment-and-infrastructure.md) |
 | NFR-10 | Reliability: fault tolerance | The asynchronous workflow loses no messages and handles duplicates | Outbox in the same transaction (0 lost events); idempotent consumers (duplicates ignored); then DLQ. Retries: 4 attempts, backoff 1 s → 2 s → 4 s (guide C3) | Integration tests with duplicate and poison messages; DLQ on the dashboard (NFR-34) | [ADR-004](../Technical/adr/0004-service-communication.md) · [`architecture.md` §6](../Technical/architecture.md#6-the-asynchronous-workflow-help-request-triage) · guide C3 |
 | NFR-11 | Reliability: fault tolerance | Every external call has a timeout and, where useful, a retry and a circuit breaker | Local AI (Ollama, K1): connect 2 s, response 20 s, one attempt, whole call ≤ 22 s; circuit opens at ≥ 50 % failed or slow (> 16 s) calls; at most 5 s waiting before inference, which starts only with ≥ 23 s of the 30 s left ([AI plan](../Technical/plans/ai-provider-evaluation.md), #153). Porto Digital: connect 3 s, response 5 s, 3 attempts, circuit open 60 s. Keycloak keys: connect 2 s, response 3 s, no retry (guide J1) | WireMock integration tests on every PR (delay, 503, dropped connection, invalid body) | guide J1 · [`architecture.md` §9.1](../Technical/architecture.md#91-resilience-patterns-and-values-j1) · [ADR-004](../Technical/adr/0004-service-communication.md) |
-| NFR-12 | Reliability: availability | Help requests can be created during service hours | Successful durable creates ≥ 99.5 % over a rolling 7 days, in advertised service hours | SLI on the dashboard; empty windows count as *no data*, not 100 % | [ADR-012](../Technical/adr/0012-observability.md) · [observability](../Research/architecture-investigation/observability.md#slis-and-proposed-slos-i2) |
-| NFR-13 | Reliability: recoverability | A bad release or lost state can be recovered | Code rollback ≤ 10 min; stateful restore ≤ 60 min; a process restart loses no committed rows. Backup: a dump of the six databases (Keycloak's included) before every demo and every update, kept at most 30 days; messages queued in RabbitMQ are not backed up; on disk loss, the state of the last dump is recovered and anything saved after it is lost, so no RPO is guaranteed ([`local-delivery.md` §6](../Technical/local-delivery.md#6-backup-and-recovery-g7)) | Recovery drill with measured RTO/RPO; Flyway *expand and contract* lets the previous image run | [deployment research](../Research/architecture-investigation/deployment.md#rollback-and-recovery-g7) · [ADR-011](../Technical/adr/0011-deployment-and-infrastructure.md) · guide D6, G7 |
+| NFR-12 | Reliability: availability | Help requests can be created during service hours | Successful durable creates ≥ 99.5 % over a rolling 7 days, in advertised service hours. *Proposed on 3 December 2026, to be confirmed in the Sprint B review (#176):* metrics are kept 1 day, so the window is one demo or one k6 run instead of 7 days; a window counts only with at least 200 creates (one failure in 200 is the 99.5 % limit), otherwise it reads *insufficient sample* (§7.1) | SLI on the dashboard; the result of each window in that run's evidence; empty windows count as *no data*, not 100 % | [ADR-012](../Technical/adr/0012-observability.md) · [observability](../Research/architecture-investigation/observability.md#slis-and-proposed-slos-i2) |
+| NFR-13 | Reliability: recoverability | A bad release or lost state can be recovered | Code rollback ≤ 10 min; stateful restore ≤ 60 min; a process restart loses no committed rows. Backup: a dump of the six databases (Keycloak's included) before every demo and every update, kept at most 30 days; messages queued in RabbitMQ are not backed up; on disk loss, the state of the last dump is recovered and anything saved after it is lost, so no RPO is guaranteed ([`local-delivery.md` §6](../Technical/local-delivery.md#6-backup-and-recovery-g7)). *3 December 2026 (#176):* RTO is measured from the rollback or restore decision to the passing smoke checks; RPO is the state of the last dump (§7.1) | Recovery drill with measured RTO; RPO stated, not measured; Flyway *expand and contract* lets the previous image run. **Not measured yet** (§7) | [deployment research](../Research/architecture-investigation/deployment.md#rollback-and-recovery-g7) · [ADR-011](../Technical/adr/0011-deployment-and-infrastructure.md) · guide D6, G7 |
 | NFR-14 | Security | Each event's data stays private to its members | 0 successful cross-event access attempts; `FarolAdmin` sees no event data | Integration test per service (a member of X cannot read or change Y); DoD item | [SC8](product-vision.md#5-measurable-success-criteria) · [driver D1](../Technical/architecture.md#1-architecture-drivers) · guide D3 |
 | NFR-15 | Security | Every user is authenticated; tokens are validated | Login mandatory for every user, through **Keycloak** (Authorization Code + PKCE); access tokens of 5 min, refresh tokens rotated on every use; a role or permission change applies in ≤ 5 s | Tests with rejected and expired tokens; integration test of the role change | [ADR-006](../Technical/adr/0006-identity-and-access.md) · [`architecture.md` §8](../Technical/architecture.md#8-security-authentication-and-authorisation) · assignment §6.6 · guide E1, E2 |
 | NFR-16 | Security: accountability | Every change to a help request is recorded | 100 % of request changes with an audit record (who, when, from, to) | Database query after the test suite | [SC9](product-vision.md#5-measurable-success-criteria) · [`architecture.md` §8](../Technical/architecture.md#8-security-authentication-and-authorisation) |
@@ -114,3 +114,106 @@ On 27 October 2026, both plans were simplified (#153, PR #154) and the list foll
 
 - **NFR-33:** the stack runs as the optional `observability` Compose profile; one help request's correlation id was followed through the gateway, Reports, the outbox and the AMQP message ([evidence](../Technical/evidence/148/README.md)). Every Spring service and RabbitMQ is scraped.
 - **NFR-34:** the three alerts are provisioned in Grafana and evaluated every 10 s instead of 15 s (Grafana's scheduler refuses 15 s); the windows are unchanged. Service down fired and resolved in the drill; the useful-triage rule shows *No data* until #81–#83.
+
+## 7. Sprint and test per NFR (3 December 2026, #176)
+
+Rule (#176, 3 December 2026): **Sprint B** only where a test or evidence is already in the repository; **Sprint C** for everything else, including work in pull requests still open. *Test* means a test that runs in `mvn verify` on every PR, a CI step or a committed evidence file; *issue* is where the missing test is tracked. *Status* says what is true on 3 December 2026: nothing is marked measured without evidence. New issues get the owner of the service they measure as assignee (decision 13 of [15 November 2026](../Meetings/2026-11-15-sprint-a-review-and-sprint-b-planning.md)); cross-service ones are left to the team.
+
+| NFR | Sprint | Test or evidence | Issue | Status (3 December 2026) |
+|---|---|---|---|---|
+| NFR-01 | C | – | [#281] | Not measured |
+| NFR-02 | C | [`LiveListIT`][live] (visible without reloading, no timing) | [#281], [#282] (L3) | Not measured |
+| NFR-03 | C | [end-to-end run of 21 November 2026][e2e] (36 min, serial) | [#269], [PR #275] | Measured, not met (0.924, not a one-hour cohort) |
+| NFR-04 | C | – | [#281], [#282] (L2); US-44 [#103] | Not measured |
+| NFR-05 | C | – | [#282] | Not measured |
+| NFR-06 | C | – (the histogram is not built) | [#282] | Not measured |
+| NFR-07 | B | [`TriageFallbackIT`][fallback]; [end-to-end run][e2e] with the model stopped (72 of 72) | – | Verified on every PR and on the local stack |
+| NFR-08 | B; C for the warnings in the app | Transports [`SourceImportIT`][import], [`ResilienceIT`][tresil] | US-42 [#101], US-43 [#102] | Import tested; warnings not built |
+| NFR-09 | B | Reports [`OutboxIT`][outbox] (RabbitMQ down); [`TriageFallbackIT`][fallback] (AI down) | – | Verified on every PR |
+| NFR-10 | B | `OutboxIT` (Auth & Users, Events, Reports); `DeadLettersTest` and `LocalCopiesIT` (Auth & Users, Events, Transports) | – | Verified on every PR |
+| NFR-11 | B; C for the Keycloak keys | [`ResilienceTriageCircuitTest`][circuit], [`TriageFallbackIT`][fallback] (AI); [`ResilienceSettingsIT`][rsettings], [`ResilienceIT`][tresil] (Porto Digital) | [#283] (Keycloak keys) | AI and Porto Digital verified on every PR; Keycloak keys not tested |
+| NFR-12 | C | – (the create counter is not built) | [#282] | Not measured |
+| NFR-13 | C | – | [#271] (closed on 2 December 2026 with no evidence committed) | Not measured |
+| NFR-14 | B | `SecurityIT` (Auth & Users, Events, Reports, Transports); Reports [`EventAccessTest`][access] | – | Verified on every PR |
+| NFR-15 | B; C for the role change | `SecurityIT` and `SecurityProblemsTest`; CI smoke [`identity_smoke.py`][idsmoke], [`logout_smoke.py`][logout] | [#283] (role change ≤ 5 s) | Tokens verified; role change not tested |
+| NFR-16 | B | [`ChangeHistoryIT`][history] | – | Verified on every PR; the database query after the suite is not run |
+| NFR-17 | B | Gateway [`RouteTableTest`][routes] (429 with `Retry-After`); Reports [`SubmitLimitTest`][limit] | [#282] (k6); US-48 [#106] | Limits verified on every PR; reports limit not built |
+| NFR-18 | C | – | [#283] (gitleaks) | Not in CI |
+| NFR-19 | C | – | US-03 [#86], US-05 [#88]; [#283] (clean-up jobs) | Not built |
+| NFR-20 | B | [`TriagePackageIT`][package] (the prompt and schema are the evaluated files); [evaluation package][eval] | – | Verified on every PR |
+| NFR-21 | B; C for the metric labels | `LoggingIT` (Auth & Users, Events, Transports: no token, e-mail or name in the logs); [evidence 148][e148] | [#283] (metric labels) | Logs verified on every PR in three services; metric labels not tested |
+| NFR-22 | B | [evaluation package][eval]; [`TriageDecisionIT`][decision] | [#269] | Measured, not met (urgent cases under-prioritised on the holdout) |
+| NFR-23 | C | – | [#284] | Not measured |
+| NFR-24 | C | – | [#281] | Not measured |
+| NFR-25 | C | – | [#281] (automated), [#284] (manual) | Not measured |
+| NFR-26 | B | [`ci.yml`][ci] (each module built and tested on its own) | – | Verified on every PR |
+| NFR-27 | B | `ContractIT` in each service; [`ci.yml`][ci] | – | Verified on every PR |
+| NFR-28 | B | [`ci.yml`][ci]; [spec quality gates][gates] | – | Verified on every PR |
+| NFR-29 | C | `MigrationIT` (migrations only, not the previous image) | [#271], [#283] | Previous image not run |
+| NFR-30 | B | [`ci.yml`][ci] (Compose up and the smoke scripts); [walking skeleton evidence][skeleton] | – | Verified on every PR |
+| NFR-31 | B | [`PortoDigitalSourceIT`][portodigital]; WireMock in [`compose.yaml`][compose] | – | Verified on every PR |
+| NFR-32 | C | – | [#196], [#281] (WebKit, partial) | Not measured |
+| NFR-33 | B | [evidence 148][e148] (one correlation id followed) | – | Verified on 20 November 2026 |
+| NFR-34 | B; C for two alerts | [evidence 148][e148] (service-down alert fired and resolved) | [#283] (outbox and useful-triage drill); [PR #275] (*No data*) | One alert drilled |
+
+### 7.1 How NFR-03, NFR-12 and NFR-13 are measured
+
+- **NFR-03:** one request every 30 s on a fixed schedule, as accepted for #234 (D1, Tiago Teixeira on [PR #235](https://github.com/tomasoliveira21/LABDSOF/pull/235), 22 November 2026), with the real model (`qwen3:4b`, local Ollama) in a complete one-hour cohort with at least 20 eligible requests, the same minimum as the useful-triage alert of NFR-34 (#269, [PR #275]). The runtime runs one model call at a time, so concurrent arrivals are not covered; the review of PR #235 already read the serial result as an optimistic bound. *Proposed on 3 December 2026, to be confirmed in the Sprint B review.*
+- **NFR-12:** metrics are kept 1 day or 512 MiB ([observability plan](../Technical/plans/local-observability.md)), so a rolling 7 days cannot be measured. Each demo or k6 run is one window: ≥ 99.5 % successful durable creates in it, with at least 200 creates (fewer reads *insufficient sample*; none reads *no data*, never 100 %). In practice only a k6 run reaches 200 (L3 sends 600, [#282]). *Proposed on 3 December 2026, to be confirmed in the Sprint B review.*
+- **NFR-13:** RTO is measured from the decision to roll back or restore until the smoke checks of [`local-delivery.md` §7](../Technical/local-delivery.md#7-smoke-test) pass, including any build time: rollback ≤ 10 min, restore ≤ 60 min. RPO is the state of the last dump: everything saved after it is lost, queued RabbitMQ messages are outside it, and the worst case is the time since the dump taken before the demo or update. This states the targets confirmed on 26 October 2026 (§5); it does not change them. Not measured: [#271] was closed with no evidence in the repository (comment of 3 December 2026).
+
+## 8. Test strategy (3 December 2026, #176)
+
+| Level | Tool | Runs | NFRs it verifies |
+|---|---|---|---|
+| Unit and mutation | JUnit; PIT ≥ 80 % and JaCoCo ≥ 90 % ([quality gates][gates]) | `mvn verify`, every PR | Logic behind NFR-10, NFR-11, NFR-17 |
+| Integration | Testcontainers (PostgreSQL, RabbitMQ, same Flyway migrations), WireMock for the AI and Porto Digital | `mvn verify`, every PR | Resilience, security and data (NFR-07 to NFR-11, NFR-14 to NFR-17, NFR-20, NFR-21, NFR-27, NFR-31) |
+| Stack smoke | Compose and the Python scripts in [`infra/tests`][smoke] | CI, every PR | Deployment and identity (NFR-15, NFR-26, NFR-30, NFR-33) |
+| Frontend unit | `node --test` ([`frontend/tests`][fetests]) | By hand (not in CI) | Page logic only |
+| End-to-end and UI | **Playwright** (chosen on 3 December 2026): network throttling, Chromium and WebKit, `@axe-core/playwright` | CI, against the Compose stack ([#281]) | Browser timings and pages (NFR-01, NFR-02, NFR-04, NFR-24, NFR-25 automated part, NFR-32 partial) |
+| Load | k6, scenarios L1–L5 of [`architecture.md` §10.1][peak] | By hand on the demo laptop ([#282]) | NFR-02 and NFR-04 under load, NFR-05, NFR-06, NFR-12, NFR-17 |
+| AI evaluation | The evaluation scripts and the one-hour cohort ([evaluation package][eval]) | By hand ([#269]) | NFR-03, NFR-22 |
+| Drills and reviews | Rollback and restore, alert drills, usability test, manual accessibility check; evidence under `Docs/Technical/evidence/` | By hand ([#271], [#283], [#284]) | NFR-13, NFR-23, NFR-25, NFR-29, NFR-34 |
+
+Playwright was chosen because one tool covers the throttled timings, the pages on WebKit and the automated WCAG check; Cypress has no stable WebKit and weaker throttling.
+
+[#86]: https://github.com/tomasoliveira21/LABDSOF/issues/86
+[#88]: https://github.com/tomasoliveira21/LABDSOF/issues/88
+[#101]: https://github.com/tomasoliveira21/LABDSOF/issues/101
+[#102]: https://github.com/tomasoliveira21/LABDSOF/issues/102
+[#103]: https://github.com/tomasoliveira21/LABDSOF/issues/103
+[#106]: https://github.com/tomasoliveira21/LABDSOF/issues/106
+[#196]: https://github.com/tomasoliveira21/LABDSOF/issues/196
+[#269]: https://github.com/tomasoliveira21/LABDSOF/issues/269
+[#271]: https://github.com/tomasoliveira21/LABDSOF/issues/271
+[#281]: https://github.com/tomasoliveira21/LABDSOF/issues/281
+[#282]: https://github.com/tomasoliveira21/LABDSOF/issues/282
+[#283]: https://github.com/tomasoliveira21/LABDSOF/issues/283
+[#284]: https://github.com/tomasoliveira21/LABDSOF/issues/284
+[PR #275]: https://github.com/tomasoliveira21/LABDSOF/pull/275
+[e2e]: ../Research/architecture-investigation/evaluation/runs/2026-11-21-e2e/manifest.json
+[eval]: ../Research/architecture-investigation/evaluation/README.md
+[e148]: ../Technical/evidence/148/README.md
+[skeleton]: ../Technical/evidence/walking-skeleton-2026-10-31.md
+[gates]: ../specs/README.md#quality-gates
+[peak]: ../Technical/architecture.md#101-peak-load-and-scaling-j3
+[ci]: ../../.github/workflows/ci.yml
+[compose]: ../../infra/compose.yaml
+[smoke]: ../../infra/tests
+[fetests]: ../../frontend/tests
+[idsmoke]: ../../infra/tests/identity_smoke.py
+[logout]: ../../infra/tests/logout_smoke.py
+[live]: ../../backend/reports/src/test/java/pt/isep/labdsof/reports/LiveListIT.java
+[fallback]: ../../backend/reports/src/test/java/pt/isep/labdsof/reports/TriageFallbackIT.java
+[outbox]: ../../backend/reports/src/test/java/pt/isep/labdsof/reports/adapters/out/messaging/OutboxIT.java
+[circuit]: ../../backend/reports/src/test/java/pt/isep/labdsof/reports/adapters/out/ai/ResilienceTriageCircuitTest.java
+[access]: ../../backend/reports/src/test/java/pt/isep/labdsof/reports/domain/EventAccessTest.java
+[history]: ../../backend/reports/src/test/java/pt/isep/labdsof/reports/ChangeHistoryIT.java
+[limit]: ../../backend/reports/src/test/java/pt/isep/labdsof/reports/domain/SubmitLimitTest.java
+[package]: ../../backend/reports/src/test/java/pt/isep/labdsof/reports/TriagePackageIT.java
+[decision]: ../../backend/reports/src/test/java/pt/isep/labdsof/reports/TriageDecisionIT.java
+[routes]: ../../backend/gateway/src/test/java/pt/isep/labdsof/gateway/RouteTableTest.java
+[import]: ../../backend/transports/src/test/java/pt/isep/labdsof/transports/SourceImportIT.java
+[tresil]: ../../backend/transports/src/test/java/pt/isep/labdsof/transports/ResilienceIT.java
+[rsettings]: ../../backend/transports/src/test/java/pt/isep/labdsof/transports/adapters/out/source/ResilienceSettingsIT.java
+[portodigital]: ../../backend/transports/src/test/java/pt/isep/labdsof/transports/adapters/out/source/PortoDigitalSourceIT.java
