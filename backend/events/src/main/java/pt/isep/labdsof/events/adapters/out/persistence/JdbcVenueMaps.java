@@ -160,14 +160,18 @@ class JdbcVenueMaps implements VenueMaps {
    * same transaction, so it sees the row that blocked it — a point still live at another version lost a race and
    * is a {@code 409}; anything else (deleted meanwhile, or never there) is the {@code 404} of D1 and D4.
    *
-   * <p>One statement serves the move, the rename and the removal: a soft delete is a write of a deleted point.
+   * <p>One statement serves the move, the rename and the removal: a soft delete is a write of a deleted point, so
+   * {@code deleted_at} is assigned the instant or {@code NULL} and the decision is made here rather than in SQL.
+   * It was a {@code CASE WHEN :deleted THEN :at ELSE NULL END} until the integration tests of this story ran:
+   * inside a {@code CASE} Postgres cannot infer the parameter's type from the column being assigned, so the
+   * driver sent the instant as {@code text} and <em>every</em> move, rename and removal failed.
    */
   @Override
   public Write replacePoint(PointOfInterest point, UUID actor, Instant at) {
     var updated = jdbc.sql("""
         UPDATE point_of_interest
         SET name = :name, x = :x, y = :y, version = :version, updated_at = :at, updated_by = :actor,
-            deleted_at = CASE WHEN :deleted THEN :at ELSE NULL END
+            deleted_at = :deletedAt
         WHERE poi_id = :poiId AND event_id = :eventId AND map_version = :mapVersion
           AND version = :version - 1 AND deleted_at IS NULL
         """)
@@ -177,7 +181,7 @@ class JdbcVenueMaps implements VenueMaps {
         .param("version", point.version())
         .param("at", Timestamp.from(at))
         .param("actor", actor)
-        .param("deleted", point.deleted())
+        .param("deletedAt", point.deleted() ? Timestamp.from(at) : null)
         .param("poiId", point.poiId())
         .param(EVENT_ID, point.eventId())
         .param(MAP_VERSION, point.mapVersion())
