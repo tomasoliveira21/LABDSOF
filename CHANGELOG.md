@@ -25,8 +25,8 @@ No production code. `GET …/map-versions/{version}` for an older version is sti
 
 ### Added
 
-- [NFRs §7](Docs/Product/non-functional-requirements.md#7-sprint-and-test-per-nfr-3-december-2026-176): a sprint, a test, evidence or issue, and a status for each of the 34 NFRs; the missing tests are grouped in #281 (Playwright), #282 (k6 and the help-request SLIs), #283 (remaining checks) and #284 (usability and accessibility), all in Sprint C.
-- [NFRs §8](Docs/Product/non-functional-requirements.md#8-test-strategy-3-december-2026-176): a short test strategy; Playwright is the end-to-end and UI tool. Linked from `architecture.md` §10.
+- [NFRs §7](Docs/Product/non-functional-requirements.md#7-sprint-and-test-per-nfr-3-december-2026-176): a sprint, a test, evidence or issue, and a status for each of the 34 NFRs; the missing tests are grouped in #281 (Playwright), #282 (k6 and the help-request SLIs), #283 (remaining checks) and #284 (usability and accessibility), all in Sprint C. The rule that puts an NFR in Sprint B only when its test or evidence is already in the repository is *proposed, to be confirmed by the team*.
+- [NFRs §8](Docs/Product/non-functional-requirements.md#8-test-strategy-3-december-2026-176): a short test strategy; Playwright is proposed as the end-to-end and UI tool, to be confirmed by the team. Linked from `architecture.md` §10.
 
 ### Changed
 
