@@ -2,6 +2,23 @@
 
 All notable changes to the repository documentation. Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [Unreleased] · 2026-12-05 · Open the venue map: the spec and tests US-21 never got (US-21, #70, Tiago Teixeira)
+
+**Why:** the participant opens the venue map with its points of interest (US-21). The behaviour was already on `main` — but it arrived under two other issues, so the story had **no spec and not one test named `US-21 AC-n`**, which rule R5 of the specs README and the story-level Definition of Done both require. Spec: [`Docs/specs/US-21-open-the-venue-map.md`](Docs/specs/US-21-open-the-venue-map.md).
+
+### Added
+- [`Docs/specs/US-21-open-the-venue-map.md`](Docs/specs/US-21-open-the-venue-map.md), recording what the implementation already decided and where it came from: `MapReader`, `GET …/map-versions/current` and `GET …/map-versions/{version}/image` landed in `bd82915` (#274, *"Connect participant help requests in the browser"*), and the page `frontend/src/operations/VenueMap.tsx` in #277.
+- `ReadVenueMapIT` (19 cases) and `MapReaderTest` (18): the current version with every point's type, name and position; an empty point list against a missing map; a removed point left off the map; a second upload answering the new version with copies of the live points; the status rule — a `RegularUser` of a draft or suspended event gets the same `404` as a stranger, an EventAdmin reads it in every status, and a **closed** event's map stays readable; the five refusals that must be indistinguishable; another event's version number on this event's image; a version whose file is gone from the volume answering `404` and not `500`; `image/png` with `nosniff` and `no-store`, and `no-store` on the metadata too; and that neither a point's name nor the image's file name reaches the log.
+- `InMemoryPorts.current`, `imageName` and `find` are implemented instead of throwing `UnsupportedOperationException` — the three reads `MapReader` is built on had never been faked, which is the clearest sign it had no unit test.
+
+### Known limits, raised on the issue and not decided here
+- **The implementation crossed the line decision 13 of 15 November 2026 draws** (Events backend to one owner, the pages to the web app's). It did no harm and delivered value early; it did cost the story its spec and its tests until now.
+- **`VenueMap.tsx` already filters the points by type, which is US-22 (#95), a Sprint C story.** US-22's value is delivered, so that issue should be closed against this page or kept open only for what it asks beyond the filter.
+- **The phone spike of [ADR-007](Docs/Technical/adr/0007-venue-map-representation.md) decision 4** was to run *before* US-21 and US-22 were implemented. Both now are; the spike has not run and has no owner. Nothing is blocked, because the demo runs on the laptop (decision 10 of 15 November 2026), but ADR-007's own condition is unmet.
+
+### Not changed
+No production code. `GET …/map-versions/{version}` for an older version is still US-27's `501`.
+
 ## [Unreleased] · 2026-12-02 · Integrated web app (#276)
 
 **Why:** the Sprint B showcase needs participants, operators and field teams to complete their workflows in the Farol interface.
