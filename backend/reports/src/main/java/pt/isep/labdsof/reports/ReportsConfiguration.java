@@ -10,6 +10,7 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.scheduling.annotation.EnableScheduling;
+import pt.isep.labdsof.reports.adapters.out.metrics.TriageCohortMetrics;
 import pt.isep.labdsof.reports.adapters.out.persistence.JdbcOutbox;
 import pt.isep.labdsof.reports.domain.SubmitLimit;
 
@@ -36,6 +37,16 @@ class ReportsConfiguration {
         .description("Age of the oldest unpublished outbox row; 0 when none is pending")
         .baseUnit("seconds")
         .register(registry);
+  }
+
+  @Bean
+  MeterBinder usefulTriage(TriageCohortMetrics cohort) {
+    return registry -> {
+      Gauge.builder("farol.triage.window.eligible", cohort, TriageCohortMetrics::eligible)
+          .description("Submitted requests in the mature one-hour triage cohort").register(registry);
+      Gauge.builder("farol.triage.window.valid.on.time", cohort, TriageCohortMetrics::validOnTime)
+          .description("Cohort requests with a validated suggestion stored within 30 seconds").register(registry);
+    };
   }
 
   /**
