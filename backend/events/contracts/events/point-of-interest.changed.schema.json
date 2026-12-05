@@ -1,0 +1,45 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "point-of-interest.changed.schema.json",
+  "title": "PointOfInterestChanged",
+  "description": "Published by Events to farol.events with routing key point-of-interest.changed, through the outbox (ADR-004), whenever a member with Map.Edit places, moves, renames or removes a point of interest on an event's current map version (US-20, the first story of the product to publish it at all, from PointEvents.changed; a TransportStop may also be placed by a member with Transport.Edit, US-20 D3). Consumed from transports.events-events (API outline §7.4, §7.5): Transports keeps a copy of the transport stops so a shuttle can name the stop it leaves from (US-37, US-39), and applies only a strictly newer version of a point it already holds. Full state with a version, as every event of this service: a removal is a soft delete carrying deleted = true, because a row that simply vanished publishes nothing a consumer can apply (US-20 D4). A point belongs to one map version and never moves between versions: a new upload copies the live points onto the new version as new points, each announced by its own message (US-19 D8). eventId is the event; actorUserId is the sub of the member who made the change. AMQP properties: message_id = messageId, type = PointOfInterestChanged, app_id = events, correlation_id = the request's X-Correlation-Id, content_type application/json, persistent.",
+  "allOf": [{ "$ref": "envelope.schema.json" }],
+  "properties": {
+    "type": { "const": "PointOfInterestChanged" },
+    "schemaVersion": { "const": 1 },
+    "producer": { "const": "events" },
+    "eventId": { "type": "string", "format": "uuid", "description": "Every Events event belongs to a Farol event (ADR-003)" },
+    "payload": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["poiId", "mapVersion", "type", "name", "position", "deleted", "version"],
+      "properties": {
+        "poiId": { "type": "string", "format": "uuid", "description": "The point, unique across the product; a copy onto a new version is a different point" },
+        "mapVersion": { "type": "integer", "minimum": 1, "description": "The map version the point belongs to, which was the event's current one when the change was made (US-20 D1)" },
+        "type": {
+          "type": "string",
+          "enum": ["Entrance", "Stage", "Wc", "FirstAid", "Information", "TransportStop", "Other"],
+          "description": "The kind of place, which never changes once the point is placed (US-20 D8). Transports only keeps TransportStop"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100,
+          "description": "Written freely by a member, so it may name a person or a business: it is carried to the consumer but never logged (M-10)"
+        },
+        "position": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["x", "y"],
+          "description": "Normalised coordinates on the map version's image, so they survive any rescaling of it (ADR-007)",
+          "properties": {
+            "x": { "type": "number", "minimum": 0, "maximum": 1 },
+            "y": { "type": "number", "minimum": 0, "maximum": 1 }
+          }
+        },
+        "deleted": { "type": "boolean", "description": "True once the point is removed: the soft delete of US-20 D4, which is how a consumer learns a stop is gone" },
+        "version": { "type": "integer", "minimum": 1, "description": "The point's own version, 1 when placed and one higher on every change. A consumer applies only a strictly newer one (ADR-004)" }
+      }
+    }
+  }
+}

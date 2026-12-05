@@ -1,6 +1,7 @@
 package pt.isep.labdsof.events.application;
 
 import java.time.Clock;
+import java.util.Arrays;
 import java.util.UUID;
 import org.springframework.stereotype.Component;
 import pt.isep.labdsof.events.application.AccessAudit.Refusal;
@@ -65,8 +66,18 @@ class EventReader {
    * {@code 403} only ever reaches someone who may see the event.
    */
   Reader with(UUID userId, UUID eventId, Permission permission) {
+    return withAny(userId, eventId, permission);
+  }
+
+  /**
+   * The same, for the one operation the contract lets two different permissions reach: placing a
+   * {@code TransportStop} needs {@code Map.Edit} <em>or</em> {@code Transport.Edit} (US-20 D3, API outline §3).
+   * An EventAdmin still has every permission of their event without being in a team.
+   */
+  Reader withAny(UUID userId, UUID eventId, Permission... permissions) {
     var reader = of(userId, eventId);
-    if (!reader.membership().isEventAdmin() && !granted(reader.membership(), permission)) {
+    if (!reader.membership().isEventAdmin()
+        && Arrays.stream(permissions).noneMatch(permission -> granted(reader.membership(), permission))) {
       throw new ForbiddenException();
     }
     return reader;
