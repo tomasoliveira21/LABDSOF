@@ -9,7 +9,7 @@
 | 1 | US-33 D1: resolving another member's task | `409`, not `403`. The team's list already shows `acceptedBy`, so the `409` reveals nothing | [PR #265](https://github.com/tomasoliveira21/LABDSOF/pull/265), António Guerra: *"D1: agreed"* |
 | 2 | US-33 D6: a member who left the team | Cannot resolve the task they accepted, and the control room closes the request. Accepted for US-33. The hand-back is followed up in #278 (§2, point 4) | [PR #265](https://github.com/tomasoliveira21/LABDSOF/pull/265), António Guerra: *"D6: fine for this story, but it needs a follow-up issue"* |
 | 3 | US-33: resolving again after the control room closed the request | `409` *The task is no longer open*, with no description or point in the answer | [PR #265](https://github.com/tomasoliveira21/LABDSOF/pull/265), António Guerra and Bruno de Abreu Lopes (fixed in `9de261e`) |
-| 4 | Privacy review before real data (#147, #267), confirms decision 10 of [15 November 2026](2026-11-15-sprint-a-review-and-sprint-b-planning.md) | Real data is not cleared: Farol stays on test accounts and synthetic data for the course. Phones over HTTPS are not needed while the demo runs only on the laptop | [Issue #147](https://github.com/tomasoliveira21/LABDSOF/issues/147), António Guerra (owner): *"Real data is not cleared."* No pull request review was found |
+| 4 | Privacy review before real data (#147, #267), confirms decision 10 of [15 November 2026](2026-11-15-sprint-a-review-and-sprint-b-planning.md) | Real data is not cleared: Farol stays on test accounts and synthetic data for the course. Phones over HTTPS are not needed while the demo runs only on the laptop | [Issue #147](https://github.com/tomasoliveira21/LABDSOF/issues/147), António Guerra, who carried out the privacy review: *"Real data is not cleared."* No pull request review was found |
 | 5 | The invitation code at sign-in | The `/join/…` return keeps the code through sign-in | [PR #277](https://github.com/tomasoliveira21/LABDSOF/pull/277), Bruno de Abreu Lopes; approved by António Guerra |
 
 ## 2. To be decided in the Sprint B review
@@ -38,7 +38,7 @@ None of these has a decision in any source. Until the review they stay *to be co
 | 18 | Split US-14 into one sub-issue per service | [Issue #64](https://github.com/tomasoliveira21/LABDSOF/issues/64) |
 | 19 | Gateway: a rate limit on `GET /accounts?email=` and the 20 MB `RequestSize` cap | [Issue #202](https://github.com/tomasoliveira21/LABDSOF/issues/202), [issue #68](https://github.com/tomasoliveira21/LABDSOF/issues/68) |
 | 20 | Self-merge: does *approved by another person* satisfy the rule? | [PR #239](https://github.com/tomasoliveira21/LABDSOF/pull/239) |
-| 21 | Mockup tool: hand-written SVG, where decision 3 of 15 November 2026 says *generated with Claude* | [PR #240](https://github.com/tomasoliveira21/LABDSOF/pull/240) |
+| 21 | Mockup tool: decision 3 of 15 November 2026 says the mockups are *generated with Claude*, and the mockups of PR #240 are hand-written SVG. Keep the decision as it is, or record the tool used? | [PR #240](https://github.com/tomasoliveira21/LABDSOF/pull/240) |
 | 22 | US-36 option 1: the triage status also looks at recent admission refusals | [PR #232](https://github.com/tomasoliveira21/LABDSOF/pull/232) |
 | 23 | Revoking the bootstrap `FarolAdmin`: does a revocation stick? | [PR #215](https://github.com/tomasoliveira21/LABDSOF/pull/215) |
 | 24 | A coverage gate for the gateway | [PR #259](https://github.com/tomasoliveira21/LABDSOF/pull/259) |
