@@ -19,6 +19,21 @@ All notable changes to the repository documentation. Format based on [Keep a Cha
 ### Not changed
 No production code. `GET …/map-versions/{version}` for an older version is still US-27's `501`.
 
+## [Unreleased] · 2026-12-03 · Sprint B meetings and decisions (#279)
+
+**Why:** after the record of 24 November 2026, no Sprint B meeting was recorded. Several reviewers asked for a line in the next meeting record (US-29 D2 and D7, US-30 D2, US-31 D7, US-32 D3, US-33 D1 and D6), and the Sprint B presentation needs the decisions with their dates.
+
+### Added
+- Six records in `Docs/Meetings/`, reconstructed on 3 December 2026 from the comments of the issues and pull requests they cite. Bruno de Abreu Lopes gave the dates and the kind of meeting. A decision whose given date came before its issue or pull request is placed at the first meeting after it. The records are the stand-ups of [15](Docs/Meetings/2026-11-15-stand-up.md), [22](Docs/Meetings/2026-11-22-stand-up.md) and [29 November](Docs/Meetings/2026-11-29-stand-up.md), the planning of [19](Docs/Meetings/2026-11-19-planning.md) and [26 November](Docs/Meetings/2026-11-26-planning.md), and the [decisions in reviews of 2 December 2026 with the open points for the Sprint B review](Docs/Meetings/2026-12-02-review-decisions-and-open-points.md).
+- Index of the meeting records in `Docs/README.md`.
+
+### Changed
+- These items, which older entries of this changelog mark *proposed for the team's review*, are now recorded as decided: US-29 D2 and D7 and US-30 D2 (26 November 2026); US-35 D6 and #234 D1 (22 November 2026); US-31 D7 (29 November 2026); US-33 D1 and D6 (2 December 2026). The old entries are not rewritten.
+- The agreement to the ADR-006 addendum that PR #211 reports as given *outside this thread* is dated to the stand-up of 15 November 2026.
+
+### Not decided
+- Thirty points are left for the Sprint B review. They include decision C4, which still changes decision 6 of 15 November 2026 and is still *proposed* in ADR-004 and `architecture.md`; US-32 D1 and D3; #278; the US-34 D2 tie-break; and the US-12 join code. The Sprint A retrospective actions still have no source.
+
 ## [Unreleased] · 2026-12-02 · Integrated web app (#276)
 
 **Why:** the Sprint B showcase needs participants, operators and field teams to complete their workflows in the Farol interface.
