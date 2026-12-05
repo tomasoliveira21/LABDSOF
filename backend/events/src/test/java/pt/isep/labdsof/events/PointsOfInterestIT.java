@@ -511,16 +511,24 @@ class PointsOfInterestIT extends IntegrationTest {
     assertThat(publishedFor(poiId)).hasSize(2);
   }
 
+  /**
+   * Two members changing one point at once never lose a write. What they each get is **not** fixed: the version a
+   * write carries is the one the use case read inside its own transaction (D2), so two requests that happen to
+   * overlap give one {@code 200} and one {@code 409}, and two that happen to serialise give two {@code 200}s —
+   * which is correct, because the second one really did read the first one's result. Asserting the `409` here
+   * would be asserting the scheduler; this asserts the invariant instead, and the `409` itself is pinned
+   * deterministically by {@code JdbcVenueMapsIT} (the statement) and {@code ProblemDetailsAdviceTest} (the
+   * answer). A lost update would break this test in either timing.
+   */
   @Test
-  @DisplayName("US-20 D2 two changes of one point from the same read answer 200 and 409, and one version is "
-      + "stored")
-  void theLoserOfTwoChangesGets409() throws Exception {
+  @DisplayName("US-20 D2 two changes of one point at once never lose a write: one version and one event per "
+      + "change that succeeded")
+  void twoChangesAtOnceNeverLoseAWrite() throws Exception {
     var event = published();
     var sofia = mapped(event);
     var pedro = teamMember(event, "Map.Edit");
     var poiId = placed(event, sofia);
 
-    // Both read the point live at version 1; the second UPDATE waits on the row and then matches nothing (D2)
     List<HttpResponse<String>> answers;
     try (var executor = Executors.newFixedThreadPool(2)) {
       answers = executor.invokeAll(List.<Callable<HttpResponse<String>>>of(
@@ -535,12 +543,19 @@ class PointsOfInterestIT extends IntegrationTest {
           }).toList();
     }
 
-    assertThat(answers).extracting(HttpResponse::statusCode).containsExactlyInAnyOrder(200, 409);
-    var conflict = answers.stream().filter(answer -> answer.statusCode() == 409).findFirst().orElseThrow();
-    ApiClient.assertProblem(conflict, 409);
-    assertThat(ApiClient.json(conflict).get("detail")).isEqualTo("This point changed meanwhile; read it again.");
-    assertThat(row(poiId).version()).isEqualTo(2);
-    assertThat(publishedFor(poiId)).hasSize(2);
+    assertThat(answers).extracting(HttpResponse::statusCode).allSatisfy(status ->
+        assertThat(status).isIn(200, 409));
+    var stored = answers.stream().filter(answer -> answer.statusCode() == 200).count();
+    assertThat(stored).isPositive();
+    for (var refused : answers.stream().filter(answer -> answer.statusCode() == 409).toList()) {
+      ApiClient.assertProblem(refused, 409);
+      assertThat(ApiClient.json(refused).get("detail"))
+          .isEqualTo("This point changed meanwhile; read it again.");
+    }
+    // One version and one PointOfInterestChanged per change that succeeded, on top of the placement's
+    assertThat(row(poiId).version()).isEqualTo(1 + stored);
+    assertThat(publishedFor(poiId)).hasSize((int) (1 + stored));
+    assertThat(row(poiId).name()).isIn("Sofia muda", "Pedro muda");
   }
 
   @Test

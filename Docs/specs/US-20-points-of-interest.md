@@ -24,7 +24,7 @@ Most of what this story needs already exists, from US-19 (#68): the `point_of_in
 
 The gates of [`README.md`](README.md), unchanged, on `backend/events`. Baseline this branch started from (#257's head): 319 unit and 647 integration tests, JaCoCo 1344/1349 lines and 324/328 branches, PIT 232 mutations killed with none uncovered.
 
-**Reached on this branch (5 December 2026, `mvn -f backend/events/pom.xml verify`, green):** 360 unit and **715 integration** tests, JaCoCo **1514/1519 lines (99.7%)** and **369/374 branches (98.7%)**, PIT **287 mutations with 280 killed (98%)**, test strength 99%. The five uncovered lines and five branches are the ones the baseline already carried; nothing was excluded and no gate was lowered.
+**Reached on this branch (5 December 2026, `mvn -f backend/events/pom.xml verify`, green):** 362 unit and **715 integration** tests, JaCoCo **1514/1519 lines (99.7%)** and **369/374 branches (98.7%)**, PIT **287 mutations with 280 killed (98%)**, test strength 99%. The five uncovered lines and five branches are the ones the baseline already carried; nothing was excluded and no gate was lowered.
 
 ## 3. Decisions
 
@@ -80,7 +80,7 @@ The gates of [`README.md`](README.md), unchanged, on `backend/events`. Baseline 
 
 ### State — F1 to F5 done
 
-Every feature is in. On `main` rebased (5 December 2026), `backend/events` runs **360 unit tests**; everything F3 to F5 added is an integration test, because what was missing was never the use case's logic but the web layer, the statements and the message.
+Every feature is in. On `main` rebased (5 December 2026), `backend/events` runs **362 unit tests**; almost everything F3 to F5 added is an integration test, because what was missing was never the use case's logic but the web layer, the statements and the message. The two exceptions are the `ProblemDetailsAdviceTest` cases for the `400` and the `409`, and the paragraph below says why they had to be unit tests.
 
 | # | Feature | Where it landed |
 |---|---|---|
@@ -96,7 +96,17 @@ Every feature is in. On `main` rebased (5 December 2026), `backend/events` runs 
 
 **`SecurityIT` needed no change at all**, which is worth recording: it drives every operation of `contractOperations()` against nine kinds of bad token, and already listed the point paths among its malformed ids, malformed versions and malformed bodies. A contract-driven security test pays for itself exactly here.
 
-**The `409` is only reachable concurrently.** `PointOfInterestChange` carries no version and there is no `If-Match`, so the version a write carries is the one the use case itself read inside the transaction (D2). No sequential request can produce a `409`, so the web layer's mapping of it is pinned by a test that sends two `PATCH`es at once (`PointsOfInterestIT.theLoserOfTwoChangesGets409`) and the statement's own outcomes by `JdbcVenueMapsIT`. If the team ever wants a client-carried version, that is a contract change and a meeting note.
+**The `409` is not reproducible over HTTP, even on purpose, and the first attempt to assert it was a flaky test.** `PointOfInterestChange` carries no version and there is no `If-Match`, so the version a write carries is the one the use case itself read inside its own transaction (D2). Two `PATCH`es sent at once therefore give one `200` and one `409` when they overlap, and **two `200`s when they serialise** — which is correct, because the second one really did read the first one's result. A test asserting `[200, 409]` passed locally and failed on CI with `[200, 200]`: it was asserting the scheduler.
+
+The fix follows what `ProblemDetailsAdviceTest` already does for US-16's and US-11's conflicts, and says so in its javadoc: **the outcome is pinned where it is deterministic and the answer where it is a pure mapping.**
+
+| Pinned | Where | Why it is deterministic |
+|---|---|---|
+| The statement's `CONFLICT` and `GONE` | `JdbcVenueMapsIT` | The test fixes the version the write carries instead of re-reading it, so the second `UPDATE` cannot match |
+| The `409` and its detail | `ProblemDetailsAdviceTest` | A pure mapping from the exception, no concurrency at all |
+| That no write is ever lost | `PointsOfInterestIT.twoChangesAtOnceNeverLoseAWrite` | Asserts the invariant — one version and one `PointOfInterestChanged` per change that succeeded — which holds in either timing and which a lost update breaks |
+
+If the team ever wants a client-carried version, that is a contract change and a meeting note; it would also make the `409` directly testable.
 
 ### What F1 left for F2 to F5, as it was written
 

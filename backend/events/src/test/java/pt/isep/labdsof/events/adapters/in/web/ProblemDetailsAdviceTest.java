@@ -10,8 +10,10 @@ import org.springframework.http.ProblemDetail;
 import org.springframework.web.multipart.MaxUploadSizeExceededException;
 import pt.isep.labdsof.events.application.EventChangedConcurrentlyException;
 import pt.isep.labdsof.events.application.EventNotFoundException;
+import pt.isep.labdsof.events.application.PointChangedConcurrentlyException;
 import pt.isep.labdsof.events.application.TeamChangedConcurrentlyException;
 import pt.isep.labdsof.events.domain.InvalidMapFileException;
+import pt.isep.labdsof.events.domain.InvalidPointException;
 import pt.isep.labdsof.events.domain.MapFileTooLargeException;
 import pt.isep.labdsof.events.domain.VenueMapVersion;
 
@@ -101,6 +103,39 @@ class ProblemDetailsAdviceTest {
     assertThat(response.getBody()).isInstanceOf(ProblemDetail.class);
     assertThat(((ProblemDetail) response.getBody()).getDetail())
         .isEqualTo("The map file must be at most 20 MB.");
+  }
+
+  /**
+   * As the team and the event conflicts above, and for the same reason: the point's {@code CONFLICT} needs two
+   * transactions racing on one row. Over HTTP it is not even reproducible on purpose — the version a write
+   * carries is the one the use case itself read inside the transaction (US-20 D2), so two requests that happen
+   * to serialise both succeed. The real outcome lives in {@code JdbcVenueMapsIT}, which fixes the version it
+   * carries and is therefore deterministic; the answer it turns into is tested here.
+   */
+  @Test
+  @DisplayName("US-20 AC-2 a point changed between the read and the write answers 409 with a fixed detail")
+  void pointChangedConcurrentlyIsAConflict() {
+    var response = new ProblemDetailsAdvice().pointChangedConcurrently(new PointChangedConcurrentlyException());
+
+    assertThat(response.getStatusCode().value()).isEqualTo(409);
+    var problem = response.getBody();
+    assertThat(problem).isNotNull();
+    assertThat(problem.getStatus()).isEqualTo(409);
+    assertThat(problem.getDetail()).isEqualTo("This point changed meanwhile; read it again.");
+  }
+
+  @Test
+  @DisplayName("US-20 AC-1 an invalid point answers 400 with a fixed detail, never the rule it broke")
+  void invalidPointHasAFixedDetail() {
+    var response = new ProblemDetailsAdvice()
+        .invalidPoint(new InvalidPointException("a point name has 1 to 100 characters"));
+
+    assertThat(response.getStatusCode().value()).isEqualTo(400);
+    var problem = response.getBody();
+    assertThat(problem).isNotNull();
+    assertThat(problem.getStatus()).isEqualTo(400);
+    assertThat(problem.getDetail()).isEqualTo("Invalid point of interest.");
+    assertThat(problem.toString()).doesNotContain("1 to 100");
   }
 
   @Test
