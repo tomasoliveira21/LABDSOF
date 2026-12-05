@@ -2,6 +2,29 @@
 
 All notable changes to the repository documentation. Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [Unreleased] · 2026-12-05 · Place points of interest (US-20, #69, Tiago Teixeira)
+
+**Why:** the team places entrances, stages, WC, first aid and transport stops on the map it uploaded (US-19), so people find them (US-20). Spec: [`Docs/specs/US-20-points-of-interest.md`](Docs/specs/US-20-points-of-interest.md).
+
+### Added
+- `POST`, `PATCH` and `DELETE` on `/api/v1/events/{eventId}/map-versions/{version}/points-of-interest[/{poiId}]` (`Map.Edit`), the three operations of the Events contract that answered `501`: an EventAdmin or a member of a team with `Map.Edit` places a point of a type, a name and a normalised position, moves it, renames it and removes it. Only the event's **current** map version takes writes — an older one, a point of another event or version, and one already removed are all the same `404` as an unknown event — and a suspended or closed event is `409`. A removal is a **soft delete** one version later, so the point leaves the map while its row stays.
+- The **first `PointOfInterestChanged` the product publishes**, through the outbox in the business transaction, with the whole point and its version: `poiId`, `mapVersion`, `type`, `name`, `position`, `deleted` and `version`. Transports needs it before a shuttle can name its stops (US-37, US-39) and is the one queue bound to it; the binding already existed, so no topology changed. Its schema is `backend/events/contracts/events/point-of-interest.changed.schema.json`.
+- `PointOfInterest` in the domain with the bounds of the name and the coordinates and the *at least one field* rule of the `PATCH`; `PointService` with the three use cases; `currentVersionOf`, `findLivePoint`, `addPoint` and `replacePoint` on the `VenueMaps` port. No migration: `V1__events.sql` already held every column and check.
+- `PointOfInterestTest` (43 cases), `PointServiceTest` (17), `PointsOfInterestIT` over HTTP with the edge-case matrix of the spec §5, the new port methods and both races in `JdbcVenueMapsIT`, the `PointOfInterestChanged` through the real broker in `EventContractIT`, and four smoke checks through the gateway.
+- Each write is logged at `INFO` with the correlation id, the pseudonymous `userId`, the event, the version, the point and the action — and **never the point's name**, which a member writes freely and may well be a person or a business (M-10).
+
+### Fixed
+- **The `PATCH` and the `DELETE` answered `500` in every case.** `JdbcVenueMaps.replacePoint` set `deleted_at` through a `CASE WHEN :deleted THEN :at ELSE NULL END`; inside a `CASE` Postgres cannot infer a parameter's type from the column it assigns, so the instant was sent as `text` and the `UPDATE` failed on every move, rename and removal. The statement now assigns `deleted_at` directly and the decision is made in Java. Found by the integration tests this story's own spec asked for, which the earlier commits of the branch had not written; the unit tests could not see it, because the in-memory port has no SQL.
+- `ContractIT` still listed the three operations as answering `501`, which the spec's own list of known traps names first.
+
+### Changed
+- `contracts/openapi.yaml`: the three operations implemented, with the `409` of the `PATCH` and the `DELETE`; the point type codes are no longer *proposed* but confirmed by this story; the description no longer claims US-06 and US-20 answer `501`. Only the two map reads of US-21 and US-27 still do. Dated note in the API outline §3 and the Events row of `local-delivery.md` §0.
+- `EventReader` gained `withAny`, for the one operation the contract lets two permissions reach.
+
+### Known limits
+- *Open for the team* (`features.md` §4.2, spec D3): the contract gives `Transport.Edit` the `POST` of a `TransportStop` but not its `PATCH` or `DELETE`, so a member who may place a transport stop cannot rename or remove it. Built as the contract says; the question is on #69, and changing it needs a meeting record.
+- Reading the map and its points back is US-21 (#70); an older version is US-27; filtering by type in the app is US-22 (#95).
+
 ## [Unreleased] · 2026-12-05 · Open the venue map: the spec and tests US-21 never got (US-21, #70, Tiago Teixeira)
 
 **Why:** the participant opens the venue map with its points of interest (US-21). The behaviour was already on `main` — but it arrived under two other issues, so the story had **no spec and not one test named `US-21 AC-n`**, which rule R5 of the specs README and the story-level Definition of Done both require. Spec: [`Docs/specs/US-21-open-the-venue-map.md`](Docs/specs/US-21-open-the-venue-map.md).

@@ -2,7 +2,7 @@
 
 > **Issue:** [#69](https://github.com/tomasoliveira21/LABDSOF/issues/69) · **Type:** user story (F5, Venue map) · **Service:** Events · **Spec rules:** [README](README.md)
 > **Sources:** issue #69; [`features.md`](../Product/features.md) US-20 and §4.2 (`Map.Edit`, `Transport.Edit`); [API outline](../Technical/api-outline.md) §3 (the three `points-of-interest` operations and the note *`Map.Edit` (`Transport.Edit` for a transport stop, §5)*), §1.7 (Problem Details), §7.3 and §7.4 (`PointOfInterestChanged`, its one consumer and its payload), §10.1; [domain model](../Technical/domain-model.md) (`PointOfInterest`, `PoiType`); [ADR-003](../Technical/adr/0003-database-and-data-ownership.md), [ADR-004](../Technical/adr/0004-service-communication.md), [ADR-006](../Technical/adr/0006-identity-and-access.md), [ADR-007](../Technical/adr/0007-venue-map-representation.md) (normalised coordinates), [ADR-013](../Technical/adr/0013-api-gateway.md) M-10; specs [#192](192-events-service.md) (D5, D8), [US-19](US-19-venue-map-upload.md) (D6, D8, D10) and [US-06](US-06-create-event.md); decision 3 of the [meeting record of 21 November 2026](../Meetings/2026-11-21-report-type-codes-and-team-writes.md) (the version guard on every write).
-> **Base: `feature/61-create-event`** — **stacked on [#257](https://github.com/tomasoliveira21/LABDSOF/pull/257)**, because both change `openapi.yaml` and `ContractIT`'s list of what is still a later story. Rebased onto `main` once #257 merges.
+> **Base: `main`.** It was stacked on [#257](https://github.com/tomasoliveira21/LABDSOF/pull/257), because both change `openapi.yaml` and `ContractIT`'s list of what is still a later story, and was **rebased onto `main` on 5 December 2026** once #257 had merged. #257 went in as a squash, so the rebase was `--onto main` from the fork point, not a merge: one conflict, `MapController`'s constructor, which had meanwhile gained the `MapReader` of the participant reads (#274).
 > **Entity states:** the proposal of 15 November 2026 §4 is used (#198 open), as every Events pull request so far.
 
 ## 1. Source
@@ -22,7 +22,9 @@ Most of what this story needs already exists, from US-19 (#68): the `point_of_in
 
 ## 2. Quality gates
 
-The gates of [`README.md`](README.md), unchanged, on `backend/events`. Baseline this branch starts from (#257's head): 319 unit and 647 integration tests, JaCoCo 1344/1349 lines and 324/328 branches, PIT 232 mutations killed with none uncovered.
+The gates of [`README.md`](README.md), unchanged, on `backend/events`. Baseline this branch started from (#257's head): 319 unit and 647 integration tests, JaCoCo 1344/1349 lines and 324/328 branches, PIT 232 mutations killed with none uncovered.
+
+**Reached on this branch (5 December 2026, `mvn -f backend/events/pom.xml verify`, green):** 360 unit and **715 integration** tests, JaCoCo **1514/1519 lines (99.7%)** and **369/374 branches (98.7%)**, PIT **287 mutations with 280 killed (98%)**, test strength 99%. The five uncovered lines and five branches are the ones the baseline already carried; nothing was excluded and no gate was lowered.
 
 ## 3. Decisions
 
@@ -43,7 +45,7 @@ The gates of [`README.md`](README.md), unchanged, on `backend/events`. Baseline 
 |---|---|---|
 | F1 | Domain: `PointOfInterest.placed`, `movedTo`/`renamed` (one version later) and `asDeleted`, with the bounds and the *at least one field* rule of D8 | `PointOfInterestTest` |
 | F2 | Application: `PointService` with the three use cases, the `VenueMaps` port's `currentVersionOf`, `findLivePoint` and the three writes with the `Write` outcomes of D2, the `PointEvents.changed` factory (D5) and the `Transport.Edit` branch of D3 | `PointServiceTest`, `InMemoryPorts` |
-| F3 | Adapters: `JdbcVenueMaps` with the guarded writes and the read-back, the controller methods replacing their three `501`, the `409` detail in `ProblemDetailsAdvice`, and `openapi.yaml`'s `409` and descriptions | `JdbcVenueMapsIT`, `PointsOfInterestIT`, `ContractIT`, `SecurityIT`, `LoggingIT` |
+| F3 | Adapters: `JdbcVenueMaps` with the guarded writes and the read-back, the controller methods replacing their three `501`, the `409` detail in `ProblemDetailsAdvice`, and `openapi.yaml`'s `409` and descriptions | `JdbcVenueMapsIT`, `PointsOfInterestIT` (the log lines included, as `UploadMapVersionIT` does for US-19), `ContractIT`. **`SecurityIT` needed no change:** it drives every operation of `contractOperations()` against nine kinds of bad token and already listed the point paths among its malformed ids, versions and bodies |
 | F4 | `PointOfInterestChanged` through the real broker, from the factory, to the queue bound to `point-of-interest.changed`, and the consumed-schema file of D5 | `EventContractIT` |
 | F5 | Documentation: this spec, `CHANGELOG.md`, `local-delivery.md` §0, the dated note in the API outline §3, the new checks in `infra/tests/events_smoke.py`, the front-end note and the D3 question on #69 | — |
 
@@ -72,11 +74,31 @@ The gates of [`README.md`](README.md), unchanged, on `backend/events`. Baseline 
 | Two points placed at once, same event and version | both `201`: each brings its own id, so nothing is contended | `JdbcVenueMapsIT` |
 | A `DELETE` of a point already deleted | `404` (D4) | `PointsOfInterestIT` |
 | An upload after a point is placed | the new version starts with a **copy** of the live points, the old version keeps its own (US-19 D8) | `PointsOfInterestIT` |
-| Each of the three writes | one `INFO` line with the correlation id, the pseudonymous `userId`, the event, the version and the point — **never the point's name** (M-10) | `LoggingIT` |
+| Each of the three writes | one `INFO` line with the correlation id, the pseudonymous `userId`, the event, the version, the point and the action — **never the point's name** (M-10) | `PointsOfInterestIT` |
 
 ## 6. Handoff and changelog
 
-### State — F1 done
+### State — F1 to F5 done
+
+Every feature is in. On `main` rebased (5 December 2026), `backend/events` runs **360 unit tests**; everything F3 to F5 added is an integration test, because what was missing was never the use case's logic but the web layer, the statements and the message.
+
+| # | Feature | Where it landed |
+|---|---|---|
+| F1 | Domain | `PointOfInterest.placed`/`changed`/`asDeleted`, `InvalidPointException`; `PointOfInterestTest`, 43 tests |
+| F2 | Application | `PointService`, `PointEvents`, the four new `VenueMaps` methods, `EventReader.withAny`; `PointServiceTest`, 17 tests, with `InMemoryPorts.pointWriteOutcome` for the two outcomes no sequential request reaches |
+| F3 | Adapters | `JdbcVenueMaps`, the three `MapController` methods, the `400` and `409` of `ProblemDetailsAdvice`, `openapi.yaml`; `PointsOfInterestIT` (new), `JdbcVenueMapsIT` (six cases added) |
+| F4 | The event | `contracts/events/point-of-interest.changed.schema.json` and the `EventContractIT` case through the real broker, plus 13 rejection cases |
+| F5 | Documentation | this spec, `CHANGELOG.md`, `local-delivery.md` §0, the dated note in API outline §3, four smoke checks, the D3 question on #69 |
+
+**The `PATCH` and the `DELETE` were broken in every case, and only an integration test could say so.** `replacePoint` wrote `deleted_at = CASE WHEN :deleted THEN :at ELSE NULL END`. Inside a `CASE` Postgres cannot infer a parameter's type from the column being assigned — it only does that for a direct assignment — so the driver sent the instant as `text` and the statement died on `column "deleted_at" is of type timestamp with time zone but expression is of type text`. **Every move, every rename and every removal was a `500`**, and the unit tests could not see it: `InMemoryPorts.replacePoint` is a list operation with no SQL in it. The fix drops the `CASE` and decides in Java — `.param("deletedAt", point.deleted() ? Timestamp.from(at) : null)` — which is also the clearer statement. This is the one defect of this story that reached a commit, and it is worth the team's eye: **a guard expressed in SQL is only as tested as the adapter's own `*IT`.**
+
+**What the review of this branch found, and is worth carrying forward.** F2 and F3 were committed without their integration tests, and `ContractIT` still listed the three operations as answering `501` — the exact trap this spec's own *Traps already known* section names first. It was not caught because the module's `*IT` need Docker and the branch was left while #257 was in review. **The lesson for the next stacked story: a feature is not done until `mvn verify` has run on it, not just `mvn test`** — had it run once, both the `ContractIT` breakage and the `CASE` above would have surfaced the same minute. The three places `ContractIT` breaks were two here, not three: the `STORIES` map and the *N operations belong to later stories* count. The `@CsvSource` 405 row never named a points path, so it needed nothing.
+
+**`SecurityIT` needed no change at all**, which is worth recording: it drives every operation of `contractOperations()` against nine kinds of bad token, and already listed the point paths among its malformed ids, malformed versions and malformed bodies. A contract-driven security test pays for itself exactly here.
+
+**The `409` is only reachable concurrently.** `PointOfInterestChange` carries no version and there is no `If-Match`, so the version a write carries is the one the use case itself read inside the transaction (D2). No sequential request can produce a `409`, so the web layer's mapping of it is pinned by a test that sends two `PATCH`es at once (`PointsOfInterestIT.theLoserOfTwoChangesGets409`) and the statement's own outcomes by `JdbcVenueMapsIT`. If the team ever wants a client-carried version, that is a contract change and a meeting note.
+
+### What F1 left for F2 to F5, as it was written
 
 `PointOfInterest.placed`, `changed` and `asDeleted` are in, with `InvalidPointException`. `PointOfInterestTest`: **43 tests**, up from 25. Branch `feature/69-points-of-interest` on top of `feature/61-create-event` (#257), commits `cc88d73` (this spec) and `14ed0ee` (F1).
 
