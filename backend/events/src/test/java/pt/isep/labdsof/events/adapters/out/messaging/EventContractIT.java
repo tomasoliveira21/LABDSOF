@@ -48,6 +48,8 @@ import pt.isep.labdsof.events.application.EventService;
 import pt.isep.labdsof.events.application.Events;
 import pt.isep.labdsof.events.application.MapService;
 import pt.isep.labdsof.events.application.OutgoingEvent;
+import pt.isep.labdsof.events.application.PointEvents;
+import pt.isep.labdsof.events.application.PointService;
 import pt.isep.labdsof.events.application.TeamEvents;
 import pt.isep.labdsof.events.application.Teams;
 import pt.isep.labdsof.events.domain.DateRange;
@@ -55,7 +57,10 @@ import pt.isep.labdsof.events.domain.Event;
 import pt.isep.labdsof.events.domain.EventStatus;
 import pt.isep.labdsof.events.domain.HelpCategory;
 import pt.isep.labdsof.events.domain.Membership;
+import pt.isep.labdsof.events.domain.MapPosition;
 import pt.isep.labdsof.events.domain.Permission;
+import pt.isep.labdsof.events.domain.PoiType;
+import pt.isep.labdsof.events.domain.PointOfInterest;
 import pt.isep.labdsof.events.domain.ReportType;
 import pt.isep.labdsof.events.domain.Team;
 import pt.isep.labdsof.events.domain.TeamPermission;
@@ -74,6 +79,7 @@ class EventContractIT extends IntegrationTest {
   static final String EVENT = "event.changed.schema.json";
   static final String TEAM = "team.changed.schema.json";
   static final String MAP_VERSION = "venue-map-version.published.schema.json";
+  static final String POINT = "point-of-interest.changed.schema.json";
   static final String MEMBERSHIP = "consumed/membership.changed.schema.json";
   static final List<String> QUEUES = List.of("auth-users.events-events", "reports.events-events",
       "transports.events-events", "badges.events-events");
@@ -88,6 +94,7 @@ class EventContractIT extends IntegrationTest {
   @Autowired Teams teamsPort;
   @Autowired EventService eventService;
   @Autowired MapService mapService;
+  @Autowired PointService pointService;
 
   /** The smallest real PNG: US-19's adapter re-encodes it, so what it draws does not matter. */
   static final byte[] PNG_FILE = smallPng();
@@ -337,6 +344,56 @@ class EventContractIT extends IntegrationTest {
     }
   }
 
+  @Test
+  @DisplayName("US-20 AC-1 placing, moving and removing a point each publish a PointOfInterestChanged that "
+      + "matches its JSON Schema, and only Transports is bound to it")
+  void changingAPointSendsValidPointOfInterestChanged() {
+    var eventId = insertEvent("Published", null, "poi-" + UUID.randomUUID());
+    var actor = UUID.randomUUID();
+    member(eventId, actor, Membership.Role.EventAdmin, Membership.Status.Active, 1);
+    var version = mapService.upload(actor, eventId, PNG_FILE).version();
+    var placed = pointService.place(actor, eventId, version, PoiType.TransportStop, "Paragem do Marques",
+        0.25, 0.5);
+    pointService.change(actor, eventId, version, placed.poiId(), "Paragem norte", 1.0, 0.0);
+    pointService.remove(actor, eventId, version, placed.poiId());
+
+    // The map upload's own message is in there too: three point changes and one version published
+    var sent = new OutboxPublisher(outbox, rabbit, tx, Clock.systemUTC(), 50, Duration.ofSeconds(2)).publishDue();
+
+    assertThat(sent).isEqualTo(4);
+    var messages = drain("transports.events-events").stream()
+        .filter(message -> "PointOfInterestChanged".equals(message.getMessageProperties().getType())).toList();
+    assertThat(messages).hasSize(3);
+    for (var message : messages) {
+      assertThat(message.getMessageProperties().getAppId()).isEqualTo("events");
+      assertThat(schema(POINT).validate(text(message), InputFormat.JSON)).as(text(message)).isEmpty();
+      assertThat(schema(ENVELOPE).validate(text(message), InputFormat.JSON)).as("envelope").isEmpty();
+      var body = json.readTree(text(message));
+      assertThat(body.get("eventId").asString()).isEqualTo(eventId.toString());
+      assertThat(body.get("actorUserId").asString()).isEqualTo(actor.toString());
+      var payload = body.get("payload");
+      assertThat(payload.get("poiId").asString()).isEqualTo(placed.poiId().toString());
+      assertThat(payload.get("mapVersion").asInt()).isEqualTo(version);
+      // The type is what decided which permission could place the point, so it never changes (D8)
+      assertThat(payload.get("type").asString()).isEqualTo("TransportStop");
+    }
+    assertThat(messages).extracting(message -> json.readTree(text(message)).get("payload").get("version").asInt())
+        .containsExactly(1, 2, 3);
+    assertThat(messages).extracting(message ->
+            json.readTree(text(message)).get("payload").get("deleted").asBoolean())
+        .containsExactly(false, false, true);
+    // The removal still carries the name, which is the only way a consumer can show what it lost (D4)
+    assertThat(json.readTree(text(messages.get(2))).get("payload").get("name").asString())
+        .isEqualTo("Paragem norte");
+    // Only farol.events -> transports.events-events is bound to point-of-interest.changed (#212, API outline §7.5)
+    for (var queue : List.of("auth-users.events-events", "badges.events-events")) {
+      assertThat(drain(queue)).as(queue).isEmpty();
+    }
+    assertThat(drain("reports.events-events")).as("reports gets only the map version")
+        .extracting(message -> message.getMessageProperties().getType())
+        .containsExactly("VenueMapVersionPublished");
+  }
+
   static Stream<Arguments> consumedMemberships() {
     return Stream.of(
         Arguments.of("RegularUser, Active, no team", "RegularUser", "Active", Membership.Status.Active, 0),
@@ -427,6 +484,32 @@ class EventContractIT extends IntegrationTest {
             tree -> tree.put("schemaVersion", 2)),
         broken("MembershipChanged without teamIds", "membership", MEMBERSHIP,
             tree -> payload(tree).remove("teamIds")),
+        broken("PointOfInterestChanged without payload.deleted", "point", POINT,
+            tree -> payload(tree).remove("deleted")),
+        broken("PointOfInterestChanged without payload.version", "point", POINT,
+            tree -> payload(tree).remove("version")),
+        broken("PointOfInterestChanged with an unknown point type", "point", POINT,
+            tree -> payload(tree).put("type", "Bar")),
+        broken("PointOfInterestChanged with the type as a code of the enum constant", "point", POINT,
+            tree -> payload(tree).put("type", "FIRST_AID")),
+        broken("PointOfInterestChanged with a blank name", "point", POINT,
+            tree -> payload(tree).put("name", "")),
+        broken("PointOfInterestChanged with a name of 101 characters", "point", POINT,
+            tree -> payload(tree).put("name", "a".repeat(101))),
+        broken("PointOfInterestChanged with x outside 0..1", "point", POINT,
+            tree -> ((ObjectNode) payload(tree).get("position")).put("x", 1.5)),
+        broken("PointOfInterestChanged with y outside 0..1", "point", POINT,
+            tree -> ((ObjectNode) payload(tree).get("position")).put("y", -0.1)),
+        broken("PointOfInterestChanged without position.y", "point", POINT,
+            tree -> ((ObjectNode) payload(tree).get("position")).remove("y")),
+        broken("PointOfInterestChanged with mapVersion 0", "point", POINT,
+            tree -> payload(tree).put("mapVersion", 0)),
+        broken("PointOfInterestChanged with a poiId that is not a uuid", "point", POINT,
+            tree -> payload(tree).put("poiId", "poi-1")),
+        broken("PointOfInterestChanged carrying the event's own status", "point", POINT,
+            tree -> payload(tree).put("status", "Published")),
+        broken("PointOfInterestChanged from another producer", "point", POINT,
+            tree -> tree.put("producer", "transports")),
         broken("envelope with schemaVersion 0", "event", ENVELOPE, tree -> tree.put("schemaVersion", 0)));
   }
 
@@ -447,6 +530,11 @@ class EventContractIT extends IntegrationTest {
         return json.writeValueAsString(new OutgoingEvent(UUID.randomUUID(), OutgoingEvent.EXCHANGE, "team.changed",
             "TeamChanged", 1, Instant.now(), eventId, actor,
             TeamEvents.changed(team, UUID.randomUUID(), Instant.now()).payload()).envelope());
+      }
+      case "point" -> {
+        var point = new PointOfInterest(UUID.randomUUID(), eventId, 2, PoiType.TransportStop,
+            "Paragem do Marques", new MapPosition(0.25, 0.5), false, 1);
+        return json.writeValueAsString(PointEvents.changed(point, UUID.randomUUID(), Instant.now()).envelope());
       }
       default -> {
         return membershipChanged(UUID.randomUUID(), eventId,

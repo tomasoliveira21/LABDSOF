@@ -573,7 +573,7 @@ components:
       enum: [QueueAtEntrance, CrowdedArea, WcProblem, NoWater, Hazard, TransportProblem, WrongInformation]
     PoiType:
       type: string
-      description: Proposed in spec D6 until US-20
+      description: Confirmed by US-20, which places the points (spec #192 D6)
       enum: [Entrance, Stage, Wc, FirstAid, Information, TransportStop, Other]
     DateRange:
       type: object
