@@ -134,6 +134,7 @@ Run the smoke test after every update or rollback.
 - Restore one database: `docker compose -f infra/compose.yaml exec -T postgres pg_restore -U <superuser> --clean -d <database> < backups/<database>.dump`, then restart that service.
 - What this covers: going back to a known demo state, and moving that state to the backup laptop. What it does **not** cover: messages in RabbitMQ queues (no backup of queued messages), and the loss of the laptop's disk between dumps. The RPO for disk loss is **not guaranteed**. Retention is decided (NFR-19, [assessment §7](security-and-privacy-assessment.md)); only backup in production stays out of scope (guide D5, 🔮).
 - The time to roll back and to restore (RTO) is measured once the Sprint B slice has databases, and written here; the in-memory Sprint A skeleton cannot measure it (§9, #166). Until then, no recovery figure is claimed.
+- *3 December 2026 (#176):* RTO is measured from the decision to roll back or restore until the smoke checks of §7 pass, including any build time (targets: rollback ≤ 10 min, restore ≤ 60 min); RPO is the state of the last dump ([NFRs §7.1](../Product/non-functional-requirements.md#71-how-nfr-03-nfr-12-and-nfr-13-are-measured)). Still not measured: #271 was closed with no evidence committed.
 
 ## 7. Smoke test
 

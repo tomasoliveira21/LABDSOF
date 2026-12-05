@@ -256,6 +256,8 @@ Preserved requirements and limits:
 - Local metrics and logs (no traces are stored, ADR-012) and degraded-mode/integration tests still provide evidence. No cloud HA, managed scaling or cloud recovery result is claimed.
 - Persistent local volumes are not a backup or a guarantee against host/disk loss. The six databases are dumped with `pg_dump` before every demo and update; queued messages and disk loss are not covered.
 
+**Test strategy (3 December 2026, #176):** the test levels, the end-to-end tool (Playwright) and where each NFR is verified are in [NFRs §8](../Product/non-functional-requirements.md#8-test-strategy-3-december-2026-176).
+
 ### 10.1 Peak load and scaling (J3)
 
 **Expected peak** (design target, not a measurement):

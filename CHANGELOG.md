@@ -19,6 +19,20 @@ All notable changes to the repository documentation. Format based on [Keep a Cha
 ### Not changed
 No production code. `GET …/map-versions/{version}` for an older version is still US-27's `501`.
 
+## [Unreleased] · 2026-12-03 · Measurable NFRs and their tests (#176)
+
+**Why:** the Sprint A review (#175) asked that every NFR can be measured with the planned tools and has a sprint and a test.
+
+### Added
+
+- [NFRs §7](Docs/Product/non-functional-requirements.md#7-sprint-and-test-per-nfr-3-december-2026-176): a sprint, a test, evidence or issue, and a status for each of the 34 NFRs; the missing tests are grouped in #281 (Playwright), #282 (k6 and the help-request SLIs), #283 (remaining checks) and #284 (usability and accessibility), all in Sprint C.
+- [NFRs §8](Docs/Product/non-functional-requirements.md#8-test-strategy-3-december-2026-176): a short test strategy; Playwright is the end-to-end and UI tool. Linked from `architecture.md` §10.
+
+### Changed
+
+- NFR-13 defines RTO (from the decision to the passing smoke checks) and RPO (the state of the last dump); still not measured, #271 has no evidence committed.
+- *Proposed, to be confirmed in the Sprint B review:* NFR-03 holds for one request every 30 s, measured with the real model in a one-hour cohort with at least 20 eligible requests; NFR-12 is measured per demo or k6 run with at least 200 creates, because metrics are kept 1 day. Dated notes in ADR-005, the observability plan and `local-delivery.md`.
+
 ## [Unreleased] · 2026-12-02 · Integrated web app (#276)
 
 **Why:** the Sprint B showcase needs participants, operators and field teams to complete their workflows in the Farol interface.
