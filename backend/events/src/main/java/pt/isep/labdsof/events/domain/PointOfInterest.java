@@ -39,15 +39,16 @@ public record PointOfInterest(UUID poiId, UUID eventId, int mapVersion, PoiType 
 
   /**
    * A point a member places on a map version (US-20 AC-1): version 1, live, with the type, name and position the
-   * caller gave. The bounds are checked as the caller's mistake here — a {@code 400} — because unlike every other
-   * way a point is built, this one carries a request body ({@link MapPosition}'s own guard stays a broken-row
-   * guard, as its javadoc says).
+   * caller gave. The coordinates are checked as the caller's mistake here — a {@code 400} — because unlike
+   * every other way a point is built, this one carries a request body ({@link MapPosition}'s own guard stays a
+   * broken-row guard, as its javadoc says). The name needs no check of its own: the canonical constructor
+   * enforces that bound for every point, and as {@code InvalidPointException}.
    */
   public static PointOfInterest placed(UUID poiId, UUID eventId, int mapVersion, PoiType type, String name,
       double x, double y) {
     checkCoordinate(x, "x");
     checkCoordinate(y, "y");
-    return new PointOfInterest(poiId, eventId, mapVersion, type, checked(name), new MapPosition(x, y), false, 1);
+    return new PointOfInterest(poiId, eventId, mapVersion, type, name, new MapPosition(x, y), false, 1);
   }
 
   /**
@@ -69,7 +70,7 @@ public record PointOfInterest(UUID poiId, UUID eventId, int mapVersion, PoiType 
       moved = new MapPosition(newX, newY);
     }
     return new PointOfInterest(poiId, eventId, mapVersion, type,
-        newName == null ? name : checked(newName), moved, false, version + 1);
+        newName == null ? name : newName, moved, false, version + 1);
   }
 
   /** The same point removed, one version later: a soft delete, so PointOfInterestChanged can carry it (D4). */
@@ -83,18 +84,16 @@ public record PointOfInterest(UUID poiId, UUID eventId, int mapVersion, PoiType 
     }
   }
 
-  private static String checked(String name) {
-    var trimmed = Objects.requireNonNull(name, "name").trim();
-    if (trimmed.isEmpty() || trimmed.length() > MAX_NAME_LENGTH) {
-      throw new InvalidPointException("a point name has 1 to " + MAX_NAME_LENGTH + " characters");
-    }
-    return trimmed;
-  }
-
+  /**
+   * The one place the name bound is enforced, for every point: the ones a request carries and the ones the JDBC
+   * mapper reads back. It throws {@link InvalidPointException}, so a name a caller sent is the {@code 400} of
+   * US-20; a stored name that failed it would get that same {@code 400} instead of the {@code 500} broken data
+   * deserves, which the database's own {@code point_of_interest_name} check makes unreachable.
+   */
   private static String trimmedName(String name) {
     var trimmed = Objects.requireNonNull(name, "name").trim();
     if (trimmed.isEmpty() || trimmed.length() > MAX_NAME_LENGTH) {
-      throw new IllegalArgumentException("a point name has 1 to 100 characters");
+      throw new InvalidPointException("a point name has 1 to " + MAX_NAME_LENGTH + " characters");
     }
     return trimmed;
   }

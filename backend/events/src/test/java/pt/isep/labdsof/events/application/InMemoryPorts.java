@@ -341,6 +341,7 @@ class InMemoryPorts implements Events, LocalCopies, ProcessedMessages, AccessAud
     pointWrites.add(new PointWrite(added.size(), actor, at));
   }
 
+  /** The number only: the lock of US-20 D9 has no meaning here, so only {@code JdbcVenueMapsIT} can show it. */
   @Override
   public int currentVersionOf(UUID eventId) {
     return mapVersions.stream().filter(version -> version.eventId().equals(eventId))

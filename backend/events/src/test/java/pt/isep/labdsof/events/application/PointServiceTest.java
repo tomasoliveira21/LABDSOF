@@ -14,6 +14,8 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
+import pt.isep.labdsof.events.application.AccessAudit.Refusal;
+import pt.isep.labdsof.events.application.InMemoryPorts.Refused;
 import pt.isep.labdsof.events.domain.DateRange;
 import pt.isep.labdsof.events.domain.Event;
 import pt.isep.labdsof.events.domain.EventStatus;
@@ -263,6 +265,27 @@ class PointServiceTest {
 
     assertThat(ports.refusals).hasSize(2);
     assertNothingHappened();
+  }
+
+  @Test
+  @DisplayName("US-20 AC-1 a wrong version and a point that is not live are recorded under their own names")
+  void theRefusalsOfThisStoryAreRecordedUnderTheirOwnNames() {
+    eventWithAMap(EventStatus.Published);
+    var point = placed("Posto medico");
+    ports.refusals.clear();
+
+    // The same 404 to the caller, two different lines in the log: the answer hides which it was, US-14 must not
+    assertThatThrownBy(() -> service.change(admin, event, 9, point.poiId(), "Outro", null, null))
+        .isInstanceOf(EventNotFoundException.class);
+    assertThatThrownBy(() -> service.change(admin, event, 1, UUID.randomUUID(), "Outro", null, null))
+        .isInstanceOf(EventNotFoundException.class);
+    assertThatThrownBy(() -> service.place(admin, event, 9, PoiType.Wc, "WC", 0.1, 0.1))
+        .isInstanceOf(EventNotFoundException.class);
+
+    assertThat(ports.refusals).extracting(Refused::refusal).containsExactly(
+        Refusal.NO_SUCH_MAP_VERSION, Refusal.NO_SUCH_POINT, Refusal.NO_SUCH_MAP_VERSION);
+    assertThat(ports.refusals).allMatch(refused -> refused.userId().equals(admin)
+        && refused.eventId().equals(event) && refused.at().equals(NOW));
   }
 
   @Test

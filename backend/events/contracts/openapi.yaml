@@ -7,8 +7,9 @@ info:
     interest (API outline §3). Contract-first (C7): the server interfaces and DTOs are generated
     from this file. Sprint B endpoints only; #192 implements GET /events/{eventId}, US-16 the teams,
     US-17 their permissions, US-11 the publish, US-19 the map upload, US-06 and US-07 the create and
-    the list, and US-20 the points of interest. Only the map reads answer 501 now, until US-21 and
-    US-27. The members of an event are served by Auth & Users (ADR-013). Every /api/v1 call needs
+    the list, US-20 the points of interest and US-21 the two reads of the current map. One operation
+    answers 501 now, GET /events/{eventId}/map-versions/{version}, until US-27 reads an older
+    version. The members of an event are served by Auth & Users (ADR-013). Every /api/v1 call needs
     a valid access token issued by Keycloak to the web app (audience farol-api); /api/v1/status is
     the only diagnostic exception. The point type codes are confirmed by US-20, as the report type
     codes are (features.md §6.1, 21 November 2026) and the report stories use the same list.

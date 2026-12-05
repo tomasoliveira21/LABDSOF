@@ -11,9 +11,10 @@ import pt.isep.labdsof.events.domain.VenueMapVersion;
 public interface VenueMaps {
 
   /**
-   * The number the next version of that event gets, with the event row locked for the rest of the transaction
-   * (US-19 D7), so two uploads of one event queue instead of both reading the same maximum. Uploads of different
-   * events never wait for each other.
+   * The number the next version of that event gets, with the event row locked <strong>exclusively</strong> for
+   * the rest of the transaction (US-19 D7), so two uploads of one event queue instead of both reading the same
+   * maximum, and so does an upload against a point write (US-20 D9). Uploads of different events never wait for
+   * each other.
    */
   int nextVersionOf(UUID eventId);
 
@@ -34,8 +35,10 @@ public interface VenueMaps {
 
   /**
    * The number of the event's current map version, or {@code 0} when it has none. Only that version takes point
-   * writes (US-20 D1); {@link #nextVersionOf} is the upload's need and locks the event, which a point write must
-   * not do — two members editing different points of one map have no reason to queue.
+   * writes (US-20 D1), so this read holds the event row <strong>shared</strong> for the rest of the transaction
+   * (US-20 D9): a point write and an upload of one event queue, while two point writes — which is two members
+   * editing different points of one map — never wait for each other. That is the one thing
+   * {@link #nextVersionOf}'s exclusive lock could not give.
    */
   int currentVersionOf(UUID eventId);
 

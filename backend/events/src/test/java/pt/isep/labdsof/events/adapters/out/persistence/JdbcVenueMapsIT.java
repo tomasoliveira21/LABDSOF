@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.DisplayName;
@@ -20,8 +21,8 @@ import pt.isep.labdsof.events.domain.PointOfInterest;
 import pt.isep.labdsof.events.domain.VenueMapVersion;
 
 /**
- * The map versions and their points through their port. The lock of US-19 D7 can only be shown here: two
- * transactions numbering a version of one event at the same time.
+ * The map versions and their points through their port. The locks of US-19 D7 and US-20 D9 can only be shown
+ * here: two transactions numbering a version of one event at the same time, and a point write racing an upload.
  */
 class JdbcVenueMapsIT extends IntegrationTest {
 
@@ -347,6 +348,101 @@ class JdbcVenueMapsIT extends IntegrationTest {
 
     assertThat(maps.livePointsOf(eventId, 1)).hasSize(2)
         .extracting(PointOfInterest::name).containsExactlyInAnyOrder("Posto 1", "Posto 2");
+  }
+
+  @Test
+  @DisplayName("US-20 D9 a point write that starts while an upload is open reads the version the upload stored")
+  void aPointWriteWaitsForAnOpenUploadAndThenSeesItsVersion() throws Exception {
+    var eventId = event();
+    transactions.executeWithoutResult(status -> maps.add(uploaded(eventId, 1)));
+    transactions.executeWithoutResult(status ->
+        maps.addPoints(List.of(point(eventId, 1, "Posto 1")), UUID.randomUUID(), AT));
+    var uploadLockedTheEvent = new CountDownLatch(1);
+
+    try (var executor = Executors.newFixedThreadPool(2)) {
+      // The upload of US-19: locks the event, numbers v2, reads the live points it copies, and stays open
+      var upload = executor.submit(() -> transactions.execute(status -> {
+        var version = maps.nextVersionOf(eventId);
+        maps.add(uploaded(eventId, version));
+        var live = maps.livePointsOf(eventId, version - 1);
+        uploadLockedTheEvent.countDown();
+        awaitASessionBlockedOnALock();
+        maps.addPoints(live.stream().map(copy -> copy.copiedTo(version, UUID.randomUUID())).toList(),
+            UUID.randomUUID(), AT);
+        return version;
+      }));
+      var pointWrite = executor.submit(() -> {
+        assertThat(uploadLockedTheEvent.await(30, TimeUnit.SECONDS)).isTrue();
+        return transactions.execute(status -> maps.currentVersionOf(eventId));
+      });
+
+      assertThat(upload.get(60, TimeUnit.SECONDS)).isEqualTo(2);
+      // Not 1: the read waited on the event row and then saw v2, so a write naming v1 is the 404 of D1 — and
+      // without the shared lock it would have answered 1 at once, placed its point on the frozen version (or
+      // lost its move, or brought a removed point back on v2) and still answered the member a success
+      assertThat(pointWrite.get(60, TimeUnit.SECONDS)).isEqualTo(2);
+    }
+  }
+
+  @Test
+  @DisplayName("US-20 D9 two point writes of one map never wait for each other: the lock is shared")
+  void twoPointWritesOfOneMapDoNotQueue() throws Exception {
+    var eventId = event();
+    transactions.executeWithoutResult(status -> maps.add(uploaded(eventId, 1)));
+    var bothHoldTheLock = new CountDownLatch(2);
+
+    try (var executor = Executors.newFixedThreadPool(2)) {
+      for (var write : executor.invokeAll(List.of(pointWrite(eventId, bothHoldTheLock),
+          pointWrite(eventId, bothHoldTheLock)))) {
+        assertThat(write.get(60, TimeUnit.SECONDS)).isEqualTo(1);
+      }
+    }
+
+    assertThat(maps.livePointsOf(eventId, 1)).hasSize(2);
+  }
+
+  /**
+   * One point write that only places its point once the other one also holds the lock of D9. With an exclusive
+   * lock the second would wait for the first's transaction and the latch would never reach zero.
+   */
+  private java.util.concurrent.Callable<Integer> pointWrite(UUID eventId, CountDownLatch bothHoldTheLock) {
+    return () -> transactions.execute(status -> {
+      var current = maps.currentVersionOf(eventId);
+      bothHoldTheLock.countDown();
+      try {
+        assertThat(bothHoldTheLock.await(20, TimeUnit.SECONDS)).isTrue();
+      } catch (InterruptedException e) {
+        Thread.currentThread().interrupt();
+        throw new IllegalStateException(e);
+      }
+      maps.addPoint(point(eventId, current, "Posto " + UUID.randomUUID()), UUID.randomUUID(), AT);
+      return current;
+    });
+  }
+
+  /**
+   * Waits until another session of this database is blocked on a lock, which is how the test knows the point
+   * write is queued behind the open upload rather than simply slow. The query runs on the caller's own
+   * connection, which is the one holding the lock, so it is never the blocked session it is looking for.
+   */
+  private void awaitASessionBlockedOnALock() {
+    var deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(20);
+    while (System.nanoTime() < deadline) {
+      var blocked = jdbc.sql("""
+          SELECT count(*) FROM pg_stat_activity
+          WHERE datname = current_database() AND wait_event_type = 'Lock' AND pid <> pg_backend_pid()
+          """).query(Integer.class).single();
+      if (blocked > 0) {
+        return;
+      }
+      try {
+        Thread.sleep(50);
+      } catch (InterruptedException e) {
+        Thread.currentThread().interrupt();
+        throw new IllegalStateException(e);
+      }
+    }
+    throw new IllegalStateException("no session is waiting on a lock: the point write was not blocked");
   }
 
   private java.util.concurrent.Callable<VenueMaps.Write> move(PointOfInterest read, String name) {

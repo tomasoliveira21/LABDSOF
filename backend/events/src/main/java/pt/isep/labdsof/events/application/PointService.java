@@ -52,7 +52,7 @@ public class PointService {
       double x, double y) {
     var at = clock.instant();
     editor(userId, eventId, type);
-    currentVersion(eventId, mapVersion);
+    currentVersion(userId, eventId, mapVersion);
     var point = PointOfInterest.placed(UUID.randomUUID(), eventId, mapVersion, type, name, x, y);
     maps.addPoint(point, userId, at);
     return published(point, userId, at, "placed");
@@ -79,13 +79,14 @@ public class PointService {
    * The live point this caller may change: {@code Map.Edit} on an open event, the current version, and a point
    * that is still live on it. Each of those failures is the same {@code 404} as an unknown event except the
    * permission, which is a {@code 403} — and the visibility of #192 D5 is checked first, so a participant never
-   * learns that a draft event exists (D6).
+   * learns that a draft event exists (D6). The two that are this story's own are recorded under their own names,
+   * {@code NO_SUCH_MAP_VERSION} and {@code NO_SUCH_POINT}: the answer hides which it was, the log must not.
    */
   private PointOfInterest editable(UUID userId, UUID eventId, int mapVersion, UUID poiId) {
     editor(userId, eventId, null);
-    currentVersion(eventId, mapVersion);
+    currentVersion(userId, eventId, mapVersion);
     return maps.findLivePoint(eventId, mapVersion, poiId)
-        .orElseThrow(() -> reader.refused(userId, eventId, AccessAudit.Refusal.NO_SUCH_EVENT));
+        .orElseThrow(() -> reader.refused(userId, eventId, AccessAudit.Refusal.NO_SUCH_POINT));
   }
 
   /**
@@ -104,12 +105,16 @@ public class PointService {
 
   /**
    * The {@code {version}} of the path must be the event's current one (D1). An event with no map at all answers
-   * {@code 0} from the port, so it refuses every version, including {@code 0} itself.
+   * {@code 0} from the port, so it refuses every version, including {@code 0} itself. The read holds the event's
+   * row shared, so a write can never land on a version an upload is freezing meanwhile (D9).
+   *
+   * <p>Recorded as a refusal, like the unknown point of {@link #editable}: both are a {@code 404} a member who
+   * may edit this map still got, and US-14's log is where a member's *404 I did not expect* is answered.
    */
-  private void currentVersion(UUID eventId, int mapVersion) {
+  private void currentVersion(UUID userId, UUID eventId, int mapVersion) {
     var current = maps.currentVersionOf(eventId);
     if (current == 0 || current != mapVersion) {
-      throw new EventNotFoundException();
+      throw reader.refused(userId, eventId, AccessAudit.Refusal.NO_SUCH_MAP_VERSION);
     }
   }
 
@@ -117,7 +122,9 @@ public class PointService {
   private PointOfInterest stored(PointOfInterest point, UUID userId, Instant at, String action) {
     var outcome = maps.replacePoint(point, userId, at);
     if (outcome == VenueMaps.Write.GONE) {
-      throw new EventNotFoundException(); // deleted between the read and the write: the 404 of D4
+      // Deleted between the read and the write: the 404 of D4, and not a refusal — the point was there when
+      // this member read it, so there is nothing about their access for US-14's log to answer
+      throw new EventNotFoundException();
     }
     if (outcome == VenueMaps.Write.CONFLICT) {
       throw new PointChangedConcurrentlyException();

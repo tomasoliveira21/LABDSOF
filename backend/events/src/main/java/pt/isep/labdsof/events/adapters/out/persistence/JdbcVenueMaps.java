@@ -21,6 +21,10 @@ import pt.isep.labdsof.events.domain.VenueMapVersion;
  * read with the <strong>event row locked</strong> for the rest of the transaction (US-19 D7): two uploads of one
  * event would otherwise read the same maximum, and the second would die on the primary key — which, as the review
  * of #249 showed, cannot be retried inside a transaction Postgres has already aborted.
+ *
+ * <p>A point write reads the current version under the <strong>shared</strong> form of that same lock (US-20 D9),
+ * which is what keeps a write from landing on a version an upload has just frozen without making two members
+ * editing one map queue behind each other.
  */
 @Repository
 class JdbcVenueMaps implements VenueMaps {
@@ -36,7 +40,8 @@ class JdbcVenueMaps implements VenueMaps {
 
   @Override
   public int nextVersionOf(UUID eventId) {
-    // The lock is on the event every version belongs to; no other write of this service takes it
+    // The lock is on the event every version belongs to. The only other taker is currentVersionOf, whose
+    // FOR KEY SHARE this conflicts with on purpose (US-20 D9): an upload and a point write of one event queue.
     jdbc.sql("SELECT 1 FROM event WHERE event_id = :eventId FOR UPDATE")
         .param(EVENT_ID, eventId)
         .query(Integer.class)
@@ -123,12 +128,25 @@ class JdbcVenueMaps implements VenueMaps {
   }
 
   /**
-   * The event's current version, {@code 0} for an event with no map. No lock: two members editing different
-   * points of one map have no reason to queue, and the version they name is checked against this read inside the
-   * same transaction (US-20 D1).
+   * The event's current version, {@code 0} for an event with no map, with the event row held <strong>for
+   * key share</strong> for the rest of the transaction (US-20 D9).
+   *
+   * <p>A <em>shared</em> lock, not {@code FOR UPDATE}: {@code FOR KEY SHARE} is compatible with itself, so two
+   * members editing different points of one map still never queue (D1), but it does conflict with the
+   * {@code FOR UPDATE} an upload takes in {@link #nextVersionOf}. Without it the read is unlocked, and under
+   * {@code READ COMMITTED} a point write that starts while an upload is still open sees the old version as
+   * current and writes on it: the upload has already read the live points it copies, so the placed point stays
+   * on the frozen version, the move is lost and the removed point comes back — with a success answered to the
+   * member either way (found in the review of #286).
    */
   @Override
   public int currentVersionOf(UUID eventId) {
+    // Either the upload waits and copies this write, or this write waits, reads the new version and is the 404
+    // of D1. Point writers never wait for each other, and a plain UPDATE of the event is not blocked.
+    jdbc.sql("SELECT 1 FROM event WHERE event_id = :eventId FOR KEY SHARE")
+        .param(EVENT_ID, eventId)
+        .query(Integer.class)
+        .optional();
     return jdbc.sql("SELECT coalesce(max(version), 0) FROM venue_map_version WHERE event_id = :eventId")
         .param(EVENT_ID, eventId)
         .query(Integer.class)
