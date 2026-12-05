@@ -269,19 +269,35 @@ class InMemoryPorts implements Events, LocalCopies, ProcessedMessages, AccessAud
 
   // US-19: the venue map ports
 
+  /**
+   * The event's highest version, or nothing for an event with no map. Both this and {@link #imageName} threw
+   * {@code UnsupportedOperationException} until US-21 (#70): they are the two reads {@code MapReader} is built
+   * on, and it had no unit test, having arrived under #274 rather than under its own story.
+   */
   @Override
   public Optional<VenueMapVersion> current(UUID eventId) {
-    throw new UnsupportedOperationException();
+    return mapVersions.stream().filter(version -> version.eventId().equals(eventId))
+        .max(Comparator.comparingInt(VenueMapVersion::version));
   }
 
+  /** The file of one version of one event: both keys, so another event's version number finds nothing. */
   @Override
   public Optional<String> imageName(UUID eventId, int version) {
-    throw new UnsupportedOperationException();
+    return mapVersions.stream()
+        .filter(stored -> stored.eventId().equals(eventId) && stored.version() == version)
+        .findFirst()
+        .map(VenueMapVersion::imageFile);
   }
 
+  /**
+   * The file only if it was written. It threw {@code UnsupportedOperationException} until US-21 (#70): no use
+   * case read a map file back before {@code MapReader.image}, so nothing ever called it. The path is made up —
+   * what a caller of this fake asserts is whether the name is there, which is the one thing that decides between
+   * the {@code 200} and the {@code 404} of a volume that was reset (US-19 D9).
+   */
   @Override
   public Optional<Path> find(String file) {
-    throw new UnsupportedOperationException();
+    return files.containsKey(file) ? Optional.of(Path.of("in-memory", file)) : Optional.empty();
   }
 
   @Override
