@@ -2,6 +2,20 @@
 
 All notable changes to the repository documentation. Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [Unreleased] · 2026-12-06 · Sprint B presentation (#288, Bruno de Abreu Lopes)
+
+**Why:** the Sprint Work deliverable of Sprint B needs one deck with the burndown, how the team worked, one technical story per member with its Definition of Done, the retrospective, the Sprint C backlog and one Sprint C story per member with its acceptance criteria and Definition of Ready.
+
+### Added
+- `Docs/Presentation/Farol_Sprint_B_Presentation.pptx`, 18 slides in the style of the Sprint A deck, speaker notes in Portuguese:
+  - the burndown of the *Sprint B* milestone from the GitHub issues (58 issues, 54 closed on 6 December 2026, 23 added after 2 November) and the 58 pull requests merged;
+  - how the team worked: issue, spec, test first, pull request, review, squash merge, and the quality gates of the specs;
+  - one technical story per member, design and Definition of Done, with the numbers of its spec or evidence: US-32 (#79, PR #264), US-20 (#69, PR #286), the browser help requests (#268, PR #274) and US-41 (#85, PR #258). The automated-tests item of #268 is marked *partly*: the browser flow was checked by a dated rehearsal, not by a test;
+  - the Sprint C milestone by area (40 issues, 35 stories and 5 tasks) and one Sprint C story per member: US-23 AC-2 (#251), US-37 (#98), US-25 (#97) and US-42 (#101). Their Definition of Ready is shown as it stands: #251 waits for the ADR-007 placement decision, #101 for US-39 (#100), and #97 and #98 only need their dependency box ticked;
+  - the retrospective and its actions for Sprint C, **a draft written from the sprint's evidence for the team to confirm or change**.
+- The slides of the other three members were drafted from their specs and pull requests, for each of them to review.
+- Link in `Docs/README.md`.
+
 ## [Unreleased] · 2026-12-05 · Place points of interest (US-20, #69, Tiago Teixeira)
 
 **Why:** the team places entrances, stages, WC, first aid and transport stops on the map it uploaded (US-19), so people find them (US-20). Spec: [`Docs/specs/US-20-points-of-interest.md`](Docs/specs/US-20-points-of-interest.md).
