@@ -2,6 +2,19 @@
 
 All notable changes to the repository documentation. Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [Unreleased] · 2026-12-06 · Sprint B presentation (#288, Bruno de Abreu Lopes)
+
+**Why:** the Sprint Work deliverable of Sprint B needs one deck with the burndown, how the team worked, one technical story per member with its Definition of Done, the retrospective, the Sprint C backlog and one Sprint C story per member with its acceptance criteria and Definition of Ready. Each member adds their own slides to the pull request.
+
+### Added
+- `Docs/Presentation/Farol_Sprint_B_Presentation.pptx`, 15 slides in the style of the Sprint A deck, speaker notes in Portuguese:
+  - the burndown of the *Sprint B* milestone from the GitHub issues (57 issues, 53 closed on 6 December 2026, 22 added after 2 November) and the pull requests merged;
+  - how the team worked: issue, spec, test first, pull request, review, squash merge, and the quality gates of the specs;
+  - US-32 (#79) as a technical story: design, validation and its Definition of Done, with the numbers of its spec §6 and PR #264;
+  - the Sprint C milestone by area (40 issues, 35 stories and 5 tasks) and US-23 AC-2 (#251), whose Definition of Ready is **not met yet**: the ADR-007 placement decision is pending and the issue is not on the board;
+  - placeholders for the technical story and the Sprint C story of the other three members, and for the retrospective and its actions, *to fill in after the team's retrospective*.
+- Link in `Docs/README.md`.
+
 ## [Unreleased] · 2026-12-05 · Place points of interest (US-20, #69, Tiago Teixeira)
 
 **Why:** the team places entrances, stages, WC, first aid and transport stops on the map it uploaded (US-19), so people find them (US-20). Spec: [`Docs/specs/US-20-points-of-interest.md`](Docs/specs/US-20-points-of-interest.md).
