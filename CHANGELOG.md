@@ -2,6 +2,31 @@
 
 All notable changes to the repository documentation. Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [Unreleased] · 2026-12-05 · Place points of interest (US-20, #69, Tiago Teixeira)
+
+**Why:** the team places entrances, stages, WC, first aid and transport stops on the map it uploaded (US-19), so people find them (US-20). Spec: [`Docs/specs/US-20-points-of-interest.md`](Docs/specs/US-20-points-of-interest.md).
+
+### Added
+- `POST`, `PATCH` and `DELETE` on `/api/v1/events/{eventId}/map-versions/{version}/points-of-interest[/{poiId}]` (`Map.Edit`), the three operations of the Events contract that answered `501`: an EventAdmin or a member of a team with `Map.Edit` places a point of a type, a name and a normalised position, moves it, renames it and removes it. Only the event's **current** map version takes writes — an older one, a point of another event or version, and one already removed are all the same `404` as an unknown event — and a suspended or closed event is `409`. A removal is a **soft delete** one version later, so the point leaves the map while its row stays.
+- The **first `PointOfInterestChanged` the product publishes**, through the outbox in the business transaction, with the whole point and its version: `poiId`, `mapVersion`, `type`, `name`, `position`, `deleted` and `version`. Transports needs it before a shuttle can name its stops (US-37, US-39) and is the one queue bound to it; the binding already existed, so no topology changed. Its schema is `backend/events/contracts/events/point-of-interest.changed.schema.json`.
+- `PointOfInterest` in the domain with the bounds of the name and the coordinates and the *at least one field* rule of the `PATCH`; `PointService` with the three use cases; `currentVersionOf`, `findLivePoint`, `addPoint` and `replacePoint` on the `VenueMaps` port. No migration: `V1__events.sql` already held every column and check.
+- `PointOfInterestTest` (43 cases), `PointServiceTest` (18), `PointsOfInterestIT` over HTTP with the edge-case matrix of the spec §5, and in `JdbcVenueMapsIT` the new port methods, both races between two point writes and the two cases of the lock of D9, each holding two transactions open at once; the `PointOfInterestChanged` through the real broker in `EventContractIT`, and four smoke checks through the gateway.
+- Each write is logged at `INFO` with the correlation id, the pseudonymous `userId`, the event, the version, the point and the action — and **never the point's name**, which a member writes freely and may well be a person or a business (M-10).
+
+### Fixed
+- **The `PATCH` and the `DELETE` answered `500` in every case.** `JdbcVenueMaps.replacePoint` set `deleted_at` through a `CASE WHEN :deleted THEN :at ELSE NULL END`; inside a `CASE` Postgres cannot infer a parameter's type from the column it assigns, so the instant was sent as `text` and the `UPDATE` failed on every move, rename and removal. The statement now assigns `deleted_at` directly and the decision is made in Java. Found by the integration tests this story's own spec asked for, which the earlier commits of the branch had not written; the unit tests could not see it, because the in-memory port has no SQL.
+- `ContractIT` still listed the three operations as answering `501`, which the spec's own list of known traps names first.
+- **A point write racing a map upload was lost from the current map** (found in the review of #286, spec D9). The read of the current version took no lock, while an upload locks the event row and copies the live points of the version before the new one. A write that started while an upload was still open therefore saw the old version as current and committed on it: a placed point stayed on the frozen version, a move was lost and a removed point came back on the new version — with a success answered to the member either way. The read now holds the event row `FOR KEY SHARE`, the shared form of the lock the upload takes, so an upload and a point write of one event queue while two members editing different points still never wait for each other. Two `JdbcVenueMapsIT` cases hold two transactions open at once to pin both directions.
+
+### Changed
+- `contracts/openapi.yaml`: the three operations implemented, with the `409` of the `PATCH` and the `DELETE`; the point type codes are no longer *proposed* but confirmed by this story; the description no longer claims US-06 and US-20 answer `501`, and now says what is true after #287: one operation is left, `GET …/map-versions/{version}` of US-27. Dated note in the API outline §3 and the Events row of `local-delivery.md` §0.
+- `EventReader` gained `withAny`, for the one operation the contract lets two permissions reach.
+- The US-14 log tells this story's two `404`s apart: `NO_SUCH_MAP_VERSION` for a version that is not the current one and `NO_SUCH_POINT` for a point that is not live on it. The answer to the caller still hides which it was; before, a wrong version was not recorded at all and a missing point was recorded as *no such event*.
+
+### Known limits
+- *Open for the team* (`features.md` §4.2, spec D3): the contract gives `Transport.Edit` the `POST` of a `TransportStop` but not its `PATCH` or `DELETE`, so a member who may place a transport stop cannot rename or remove it. Built as the contract says; the question is on #69, and changing it needs a meeting record.
+- Reading the map and its points back is US-21 (#70); an older version is US-27; filtering by type in the app is US-22 (#95).
+
 ## [Unreleased] · 2026-12-05 · Open the venue map: the spec and tests US-21 never got (US-21, #70, Tiago Teixeira)
 
 **Why:** the participant opens the venue map with its points of interest (US-21). The behaviour was already on `main` — but it arrived under two other issues, so the story had **no spec and not one test named `US-21 AC-n`**, which rule R5 of the specs README and the story-level Definition of Done both require. Spec: [`Docs/specs/US-21-open-the-venue-map.md`](Docs/specs/US-21-open-the-venue-map.md).
@@ -32,6 +57,21 @@ No production code. `GET …/map-versions/{version}` for an older version is sti
 
 - NFR-13 defines RTO (from the decision to the passing smoke checks) and RPO (the state of the last dump); still not measured, #271 has no evidence committed.
 - *Proposed, to be confirmed in the Sprint B review:* NFR-03 holds for one request every 30 s, measured with the real model in a one-hour cohort with at least 20 eligible requests; NFR-12 is measured per demo or k6 run with at least 200 creates, because metrics are kept 1 day. Dated notes in ADR-005, the observability plan and `local-delivery.md`.
+
+## [Unreleased] · 2026-12-03 · Sprint B decisions recorded from reviews (#279)
+
+**Why:** after the record of 24 November 2026, no Sprint B meeting was recorded. Several reviewers asked for a line in the next meeting record (US-29 D2 and D7, US-30 D2, US-31 D7, US-32 D3, US-33 D1 and D6), and the Sprint B presentation needs the decisions with their dates.
+
+### Added
+- Six records in `Docs/Meetings/`, reconstructed on 3 December 2026 from the comments of the issues and pull requests they cite. They are not minutes: each decision was agreed in a review comment, and each row gives the date of that agreement. Five records group those decisions by the week of a meeting whose date and kind Bruno de Abreu Lopes gave from memory (the stand-ups of [15](Docs/Meetings/2026-11-15-stand-up.md), [22](Docs/Meetings/2026-11-22-stand-up.md) and [29 November](Docs/Meetings/2026-11-29-stand-up.md), the planning of [19](Docs/Meetings/2026-11-19-planning.md) and [26 November](Docs/Meetings/2026-11-26-planning.md)); the sixth is the [decisions in reviews of 2 December 2026 with the open points for the Sprint B review](Docs/Meetings/2026-12-02-review-decisions-and-open-points.md).
+- Index of the meeting records in `Docs/README.md`.
+
+### Changed
+- These items, which older entries of this changelog mark *proposed for the team's review*, are now recorded as agreed in review, with the date of the agreement: US-35 D6 (21 November 2026); #234 D1 (22 November 2026); US-30 D2 (25 November 2026); US-29 D2 and D7 (26 November 2026); US-31 D7 (30 November 2026); US-33 D1 and D6 (2 December 2026). None of them was agreed at a meeting. The old entries are not rewritten.
+- The agreement to the ADR-006 addendum that PR #211 reports as given *outside this thread* is recorded with the date of that comment: on or before 16 November 2026.
+
+### Not decided
+- Thirty points are left for the Sprint B review. They include decision C4, which still changes decision 6 of 15 November 2026 and is still *proposed* in ADR-004 and `architecture.md`; US-32 D1 and D3; #278; the US-34 D2 tie-break; and the US-12 join code. The Sprint A retrospective actions still have no source.
 
 ## [Unreleased] · 2026-12-02 · Integrated web app (#276)
 

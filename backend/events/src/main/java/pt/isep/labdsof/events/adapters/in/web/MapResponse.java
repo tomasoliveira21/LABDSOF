@@ -17,7 +17,7 @@ final class MapResponse {
         version.pointsOfInterest().stream().map(MapResponse::point).toList());
   }
 
-  private static PointOfInterest point(pt.isep.labdsof.events.domain.PointOfInterest point) {
+  static PointOfInterest point(pt.isep.labdsof.events.domain.PointOfInterest point) {
     return new PointOfInterest(point.poiId(), PoiType.fromValue(point.type().name()), point.name(),
         new MapPosition(point.position().x(), point.position().y()));
   }

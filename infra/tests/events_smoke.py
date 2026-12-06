@@ -3,7 +3,8 @@
 Checks, through the API gateway, that Events validates real Keycloak tokens (ADR-006) and hides events from users
 who are not members: no token and a tampered token get 401 Problem Details; Rita's real token is accepted and gets
 404 for an event she is not a member of, and so does the bootstrap FarolAdmin, who is not a member either (same
-problem), including on the teams of US-16, the publish of US-11 and the map upload of US-19; a malformed id gets
+problem), including on the teams of US-16, the publish of US-11, the map upload of US-19 and the three point
+operations of US-20; a malformed id, a non-positive map version and a point type outside the contract's list get
 400; an operation of a later story gets 501; the create and the list of US-06 and US-07 refuse a caller who is
 not the FarolAdmin; a map upload without its file part is refused; the X-Correlation-Id
 comes back. Then it checks inside the stack that the `events` schema comes from Flyway, that the map directory of
@@ -11,8 +12,8 @@ US-19 is writable by the service's user, and that Events consumes its queue as t
 
 The smoke writes nothing of its own (the map probe's file is removed again): no use case creates an event before
 US-06, so every event id is unknown, the team
-operations of US-16 and US-17, the publish of US-11 and the map upload of US-19 cannot be reached past that 404,
-and a rerun gives the same result.
+operations of US-16 and US-17, the publish of US-11, the map upload of US-19 and the points of US-20 cannot be
+reached past that 404, and a rerun gives the same result. Both `event` and `point_of_interest` are checked empty.
 
 Standard library only; reuses the PKCE login of identity_smoke.py and `docker compose exec` for psql and
 rabbitmqctl. Values come from the Compose env file; the compose project is optional:
@@ -73,11 +74,22 @@ NEW_EVENT = ('{"name":"Queima das Fitas 2027","organiserName":"FAP",'
              '"dates":{"start":"2027-05-02","end":"2027-05-09"}}')
 
 
+NEW_POINT = '{"type":"FirstAid","name":"Posto medico","position":{"x":0.25,"y":0.5}}'
+
+
 def post_json(gateway: str, path: str, token: str | None,
               body: str) -> tuple[int, dict[str, str], str]:
     """A POST with a JSON body, which `call` cannot send: US-06 creates an event with one."""
-    request = urllib.request.Request(gateway + path, data=body.encode("utf-8"), method="POST")
-    request.add_header("Content-Type", "application/json")
+    return send_json(gateway, "POST", path, token, body)
+
+
+def send_json(gateway: str, method: str, path: str, token: str | None,
+              body: str | None = None) -> tuple[int, dict[str, str], str]:
+    """Any method with an optional JSON body: US-20 moves a point with a PATCH and removes it with a DELETE."""
+    data = None if body is None else body.encode("utf-8")
+    request = urllib.request.Request(gateway + path, data=data, method=method)
+    if body is not None:
+        request.add_header("Content-Type", "application/json")
     if token:
         request.add_header("Authorization", f"Bearer {token}")
     try:
@@ -286,8 +298,47 @@ def main(env_path: str, project: str | None = None) -> int:
               "POST /api/v1/events for a caller who is not the FarolAdmin gets 403 (US-06)"
               + ("" if status == 403 else f" (got {status})"))
 
+    # US-20 (#69): the three point operations. They are reachable only on an event the caller is a member of and
+    # on its current map version, so every one of them stops at the same 404 and the smoke still writes nothing.
+    points = f"/api/v1/events/{uuid.uuid4()}/map-versions/1/points-of-interest"
+    status, headers, body = send_json(gateway, "POST", points, None, NEW_POINT)
+    idp.check(is_problem(status, headers, body, 401) and headers.get("www-authenticate", "").startswith("Bearer"),
+              "POST a point of interest without a token gets 401 Problem Details with WWW-Authenticate: Bearer "
+              "(US-20)" + ("" if status == 401 else f" (got {status})"))
+
+    status, headers, body = send_json(gateway, "POST", points, rita, NEW_POINT)
+    idp.check(is_problem(status, headers, body, 404) and problem(body).get("detail") == NOT_FOUND,
+              "placing a point on an event Rita is not a member of gets the same 404 (US-20)"
+              + ("" if status == 404 else f" (got {status})"))
+
+    one_point = f"{points}/{uuid.uuid4()}"
+    status, headers, body = send_json(gateway, "PATCH", one_point, rita, '{"name":"Posto norte"}')
+    idp.check(is_problem(status, headers, body, 404) and problem(body).get("detail") == NOT_FOUND,
+              "moving a point of an event Rita is not a member of gets the same 404 (US-20)"
+              + ("" if status == 404 else f" (got {status})"))
+
+    status, headers, body = send_json(gateway, "DELETE", one_point, rita)
+    idp.check(is_problem(status, headers, body, 404) and problem(body).get("detail") == NOT_FOUND,
+              "removing a point of an event Rita is not a member of gets the same 404 (US-20)"
+              + ("" if status == 404 else f" (got {status})"))
+
+    status, headers, body = send_json(gateway, "POST", points.replace("/map-versions/1/", "/map-versions/0/"),
+                                      rita, NEW_POINT)
+    idp.check(is_problem(status, headers, body, 400),
+              "a map version that is not positive is refused before the use case (US-20)"
+              + ("" if status == 400 else f" (got {status})"))
+
+    status, headers, body = send_json(gateway, "POST", points, rita, NEW_POINT.replace("FirstAid", "Bar"))
+    idp.check(is_problem(status, headers, body, 400),
+              "a point type outside the contract's list is refused before the use case (US-20)"
+              + ("" if status == 400 else f" (got {status})"))
+
     ok, out = psql(env_path, env, project, "SELECT count(*) FROM event")
     idp.check(ok and out == "0", "no event was created: the smoke still writes nothing (US-06)"
+              + ("" if ok and out == "0" else f" (got {out})"))
+
+    ok, out = psql(env_path, env, project, "SELECT count(*) FROM point_of_interest")
+    idp.check(ok and out == "0", "no point of interest was placed: the smoke still writes nothing (US-20)"
               + ("" if ok and out == "0" else f" (got {out})"))
 
     # The upload writes on the events-maps volume as user 10001, and no story reaches that write before US-06, so

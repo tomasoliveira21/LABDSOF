@@ -309,10 +309,7 @@ class ContractIT extends IntegrationTest {
       + "Content-Type: image/png\r\n\r\nnot really a png\r\n--farol-boundary--\r\n";
 
   private static final Map<String, String> STORIES = Map.ofEntries(
-      Map.entry("GET /api/v1/events/{eventId}/map-versions/{version}", "US-27"),
-      Map.entry("POST /api/v1/events/{eventId}/map-versions/{version}/points-of-interest", "US-20"),
-      Map.entry("PATCH /api/v1/events/{eventId}/map-versions/{version}/points-of-interest/{poiId}", "US-20"),
-      Map.entry("DELETE /api/v1/events/{eventId}/map-versions/{version}/points-of-interest/{poiId}", "US-20"));
+      Map.entry("GET /api/v1/events/{eventId}/map-versions/{version}", "US-27"));
 
   private static final Map<String, String> BODIES = Map.of(
       "POST /api/v1/events", "{\"name\":\"Queima das Fitas 2027\",\"organiserName\":\"FAP\","
@@ -372,18 +369,22 @@ class ContractIT extends IntegrationTest {
   }
 
   @Test
-  @DisplayName("192 AC-4 four operations of the contract belong to later stories, none of the Events, Teams or "
-      + "map upload and participant reads among them")
+  @DisplayName("192 AC-4 one operation of the contract belongs to a later story, none of the Events, Teams, map "
+      + "upload, participant reads or points of interest among them")
   void laterStoriesAreTheContractOperationsButWhatIsImplemented() {
-    assertThat(laterStoryOperations().toList()).hasSize(4).doesNotContain("GET /api/v1/status",
+    assertThat(laterStoryOperations().toList()).hasSize(1).doesNotContain("GET /api/v1/status",
         "POST /api/v1/events", "GET /api/v1/events",
         "POST /api/v1/events/{eventId}/publish", "POST /api/v1/events/{eventId}/map-versions",
         "GET /api/v1/events/{eventId}/map-versions/current", "GET /api/v1/events/{eventId}/map-versions/{version}/image",
         "GET /api/v1/events/{eventId}", "GET /api/v1/events/{eventId}/teams",
         "POST /api/v1/events/{eventId}/teams", "PATCH /api/v1/events/{eventId}/teams/{teamId}",
         "DELETE /api/v1/events/{eventId}/teams/{teamId}",
-        "PUT /api/v1/events/{eventId}/teams/{teamId}/permissions");
-    assertThat(laterStoryOperations().toList()).noneMatch(operation -> operation.contains("/teams"));
+        "PUT /api/v1/events/{eventId}/teams/{teamId}/permissions",
+        "POST /api/v1/events/{eventId}/map-versions/{version}/points-of-interest",
+        "PATCH /api/v1/events/{eventId}/map-versions/{version}/points-of-interest/{poiId}",
+        "DELETE /api/v1/events/{eventId}/map-versions/{version}/points-of-interest/{poiId}");
+    assertThat(laterStoryOperations().toList()).noneMatch(operation -> operation.contains("/teams"))
+        .noneMatch(operation -> operation.contains("/points-of-interest"));
   }
 
   @ParameterizedTest(name = "[{index}] {0} {1}")

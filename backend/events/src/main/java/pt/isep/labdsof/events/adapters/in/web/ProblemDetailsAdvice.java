@@ -18,11 +18,13 @@ import pt.isep.labdsof.events.application.EventNotFoundException;
 import pt.isep.labdsof.events.application.EventNotOpenException;
 import pt.isep.labdsof.events.application.ForbiddenException;
 import pt.isep.labdsof.events.application.NotPlatformAdminException;
+import pt.isep.labdsof.events.application.PointChangedConcurrentlyException;
 import pt.isep.labdsof.events.domain.EventNotDraftException;
 import pt.isep.labdsof.events.application.TeamChangedConcurrentlyException;
 import pt.isep.labdsof.events.application.TeamNameTakenException;
 import pt.isep.labdsof.events.application.TeamNotFoundException;
 import pt.isep.labdsof.events.domain.InvalidMapFileException;
+import pt.isep.labdsof.events.domain.InvalidPointException;
 import pt.isep.labdsof.events.domain.InvalidEventException;
 import pt.isep.labdsof.events.domain.InvalidTeamException;
 import pt.isep.labdsof.events.domain.MapFileTooLargeException;
@@ -97,6 +99,18 @@ class ProblemDetailsAdvice extends ResponseEntityExceptionHandler {
   ResponseEntity<ProblemDetail> notPlatformAdmin(NotPlatformAdminException e) {
     return ResponseEntity.status(HttpStatus.FORBIDDEN)
         .body(ProblemDetail.forStatusAndDetail(HttpStatus.FORBIDDEN, "Only the FarolAdmin may do this."));
+  }
+
+  @ExceptionHandler(InvalidPointException.class)
+  ResponseEntity<ProblemDetail> invalidPoint(InvalidPointException e) {
+    return ResponseEntity.status(HttpStatus.BAD_REQUEST)
+        .body(ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, "Invalid point of interest."));
+  }
+
+  @ExceptionHandler(PointChangedConcurrentlyException.class)
+  ResponseEntity<ProblemDetail> pointChangedConcurrently(PointChangedConcurrentlyException e) {
+    return ResponseEntity.status(HttpStatus.CONFLICT).body(ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT,
+        "This point changed meanwhile; read it again."));
   }
 
   @ExceptionHandler(InvalidEventException.class)
