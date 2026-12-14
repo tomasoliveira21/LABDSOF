@@ -2,6 +2,18 @@
 
 All notable changes to the repository documentation. Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [Unreleased] · 2026-12-14 · Sprint B deck split into PL and T/TP (#290, Tiago Teixeira)
+
+**Why:** Sprint B is presented in both classes, so one deck per class, as for Sprint A (#173). The cut follows the two parts the deck already had and is **a proposal for the team to confirm**.
+
+### Added
+- `Docs/Presentation/Farol_Sprint_B_PL_Presentation.pptx`: 14 slides, source slides 1–13 and 21 (cover, burndown, how we worked, one technical story per member with its Definition of Done, retrospective and its actions).
+- `Docs/Presentation/Farol_Sprint_B_TTP_Presentation.pptx`: 8 slides, source slides 1 and 14–20 (cover, Sprint C backlog, sprint scope, one Sprint C story per member with its acceptance criteria and Definition of Ready).
+- Links in `Docs/README.md`.
+
+### Not changed
+- `Farol_Sprint_B_Presentation.pptx` stays as it was. Slides and speaker notes are copied unchanged, except for the slide numbers, the topic lists of the two dividers (the retrospective's actions moved from the Sprint C part to the Sprint B part) and the speaker notes of the cover and the dividers.
+
 ## [Unreleased] · 2026-12-06 · Sprint B presentation (#288, Bruno de Abreu Lopes)
 
 **Why:** the Sprint Work deliverable of Sprint B needs one deck with the burndown, how the team worked, one technical story per member with its Definition of Done, the retrospective, the Sprint C backlog and one Sprint C story per member with its acceptance criteria and Definition of Ready.
