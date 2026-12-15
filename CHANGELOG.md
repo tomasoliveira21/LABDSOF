@@ -13,7 +13,8 @@ All notable changes to the repository documentation. Format based on [Keep a Cha
 - `Docs/README.md`: links in the T/TP, PL order, with the record.
 
 ### Added
-- `Docs/Meetings/2026-12-15-sprint-2-presentation-format.md`: the format and its open points. **The demo video is still to record** and insert on T/TP slide 3.
+- `Docs/Meetings/2026-12-15-sprint-2-presentation-format.md`: the format and its open points.
+- T/TP slide 3 lists the scenes of the demo video and shows a still image of it. The video (113 MB) is over GitHub's 100 MB limit and is not in the repository.
 
 ## [Unreleased] · 2026-12-14 · Sprint B deck split into PL and T/TP (#290, Tiago Teixeira)
 

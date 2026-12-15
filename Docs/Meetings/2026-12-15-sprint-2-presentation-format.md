@@ -17,10 +17,11 @@ The presentations are online and split into a T part and a PL part, as for Sprin
 |---|---|---|
 | 1 | The burndown, the retrospective and its actions were in the PL deck, and the Sprint C stories with their Definition of Ready were in the T/TP deck | Both decks rebuilt from the full deck in the order above: T/TP has 11 slides, PL has 15 |
 | 2 | No slide recapped the product vision | New T/TP slide 2, from [`product-vision.md`](../Product/product-vision.md) §1–3 |
-| 3 | There was no functional demo | New T/TP slide 3 with the demo script. **The video still has to be recorded and inserted** |
+| 3 | There was no functional demo | New T/TP slide 3 with the scenes of the demo video (5 min 32 s, no sound). The video file is larger than GitHub's 100 MB limit, so the deck in the repository shows a still image and the deck with the video is kept outside it |
 
 ## 3. Open points
 
-- [ ] Record the demo video (about 3 minutes, on the laptop, local stack) and insert it on T/TP slide 3.
+- [x] Insert the demo video on T/TP slide 3: done on 15 December 2026 in the copy used to present.
+- [ ] The video has no sound and does not show a request without an AI suggestion: whoever presents it narrates it and says so.
 - [ ] Definition of Ready of the Sprint C stories in the PL deck: US-23 AC-2 (ADR-007 placement, not on the board) and US-42 (blocked by US-39) are not *Ready*; US-37 has one acceptance criterion in the issue; US-25 has its dependency box to tick. Either close the gaps before the presentation or choose stories that are *Ready*.
 - [ ] Tomás's Sprint B slide presents #268, which is a task, not a user story, and its browser flow is a rehearsal, not an automated test (`~` in the Definition of Done).
