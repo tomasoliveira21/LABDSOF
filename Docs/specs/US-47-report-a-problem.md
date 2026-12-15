@@ -65,6 +65,21 @@ The gates of [#194](194-reports-postgres-outbox.md) §2 for `backend/reports`, u
 
 ## 6. Handoff
 
-**15 December 2026.**
+**15 December 2026**, in a session with the story's owner; the decisions of §3 that the meeting of 15 December 2026 did not take (D1, D3, D5 to D9) follow the documents it cites and are open to the reviewer.
 
-- Baseline on `main` (`9ae352f`): *to fill in.*
+- Baseline on `main` (`9ae352f`): `mvn -B -ntp -f backend/reports/pom.xml verify` ran 217 unit tests and 313 integration tests, JaCoCo 98.5 % lines and 96.9 % branches, PIT 303 of 303 mutations killed.
+- Built test first, feature by feature (§4). The domain tests of F1 were written before the code but first run with it, so their red was not seen; `ReportServiceTest` and `LocalCopyServiceTest` failed on a service that threw `UnsupportedOperationException` before it was written; `ReportsIT` failed without `ReportController` (only the 401 test passed, the security filter being global); `DocumentationIT` was run after the documents were written.
+- The access rule of the help requests moved, unchanged, into `Members.access`, which both services use. `ClientRequestConflictException` names what was sent (a help request, a report).
+- **G8 independent review** (`code-review` at `high` on `9ae352f...80a8935`), 5 findings:
+  - (1) and (2) *fixed, test first:* the list sent only what changed after `updatedSince`, and everything again after a team change. A member put in a reviewing team by `MembershipChanged` never got the older pending reports, and a report leaving `Pending` together with a team change was not sent. Every poll now answers the whole visible list, plus the reviewed reports changed after `updatedSince` (D5). The new `ReportServiceTest` case failed on the old code, and `ReportsIT` has the newcomer case.
+  - (3) *fixed by the same change:* a page merging rows kept the reports of a type the member no longer reviews; the page now replaces its rows with each answer.
+  - (4) *kept:* an event published before this version has no status in Reports and refuses reports until its next `EventChanged`. Reports may not ask Events for it (no service calls another's REST API, API outline §8), so `local-delivery.md` asks for one `down -v` on a stack kept from before (D6).
+  - (5) *fixed:* this section was a placeholder.
+- **G1** after the review fix: 230 unit tests, 327 integration tests, JaCoCo 98.7 % lines and 96.8 % branches (≥ 90 %), PIT 335 of 336 mutations killed (≥ 80 %); the survivor (`EventAccess.reviewedTypes` keeping report types of another permission) is killed by a case added to `EventAccessTest` (26 of 26 on `EventAccess`).
+- **G6** guard: no blocking finding. Warnings: three `@SuppressWarnings("java:S115")` on `ReportType`, `ReportStatus` and `EventState.Status`, each with its reason on the line above (the constants are the contract's values, as `Membership.Role` and `Category`). Test census 1560 → 1587 declarations.
+- **G2** `ReportsIT` and `LocalCopiesIT`: real PostgreSQL and RabbitMQ (the Compose images, the production migrations, `setup.sh`); `EventChanged` arrives through the broker, and an invalid one is dead-lettered. No database or broker mock.
+- **G3** `ReportsIT` on both endpoints: every bad token → 401; a non-member, a removed member, another event's member and a token without `sub` → 404 with the body of an unknown event, a closed event included; malformed event ID or `updatedSince` → 400; unknown fields (`description`, `queueLength`, `reporterId`, `status`), an unknown or SQL-text type and out-of-range points → 400, nothing saved.
+- **G4** `openapi.yaml`: `submitReport` and `listReports` implemented; `consumed/event.changed.schema.json` added. `ContractIT` passes.
+- **G7** `CHANGELOG.md`, the meeting record of 15 December 2026, `features.md` §6.1, §7 and §8.4, `Docs/README.md`, the API outline (§4, a dated note), `local-delivery.md`, this spec; `DocumentationIT` checks them and that every test named here exists.
+- **Pages:** what the participant's action and the backoffice page need is on #105, for the web app's owner.
+- Not done, and not claimed: US-48 to US-53, the map-version check (D9), and the status check for help requests in a closed or suspended event (API outline §4, US-13), which the new event copy now makes possible.
