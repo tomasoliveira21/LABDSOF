@@ -2,6 +2,19 @@
 
 All notable changes to the repository documentation. Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [Unreleased] · 2026-12-15 · Sprint B decks follow the professor's T/PL split (#290, Tiago Teixeira)
+
+**Why:** the professor's message of 15 December 2026 sets out what each class covers ([record](Docs/Meetings/2026-12-15-sprint-2-presentation-format.md)). The split of 14 December had the two parts the other way round, and neither deck recapped the vision or had a demo.
+
+### Changed
+- `Docs/Presentation/Farol_Sprint_B_TTP_Presentation.pptx`: 11 slides. Cover, product vision (new), functional demo (new), Sprint B (burndown, how we worked, retrospective; source slides 2–4 and 13), Sprint C (backlog, scope, actions from the retrospective; source slides 14–16 and 21).
+- `Docs/Presentation/Farol_Sprint_B_PL_Presentation.pptx`: 15 slides. Cover, one Sprint B story per member with its validation and Definition of Done (source slides 2 and 5–12), one Sprint C story per member with its acceptance criteria and Definition of Ready (source slides 14 and 17–20).
+- Slide numbers, the topic lists of the dividers and the speaker notes of the cover and the dividers updated. The other slides and their notes are copied unchanged. `Farol_Sprint_B_Presentation.pptx` is unchanged.
+- `Docs/README.md`: links in the T/TP, PL order, with the record.
+
+### Added
+- `Docs/Meetings/2026-12-15-sprint-2-presentation-format.md`: the format and its open points. **The demo video is still to record** and insert on T/TP slide 3.
+
 ## [Unreleased] · 2026-12-14 · Sprint B deck split into PL and T/TP (#290, Tiago Teixeira)
 
 **Why:** Sprint B is presented in both classes, so one deck per class, as for Sprint A (#173). The cut follows the two parts the deck already had and is **a proposal for the team to confirm**.
