@@ -621,11 +621,12 @@ paths:
         Any active member (spec US-47 D3). A member with Reports.Review for a type, through a team that is not
         deleted, and the EventAdmin (every type) get the Pending reports of the types they review; every member
         gets their own reports, whatever their status; nothing else. A member who may see nothing gets an empty
-        list. Without updatedSince, that whole list; with it, those changed after it, whatever their status, so
-        the page drops one that left Pending (US-50); after a team change of the event, the whole list again
-        (D5). In order of arrival. serverTime is 5 s before the server's time, so consecutive polls overlap and a
-        report can come twice: keep one row per id. The backoffice page polls every 10 s (decision 7 of 15
-        December 2026). No item names the reporter (D4). The confirmed reports on everyone's map are US-49.
+        list. Every answer is that whole list, as the caller's teams and membership are now; with updatedSince,
+        it also has the reviewed reports changed after it, whatever their status, so one that left Pending (US-50)
+        is sent once more (spec US-47 D5). Replace the page's rows with each answer and drop those that are not
+        Pending. In order of arrival. serverTime is 5 s before the server's time, to send as updatedSince next
+        time. The backoffice page polls every 10 s (decision 7 of 15 December 2026). No item names the reporter
+        (D4). The confirmed reports on everyone's map are US-49.
       x-farol-status: implemented
       parameters:
         - $ref: '#/components/parameters/UpdatedSince'

@@ -76,16 +76,15 @@ public class ReportService {
   }
 
   /**
-   * The live list (D3, D5): the pending reports of the types the caller reviews and their own, all on the first load
-   * ({@code since} null) and after a team change, else what changed after {@code since}. Any member; a non-member
-   * gets 404.
+   * The live list (D3, D5): on every poll, the caller's own reports and the pending reports of the types they review
+   * now, so a change of their teams or membership shows at once; with {@code since}, also the reviewed reports that
+   * changed after it, so one that left Pending is sent once more. Any member; a non-member gets 404.
    */
   @Transactional(readOnly = true)
   public Changes list(UUID eventId, String userId, Instant since) {
     var access = Members.access(copies, audit, clock, eventId, userId);
     var now = clock.instant().truncatedTo(ChronoUnit.MICROS);
-    var from = since == null || copies.teamsChangedSince(eventId, since) ? null : since;
-    return new Changes(reports.visible(eventId, userId, access.reviewedTypes(), from),
+    return new Changes(reports.visible(eventId, userId, access.reviewedTypes(), since),
         now.minus(HelpRequestService.POLL_OVERLAP));
   }
 }

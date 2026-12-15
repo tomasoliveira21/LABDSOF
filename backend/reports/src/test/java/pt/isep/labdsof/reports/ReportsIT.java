@@ -163,7 +163,7 @@ class ReportsIT extends IntegrationTest {
   }
 
   @Test
-  @DisplayName("US-47 AC-1 the next poll has the new report and serverTime overlaps by 5 s")
+  @DisplayName("US-47 AC-1 every poll has the whole list, a newcomer to a reviewing team included, and serverTime overlaps by 5 s")
   void poll() throws Exception {
     var first = get(reports(event), JWKS.valid(guard));
     var before = Instant.now();
@@ -174,9 +174,19 @@ class ReportsIT extends IntegrationTest {
     String id = JsonPath.read(report(rita, "CrowdedArea").body(), "$.id");
     var next = get(reports(event) + "?updatedSince=" + serverTime, JWKS.valid(guard));
     assertThat(JsonPath.<List<String>>read(next.body(), "$.items[*].id")).containsExactly(id);
+    // Every answer is the whole list: a pending report is still there after its time, so the page replaces its rows
     var later = Instant.now().plusSeconds(60);
-    assertThat(JsonPath.<List<Object>>read(get(reports(event) + "?updatedSince=" + later, JWKS.valid(guard)).body(),
-        "$.items")).isEmpty();
+    assertThat(JsonPath.<List<String>>read(get(reports(event) + "?updatedSince=" + later, JWKS.valid(guard)).body(),
+        "$.items[*].id")).containsExactly(id);
+
+    // A member put in the reviewing team (MembershipChanged) gets the older report at the next poll (G8 review)
+    var newcomer = "security-" + UUID.randomUUID();
+    member(event, newcomer, Role.RegularUser);
+    var since = JsonPath.<String>read(get(reports(event), JWKS.valid(newcomer)).body(), "$.serverTime");
+    copies.upsertIfNewer(new Membership(event, newcomer, Role.RegularUser, Membership.Status.Active, Set.of(security),
+        2));
+    assertThat(JsonPath.<List<String>>read(get(reports(event) + "?updatedSince=" + since, JWKS.valid(newcomer)).body(),
+        "$.items[*].id")).containsExactly(id);
   }
 
   @Test

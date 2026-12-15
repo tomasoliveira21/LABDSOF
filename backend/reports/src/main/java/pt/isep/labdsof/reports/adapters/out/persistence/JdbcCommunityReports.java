@@ -71,8 +71,7 @@ class JdbcCommunityReports implements CommunityReports {
         SELECT * FROM community_report
         WHERE event_id = :eventId
           AND (reporter_id = :userId
-               OR (type = ANY (:types) AND (CAST(:since AS timestamptz) IS NOT NULL OR status = 'Pending')))
-          AND (CAST(:since AS timestamptz) IS NULL OR updated_at > :since)
+               OR (type = ANY (:types) AND (status = 'Pending' OR updated_at > CAST(:since AS timestamptz))))
         ORDER BY submitted_at, id
         """)
         .param(EVENT_ID, eventId)

@@ -162,9 +162,13 @@ class EventAccessTest {
   void reviewsNothing() {
     var gone = UUID.randomUUID();
     var empty = UUID.randomUUID();
+    var responders = UUID.randomUUID();
+    // Report types on Reports.Respond (which Events refuses, US-17) are not a review either
     var teams = List.of(reviewers(gone, true, "Hazard"), reviewers(empty, false),
-        team(CONTROL_ROOM, EVENT, false, Permission.HELP_REQUESTS_TRIAGE, Permission.REPORTS_RESPOND));
-    var access = EventAccess.of(member(Role.RegularUser, Status.Active, gone, empty, CONTROL_ROOM), teams)
+        team(CONTROL_ROOM, EVENT, false, Permission.HELP_REQUESTS_TRIAGE, Permission.REPORTS_RESPOND),
+        new Team(responders, EVENT, "Logistics", List.of(new TeamPermission(Permission.REPORTS_RESPOND,
+            Set.of("Hazard"))), Set.of(), false, 1));
+    var access = EventAccess.of(member(Role.RegularUser, Status.Active, gone, empty, CONTROL_ROOM, responders), teams)
         .orElseThrow();
     assertThat(access.reviewedTypes()).isEmpty();
     assertThat(EventAccess.of(member(Role.RegularUser, Status.Active), List.of()).orElseThrow().reviewedTypes())

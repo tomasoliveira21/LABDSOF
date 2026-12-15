@@ -183,26 +183,34 @@ class ReportServiceTest {
   }
 
   @Test
-  @DisplayName("US-47 AC-1 a poll returns what changed, and everything after a team change")
+  @DisplayName("US-47 AC-1 every poll has the whole list and the reviewed reports that changed after it")
   void poll() {
     var old = report("rita", ReportType.QueueAtEntrance);
-    var since = NOW.plusSeconds(1);
     clock = Clock.offset(clock, Duration.ofSeconds(2));
     var fresh = report("rui", ReportType.QueueAtEntrance);
+    var since = NOW.plusSeconds(1);
 
-    assertThat(service().list(EVENT, "sara", since).items()).containsExactly(fresh);
-    // A report of a reviewed type that left Pending after since is sent once more, so the page drops it
+    // Every pending report of a reviewed type, not only those changed after since (review of PR: G8)
+    assertThat(service().list(EVENT, "sara", since).items()).containsExactly(old, fresh);
+    // A reviewed report that left Pending after since is sent once more, so the page drops it; later, not at all
     var confirmed = new CommunityReport(old.id(), EVENT, "rita", old.clientRequestId(), old.type(), POINT,
         ReportStatus.Confirmed, old.submittedAt(), NOW.plusSeconds(3), old.expiresAt());
     ports.reports.set(ports.reports.indexOf(old), confirmed);
     assertThat(service().list(EVENT, "sara", since).items()).containsExactly(confirmed, fresh);
-
-    // Nothing changed after the last poll; then a team changed: every visible report again (D5)
-    ports.teamsChangedAt.put(EVENT, NOW.plusSeconds(2));
-    assertThat(service().list(EVENT, "sara", NOW.plusSeconds(5)).items()).isEmpty();
-    ports.teamsChangedAt.put(EVENT, NOW.plusSeconds(6));
     assertThat(service().list(EVENT, "sara", NOW.plusSeconds(5)).items()).containsExactly(fresh);
-    // The reporter's own report is in their poll whatever its type
-    assertThat(service().list(EVENT, "rita", since).items()).containsExactly(confirmed);
+    // Not reviewed by the caller: never sent, even when it changed after since
+    var rejected = new CommunityReport(UUID.randomUUID(), EVENT, "rui", UUID.randomUUID(), ReportType.Hazard, POINT,
+        ReportStatus.Rejected, NOW, NOW.plusSeconds(4), null);
+    ports.reports.add(rejected);
+    assertThat(service().list(EVENT, "sara", since).items()).containsExactly(confirmed, fresh);
+    // The reporter always has their own reports, whatever their status or type
+    assertThat(service().list(EVENT, "rita", NOW.plusSeconds(5)).items()).containsExactly(confirmed);
+    assertThat(service().list(EVENT, "rui", NOW.plusSeconds(5)).items()).containsExactly(rejected, fresh);
+
+    // A member put in a reviewing team by MembershipChanged sees the older pending reports at the next poll
+    member("tom", Role.RegularUser);
+    assertThat(service().list(EVENT, "tom", NOW.plusSeconds(5)).items()).isEmpty();
+    ports.upsertIfNewer(new Membership(EVENT, "tom", Role.RegularUser, Membership.Status.Active, Set.of(SECURITY), 2));
+    assertThat(service().list(EVENT, "tom", NOW.plusSeconds(5)).items()).containsExactly(fresh);
   }
 }
