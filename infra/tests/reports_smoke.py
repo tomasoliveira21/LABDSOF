@@ -111,6 +111,14 @@ def main(env_path: str) -> int:
     idp.check(call(gateway, resolve, None, {}) == 401, "resolving a task needs a token (401)")
     idp.check(call(gateway, resolve, token, {}) == 404,
               "resolving a task answers 404 to a user who is not a member of the event")
+    # US-47 (#105): making and listing community reports go through the gateway
+    reports = path.replace("/help-requests", "/reports")
+    report = {"type": "Hazard", "location": {"mapVersion": 1, "x": 0.5, "y": 0.5}, "clientRequestId": str(uuid.uuid4())}
+    idp.check(call(gateway, reports, None, report) == 401, "reporting a problem needs a token (401)")
+    idp.check(call(gateway, reports, token, report) == 404,
+              "reporting a problem answers 404 to a user who is not a member of the event")
+    idp.check(call(gateway, reports, token) == 404,
+              "the reports list answers 404 to a user who is not a member of the event")
 
     for failure in idp.failures:
         print(f"::error::{failure}")

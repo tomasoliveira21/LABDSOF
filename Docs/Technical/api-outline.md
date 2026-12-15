@@ -187,6 +187,7 @@ See [ReportStatus](domain-model.md#reportstatus) for transitions and map visibil
 | `POST` | `/events/{eventId}/reports/{reportId}/dispatch` | Create a field task to verify a pending report or fix a confirmed report (`{ teamId, purpose: Verify \| Fix }`). Dispatch keeps the report status. Return `422` if the team has no `Reports.Respond` | `Reports.Review` for its type | US-52, US-53 |
 
 - When the type has a deadline, Reports moves a pending or confirmed report to `Expired` automatically (US-49). A previously confirmed report keeps its badge credit after expiry or resolution.
+- *15 December 2026 (#105, US-47):* `POST …/reports` and `GET …/reports` are served. The body is `{ type, location, clientRequestId }` and nothing else (no free text); the report is saved `Pending` with `expiresAt` from its type (`features.md` §6.1, decided on 15 December 2026, [record](../Meetings/2026-12-15-sprint-c-planning.md) decision 2; `null` for *Hazard* and *WrongInformation*); a retry returns it, other content with the same `clientRequestId` is `409`. Only a **published** event takes reports: Reports now keeps each event's status from `EventChanged`, and any other status, or none received, is `422`. The list gives a member with `Reports.Review` for a type, and the EventAdmin, the pending reports of those types, and every member their own; any other member gets an empty list. No answer names the reporter (decision 6). Nothing is published until US-50 ([spec US-47](../specs/US-47-report-a-problem.md)).
 
 **Field tasks**
 

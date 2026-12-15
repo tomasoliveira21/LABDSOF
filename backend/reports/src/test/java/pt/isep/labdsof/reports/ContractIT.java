@@ -84,7 +84,7 @@ class ContractIT extends IntegrationTest {
   }
 
   @Test
-  @DisplayName("194 AC-6 openapi.yaml has the Sprint B endpoints of API outline §4, US-47's, and no demo route")
+  @DisplayName("194 AC-6 openapi.yaml has the Sprint B endpoints of API outline §4 and no demo route")
   void sprintBEndpoints() throws Exception {
     var all = new HashSet<>(operations("implemented"));
     all.addAll(operations("planned"));
