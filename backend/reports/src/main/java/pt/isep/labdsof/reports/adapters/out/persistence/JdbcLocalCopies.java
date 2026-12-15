@@ -20,6 +20,7 @@ import org.springframework.stereotype.Repository;
 import pt.isep.labdsof.reports.application.LocalCopies;
 import pt.isep.labdsof.reports.application.ProcessedMessages;
 import pt.isep.labdsof.reports.domain.Category;
+import pt.isep.labdsof.reports.domain.EventState;
 import pt.isep.labdsof.reports.domain.Membership;
 import pt.isep.labdsof.reports.domain.Permission;
 import pt.isep.labdsof.reports.domain.Team;
@@ -152,6 +153,27 @@ class JdbcLocalCopies implements LocalCopies, ProcessedMessages {
       }
     }
     return applied;
+  }
+
+  @Override
+  public Optional<EventState> event(UUID eventId) {
+    return jdbc.sql("SELECT * FROM event_copy WHERE event_id = :eventId").param(EVENT_ID, eventId)
+        .query((rs, row) -> new EventState(rs.getObject("event_id", UUID.class),
+            EventState.Status.valueOf(rs.getString("status")), rs.getLong(VERSION)))
+        .optional();
+  }
+
+  @Override
+  public boolean upsertIfNewer(EventState e) {
+    return jdbc.sql("""
+        INSERT INTO event_copy (event_id, status, version) VALUES (:eventId, :status, :version)
+        ON CONFLICT (event_id) DO UPDATE SET status = excluded.status, version = excluded.version
+          WHERE event_copy.version < excluded.version
+        """)
+        .param(EVENT_ID, e.eventId())
+        .param("status", e.status().name())
+        .param(VERSION, e.version())
+        .update() == 1;
   }
 
   private static Membership membership(ResultSet rs, int row) throws SQLException {

@@ -13,6 +13,7 @@ import org.springframework.amqp.rabbit.annotation.RabbitListener;
 import org.springframework.stereotype.Component;
 import pt.isep.labdsof.reports.application.LocalCopyService;
 import pt.isep.labdsof.reports.domain.Category;
+import pt.isep.labdsof.reports.domain.EventState;
 import pt.isep.labdsof.reports.domain.Membership;
 import pt.isep.labdsof.reports.domain.Permission;
 import pt.isep.labdsof.reports.domain.Team;
@@ -22,7 +23,8 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
- * Consumes MembershipChanged (Auth & Users) and TeamChanged (Events) into the local copies (spec D7).
+ * Consumes MembershipChanged (Auth & Users), TeamChanged and EventChanged (Events) into the local copies (spec D7,
+ * spec US-47 D6).
  * An invalid message goes straight to the dead-letter queue (spec D8); other failures are retried first.
  */
 @Component
@@ -41,6 +43,9 @@ class LocalCopyListener {
       Set<Category> handledCategories, Boolean deleted, Long version) {}
 
   record PermissionPayload(String permission, Set<String> reportTypes) {}
+
+  /** Only what Reports keeps of EventChanged: the status (spec US-47 D6). */
+  record EventPayload(EventState.Status status, Long version) {}
 
   private final LocalCopyService copies;
   private final DeadLetters deadLetters;
@@ -84,6 +89,7 @@ class LocalCopyListener {
       copy = switch (envelope.type()) {
         case "MembershipChanged" -> membership(envelope);
         case "TeamChanged" -> team(envelope);
+        case "EventChanged" -> event(envelope);
         default -> null;
       };
     } catch (JacksonException | IllegalArgumentException e) {
@@ -95,9 +101,11 @@ class LocalCopyListener {
           envelope.messageId(), envelope.type());
       return;
     }
-    var outcome = copy instanceof Membership m
-        ? copies.apply(envelope.messageId(), m)
-        : copies.apply(envelope.messageId(), (Team) copy);
+    var outcome = switch (copy) {
+      case Membership m -> copies.apply(envelope.messageId(), m);
+      case EventState e -> copies.apply(envelope.messageId(), e);
+      default -> copies.apply(envelope.messageId(), (Team) copy);
+    };
     log.debug("Event {} ({}): {}", envelope.messageId(), envelope.type(), outcome);
   }
 
@@ -122,6 +130,12 @@ class LocalCopyListener {
     var p = payload(envelope, MembershipPayload.class);
     return new Membership(required(envelope.eventId(), "eventId"), p.userId(), required(p.role(), "role"),
         required(p.status(), "status"), items(p.teamIds(), "teamIds"),
+        required(p.version(), "version"));
+  }
+
+  private EventState event(Envelope envelope) {
+    var p = payload(envelope, EventPayload.class);
+    return new EventState(required(envelope.eventId(), "eventId"), required(p.status(), "status"),
         required(p.version(), "version"));
   }
 

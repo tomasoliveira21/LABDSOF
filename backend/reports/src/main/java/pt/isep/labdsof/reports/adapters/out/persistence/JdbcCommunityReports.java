@@ -1,0 +1,100 @@
+package pt.isep.labdsof.reports.adapters.out.persistence;
+
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.sql.Timestamp;
+import java.time.Instant;
+import java.util.List;
+import java.util.Optional;
+import java.util.Set;
+import java.util.UUID;
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.stereotype.Repository;
+import pt.isep.labdsof.reports.application.CommunityReports;
+import pt.isep.labdsof.reports.domain.CommunityReport;
+import pt.isep.labdsof.reports.domain.Location;
+import pt.isep.labdsof.reports.domain.ReportStatus;
+import pt.isep.labdsof.reports.domain.ReportType;
+
+@Repository
+class JdbcCommunityReports implements CommunityReports {
+
+  private static final String EVENT_ID = "eventId";
+
+  private final JdbcClient jdbc;
+
+  JdbcCommunityReports(JdbcClient jdbc) {
+    this.jdbc = jdbc;
+  }
+
+  @Override
+  public boolean insertIfNew(CommunityReport r) {
+    // ON CONFLICT waits for a concurrent insert of the same clientRequestId to commit, then does nothing (D7)
+    return jdbc.sql("""
+        INSERT INTO community_report (id, event_id, reporter_id, client_request_id, type, map_version, x, y, status,
+            submitted_at, updated_at, expires_at)
+        VALUES (:id, :eventId, :reporterId, :clientRequestId, :type, :mapVersion, :x, :y, :status, :submittedAt,
+            :updatedAt, :expiresAt)
+        ON CONFLICT ON CONSTRAINT community_report_client_request DO NOTHING
+        """)
+        .param("id", r.id())
+        .param(EVENT_ID, r.eventId())
+        .param("reporterId", r.reporterId())
+        .param("clientRequestId", r.clientRequestId())
+        .param("type", r.type().name())
+        .param("mapVersion", r.location().mapVersion())
+        .param("x", r.location().x())
+        .param("y", r.location().y())
+        .param("status", r.status().name())
+        .param("submittedAt", Timestamp.from(r.submittedAt()))
+        .param("updatedAt", Timestamp.from(r.updatedAt()))
+        .param("expiresAt", r.expiresAt() == null ? null : Timestamp.from(r.expiresAt()))
+        .update() == 1;
+  }
+
+  @Override
+  public Optional<CommunityReport> findReport(UUID eventId, String reporterId, UUID clientRequestId) {
+    return jdbc.sql("""
+        SELECT * FROM community_report
+        WHERE event_id = :eventId AND reporter_id = :reporterId AND client_request_id = :clientRequestId
+        """)
+        .param(EVENT_ID, eventId)
+        .param("reporterId", reporterId)
+        .param("clientRequestId", clientRequestId)
+        .query(JdbcCommunityReports::map)
+        .optional();
+  }
+
+  @Override
+  public List<CommunityReport> visible(UUID eventId, String userId, Set<ReportType> types, Instant since) {
+    return jdbc.sql("""
+        SELECT * FROM community_report
+        WHERE event_id = :eventId
+          AND (reporter_id = :userId
+               OR (type = ANY (:types) AND (CAST(:since AS timestamptz) IS NOT NULL OR status = 'Pending')))
+          AND (CAST(:since AS timestamptz) IS NULL OR updated_at > :since)
+        ORDER BY submitted_at, id
+        """)
+        .param(EVENT_ID, eventId)
+        .param("userId", userId)
+        .param("types", types.stream().map(Enum::name).toArray(String[]::new))
+        .param("since", since == null ? null : Timestamp.from(since))
+        .query(JdbcCommunityReports::map)
+        .list();
+  }
+
+  private static CommunityReport map(ResultSet rs, int row) throws SQLException {
+    var expiresAt = rs.getTimestamp("expires_at");
+    return new CommunityReport(
+        rs.getObject("id", UUID.class),
+        rs.getObject("event_id", UUID.class),
+        rs.getString("reporter_id"),
+        rs.getObject("client_request_id", UUID.class),
+        ReportType.valueOf(rs.getString("type")),
+        new Location(rs.getInt("map_version"), rs.getDouble("x"), rs.getDouble("y")),
+        ReportStatus.valueOf(rs.getString("status")),
+        rs.getTimestamp("submitted_at").toInstant(),
+        rs.getTimestamp("updated_at").toInstant(),
+        expiresAt == null ? null : expiresAt.toInstant());
+  }
+}

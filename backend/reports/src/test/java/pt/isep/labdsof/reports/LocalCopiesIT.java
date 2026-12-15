@@ -8,6 +8,7 @@ import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
 import java.time.Duration;
+import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -23,6 +24,7 @@ import org.springframework.amqp.rabbit.core.RabbitTemplate;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
 import pt.isep.labdsof.reports.domain.Category;
+import pt.isep.labdsof.reports.domain.EventState;
 import pt.isep.labdsof.reports.domain.Membership;
 import pt.isep.labdsof.reports.domain.Permission;
 import pt.isep.labdsof.reports.domain.Team;
@@ -223,6 +225,36 @@ class LocalCopiesIT extends IntegrationTest {
       }
     }
     return Optional.empty();
+  }
+
+  @Test
+  @DisplayName("US-47 AC-1 EventChanged from the broker sets the event's status, and an invalid one is dead-lettered")
+  void eventChanged() {
+    var published = UUID.randomUUID();
+    publish("farol.events", "event.changed", published, envelope(published, "EventChanged", event, """
+        {"name":"Queima","organiserName":"FAP","dates":{"start":"2027-05-01","end":"2027-05-08"},
+         "status":"Published","version":2}"""));
+    await().atMost(WAIT).until(() -> copies.event(event).isPresent());
+    assertThat(copies.event(event).orElseThrow()).isEqualTo(new EventState(event, EventState.Status.Published, 2));
+    var older = UUID.randomUUID();
+    publish("farol.events", "event.changed", older, envelope(older, "EventChanged", event,
+        "{\"status\":\"Draft\",\"version\":1}"));
+    await().atMost(WAIT).until(() -> processed(older) == 1);
+    assertThat(copies.event(event).orElseThrow().status()).isEqualTo(EventState.Status.Published);
+
+    for (var payload : List.of("{\"status\":\"Cancelled\",\"version\":3}", "{\"version\":3}",
+        "{\"status\":\"Closed\"}", "{\"status\":\"Closed\",\"version\":0}")) {
+      var invalid = UUID.randomUUID();
+      publish("farol.events", "event.changed", invalid, envelope(invalid, "EventChanged", event, payload));
+      assertThat(await().atMost(WAIT).until(() -> receive("reports.events-events.dlq", invalid), Optional::isPresent))
+          .as(payload).isPresent();
+    }
+    var noEvent = UUID.randomUUID();
+    publish("farol.events", "event.changed", noEvent, envelope(noEvent, "EventChanged", null,
+        "{\"status\":\"Closed\",\"version\":3}"));
+    assertThat(await().atMost(WAIT).until(() -> receive("reports.events-events.dlq", noEvent), Optional::isPresent))
+        .isPresent();
+    assertThat(copies.event(event).orElseThrow().version()).isEqualTo(2);
   }
 
   @Test
