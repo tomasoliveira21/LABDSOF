@@ -18,12 +18,16 @@ import pt.isep.labdsof.reports.domain.HelpRequest;
 import pt.isep.labdsof.reports.domain.HelpRequestChange;
 import pt.isep.labdsof.reports.domain.HelpRequestStatus;
 import pt.isep.labdsof.reports.domain.HistoryEntry;
+import pt.isep.labdsof.reports.domain.CommunityReport;
+import pt.isep.labdsof.reports.domain.EventState;
 import pt.isep.labdsof.reports.domain.Membership;
+import pt.isep.labdsof.reports.domain.ReportStatus;
+import pt.isep.labdsof.reports.domain.ReportType;
 import pt.isep.labdsof.reports.domain.Team;
 import pt.isep.labdsof.reports.domain.TriageSuggestion;
 
 /** Test doubles of the ports, with the same rules as the JDBC adapters (checked by the *IT tests). */
-class InMemoryPorts implements HelpRequests, FieldTasks, LocalCopies, Outbox, ProcessedMessages {
+class InMemoryPorts implements HelpRequests, FieldTasks, LocalCopies, Outbox, ProcessedMessages, CommunityReports {
 
   final Map<UUID, HelpRequest> requests = new HashMap<>();
   final Map<String, Membership> memberships = new HashMap<>();
@@ -261,5 +265,55 @@ class InMemoryPorts implements HelpRequests, FieldTasks, LocalCopies, Outbox, Pr
   @Override
   public boolean markProcessed(UUID messageId) {
     return processed.add(messageId);
+  }
+
+  final Map<UUID, EventState> events = new HashMap<>();
+
+  @Override
+  public Optional<EventState> event(UUID eventId) {
+    return Optional.ofNullable(events.get(eventId));
+  }
+
+  @Override
+  public boolean upsertIfNewer(EventState event) {
+    var current = events.get(event.eventId());
+    if (current != null && current.version() >= event.version()) {
+      return false;
+    }
+    events.put(event.eventId(), event);
+    return true;
+  }
+
+  /** The community reports, in the order saved. */
+  final List<CommunityReport> reports = new ArrayList<>();
+
+  /** Runs once, before the next insert: a concurrent submit committing first (spec US-47 D7). */
+  Runnable beforeInsert = () -> { };
+
+  @Override
+  public boolean insertIfNew(CommunityReport report) {
+    var race = beforeInsert;
+    beforeInsert = () -> { };
+    race.run();
+    if (findReport(report.eventId(), report.reporterId(), report.clientRequestId()).isPresent()) {
+      return false;
+    }
+    reports.add(report);
+    return true;
+  }
+
+  @Override
+  public Optional<CommunityReport> findReport(UUID eventId, String reporterId, UUID clientRequestId) {
+    return reports.stream().filter(r -> r.eventId().equals(eventId) && r.reporterId().equals(reporterId)
+        && r.clientRequestId().equals(clientRequestId)).findFirst();
+  }
+
+  @Override
+  public List<CommunityReport> visible(UUID eventId, String userId, Set<ReportType> types, Instant since) {
+    return reports.stream().filter(r -> r.eventId().equals(eventId))
+        .filter(r -> r.reporterId().equals(userId)
+            || types.contains(r.type()) && (since != null || r.status() == ReportStatus.Pending))
+        .filter(r -> since == null || r.updatedAt().isAfter(since))
+        .sorted(Comparator.comparing(CommunityReport::submittedAt).thenComparing(r -> r.id().toString())).toList();
   }
 }

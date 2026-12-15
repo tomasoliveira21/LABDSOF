@@ -1,0 +1,208 @@
+package pt.isep.labdsof.reports.application;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
+import java.time.ZoneOffset;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Set;
+import java.util.UUID;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import pt.isep.labdsof.reports.application.AccessAudit.Refusal;
+import pt.isep.labdsof.reports.domain.CommunityReport;
+import pt.isep.labdsof.reports.domain.EventState;
+import pt.isep.labdsof.reports.domain.Location;
+import pt.isep.labdsof.reports.domain.Membership;
+import pt.isep.labdsof.reports.domain.Membership.Role;
+import pt.isep.labdsof.reports.domain.Permission;
+import pt.isep.labdsof.reports.domain.ReportStatus;
+import pt.isep.labdsof.reports.domain.ReportType;
+import pt.isep.labdsof.reports.domain.Team;
+import pt.isep.labdsof.reports.domain.Team.TeamPermission;
+
+/** US-47 (#105): the report use cases on the in-memory ports (spec US-47 D3 to D7). */
+class ReportServiceTest {
+
+  static final Instant NOW = Instant.parse("2027-05-08T23:14:05.123456789Z");
+  static final UUID EVENT = UUID.randomUUID();
+  static final UUID SECURITY = UUID.randomUUID();
+  static final Location POINT = new Location(3, 0.42, 0.77);
+
+  final InMemoryPorts ports = new InMemoryPorts();
+  final List<Refusal> refusals = new ArrayList<>();
+  final AccessAudit audit = (user, event, at, refusal) -> refusals.add(refusal);
+  Clock clock = Clock.fixed(NOW, ZoneOffset.UTC);
+
+  ReportService service() {
+    return new ReportService(ports, ports, audit, clock);
+  }
+
+  void member(String user, Role role, UUID... teams) {
+    ports.upsertIfNewer(new Membership(EVENT, user, role, Membership.Status.Active, Set.of(teams), 1));
+  }
+
+  void event(EventState.Status status, long version) {
+    ports.upsertIfNewer(new EventState(EVENT, status, version));
+  }
+
+  @BeforeEach
+  void publishedEvent() {
+    event(EventState.Status.Published, 1);
+    ports.upsertIfNewer(new Team(SECURITY, EVENT, "Security",
+        List.of(new TeamPermission(Permission.REPORTS_REVIEW, Set.of("QueueAtEntrance"))), Set.of(), false, 1));
+    member("rita", Role.RegularUser);
+    member("rui", Role.RegularUser);
+    member("sara", Role.RegularUser, SECURITY);
+    member("admin", Role.EventAdmin);
+  }
+
+  CommunityReport report(String user, ReportType type) {
+    return service().submit(EVENT, user, UUID.randomUUID(), type, POINT).report();
+  }
+
+  @Test
+  @DisplayName("US-47 AC-1 a member's report is saved as Pending and nothing is published")
+  void submit() {
+    var client = UUID.randomUUID();
+
+    var submitted = service().submit(EVENT, "rita", client, ReportType.QueueAtEntrance, POINT);
+
+    assertThat(submitted.created()).isTrue();
+    var report = submitted.report();
+    assertThat(report.status()).isEqualTo(ReportStatus.Pending);
+    assertThat(report.reporterId()).isEqualTo("rita");
+    assertThat(report.clientRequestId()).isEqualTo(client);
+    // To the microsecond, as the database keeps it, so the answer and a later read are the same
+    assertThat(report.submittedAt()).isEqualTo(Instant.parse("2027-05-08T23:14:05.123456Z"));
+    assertThat(report.expiresAt()).isEqualTo(report.submittedAt().plus(Duration.ofMinutes(30)));
+    assertThat(ports.reports).containsExactly(report);
+    assertThat(ports.outbox).isEmpty();
+  }
+
+  @Test
+  @DisplayName("US-47 AC-1 a retry returns the saved report, other content is a conflict")
+  void retry() {
+    var client = UUID.randomUUID();
+    var first = service().submit(EVENT, "rita", client, ReportType.QueueAtEntrance, POINT).report();
+    clock = Clock.offset(clock, Duration.ofSeconds(3));
+
+    var again = service().submit(EVENT, "rita", client, ReportType.QueueAtEntrance, POINT);
+
+    assertThat(again.created()).isFalse();
+    assertThat(again.report()).isEqualTo(first);
+    assertThatThrownBy(() -> service().submit(EVENT, "rita", client, ReportType.Hazard, POINT))
+        .isInstanceOf(ClientRequestConflictException.class);
+    assertThatThrownBy(() -> service().submit(EVENT, "rita", client, ReportType.QueueAtEntrance,
+        new Location(4, 0.42, 0.77))).isInstanceOf(ClientRequestConflictException.class);
+    // The same clientRequestId from another member is another report
+    assertThat(service().submit(EVENT, "rui", client, ReportType.QueueAtEntrance, POINT).created()).isTrue();
+    assertThat(ports.reports).hasSize(2);
+
+    // Saved by a concurrent submit between the read and the insert: answered as a retry, not invented twice
+    var raced = UUID.randomUUID();
+    ports.beforeInsert = () -> ports.reports.add(CommunityReport.submit(UUID.randomUUID(), EVENT, "rita", raced,
+        ReportType.Hazard, POINT, NOW));
+    var answered = service().submit(EVENT, "rita", raced, ReportType.Hazard, POINT);
+    assertThat(answered.created()).isFalse();
+    assertThat(ports.reports).hasSize(3);
+  }
+
+  @Test
+  @DisplayName("US-47 AC-1 only a published event takes reports")
+  void onlyPublished() {
+    var saved = UUID.randomUUID();
+    service().submit(EVENT, "rita", saved, ReportType.Hazard, POINT);
+    long version = 2;
+    for (var status : List.of(EventState.Status.Draft, EventState.Status.Suspended, EventState.Status.Closed)) {
+      event(status, version++);
+      assertThatThrownBy(() -> report("rita", ReportType.Hazard)).as(status.name())
+          .isInstanceOf(EventNotOpenException.class);
+    }
+    // A retry of a report saved before the close is still answered
+    assertThat(service().submit(EVENT, "rita", saved, ReportType.Hazard, POINT).created()).isFalse();
+    assertThat(ports.reports).hasSize(1);
+
+    // No EventChanged received for the event: refused too
+    var unknown = UUID.randomUUID();
+    ports.upsertIfNewer(new Membership(unknown, "rita", Role.EventAdmin, Membership.Status.Active, Set.of(), 1));
+    assertThatThrownBy(() -> service().submit(unknown, "rita", UUID.randomUUID(), ReportType.Hazard, POINT))
+        .isInstanceOf(EventNotOpenException.class);
+  }
+
+  @Test
+  @DisplayName("US-47 AC-1 a non-member gets 404, recorded as a refusal")
+  void nonMember() {
+    assertThatThrownBy(() -> report("stranger", ReportType.Hazard)).isInstanceOf(NotFoundException.class);
+    assertThatThrownBy(() -> service().list(EVENT, "stranger", null)).isInstanceOf(NotFoundException.class);
+    // Not a member of a closed event either: 404 first, so the status is not revealed
+    event(EventState.Status.Closed, 5);
+    assertThatThrownBy(() -> report("stranger", ReportType.Hazard)).isInstanceOf(NotFoundException.class);
+    assertThat(refusals).containsExactly(Refusal.NOT_A_MEMBER, Refusal.NOT_A_MEMBER, Refusal.NOT_A_MEMBER);
+    assertThat(ports.reports).isEmpty();
+  }
+
+  @Test
+  @DisplayName("US-47 AC-1 reviewers see the pending reports of the types they review, the EventAdmin all")
+  void reviewers() {
+    var queue = report("rita", ReportType.QueueAtEntrance);
+    clock = Clock.offset(clock, Duration.ofSeconds(1));
+    var hazard = report("rui", ReportType.Hazard);
+    // Not Pending any more (US-50 to US-53 move it): out of the first load
+    ports.reports.add(new CommunityReport(UUID.randomUUID(), EVENT, "rui", UUID.randomUUID(),
+        ReportType.QueueAtEntrance, POINT, ReportStatus.Rejected, NOW, NOW, null));
+    // Another event's report of the same type
+    ports.reports.add(CommunityReport.submit(UUID.randomUUID(), UUID.randomUUID(), "rui", UUID.randomUUID(),
+        ReportType.QueueAtEntrance, POINT, NOW));
+
+    var sara = service().list(EVENT, "sara", null);
+    assertThat(sara.items()).containsExactly(queue);
+    assertThat(sara.serverTime()).isEqualTo(Instant.parse("2027-05-08T23:14:01.123456Z"));
+    assertThat(service().list(EVENT, "admin", null).items()).containsExactly(queue, hazard);
+  }
+
+  @Test
+  @DisplayName("US-47 AC-2 other participants see only their own reports")
+  void ownOnly() {
+    var mine = report("rita", ReportType.QueueAtEntrance);
+    report("rui", ReportType.QueueAtEntrance);
+    var rejected = new CommunityReport(UUID.randomUUID(), EVENT, "rita", UUID.randomUUID(), ReportType.Hazard,
+        POINT, ReportStatus.Rejected, NOW, NOW, null);
+    ports.reports.add(rejected);
+
+    assertThat(service().list(EVENT, "rita", null).items()).containsExactlyInAnyOrder(mine, rejected);
+    var outsider = "ana";
+    member(outsider, Role.RegularUser);
+    assertThat(service().list(EVENT, outsider, null).items()).isEmpty();
+    assertThat(refusals).isEmpty();
+  }
+
+  @Test
+  @DisplayName("US-47 AC-1 a poll returns what changed, and everything after a team change")
+  void poll() {
+    var old = report("rita", ReportType.QueueAtEntrance);
+    var since = NOW.plusSeconds(1);
+    clock = Clock.offset(clock, Duration.ofSeconds(2));
+    var fresh = report("rui", ReportType.QueueAtEntrance);
+
+    assertThat(service().list(EVENT, "sara", since).items()).containsExactly(fresh);
+    // A report of a reviewed type that left Pending after since is sent once more, so the page drops it
+    var confirmed = new CommunityReport(old.id(), EVENT, "rita", old.clientRequestId(), old.type(), POINT,
+        ReportStatus.Confirmed, old.submittedAt(), NOW.plusSeconds(3), old.expiresAt());
+    ports.reports.set(ports.reports.indexOf(old), confirmed);
+    assertThat(service().list(EVENT, "sara", since).items()).containsExactly(confirmed, fresh);
+
+    // Nothing changed after the last poll; then a team changed: every visible report again (D5)
+    ports.teamsChangedAt.put(EVENT, NOW.plusSeconds(2));
+    assertThat(service().list(EVENT, "sara", NOW.plusSeconds(5)).items()).isEmpty();
+    ports.teamsChangedAt.put(EVENT, NOW.plusSeconds(6));
+    assertThat(service().list(EVENT, "sara", NOW.plusSeconds(5)).items()).containsExactly(fresh);
+    // The reporter's own report is in their poll whatever its type
+    assertThat(service().list(EVENT, "rita", since).items()).containsExactly(confirmed);
+  }
+}

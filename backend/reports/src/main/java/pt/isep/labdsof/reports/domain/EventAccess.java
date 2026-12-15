@@ -1,9 +1,12 @@
 package pt.isep.labdsof.reports.domain;
 
+import java.util.Arrays;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
 /**
  * What one user may do in one event, decided from the local copies only (ADR-006 decision 4).
@@ -35,6 +38,21 @@ public final class EventAccess {
   public boolean has(Permission permission) {
     return membership.role() == Membership.Role.EventAdmin
         || teams.stream().anyMatch(team -> team.grants(permission));
+  }
+
+  /**
+   * The report types the member reviews: every type for an EventAdmin, else the types of Reports.Review on their teams
+   * that are not deleted; a code Reports does not know is left out (spec US-47 D3).
+   */
+  public Set<ReportType> reviewedTypes() {
+    var codes = membership.role() == Membership.Role.EventAdmin ? null : teams.stream()
+        .filter(team -> !team.deleted())
+        .flatMap(team -> team.permissions().stream())
+        .filter(p -> p.permission() == Permission.REPORTS_REVIEW)
+        .flatMap(p -> p.reportTypes().stream())
+        .collect(Collectors.toSet());
+    return Arrays.stream(ReportType.values()).filter(t -> codes == null || codes.contains(t.name()))
+        .collect(Collectors.toSet());
   }
 
   /** The member's own teams that take routed requests; an EventAdmin's role adds none (spec US-31 D1). */

@@ -1,0 +1,91 @@
+package pt.isep.labdsof.reports.application;
+
+import java.time.Clock;
+import java.time.Instant;
+import java.time.temporal.ChronoUnit;
+import java.util.List;
+import java.util.UUID;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import pt.isep.labdsof.reports.domain.CommunityReport;
+import pt.isep.labdsof.reports.domain.EventState;
+import pt.isep.labdsof.reports.domain.Location;
+import pt.isep.labdsof.reports.domain.ReportType;
+
+/**
+ * Use cases on community reports (spec US-47): a member reports a problem at a point of the map, and the live list
+ * shows each member the pending reports of the types they review and their own. The reporter is never shown or
+ * logged (D4).
+ */
+@Service
+public class ReportService {
+
+  private static final Logger log = LoggerFactory.getLogger(ReportService.class);
+
+  private final CommunityReports reports;
+  private final LocalCopies copies;
+  private final AccessAudit audit;
+  private final Clock clock;
+
+  public ReportService(CommunityReports reports, LocalCopies copies, AccessAudit audit, Clock clock) {
+    this.reports = reports;
+    this.copies = copies;
+    this.audit = audit;
+    this.clock = clock;
+  }
+
+  /** The report, and whether this call created it (false: a retry with the same clientRequestId). */
+  public record Submitted(CommunityReport report, boolean created) {}
+
+  /** The reports of one poll, and the serverTime to send as updatedSince next time. */
+  public record Changes(List<CommunityReport> items, Instant serverTime) {}
+
+  /**
+   * Saves a Pending report. Checks, in order: membership (404), a retry of a saved report (answered even once the
+   * event is closed), the event's status (422), then saves it; a concurrent retry that saved first is answered as a
+   * retry (D6, D7).
+   */
+  @Transactional
+  public Submitted submit(UUID eventId, String userId, UUID clientRequestId, ReportType type, Location location) {
+    Members.access(copies, audit, clock, eventId, userId);
+    var saved = reports.findReport(eventId, userId, clientRequestId);
+    if (saved.isPresent()) {
+      return retried(saved.get(), type, location);
+    }
+    if (copies.event(eventId).filter(e -> e.status() == EventState.Status.Published).isEmpty()) {
+      throw new EventNotOpenException();
+    }
+    // To the microsecond, as the database keeps it, so the answer and every later read are the same
+    var report = CommunityReport.submit(UUID.randomUUID(), eventId, userId, clientRequestId, type, location,
+        clock.instant().truncatedTo(ChronoUnit.MICROS));
+    if (!reports.insertIfNew(report)) {
+      return retried(reports.findReport(eventId, userId, clientRequestId).orElseThrow(), type, location);
+    }
+    log.info("Report {} submitted: {}", report.id(), type);
+    return new Submitted(report, true);
+  }
+
+  /** A reused id with other content is a client bug: refuse it rather than drop the new report (D7). */
+  private static Submitted retried(CommunityReport saved, ReportType type, Location location) {
+    if (!saved.sameContent(type, location)) {
+      throw new ClientRequestConflictException("report");
+    }
+    return new Submitted(saved, false);
+  }
+
+  /**
+   * The live list (D3, D5): the pending reports of the types the caller reviews and their own, all on the first load
+   * ({@code since} null) and after a team change, else what changed after {@code since}. Any member; a non-member
+   * gets 404.
+   */
+  @Transactional(readOnly = true)
+  public Changes list(UUID eventId, String userId, Instant since) {
+    var access = Members.access(copies, audit, clock, eventId, userId);
+    var now = clock.instant().truncatedTo(ChronoUnit.MICROS);
+    var from = since == null || copies.teamsChangedSince(eventId, since) ? null : since;
+    return new Changes(reports.visible(eventId, userId, access.reviewedTypes(), from),
+        now.minus(HelpRequestService.POLL_OVERLAP));
+  }
+}
