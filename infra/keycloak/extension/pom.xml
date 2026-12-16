@@ -14,6 +14,8 @@
     <maven.compiler.release>21</maven.compiler.release>
     <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
     <keycloak.version>26.8.2</keycloak.version>
+    <!-- Version Keycloak 26.8.2 runs on: quarkus-bom 3.40.1.1 (the Quarkus of keycloak-parent 26.8.2). -->
+    <jakarta.ws.rs.version>3.1.0</jakarta.ws.rs.version>
   </properties>
 
   <dependencyManagement>
@@ -56,7 +58,7 @@
     <dependency>
       <groupId>jakarta.ws.rs</groupId>
       <artifactId>jakarta.ws.rs-api</artifactId>
-      <version>4.0.0</version>
+      <version>${jakarta.ws.rs.version}</version>
       <scope>provided</scope>
     </dependency>
     <dependency>
