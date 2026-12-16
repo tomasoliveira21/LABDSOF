@@ -1,4 +1,5 @@
 -- US-47 (#105, spec D1, D2, D8): the community reports, as API outline §4 and the domain model describe them.
+-- V9, not V8, so this does not clash with the V8 of PR #275.
 -- No free text: a type, a point on a map version and a time. reporter_id is never returned (D4).
 CREATE TABLE community_report (
     id                uuid PRIMARY KEY,
