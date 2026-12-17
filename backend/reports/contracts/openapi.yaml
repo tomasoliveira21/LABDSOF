@@ -4,7 +4,8 @@ info:
   version: 0.2.0
   description: >-
     Help requests, their AI triage and the field tasks of the Sprint B stories (API outline §4, US-23 to
-    US-36). Written by hand (contract-first, SDD rule R3). Every operation except the diagnostic status
+    US-36), and the community reports of Sprint C (US-47). Written by hand (contract-first, SDD rule R3).
+    Every operation except the diagnostic status
     needs a Keycloak access token with audience farol-api (ADR-006); the caller is the token's sub.
     Authorisation is per event, from Reports' local copies of memberships and teams: a non-member, or a
     member who may not see a resource, gets 404 without learning whether it exists; a member without the
@@ -15,6 +16,7 @@ servers:
 tags:
   - name: Help requests
   - name: Field tasks
+  - name: Community reports
   - name: Diagnostics
 security:
   - bearer: []
@@ -557,6 +559,102 @@ paths:
         '409':
           $ref: '#/components/responses/Conflict'
 
+  /api/v1/events/{eventId}/reports:
+    parameters:
+      - $ref: '#/components/parameters/EventId'
+    post:
+      tags: [Community reports]
+      operationId: submitReport
+      summary: Report a problem at a point of the map (US-47)
+      description: >-
+        Requires an active membership of the event, and a published event: a Draft, Suspended or Closed event,
+        or one whose status Reports has not received (EventChanged), answers 422 and nothing is saved (spec
+        US-47 D6). A type and a point, nothing else: an unknown field, free text included, is 400 (D1). Saved
+        as Pending, with expiresAt from the type (features.md §6.1, decided on 15 December 2026; null for Hazard
+        and WrongInformation). Sending the same clientRequestId again returns the report already saved (200),
+        also once the event is closed; sending it with another type or point is refused (409) (D7). Nothing is
+        published. The answer never names the reporter (D4). Planned with US-48: 429 with Retry-After after 5
+        reports of the account in the event in 10 minutes (decision 3 of 15 December 2026).
+      x-farol-status: implemented
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SubmitReport'
+      responses:
+        '201':
+          description: Saved.
+          headers:
+            Location:
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Report'
+        '200':
+          description: A retry with the same clientRequestId; the report already saved.
+          headers:
+            Location:
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Report'
+        '400':
+          $ref: '#/components/responses/Invalid'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/Unprocessable'
+    get:
+      tags: [Community reports]
+      operationId: listReports
+      summary: Live list of the reports the caller may see (US-47)
+      description: >-
+        Any active member (spec US-47 D3). A member with Reports.Review for a type, through a team that is not
+        deleted, and the EventAdmin (every type) get the Pending reports of the types they review, until their
+        expiresAt; every member
+        gets their own reports, whatever their status; nothing else. A member who may see nothing gets an empty
+        list. Every answer is that whole list, as the caller's teams and membership are now; with updatedSince,
+        it also has the reviewed reports that left Pending (US-50) and changed after it, so each is sent once
+        more (spec US-47 D5). Replace the page's rows with each answer and drop those that are not
+        Pending. In order of arrival. serverTime is 5 s before the server's time, to send as updatedSince next
+        time. The backoffice page polls every 10 s (decision 7 of 15 December 2026). No item names the reporter
+        (D4). The confirmed reports on everyone's map are US-49.
+      x-farol-status: implemented
+      parameters:
+        - $ref: '#/components/parameters/UpdatedSince'
+      responses:
+        '200':
+          description: The whole list the caller may see now, and the serverTime to send next time.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [items, serverTime]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Report'
+                  serverTime:
+                    type: string
+                    format: date-time
+        '400':
+          $ref: '#/components/responses/Invalid'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
 components:
   securitySchemes:
     bearer:
@@ -638,7 +736,9 @@ components:
           schema:
             $ref: '#/components/schemas/Problem'
     Unprocessable:
-      description: The event is closed or suspended, or the referenced team or map version cannot be used.
+      description: >-
+        The event is closed or suspended (for a report: not published), or the referenced team or map version
+        cannot be used.
       content:
         application/problem+json:
           schema:
@@ -850,6 +950,59 @@ components:
         updatedAt:
           type: string
           format: date-time
+    ReportType:
+      type: string
+      description: The codes of features.md §6.1, confirmed on 21 November 2026 (as Events' ReportType).
+      enum: [QueueAtEntrance, CrowdedArea, WcProblem, NoWater, Hazard, TransportProblem, WrongInformation]
+    ReportStatus:
+      type: string
+      description: The domain model's ReportStatus. US-47 makes Pending reports only.
+      enum: [Pending, Confirmed, Rejected, Expired, Resolved, Unconfirmed]
+    SubmitReport:
+      type: object
+      additionalProperties: false
+      required: [type, location, clientRequestId]
+      properties:
+        type:
+          $ref: '#/components/schemas/ReportType'
+        location:
+          $ref: '#/components/schemas/Location'
+        clientRequestId:
+          type: string
+          format: uuid
+          description: Generated by the app; makes a retry safe. Reusing it for another report gets 409.
+      example:
+        type: QueueAtEntrance
+        location: {mapVersion: 3, x: 0.42, y: 0.77}
+        clientRequestId: 6f1c2b9e-3c1d-4e0a-9d6f-3a1b2c3d4e5f
+    Report:
+      type: object
+      additionalProperties: false
+      required: [id, type, location, status, submittedAt, updatedAt, expiresAt]
+      description: >-
+        A community report as every caller sees it: a type, a point and its times, never the reporter (spec
+        US-47 D4, decision 6 of 15 December 2026).
+      properties:
+        id:
+          type: string
+          format: uuid
+        type:
+          $ref: '#/components/schemas/ReportType'
+        location:
+          $ref: '#/components/schemas/Location'
+        status:
+          $ref: '#/components/schemas/ReportStatus'
+        submittedAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+        expiresAt:
+          type: string
+          format: date-time
+          nullable: true
+          description: When it leaves the map (US-49); null for Hazard and WrongInformation, until the team closes them.
     Problem:
       type: object
       description: RFC 9457 problem details.

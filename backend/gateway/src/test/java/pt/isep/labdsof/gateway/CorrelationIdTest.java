@@ -24,9 +24,14 @@ import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 
-/** #148 (plans/local-observability.md §2): one correlation id per request, set at the edge. */
+/**
+ * #148 (plans/local-observability.md §2): one correlation id per request, set at the edge.
+ *
+ * <p>The log format is the one RouteTableTest uses: Spring Boot keeps the first console format of the JVM, so a
+ * different one here would make the result depend on the order of the classes.
+ */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
-    properties = "logging.pattern.console=%X{correlationId} %m%n")
+    properties = "logging.structured.format.console=logstash")
 @ExtendWith(OutputCaptureExtension.class)
 class CorrelationIdTest {
 
@@ -87,7 +92,7 @@ class CorrelationIdTest {
     var response = get(id);
     assertThat(response.body()).isEqualTo(id);
     assertThat(response.headers().allValues("X-Correlation-Id")).containsExactly(id);
-    assertLogged(output, id + " GET " + PATH + " -> 200 in ");
+    assertLogged(output, id, "GET " + PATH + " -> 200 in ");
   }
 
   @Test
@@ -117,15 +122,16 @@ class CorrelationIdTest {
     var response = get("/api/v1/events/e1/help-requests", id);
     assertThat(response.statusCode()).isEqualTo(401);
     assertThat(response.headers().allValues("X-Correlation-Id")).containsExactly(id);
-    assertLogged(output, id + " GET /api/v1/events/e1/help-requests -> 401 in ");
+    assertLogged(output, id, "GET /api/v1/events/e1/help-requests -> 401 in ");
   }
 
   /**
    * The filter logs after the chain returns, and the caller can already have the response by then (the 401 body
    * closes the stream), so the line is awaited for up to 5 s rather than read once.
    */
-  static void assertLogged(CapturedOutput output, String lineStart) throws InterruptedException {
-    var line = Pattern.compile("(?m)^" + Pattern.quote(lineStart));
+  static void assertLogged(CapturedOutput output, String id, String messageStart) throws InterruptedException {
+    var line = Pattern.compile(Pattern.quote("\"message\":\"" + messageStart) + ".*"
+        + Pattern.quote("\"correlationId\":\"" + id + "\""));
     var deadline = System.nanoTime() + 5_000_000_000L;
     while (!line.matcher(output.getOut()).find() && System.nanoTime() < deadline) {
       Thread.sleep(50);

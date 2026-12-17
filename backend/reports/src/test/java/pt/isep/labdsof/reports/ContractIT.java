@@ -102,7 +102,9 @@ class ContractIT extends IntegrationTest {
         "GET /api/v1/events/{eventId}/triage-status",
         "GET /api/v1/events/{eventId}/field-tasks",
         "POST /api/v1/events/{eventId}/field-tasks/{taskId}/accept",
-        "POST /api/v1/events/{eventId}/field-tasks/{taskId}/resolve");
+        "POST /api/v1/events/{eventId}/field-tasks/{taskId}/resolve",
+        "POST /api/v1/events/{eventId}/reports",
+        "GET /api/v1/events/{eventId}/reports");
     assertThat(paths().keySet()).noneMatch(path -> path.contains("/demo/"));
   }
 
@@ -154,5 +156,22 @@ class ContractIT extends IntegrationTest {
     }
     assertThat(schema("consumed/team.changed.schema.json")
         .validate(team.replace("\"Health\"", "\"Theft\""), InputFormat.JSON)).isNotEmpty();
+  }
+
+  @Test
+  @DisplayName("US-47 AC-1 the consumed EventChanged matches its JSON Schema")
+  void consumedEventChanged() {
+    // As Events sends it (EventEvents.payload): Reports reads the status and the version, and ignores the rest
+    var event = """
+        {"messageId":"%s","type":"EventChanged","schemaVersion":1,"occurredAt":"2027-05-08T23:14:05Z",
+         "producer":"events","eventId":"%s","actorUserId":"%s","payload":{"name":"Queima","organiserName":"FAP",
+         "dates":{"start":"2027-05-01","end":"2027-05-08"},"status":"Published","version":2}}"""
+        .formatted(UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID());
+    var schema = schema("consumed/event.changed.schema.json");
+    assertThat(schema.validate(event, InputFormat.JSON)).isEmpty();
+    for (var invalid : List.of(event.replace("Published", "Cancelled"), event.replace("\"version\":2", "\"version\":0"),
+        event.replace(",\"version\":2", ""))) {
+      assertThat(schema.validate(invalid, InputFormat.JSON)).as(invalid).isNotEmpty();
+    }
   }
 }

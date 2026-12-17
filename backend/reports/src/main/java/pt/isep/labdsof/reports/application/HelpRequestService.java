@@ -382,12 +382,6 @@ public class HelpRequestService {
   }
 
   private EventAccess access(UUID eventId, String userId) {
-    var membership = copies.membership(eventId, userId);
-    var teams = membership.map(m -> copies.teams(eventId, m.teamIds())).orElse(List.of());
-    return EventAccess.of(membership.orElse(null), teams)
-        .orElseThrow(() -> {
-          audit.refused(userId, eventId, clock.instant(), Refusal.NOT_A_MEMBER);
-          return new NotFoundException();
-        });
+    return Members.access(copies, audit, clock, eventId, userId);
   }
 }

@@ -1,0 +1,20 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "event.changed.schema.json",
+  "title": "EventChanged, as Reports reads it",
+  "description": "Published by Events (farol.events, routing key event.changed), consumed from reports.events-events. This is what Reports relies on; the producer's own contract (backend/events/contracts/events/event.changed.schema.json) wins where they differ. Reports keeps only the status, to take reports in a published event only (spec US-47 D6). Full state with a version: Reports upserts its copy and ignores a version not newer than the one it has (API outline §7.3). Unknown fields are ignored.",
+  "allOf": [{ "$ref": "../envelope.schema.json" }],
+  "properties": {
+    "type": { "const": "EventChanged" },
+    "eventId": { "type": "string", "format": "uuid" },
+    "payload": {
+      "type": "object",
+      "required": ["status", "version"],
+      "properties": {
+        "status": { "enum": ["Draft", "Published", "Suspended", "Closed"] },
+        "version": { "type": "integer", "minimum": 1 }
+      }
+    }
+  },
+  "required": ["eventId"]
+}

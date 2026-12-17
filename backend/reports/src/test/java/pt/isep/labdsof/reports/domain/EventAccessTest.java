@@ -129,4 +129,49 @@ class EventAccessTest {
     assertThat(admin.has(Permission.HELP_REQUESTS_RESPOND)).isTrue();
     assertThat(admin.respondingTeamIds()).isEmpty();
   }
+
+  static Team reviewers(UUID id, boolean deleted, String... types) {
+    return new Team(id, EVENT, "Security", List.of(new TeamPermission(Permission.REPORTS_REVIEW, Set.of(types))),
+        Set.of(), deleted, 1);
+  }
+
+  @Test
+  @DisplayName("US-47 AC-1 a member reviews the report types of their teams' Reports.Review")
+  void reviewedTypes() {
+    var security = UUID.randomUUID();
+    var logistics = UUID.randomUUID();
+    var teams = List.of(reviewers(security, false, "QueueAtEntrance", "CrowdedArea"),
+        reviewers(logistics, false, "WcProblem", "CrowdedArea", "NotAType"));
+    var access = EventAccess.of(member(Role.RegularUser, Status.Active, security, logistics), teams)
+        .orElseThrow();
+
+    // A code Reports does not know is ignored, not an error: Events owns the list (§6.1)
+    assertThat(access.reviewedTypes()).containsExactlyInAnyOrder(ReportType.QueueAtEntrance,
+        ReportType.CrowdedArea, ReportType.WcProblem);
+  }
+
+  @Test
+  @DisplayName("US-47 AC-1 an EventAdmin reviews every type")
+  void adminReviewsEverything() {
+    var access = EventAccess.of(member(Role.EventAdmin, Status.Active), List.of()).orElseThrow();
+    assertThat(access.reviewedTypes()).containsExactlyInAnyOrder(ReportType.values());
+  }
+
+  @Test
+  @DisplayName("US-47 AC-2 a deleted team, another permission or no type reviews nothing")
+  void reviewsNothing() {
+    var gone = UUID.randomUUID();
+    var empty = UUID.randomUUID();
+    var responders = UUID.randomUUID();
+    // Report types on Reports.Respond (which Events refuses, US-17) are not a review either
+    var teams = List.of(reviewers(gone, true, "Hazard"), reviewers(empty, false),
+        team(CONTROL_ROOM, EVENT, false, Permission.HELP_REQUESTS_TRIAGE, Permission.REPORTS_RESPOND),
+        new Team(responders, EVENT, "Logistics", List.of(new TeamPermission(Permission.REPORTS_RESPOND,
+            Set.of("Hazard"))), Set.of(), false, 1));
+    var access = EventAccess.of(member(Role.RegularUser, Status.Active, gone, empty, CONTROL_ROOM, responders), teams)
+        .orElseThrow();
+    assertThat(access.reviewedTypes()).isEmpty();
+    assertThat(EventAccess.of(member(Role.RegularUser, Status.Active), List.of()).orElseThrow().reviewedTypes())
+        .isEmpty();
+  }
 }
