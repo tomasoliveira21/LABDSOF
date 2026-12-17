@@ -104,7 +104,7 @@ def psql(env_path: str, env: dict[str, str], project: str | None, sql: str) -> t
             "exec", "-T", "-e", f"PGPASSWORD={env['AUTH_USERS_DB_PASSWORD']}", "postgres", "psql", "-h", "postgres",
             "-U", "auth_users", "-d", "auth_users", "-v", "ON_ERROR_STOP=1", "-tAc", sql]
     try:
-        run = subprocess.run(argv, capture_output=True, text=True, timeout=60, check=False)
+        run = subprocess.run(argv, capture_output=True, text=True, encoding="utf-8", timeout=60, check=False)
     except (OSError, subprocess.SubprocessError) as error:
         return False, str(error)[-300:]
     ok = run.returncode == 0
