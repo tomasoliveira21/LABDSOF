@@ -136,4 +136,36 @@ class UserAccountTest {
     assertThat(account.updatedAt()).isEqualTo(account.createdAt());
     assertThat(Duration.between(account.createdAt(), NOW)).isEqualTo(Duration.ofNanos(789));
   }
+
+  @Test
+  @DisplayName("US-03 D8 withTerms keeps the version and sets updatedAt")
+  void withTermsKeepsTheVersionAndSetsUpdatedAt() {
+    var original = new UserAccount(USER, "old@farol.test", true, "Ana", AccountStatus.Active, 7,
+        Instant.parse("2026-01-01T00:00:00Z"), Instant.parse("2026-01-02T00:00:00Z"));
+    var terms = new TermsAcceptance("2026-12-16", Instant.parse("2026-12-16T00:00:00Z"));
+
+    var changed = original.withTerms(terms, NOW);
+
+    assertThat(changed.terms()).isEqualTo(terms);
+    assertThat(changed.version()).isEqualTo(7);
+    assertThat(changed.updatedAt()).isEqualTo(Instant.parse("2026-11-17T10:00:00.123456Z"));
+    assertThat(changed.createdAt()).isEqualTo(original.createdAt());
+    assertThat(changed.email()).isEqualTo("old@farol.test");
+    assertThat(changed.emailVerified()).isTrue();
+    assertThat(changed.displayName()).isEqualTo("Ana");
+    assertThat(changed.status()).isEqualTo(AccountStatus.Active);
+    assertThat(original.terms()).isNull();
+  }
+
+  @Test
+  @DisplayName("US-03 D8 a new e-mail keeps the terms, and provision stores them")
+  void newEmailKeepsTheTermsAndProvisionStoresThem() {
+    var terms = new TermsAcceptance("2026-12-16", Instant.parse("2026-12-16T00:00:00Z"));
+
+    var account = UserAccount.provision(USER, "ana@farol.test", true, "Ana", NOW, terms);
+
+    assertThat(account.terms()).isEqualTo(terms);
+    assertThat(account.withEmail("new@farol.test", true, NOW).terms()).isEqualTo(terms);
+    assertThat(UserAccount.provision(USER, "ana@farol.test", true, "Ana", NOW).terms()).isNull();
+  }
 }

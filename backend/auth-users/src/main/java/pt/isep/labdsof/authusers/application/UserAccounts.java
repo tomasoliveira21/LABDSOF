@@ -3,6 +3,7 @@ package pt.isep.labdsof.authusers.application;
 import java.time.Instant;
 import java.util.Optional;
 import java.util.UUID;
+import pt.isep.labdsof.authusers.domain.TermsAcceptance;
 import pt.isep.labdsof.authusers.domain.UserAccount;
 
 public interface UserAccounts {
@@ -28,4 +29,10 @@ public interface UserAccounts {
    * address up before {@code keep} claims it as verified (D5).
    */
   int releaseVerifiedEmail(String email, UUID keep, Instant at);
+
+  /**
+   * Stores the accepted terms only when the account has none, so they are never overwritten (US-03 D8); the
+   * version of the account is unchanged. True when this call wrote them.
+   */
+  boolean recordTerms(UUID userId, TermsAcceptance terms, Instant updatedAt);
 }

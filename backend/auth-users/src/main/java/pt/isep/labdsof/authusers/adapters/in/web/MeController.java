@@ -1,5 +1,6 @@
 package pt.isep.labdsof.authusers.adapters.in.web;
 
+import java.time.Clock;
 import java.util.List;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -23,14 +24,17 @@ class MeController implements MeApi {
 
   private final MyMembershipService memberships;
 
-  MeController(MeService service, MyMembershipService memberships) {
+  private final Clock clock;
+
+  MeController(MeService service, MyMembershipService memberships, Clock clock) {
     this.service = service;
     this.memberships = memberships;
+    this.clock = clock;
   }
 
   @Override
   public ResponseEntity<Me> getMe() {
-    var identity = TokenIdentity.current();
+    var identity = TokenIdentity.currentWithTerms(clock.instant());
     // Only the user id: never the e-mail or the name (M-10)
     log.info("GET /me by userId={}", identity.userId());
     var mine = service.me(identity);

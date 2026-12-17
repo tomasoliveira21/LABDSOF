@@ -11,6 +11,7 @@ import org.springframework.transaction.annotation.Transactional;
 import pt.isep.labdsof.authusers.domain.AccountStatus;
 import pt.isep.labdsof.authusers.domain.BootstrapAdmin;
 import pt.isep.labdsof.authusers.domain.GlobalRole;
+import pt.isep.labdsof.authusers.domain.TermsAcceptance;
 import pt.isep.labdsof.authusers.domain.UserAccount;
 
 /** {@code GET /me}: the caller's account, created from the token on the first call (spec D5-D7). */
@@ -23,15 +24,17 @@ public class MeService {
   private final Outbox outbox;
   private final Clock clock;
   private final BootstrapAdmin bootstrap;
+  private final AccountAudit audit;
 
   public MeService(UserAccounts accounts, Tombstones tombstones, GlobalRoleGrants grants, Outbox outbox,
-      Clock clock, BootstrapAdmin bootstrap) {
+      Clock clock, BootstrapAdmin bootstrap, AccountAudit audit) {
     this.accounts = accounts;
     this.tombstones = tombstones;
     this.grants = grants;
     this.outbox = outbox;
     this.clock = clock;
     this.bootstrap = bootstrap;
+    this.audit = audit;
   }
 
   @Transactional
@@ -43,17 +46,21 @@ public class MeService {
     }
     var existing = accounts.findById(identity.userId());
     if (existing.isPresent()) {
-      return existing(existing.get(), email, verified);
+      return existing(existing.get(), email, verified, identity);
     }
     if (verified) {
       accounts.releaseVerifiedEmail(email, identity.userId(), now());
     }
-    var account = UserAccount.provision(identity.userId(), email, verified, identity.name(), clock.instant());
+    var account = UserAccount.provision(identity.userId(), email, verified, identity.name(), clock.instant(),
+        identity.terms());
     if (!accounts.insertIfAbsent(account)) {
       // Another first call may have created this subject. An e-mail conflict alone cannot select an account.
       var concurrent = accounts.findById(identity.userId())
           .orElseThrow(() -> new IllegalStateException("Account insert conflicted without a matching subject"));
-      return existing(concurrent, email, verified);
+      return existing(concurrent, email, verified, identity);
+    }
+    if (account.terms() != null) {
+      audit.termsRecorded(account.userId(), account.terms().version(), account.terms().acceptedAt());
     }
     outbox.add(OutgoingEvent.userProfileChanged(UUID.randomUUID(), account, identity.userId().toString()));
     if (!bootstrap.grants(email, identity.emailVerified())) {
@@ -72,14 +79,14 @@ public class MeService {
     return email.strip();
   }
 
-  private MyAccount existing(UserAccount account, String email, boolean verified) {
+  private MyAccount existing(UserAccount account, String email, boolean verified, Identity identity) {
     if (account.status() == AccountStatus.Disabled) {
       throw new AccountDisabledException();
     }
     if (account.status() == AccountStatus.DeletionPending) {
       throw new AccountUnavailableException();
     }
-    var current = refreshEmail(account, email, verified);
+    var current = recordTerms(refreshEmail(account, email, verified), identity.terms());
     var roles = grants.rolesOf(account.userId());
     if (roles.contains(GlobalRole.FarolAdmin) || !bootstrap.grants(email, verified)) {
       return new MyAccount(current, roles);
@@ -105,6 +112,19 @@ public class MeService {
     var current = account.withEmail(email, true, now);
     accounts.updateEmail(current);
     return current;
+  }
+
+  /** The terms are stored once, at the first call that has them, and never overwritten (US-03 D8). */
+  private UserAccount recordTerms(UserAccount account, TermsAcceptance terms) {
+    if (account.terms() != null || terms == null) {
+      return account;
+    }
+    var now = now();
+    if (!accounts.recordTerms(account.userId(), terms, now)) {
+      return account;
+    }
+    audit.termsRecorded(account.userId(), terms.version(), terms.acceptedAt());
+    return account.withTerms(terms, now);
   }
 
   private void grantFarolAdmin(UUID userId, Instant at) {
