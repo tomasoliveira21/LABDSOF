@@ -2,6 +2,22 @@
 
 All notable changes to the repository documentation. Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [Unreleased] · 2026-12-17 · Confirm or reject a report (US-50, #108, Bruno de Abreu Lopes)
+
+**Why:** only a report the responsible team confirms is shown and rewarded (F13), and Badges needs the confirmations before it can count them (US-54). Spec: [`Docs/specs/US-50-confirm-or-reject-report.md`](Docs/specs/US-50-confirm-or-reject-report.md).
+
+### Added
+- Reports: `POST /api/v1/events/{eventId}/reports/{reportId}/confirm` and `…/reject`, for who reviews the report's type and for the EventAdmin. Only a pending report that has not expired can be decided (`409` otherwise); of two reviewers at once the first decision is kept, and the same decision again is `200` and changes nothing. No answer or log line names the reporter or the reviewer.
+- `ReportConfirmed` (`report.confirmed`, `contracts/events/report.confirmed.schema.json`), published through the outbox with the reporter's account, the type, the time and the report's version, without the map point. A rejection publishes nothing. The messages wait in `badges.reports-events` until Badges reads them.
+- Flyway `V10`: the report's `version` and `community_report_change`, which records each decision (who, when, old and new status).
+- `Docs/specs/US-50-confirm-or-reject-report.md`; four checks in `infra/tests/reports_smoke.py`.
+
+### Changed
+- The API outline (§4, a dated note), the security and privacy assessment (§3, audit entries), `local-delivery.md` and `openapi.yaml`.
+
+### Not in it
+- The confirmed reports on the map and the expiry (US-49), unconfirm (US-51), Badges' count (US-54), and the buttons on the backoffice page *Reports*, which the web app builds (what they need is on #108).
+
 ## [Unreleased] · 2026-12-17 · Sign up with the terms (US-03, #86, António Guerra)
 
 **Why:** a new user creates an account and accepts the terms before joining events (US-03), and the assessment (§8.4, §8.6) asks for a record of which terms were accepted and when. Keycloak's own terms step records nothing, so a small Farol extension does. Spec: [`Docs/specs/US-03-sign-up.md`](Docs/specs/US-03-sign-up.md).
