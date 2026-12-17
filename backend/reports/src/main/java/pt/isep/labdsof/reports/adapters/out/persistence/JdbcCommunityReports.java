@@ -20,6 +20,8 @@ import pt.isep.labdsof.reports.domain.ReportType;
 class JdbcCommunityReports implements CommunityReports {
 
   private static final String EVENT_ID = "eventId";
+  private static final String STATUS = "status";
+  private static final String VERSION = "version";
 
   private final JdbcClient jdbc;
 
@@ -45,11 +47,11 @@ class JdbcCommunityReports implements CommunityReports {
         .param("mapVersion", r.location().mapVersion())
         .param("x", r.location().x())
         .param("y", r.location().y())
-        .param("status", r.status().name())
+        .param(STATUS, r.status().name())
         .param("submittedAt", Timestamp.from(r.submittedAt()))
         .param("updatedAt", Timestamp.from(r.updatedAt()))
         .param("expiresAt", r.expiresAt() == null ? null : Timestamp.from(r.expiresAt()))
-        .param("version", r.version())
+        .param(VERSION, r.version())
         .update() == 1;
   }
 
@@ -84,9 +86,9 @@ class JdbcCommunityReports implements CommunityReports {
         """)
         .param("id", decided.id())
         .param(EVENT_ID, decided.eventId())
-        .param("status", decided.status().name())
+        .param(STATUS, decided.status().name())
         .param("updatedAt", at)
-        .param("version", decided.version())
+        .param(VERSION, decided.version())
         .update();
     if (updated != 1) {
       // The row is locked by findReportForUpdate, so this is a caller that skipped it
@@ -135,10 +137,10 @@ class JdbcCommunityReports implements CommunityReports {
         rs.getObject("client_request_id", UUID.class),
         ReportType.valueOf(rs.getString("type")),
         new Location(rs.getInt("map_version"), rs.getDouble("x"), rs.getDouble("y")),
-        ReportStatus.valueOf(rs.getString("status")),
+        ReportStatus.valueOf(rs.getString(STATUS)),
         rs.getTimestamp("submitted_at").toInstant(),
         rs.getTimestamp("updated_at").toInstant(),
         expiresAt == null ? null : expiresAt.toInstant(),
-        rs.getLong("version"));
+        rs.getLong(VERSION));
   }
 }

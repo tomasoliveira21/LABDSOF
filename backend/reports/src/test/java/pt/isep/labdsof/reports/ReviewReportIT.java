@@ -138,16 +138,12 @@ class ReviewReportIT extends IntegrationTest {
     Map<String, Object> confirmed = JsonPath.read(response.body(), "$");
     assertThat(confirmed).containsOnlyKeys("id", "type", "location", "status", "submittedAt", "updatedAt", "expiresAt")
         .containsEntry("status", "Confirmed");
-    for (var same : List.of("id", "type", "location", "submittedAt", "expiresAt")) {
-      assertThat(confirmed.get(same)).as(same).isEqualTo(before.get(same));
-    }
+    // Only the status and its time change
+    assertThat(before).containsEntry("status", "Pending");
+    before.put("status", "Confirmed");
+    before.put("updatedAt", confirmed.get("updatedAt"));
+    assertThat(confirmed).isEqualTo(before);
     assertThat(Instant.parse((String) confirmed.get("updatedAt"))).isAfter(since);
-    // The reporter sees it Confirmed; the reviewers get it once more, to drop it; the map of the others is US-49
-    assertThat(list(rita, null)).containsExactly(confirmed);
-    assertThat(list(chief, since)).containsExactly(confirmed);
-    assertThat(list(chief, null)).isEmpty();
-    assertThat(list(chief, Instant.now().plusSeconds(60))).isEmpty();
-    assertThat(list(rui, since)).isEmpty();
     assertThat(decisions(id)).containsExactly(guard + " Pending Confirmed");
 
     // The broker: one message, in the queue Badges will read (US-54)
@@ -165,6 +161,21 @@ class ReviewReportIT extends IntegrationTest {
     // Once sent, the outbox forgets who reported it, so deleting the report or the account leaves no copy (D6)
     assertThat(jdbc.sql("SELECT body::text FROM outbox WHERE body->'payload'->>'reportId' = :id").param("id", id)
         .query(String.class).single()).doesNotContain(rita).contains("ReportConfirmed");
+  }
+
+  @Test
+  @DisplayName("US-50 AC-1 a confirmed report leaves the reviewers' list and its reporter sees it Confirmed")
+  void confirmedInTheLists() throws Exception {
+    var id = report(rita, "QueueAtEntrance");
+    var since = Instant.now().minusSeconds(1);
+    Map<String, Object> confirmed = JsonPath.read(act(guard, id, "confirm").body(), "$");
+
+    // The reporter sees it Confirmed; the reviewers get it once more, to drop it; the map of the others is US-49
+    assertThat(list(rita, null)).containsExactly(confirmed);
+    assertThat(list(chief, since)).containsExactly(confirmed);
+    assertThat(list(chief, null)).isEmpty();
+    assertThat(list(chief, Instant.now().plusSeconds(60))).isEmpty();
+    assertThat(list(rui, since)).isEmpty();
   }
 
   /** Runs a Reports process with its publisher until the outbox is empty, as production does. */

@@ -317,17 +317,18 @@ class ReportServiceTest {
   @DisplayName("US-50 AC-3 only who reviews the type decides, the EventAdmin every type")
   void whoDecides() {
     var hazard = report("sara", ReportType.Hazard).id();
+    var unknown = UUID.randomUUID();
     var service = service();
 
     // No type at all: 403, the same for a report that does not exist (D2)
     assertThatThrownBy(() -> service.confirm(EVENT, "rita", hazard)).isInstanceOf(ForbiddenException.class);
-    assertThatThrownBy(() -> service.reject(EVENT, "rita", UUID.randomUUID())).isInstanceOf(ForbiddenException.class);
+    assertThatThrownBy(() -> service.reject(EVENT, "rita", unknown)).isInstanceOf(ForbiddenException.class);
     assertThat(refusals).containsExactly(Refusal.MISSING_PERMISSION, Refusal.MISSING_PERMISSION);
     refusals.clear();
     // Reviews other types: 404, even for the reporter's own report; as an unknown one
     assertThatThrownBy(() -> service.confirm(EVENT, "sara", hazard)).isInstanceOf(NotFoundException.class);
     assertThatThrownBy(() -> service.reject(EVENT, "sara", hazard)).isInstanceOf(NotFoundException.class);
-    assertThatThrownBy(() -> service.reject(EVENT, "sara", UUID.randomUUID())).isInstanceOf(NotFoundException.class);
+    assertThatThrownBy(() -> service.reject(EVENT, "sara", unknown)).isInstanceOf(NotFoundException.class);
     assertThat(refusals).containsExactly(Refusal.NOT_VISIBLE, Refusal.NOT_VISIBLE, Refusal.NOT_VISIBLE);
     refusals.clear();
     assertThatThrownBy(() -> service.confirm(EVENT, "stranger", hazard)).isInstanceOf(NotFoundException.class);
