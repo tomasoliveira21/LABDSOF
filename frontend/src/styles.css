@@ -55,10 +55,13 @@ svg { flex: 0 0 auto; vertical-align: middle; }
 .welcome-copy h1 { font-size: clamp(2.75rem, 5.25vw, 5rem); letter-spacing: -.079em; line-height: 1.015; font-weight: 750; }
 .welcome-copy p { color: var(--muted); max-width: 31ch; font-size: clamp(1rem, 1.3vw, 1.2rem); line-height: 1.6; margin: 19px 0 26px; }
 .welcome-copy small { color: var(--subtle); display: block; margin-top: 18px; line-height: 1.5; }
+.welcome-actions { display: flex; flex-wrap: wrap; gap: 12px; }
 .sign-in { background: var(--accent); color: #172133; border: 0; border-radius: 9px; padding: 0 16px; min-height: 51px; display: inline-flex; align-items: center; gap: 13px; font-weight: 750; }
 .sign-in:hover { background: var(--accent-lit); }
 .sign-in svg { transition: transform 160ms ease; }
 .sign-in:hover svg { transform: translateX(3px); }
+.sign-up { background: transparent; color: var(--accent); border: 1px solid var(--accent); border-radius: 9px; padding: 0 16px; min-height: 51px; display: inline-flex; align-items: center; font-weight: 750; }
+.sign-up:hover { background: var(--accent); color: #172133; }
 
 .shell { display: grid; grid-template-columns: 219px minmax(0,1fr); min-height: calc(100dvh - 72px); }
 .rail { position: sticky; top: 0; align-self: start; min-height: calc(100dvh - 72px); padding: 20px 14px 16px; display: flex; flex-direction: column; justify-content: space-between; gap: 28px; border-right: 1px solid var(--stroke-soft); background: var(--rail); }
@@ -333,7 +336,7 @@ svg { flex: 0 0 auto; vertical-align: middle; }
   .welcome-copy h1 { font-size: clamp(2.4rem,10.8vw,3.7rem); }
   .welcome-copy p { margin: 10px 0 14px; line-height: 1.45; }
   .welcome-copy small { margin-top: 8px; font-size: .72rem; }
-  .sign-in { min-height: 45px; }
+  .sign-in, .sign-up { min-height: 45px; }
   .diorama-surface { min-height: 203px; }
   .diorama figcaption { flex-wrap: wrap; padding: 8px; gap: 5px; }
   .landmark-options button { min-height: 43px; }
