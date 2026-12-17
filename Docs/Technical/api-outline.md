@@ -33,6 +33,7 @@
 
 - Login, logout and sign-up happen in Keycloak; Auth & Users has no `/login`, `/logout` or sign-up endpoint ([ADR-006](adr/0006-identity-and-access.md), guide E1).
 - The account is created **just in time**, at the user's first authenticated `GET /me`; Auth & Users then publishes `UserProfileChanged` (§7.4). Never for a deleted `sub` (tombstone, §2): a token issued before the deletion gets `401`.
+- The sign-up form is Keycloak's. Its Farol step puts the two terms claims in the access token (ADR-006, addendum of 17 December 2026); a malformed pair is ignored with a warning and the call goes on.
 - `/me` stands for the account of the token's user. A user's `userId` is the token's `sub`.
 
 ### 1.5 Authorisation
@@ -63,7 +64,7 @@ See [AccountStatus](domain-model.md#accountstatus) and [MembershipStatus](domain
 | Method | Path | Purpose | Requires | Story |
 |---|---|---|---|---|
 | — | _identity provider_ | Sign up, log in and log out happen in Keycloak; the web app sends its token on every call (§1.4). Sign-up asks for the terms on Keycloak's form | — | US-01, US-02, US-03 |
-| `GET` | `/me` | My account: name, e-mail and global roles (`FarolAdmin`), so the web app knows what to show. The first call creates the account (§1.4) | Authenticated | US-01, US-03 |
+| `GET` | `/me` | My account: name, e-mail and global roles (`FarolAdmin`), so the web app knows what to show. The first call creates the account (§1.4); it also stores the version and time of the accepted terms from the token's `farol_terms_version` and `farol_terms_accepted_at` claims, at the first call that carries them, and never changes them after. The response does not show them | Authenticated | US-01, US-03 |
 | `GET` | `/me/memberships` | The events I am a member of, with my role and teams. Event name and status are omitted until the local projection is available | Authenticated | US-01 |
 | `PATCH` | `/me` | Change my display name. The password changes in Keycloak | Authenticated | US-04 |
 | `DELETE` | `/me` | Delete my account; `422` if I am the last EventAdmin of an event or the last `FarolAdmin`. `202` while the deletion is pending (flow below) | Authenticated | US-05 |
