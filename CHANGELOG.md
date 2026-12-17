@@ -10,10 +10,13 @@ All notable changes to the repository documentation. Format based on [Keep a Cha
 - `Docs/Meetings/2026-12-15-sprint-c-planning.md`: the Sprint C split (decision 1) and decisions 2 to 7, agreed by the four members online. Applied here: decision 2 (expiry times), decision 3 (the US-48 limit in `features.md` §7) and decisions 6 and 7 (spec US-47). Decisions 4 (#278) and 5 (ADR-007, #251) are applied with their issues. Decision 3 is recorded with its sources: the number was confirmed on 24 October 2026 (#137) and is still marked *[PROPOSED]* only in issue #106, not in `features.md`.
 - Reports: `POST /api/v1/events/{eventId}/reports` (`{ type, location, clientRequestId }`, saved as `Pending` with `expiresAt` from its type; a retry returns it, other content is `409`) and `GET /api/v1/events/{eventId}/reports?updatedSince=` (the reviewers' pending reports of the types they review, the EventAdmin's of every type, each member's own; polled every 10 s by the backoffice page). No answer or log line names the reporter (decision 6). Flyway `V9` (`community_report`, `event_copy`).
 - Reports keeps each event's status from `EventChanged` (`consumed/event.changed.schema.json`): only a published event takes reports (`422` otherwise).
-- `Docs/specs/US-47-report-a-problem.md`; two checks in `infra/tests/reports_smoke.py`.
+- `Docs/specs/US-47-report-a-problem.md`; three checks in `infra/tests/reports_smoke.py`.
 
 ### Changed
 - `features.md`: §6.1 and §8.4, the expiry times are decided (decision 2) and no longer block US-47; §7, the US-48 limit is per account and event, counting saved reports only (decision 3). `Docs/README.md`: the record in *Meetings*. The security and privacy assessment (AC-3 and finding 15): no one is shown the reporter, EventAdmins included, which replaces its proposal (decision 6). The API outline (§4, a dated note), `local-delivery.md` (one `down -v` for a stack kept from before) and `openapi.yaml`.
+
+### Fixed
+- The gateway's `CorrelationIdTest` failed when `RouteTableTest` ran before it, because Spring Boot keeps the first console log format of the JVM. Both now use the JSON format, so the order of the classes no longer matters. Test only.
 
 ### Not in it
 - The limit (US-48), confirm and reject (US-50), unconfirm (US-51), expiry and the confirmed reports on the map (US-49); the participant's *Report a problem* action and the backoffice *Reports* page, which the web app builds (what they need is on #105).
