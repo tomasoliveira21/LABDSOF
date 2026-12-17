@@ -3,6 +3,7 @@ package pt.isep.labdsof.authusers;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.DisplayName;
@@ -17,6 +18,8 @@ class MigrationIT extends IntegrationTest {
       INSERT INTO user_account (user_id, email, email_verified, display_name, status, version, created_at, updated_at)
       VALUES (:id, 'a@farol.test', false, :name, :status, 1, now(), now())
       """;
+
+  private static final OffsetDateTime ACCEPTED_AT = OffsetDateTime.parse("2026-12-16T10:00:00Z");
 
   @Test
   @DisplayName("191 AC-1 Flyway creates the schema of D3 in the auth_users database")
@@ -109,6 +112,39 @@ class MigrationIT extends IntegrationTest {
         "last_error");
     assertThat(jdbc.sql("SELECT indexdef FROM pg_indexes WHERE indexname = 'outbox_due'")
         .query(String.class).single()).contains("WHERE (published_at IS NULL)");
+  }
+
+  @Test
+  @DisplayName("US-03 AC-1 Flyway adds the terms columns")
+  void flywayAddsTheTermsColumns() {
+    assertThat(jdbc.sql("SELECT success FROM flyway_schema_history WHERE version = '3'")
+        .query(Boolean.class).single()).isTrue();
+    assertThat(columnType("user_account", "terms_version")).isEqualTo("text");
+    assertThat(columnType("user_account", "terms_accepted_at")).isEqualTo("timestamp with time zone");
+    assertThat(jdbc.sql("""
+        SELECT is_nullable FROM information_schema.columns
+        WHERE table_name = 'user_account' AND column_name IN ('terms_version', 'terms_accepted_at')
+        """).query(String.class).list()).containsExactly("YES", "YES");
+  }
+
+  @Test
+  @DisplayName("US-03 D9 the database refuses half a terms record and a version over 32 characters")
+  void refusesHalfATermsRecordAndALongVersion() {
+    insertWithTerms("a".repeat(32), ACCEPTED_AT);
+    assertThatThrownBy(() -> insertWithTerms("2026-12-16", null))
+        .isInstanceOf(DataIntegrityViolationException.class);
+    assertThatThrownBy(() -> insertWithTerms(null, ACCEPTED_AT))
+        .isInstanceOf(DataIntegrityViolationException.class);
+    assertThatThrownBy(() -> insertWithTerms("a".repeat(33), ACCEPTED_AT))
+        .isInstanceOf(DataIntegrityViolationException.class);
+  }
+
+  private void insertWithTerms(String version, OffsetDateTime acceptedAt) {
+    jdbc.sql("""
+        INSERT INTO user_account (user_id, email, email_verified, display_name, status, version, created_at,
+            updated_at, terms_version, terms_accepted_at)
+        VALUES (:id, 'a@farol.test', false, 'Rita', 'Active', 1, now(), now(), :v, :t)
+        """).param("id", UUID.randomUUID()).param("v", version).param("t", acceptedAt).update();
   }
 
   private void insertAccount(UUID id, String name, String status) {

@@ -13,6 +13,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.springframework.beans.factory.annotation.Autowired;
 
 /** {@code GET /api/v1/me} over real HTTP with signed tokens; every test uses its own user id. */
 class MeIT extends IntegrationTest {
@@ -100,6 +101,123 @@ class MeIT extends IntegrationTest {
 
     assertThat(accountRows(user)).isEqualTo(1);
     assertThat(outboxRows(user)).isEqualTo(1);
+  }
+
+  private static final long ACCEPTED_AT = 1797379200L;
+
+  private JWTClaimsSet.Builder withTerms(UUID user) {
+    return JWKS.claims(user.toString()).claim("farol_terms_version", "2026-12-16")
+        .claim("farol_terms_accepted_at", ACCEPTED_AT);
+  }
+
+  private java.util.Map<String, Object> termsRow(UUID user) {
+    return jdbc.sql("SELECT terms_version, terms_accepted_at, version, updated_at FROM user_account "
+        + "WHERE user_id = :id").param("id", user).query().singleRow();
+  }
+
+  @Test
+  @DisplayName("US-03 AC-1 a first GET /api/v1/me with terms stores them")
+  void firstCallWithTermsStoresThem() {
+    var user = UUID.randomUUID();
+
+    var response = me(withTerms(user));
+
+    assertThat(response.statusCode()).isEqualTo(200);
+    assertThat(ApiClient.json(response)).containsOnlyKeys("userId", "email", "displayName", "globalRoles");
+    var row = termsRow(user);
+    assertThat(row.get("terms_version")).isEqualTo("2026-12-16");
+    assertThat(((java.sql.Timestamp) row.get("terms_accepted_at")).toInstant())
+        .isEqualTo(java.time.Instant.parse("2026-12-16T00:00:00Z"));
+    assertThat(outboxRows(user)).isEqualTo(1);
+  }
+
+  @Test
+  @DisplayName("US-03 D8 a later call never changes stored terms")
+  void laterCallNeverChangesStoredTerms() {
+    var user = UUID.randomUUID();
+    me(withTerms(user));
+    var before = termsRow(user);
+
+    var response = me(JWKS.claims(user.toString()).claim("farol_terms_version", "2027-01-01")
+        .claim("farol_terms_accepted_at", ACCEPTED_AT + 86400));
+
+    assertThat(response.statusCode()).isEqualTo(200);
+    assertThat(termsRow(user)).isEqualTo(before);
+    assertThat(me(JWKS.claims(user.toString())).statusCode()).isEqualTo(200);
+    assertThat(termsRow(user)).isEqualTo(before);
+  }
+
+  @Test
+  @DisplayName("US-03 D8 an account without terms stores them at the first call that has them")
+  void accountWithoutTermsStoresThemLater() {
+    var user = UUID.randomUUID();
+    me(JWKS.claims(user.toString()));
+    assertThat(termsRow(user).get("terms_version")).isNull();
+    var versionBefore = termsRow(user).get("version");
+    var updatedBefore = ((java.sql.Timestamp) termsRow(user).get("updated_at")).toInstant();
+
+    me(withTerms(user));
+
+    var row = termsRow(user);
+    assertThat(row.get("terms_version")).isEqualTo("2026-12-16");
+    assertThat(((java.sql.Timestamp) row.get("terms_accepted_at")).toInstant())
+        .isEqualTo(java.time.Instant.parse("2026-12-16T00:00:00Z"));
+    assertThat(((java.sql.Timestamp) row.get("updated_at")).toInstant()).isAfter(updatedBefore);
+    assertThat(row.get("version")).isEqualTo(versionBefore);
+    assertThat(outboxRows(user)).isEqualTo(1);
+  }
+
+  @Test
+  @DisplayName("US-03 D8 concurrent first calls with terms write them once")
+  void concurrentFirstCallsWithTermsWriteThemOnce() throws Exception {
+    var user = UUID.randomUUID();
+    var token = JWKS.sign(withTerms(user).build());
+
+    try (var pool = Executors.newFixedThreadPool(3)) {
+      var calls = List.of(pool.submit(() -> me(token)), pool.submit(() -> me(token)), pool.submit(() -> me(token)));
+      for (var call : calls) {
+        assertThat(call.get().statusCode()).isEqualTo(200);
+      }
+    }
+
+    assertThat(accountRows(user)).isEqualTo(1);
+    assertThat(termsRow(user).get("terms_version")).isEqualTo("2026-12-16");
+    assertThat(outboxRows(user)).isEqualTo(1);
+  }
+
+  @Autowired
+  private pt.isep.labdsof.authusers.application.UserAccounts accounts;
+
+  @Test
+  @DisplayName("US-03 D8 the database writes the terms only once")
+  void databaseWritesTheTermsOnlyOnce() {
+    var user = UUID.randomUUID();
+    me(JWKS.claims(user.toString()));
+    var first = new pt.isep.labdsof.authusers.domain.TermsAcceptance("2026-12-16",
+        java.time.Instant.parse("2026-12-16T00:00:00Z"));
+    var second = new pt.isep.labdsof.authusers.domain.TermsAcceptance("2027-01-01",
+        java.time.Instant.parse("2027-01-01T00:00:00Z"));
+
+    assertThat(accounts.recordTerms(user, first, java.time.Instant.now())).isTrue();
+    assertThat(accounts.recordTerms(user, second, java.time.Instant.now())).isFalse();
+
+    var row = termsRow(user);
+    assertThat(row.get("terms_version")).isEqualTo("2026-12-16");
+    assertThat(((java.sql.Timestamp) row.get("terms_accepted_at")).toInstant()).isEqualTo(first.acceptedAt());
+  }
+
+  @Test
+  @DisplayName("US-03 AC-4 malformed terms claims still create the account without terms")
+  void malformedTermsClaimsStillCreateTheAccount() {
+    var user = UUID.randomUUID();
+
+    var response = me(JWKS.claims(user.toString()).claim("farol_terms_version", "2026-12-16")
+        .claim("farol_terms_accepted_at", "x"));
+
+    assertThat(response.statusCode()).isEqualTo(200);
+    var row = termsRow(user);
+    assertThat(row.get("terms_version")).isNull();
+    assertThat(row.get("terms_accepted_at")).isNull();
   }
 
   @Test

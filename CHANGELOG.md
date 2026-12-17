@@ -2,6 +2,26 @@
 
 All notable changes to the repository documentation. Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [Unreleased] · 2026-12-17 · Sign up with the terms (US-03, #86, António Guerra)
+
+**Why:** a new user creates an account and accepts the terms before joining events (US-03), and the assessment (§8.4, §8.6) asks for a record of which terms were accepted and when. Keycloak's own terms step records nothing, so a small Farol extension does. Spec: [`Docs/specs/US-03-sign-up.md`](Docs/specs/US-03-sign-up.md).
+
+### Added
+- **Sign-up** in Keycloak, in Portuguese: the web app's *Criar conta* button (and the link on Keycloak's login page) opens a form with the e-mail, the name, the password and the terms, and the user returns signed in, to `/join/<event id>` if they came from a join link. No account is created without the ticked box or with an e-mail already used.
+- `infra/keycloak/extension/`: the Keycloak extension `farol-registration-terms`, built in a Maven stage of the Keycloak image and checked by `mvn verify` in CI. It refuses the form without the terms (and, with no version configured, every registration) and writes the user attributes `farol_terms_version` and `farol_terms_accepted_at`.
+- `farol-realm.json`: sign-up on, the `farol registration` flow, the terms version `2026-12-16` set once, two access-token mappers for the attributes, and login events (`LOGIN`, `LOGIN_ERROR`) stored for 30 days with the e-mail and the IP address, as the terms say (Keycloak stores none by default). The terms text and its scrolling box are in the Farol theme. The terms give 1190409@isep.ipp.pt as the contact for personal data, and the Farol team forwards a question about an event's data to that event's organisation.
+- Auth & Users: `V3__terms_acceptance.sql` (`terms_version`, `terms_accepted_at`, both nullable); `GET /me` stores the terms from the two claims when it creates the account, or at the first call that carries them, and never overwrites them. One `INFO` line, `Recorded the accepted terms (US-03)`, with no e-mail or name; a malformed claim is ignored with a `WARN` that never shows its value. The response of `GET /me` and the events do not change.
+- `infra/tests/signup_smoke.py` (13 checks, run in CI after the Auth & Users smoke) drives the real form: the terms, their contact and version shown, no box, a short password, an e-mail already used, a sign-up with an accented name, a forged field ignored, and the account's terms stored.
+- [ADR-006](Docs/Technical/adr/0006-identity-and-access.md): addendum of 17 December 2026, *proposed*, to be accepted in this PR's review.
+
+### Changed
+- `identity_smoke.py`: the check that sign-up is off is replaced by nine checks of the US-03 realm settings, two of them that only login events are stored, for 30 days.
+- `infra/compose.yaml`: Keycloak's error events (failed sign-ups and logins) are logged at debug, so the container log holds no e-mail, name or IP address of a failed attempt (M-10).
+- ADR-006 (Keycloak setup table), the security and privacy assessment (§8.4 record built, §8.6 item 2 for the terms), the domain model, the API outline (`GET /me`), NFR-19's status and [`local-delivery.md`](Docs/Technical/local-delivery.md).
+
+### Notes
+- **A stack whose `keycloak` database predates this change keeps sign-up off**, because Keycloak imports the realm only when it does not exist. Rebuild the Keycloak image and reset with `docker compose -f infra/compose.yaml down -v` (deletes all local data). The demo laptop needs it before the demo.
+
 ## [Unreleased] · 2026-12-15 · Report a problem on the map (US-47, #105, Bruno de Abreu Lopes)
 
 **Why:** the first story of the community reports (F12), with the Sprint C planning meeting of 15 December 2026, whose record this pull request carries: the split of Sprint C, and the decisions the report stories needed.

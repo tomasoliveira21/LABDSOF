@@ -207,8 +207,32 @@ def main(env_path: str) -> int:
     check(bool(admin), "the Keycloak admin from infra/.env can log in")
     status, _, body = request(plain, f"{base}/admin/realms/{REALM}", headers=admin)
     realm = json.loads(body) if status == 200 else {}
-    check(realm.get("registrationAllowed") is False, "sign-up is off (Sprint B)")
+    check(realm.get("registrationAllowed") is True, "US-03 sign-up is on")
+    check(realm.get("registrationFlow") == "farol registration", "US-03 the realm uses the Farol registration flow")
+    flow_url = f"{base}/admin/realms/{REALM}/authentication/flows/{urllib.parse.quote('farol registration')}/executions"
+    status, _, body = request(plain, flow_url, headers=admin)
+    steps = json.loads(body) if status == 200 else []
+    terms = [s for s in steps if s.get("providerId") == "farol-registration-terms"]
+    check(len(terms) == 1 and terms[0].get("requirement") == "REQUIRED",
+          "US-03 the Farol terms step is required in the registration flow")
+    check(not any(s.get("providerId") == "registration-terms-and-conditions" and s.get("requirement") != "DISABLED"
+                  for s in steps), "US-03 Keycloak's own terms step is not enabled")
+    config_id = terms[0].get("authenticationConfig") if terms else None
+    status, _, body = request(plain, f"{base}/admin/realms/{REALM}/authentication/config/{config_id}", headers=admin) \
+        if config_id else (0, {}, "{}")
+    check(status == 200 and json.loads(body).get("config", {}).get("termsVersion") == "2026-12-16",
+          "US-03 the terms version is 2026-12-16")
+    status, _, body = request(plain, f"{base}/admin/realms/{REALM}/users/profile", headers=admin)
+    check(status == 200 and json.loads(body).get("unmanagedAttributePolicy") is None,
+          "US-03 the user profile leaves unmanaged attributes off (users cannot write the terms attributes)")
     check(realm.get("bruteForceProtected") is True, "brute-force detection is on")
+    check(realm.get("eventsEnabled") is True and realm.get("eventsExpiration") == 2592000
+          and sorted(realm.get("enabledEventTypes", [])) == ["LOGIN", "LOGIN_ERROR"],
+          "US-03 only login events are stored, for 30 days, as the terms say (no names of failed sign-ups)")
+    status, _, body = request(plain, f"{base}/admin/realms/{REALM}/events?type=LOGIN&max=1", headers=admin)
+    stored = json.loads(body) if status == 200 else []
+    check(len(stored) == 1 and bool(stored[0].get("ipAddress")),
+          "US-03 the login of step 2 is stored as a login event, with its IP address")
     check("length(10)" in realm.get("passwordPolicy", "") and "notEmail" in realm.get("passwordPolicy", ""),
           "password policy: at least 10 characters, not the e-mail")
     check(realm.get("revokeRefreshToken") is True and realm.get("refreshTokenMaxReuse") == 0,
@@ -221,6 +245,14 @@ def main(env_path: str) -> int:
     check(web.get("publicClient") is True and web.get("directAccessGrantsEnabled") is False
           and web.get("implicitFlowEnabled") is False, "farol-web is public, code flow only")
     check(web.get("redirectUris") == [f"{web_origin}/*"], f"farol-web redirects only to {web_origin}")
+    mappers = {m.get("config", {}).get("claim.name"): m.get("config", {})
+               for m in web.get("protocolMappers", []) if m.get("protocolMapper") == "oidc-usermodel-attribute-mapper"}
+    check(all(mappers.get(claim, {}).get("user.attribute") == claim
+              and mappers[claim].get("access.token.claim") == "true"
+              and mappers[claim].get("id.token.claim") == "false"
+              and mappers[claim].get("userinfo.token.claim") == "false"
+              for claim in ("farol_terms_version", "farol_terms_accepted_at")),
+          "US-03 farol-web puts the terms version and time in the access token only")
 
     bootstrap = env["FAROL_BOOTSTRAP_FAROL_ADMIN_EMAIL"]
     for email, (verified, user_id) in {**SEEDED_USERS, bootstrap: (True, BOOTSTRAP_ID)}.items():

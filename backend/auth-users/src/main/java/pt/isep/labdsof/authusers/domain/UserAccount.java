@@ -7,9 +7,15 @@ import java.util.UUID;
 
 /** A Farol account, created the first time its token reaches {@code GET /me} (ADR-006 decision 6, spec D5). */
 public record UserAccount(UUID userId, String email, boolean emailVerified, String displayName, AccountStatus status,
-    long version, Instant createdAt, Instant updatedAt) {
+    long version, Instant createdAt, Instant updatedAt, TermsAcceptance terms) {
 
   public static final int MAX_DISPLAY_NAME = 100;
+
+  /** An account without recorded terms: one created before sign-up existed, or from a token that carried none. */
+  public UserAccount(UUID userId, String email, boolean emailVerified, String displayName, AccountStatus status,
+      long version, Instant createdAt, Instant updatedAt) {
+    this(userId, email, emailVerified, displayName, status, version, createdAt, updatedAt, null);
+  }
 
   public UserAccount {
     Objects.requireNonNull(userId, "userId");
@@ -21,9 +27,14 @@ public record UserAccount(UUID userId, String email, boolean emailVerified, Stri
   }
 
   public static UserAccount provision(UUID userId, String email, boolean emailVerified, String name, Instant now) {
+    return provision(userId, email, emailVerified, name, now, null);
+  }
+
+  public static UserAccount provision(UUID userId, String email, boolean emailVerified, String name, Instant now,
+      TermsAcceptance terms) {
     var stored = now.truncatedTo(ChronoUnit.MICROS);
     return new UserAccount(userId, email, emailVerified, displayNameFrom(name, email), AccountStatus.Active, 1, stored,
-        stored);
+        stored, terms);
   }
 
   /**
@@ -41,7 +52,13 @@ public record UserAccount(UUID userId, String email, boolean emailVerified, Stri
   /** An e-mail change publishes nothing (UserProfileChanged carries only the display name), so the version stays. */
   public UserAccount withEmail(String newEmail, boolean verified, Instant now) {
     return new UserAccount(userId, newEmail, verified, displayName, status, version, createdAt,
-        now.truncatedTo(ChronoUnit.MICROS));
+        now.truncatedTo(ChronoUnit.MICROS), terms);
+  }
+
+  /** Recording the terms publishes nothing either (D8), so the version stays. */
+  public UserAccount withTerms(TermsAcceptance accepted, Instant now) {
+    return new UserAccount(userId, email, emailVerified, displayName, status, version, createdAt,
+        now.truncatedTo(ChronoUnit.MICROS), accepted);
   }
 
   /**

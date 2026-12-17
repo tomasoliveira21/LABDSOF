@@ -177,6 +177,43 @@ html.login-pf body.farol-login {
     color: var(--farol-accent-hover);
 }
 
+.farol-login #kc-registration-terms-text {
+    max-height: 40vh;
+    margin-bottom: 16px;
+    padding: 12px 14px;
+    overflow-y: auto;
+    border: 1px solid var(--farol-stroke);
+    border-radius: 8px;
+    background: var(--farol-field);
+    color: var(--farol-text);
+    font-size: .875rem;
+    line-height: 1.5;
+    overflow-wrap: anywhere;
+}
+
+.farol-login #kc-registration-terms-text p {
+    margin: 0 0 .75em;
+}
+
+.farol-login #kc-registration-terms-text ul {
+    margin: 0 0 .75em;
+    padding-left: 1.25em;
+    list-style: disc;
+}
+
+.farol-login #kc-registration-terms-text > :last-child {
+    margin-bottom: 0;
+}
+
+.farol-login .pf-v5-c-check {
+    flex-wrap: wrap;
+}
+
+.farol-login .pf-v5-c-check__label {
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
 @media (max-width: 740px) {
     .farol-login #kc-header {
         min-height: 60px;

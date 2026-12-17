@@ -11,7 +11,7 @@ import { useApi } from "./operations/useApi";
 import EventPage from "./session/EventPage";
 import MembershipList, { eventStatuses } from "./session/MembershipList";
 import type { Membership } from "./session/MembershipList";
-import { apiFetch, initializeSession, login, logout, onSessionEnd } from "./session/client";
+import { apiFetch, initializeSession, login, logout, register, onSessionEnd } from "./session/client";
 import type { Account } from "./session/client";
 import { canOpen, eventIdFromPath, isEventPath } from "./session/eventPath";
 import { adminLink, canReturnTo, invitationEventId, navigation, postLoginPath } from "./session/routes";
@@ -21,6 +21,7 @@ import "./session/session.css";
 import "./operations/operations.css";
 
 const redirectKey = "farol-post-login-path";
+const registerError = "Não foi possível abrir o registo. Tenta novamente.";
 const loginError = "Não foi possível iniciar sessão. Tenta novamente.";
 
 export default function App() {
@@ -118,6 +119,14 @@ export default function App() {
     } catch { setError(loginError); }
   }
 
+  async function signUp() {
+    setError("");
+    try {
+      if (canReturnTo(pathname)) sessionStorage.setItem(redirectKey, pathname + search);
+      await register();
+    } catch { setError(registerError); }
+  }
+
   async function signOut() {
     setLeaving(true);
     try {
@@ -162,7 +171,10 @@ export default function App() {
         <p>Vê o mapa, consulta os transportes e pede ajuda à equipa do evento.</p>
         {loading ? <Loading>A verificar a sessão…</Loading> : <>
           <Feedback error={error} />
-          <button className="sign-in" type="button" onClick={() => void signIn()}>Iniciar sessão <Icon name="arrow-right" /></button>
+          <div className="welcome-actions">
+            <button className="sign-in" type="button" onClick={() => void signIn()}>Iniciar sessão <Icon name="arrow-right" /></button>
+            <button className="sign-up" type="button" onClick={() => void signUp()}>Criar conta</button>
+          </div>
         </>}
       </div>
       <VenuePresentation welcome />

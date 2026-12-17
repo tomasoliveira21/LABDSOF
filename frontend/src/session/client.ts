@@ -28,6 +28,10 @@ export function login() {
   return keycloak.login({ redirectUri: callback() });
 }
 
+export function register() {
+  return keycloak.register({ redirectUri: callback() });
+}
+
 export function logout() {
   return keycloak.logout({ redirectUri: new URL("/", window.location.origin).href });
 }

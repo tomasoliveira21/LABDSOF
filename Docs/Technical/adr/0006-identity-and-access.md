@@ -34,8 +34,9 @@
 | Audience | A mapper adds `aud = farol-api` to `farol-web`; every service requires it |
 | Login | Email as username; Portuguese and English pages; generic error on wrong credentials (US-01) |
 | Brute-force detection | On, per account (not per IP: carrier-grade NAT at the venue) |
+| Login events | Only `LOGIN` and `LOGIN_ERROR` are stored in Keycloak's database, for 30 days (`eventsEnabled`, `enabledEventTypes`, `eventsExpiration`), with the e-mail and the IP address, to investigate a brute-force attempt (security and privacy assessment §7); since US-03 (#86). Error events stay out of the container log (M-10) |
 | Password policy | Minimum length 10, not equal to the email |
-| Sign-up | Off in Sprint B (seeded accounts); on in Sprint C for US-03, with the terms accepted on the form |
+| Sign-up | Off in Sprint B (seeded accounts); on since US-03 (#86), with the terms accepted on the form: the `farol registration` flow, whose Farol terms step (`farol-registration-terms`) records the version and time of the terms. Addendum of 17 December 2026 below |
 | Email verification, reset by email | Out of the MVP: no SMTP server. Known limitation |
 | Token lifetimes | Access token 5 min; refresh tokens rotated. Session idle 12 h (a night shift on a control-room laptop); 30 days with *Remember me* (P1 on their own phone) |
 | Database | Its own `keycloak` database on the PostgreSQL server |
@@ -106,6 +107,16 @@ Documentary alignment only: no new decision and no new team vote. [`domain-model
 - **Why:** measured with Keycloak 26.8.2 on 16 November 2026, `start-dev` cannot start on a read-only file system: it rebuilds into `/opt/keycloak/lib/quarkus` at every start, and a tmpfs there hides the files of the image. Every other container runs read-only, with no capabilities and no new privileges (`infra/compose.yaml`), and the assignment (§11) does not allow a security control to be turned off for the demo. The optimized image runs with the same hardening and uses about 610 MB of memory. It is ready about 15 s after a restart. A first start creates the `master` realm and imports `farol`: 40 s on one laptop and about 145 s on a busier one, so the health check allows 180 s before it counts failures. Development, CI and the demo then run the same Keycloak, so the demo configuration is exercised every day.
 - **Cost:** one more image to build (the base layer is cached); the development conveniences of `start-dev` (theme and template caching off) are lost, and no theme work is planned. Going back is two lines in `infra/compose.yaml` (image and command).
 - **Weighed:** `start-dev` without `read_only` (a documented deviation on the identity provider), and both modes behind a switch (the demo mode would run only on demo day). Options and reasons in [`Docs/specs/189-postgres-keycloak-compose.md`](../../specs/189-postgres-keycloak-compose.md).
+
+## Addendum · 17 December 2026 (US-03, #86) · proposed
+
+**Status: proposed**, to be accepted in the review of this pull request, as the addendum of #189 was. Spec: [`Docs/specs/US-03-sign-up.md`](../../specs/US-03-sign-up.md).
+
+- **Decision 2 adds two claims:** the access token of `farol-web` also carries `farol_terms_version` (a string, the version of the terms the user accepted) and `farol_terms_accepted_at` (seconds since the epoch, a number). They describe the account; they are not roles or permissions and change nothing about authorisation, so decision 2 stands. They are in the access token only, not in the ID token or userinfo. Auth & Users reads them at `GET /me` and stores them when it creates the account, or at the first later call that carries them on an account without terms, never overwriting.
+- **Sign-up is on.** `registrationAllowed` is true and the realm's registration flow is `farol registration`: user creation, password and the Farol terms step. Keycloak's own terms step records nothing, and its reCAPTCHA step needs Google, so neither is used. The terms version, `2026-12-16`, is set once in the realm file, as the configuration of the step. The user attributes stay unmanaged, so no form or account API can write them.
+- **The extension:** `farol-registration-terms` is a Keycloak `FormAction` in a Maven module, `infra/keycloak/extension/`, built in a Maven stage of `infra/keycloak/Dockerfile` and copied to `/opt/keycloak/providers/` before `kc.sh build`. It refuses the form without the ticked terms box and, with no version configured, refuses every registration. Keycloak marks the `FormAction` SPI internal (`FormActionSpi.isInternal()` is true in 26.8.2), so the extension is tied to the Keycloak version: `keycloak.version` in `infra/keycloak/extension/pom.xml` and the image digest in `infra/keycloak/Dockerfile` must change together.
+- **Why claims:** Keycloak is where the terms are accepted, and the token is how Auth & Users learns the version and time without calling the Keycloak Admin API. Roles, teams and permissions still live in Auth & Users and Events.
+- **An existing stack:** Keycloak imports the realm only when it does not exist, so a `keycloak` database from before this change keeps sign-up off until the realm is imported again ([local delivery](../local-delivery.md)).
 
 ## Alternatives considered
 

@@ -111,6 +111,28 @@ class LoggingIT extends IntegrationTest {
     assertThat(mine).anyMatch(line -> ("GET /me by userId=" + user).equals(line.get("message")));
   }
 
+  @Test
+  @DisplayName("US-03 AC-4 recording the terms is logged with the correlation id")
+  void recordingTheTermsIsLogged(CapturedOutput output) {
+    var user = UUID.randomUUID();
+    var correlationId = "terms-" + UUID.randomUUID();
+    var token = JWKS.sign(JWKS.claims(user.toString()).claim("farol_terms_version", "2026-12-16")
+        .claim("farol_terms_accepted_at", 1797379200L).build());
+
+    get("/api/v1/me", token, correlationId);
+
+    awaitAccessLine(output, correlationId, 200);
+    var recorded = logLines(output).stream()
+        .filter(line -> correlationId.equals(line.get("correlationId"))
+            && "Recorded the accepted terms (US-03)".equals(line.get("message")))
+        .toList();
+    assertThat(recorded).hasSize(1);
+    assertThat(recorded.get(0)).containsEntry("termsVersion", "2026-12-16")
+        .containsEntry("userId", user.toString()).containsEntry("acceptedAt", "2026-12-16T00:00:00Z");
+    assertThat(recorded.get(0)).doesNotContainKey("email");
+    assertThat(recorded.get(0).toString()).doesNotContain(user + "@farol.test");
+  }
+
   private String awaitedRequest(CapturedOutput output, String method, String path, String token, String body,
       int status) {
     var correlationId = "leak-" + UUID.randomUUID();

@@ -19,11 +19,12 @@ import pt.isep.labdsof.authusers.application.EventCopies.Copy;
 import pt.isep.labdsof.authusers.application.MyMemberships.Status;
 import pt.isep.labdsof.authusers.domain.EventMembership;
 import pt.isep.labdsof.authusers.domain.GlobalRole;
+import pt.isep.labdsof.authusers.domain.TermsAcceptance;
 import pt.isep.labdsof.authusers.domain.UserAccount;
 
 /** Fakes of every port, for the use-case tests. */
 final class InMemoryPorts implements UserAccounts, Tombstones, GlobalRoleGrants, Outbox, EventMemberships,
-    TeamCopies, MemberAudit, MyMemberships, EventCopies {
+    TeamCopies, MemberAudit, AccountAudit, MyMemberships, EventCopies {
 
   /** What a test asserts about a team assignment that was stored (US-18 D8). */
   record Assignment(UUID eventId, UUID userId, UUID teamId, UUID actorUserId, Instant at, boolean added) {}
@@ -63,6 +64,12 @@ final class InMemoryPorts implements UserAccounts, Tombstones, GlobalRoleGrants,
   record Lookup(UUID actorUserId, String emailHash, boolean found, Instant at) {}
   final List<UUID> locked = new ArrayList<>();
   int emailUpdates;
+  /** US-03 D8: every recordTerms attempted, and the terms the audit logged. */
+  int termsWrites;
+  final List<TermsRecord> termsRecords = new ArrayList<>();
+
+  /** A terms record as the audit logs it: the user, the version and the time accepted. */
+  record TermsRecord(UUID userId, String version, Instant acceptedAt) {}
   int insertAttempts;
   /** When set, the next insert loses the race: this account is stored as if another call just committed it. */
   UserAccount concurrentWinner;
@@ -103,6 +110,22 @@ final class InMemoryPorts implements UserAccounts, Tombstones, GlobalRoleGrants,
   public void updateEmail(UserAccount account) {
     emailUpdates++;
     accounts.put(account.userId(), account);
+  }
+
+  @Override
+  public boolean recordTerms(UUID userId, TermsAcceptance terms, Instant updatedAt) {
+    termsWrites++;
+    var account = accounts.get(userId);
+    if (account == null || account.terms() != null) {
+      return false;
+    }
+    accounts.put(userId, account.withTerms(terms, updatedAt));
+    return true;
+  }
+
+  @Override
+  public void termsRecorded(UUID userId, String termsVersion, Instant acceptedAt) {
+    termsRecords.add(new TermsRecord(userId, termsVersion, acceptedAt));
   }
 
   @Override

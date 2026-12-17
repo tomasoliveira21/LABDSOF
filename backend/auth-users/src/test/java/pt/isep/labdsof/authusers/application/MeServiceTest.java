@@ -17,6 +17,7 @@ import pt.isep.labdsof.authusers.application.InMemoryPorts.MutableClock;
 import pt.isep.labdsof.authusers.domain.AccountStatus;
 import pt.isep.labdsof.authusers.domain.BootstrapAdmin;
 import pt.isep.labdsof.authusers.domain.GlobalRole;
+import pt.isep.labdsof.authusers.domain.TermsAcceptance;
 import pt.isep.labdsof.authusers.domain.UserAccount;
 
 class MeServiceTest {
@@ -30,11 +31,17 @@ class MeServiceTest {
   private final MeService service = serviceWithBootstrap("daniel@farol.test");
 
   private MeService serviceWithBootstrap(String setting) {
-    return new MeService(ports, ports, ports, ports, clock, BootstrapAdmin.of(setting));
+    return new MeService(ports, ports, ports, ports, clock, BootstrapAdmin.of(setting), ports);
   }
 
   private static Identity identity(String email, Boolean verified, String name) {
     return new Identity(USER, email, verified, name);
+  }
+
+  private static final TermsAcceptance TERMS = new TermsAcceptance("2026-12-16", Instant.parse("2026-12-16T00:00:00Z"));
+
+  private static Identity identityWithTerms(TermsAcceptance terms) {
+    return new Identity(USER, "ana@farol.test", true, "Ana", terms);
   }
 
   private UserAccount stored(String email, AccountStatus status) {
@@ -369,5 +376,166 @@ class MeServiceTest {
         .isInstanceOf(AccountDisabledException.class);
 
     assertNothingWritten(account);
+  }
+
+  @Test
+  @DisplayName("US-03 AC-1 the first call stores the token's terms and records them once")
+  void firstCallStoresTheTermsAndRecordsThem() {
+    var result = service.me(identityWithTerms(TERMS));
+
+    assertThat(result.account().terms()).isEqualTo(TERMS);
+    assertThat(ports.accounts.get(USER).terms()).isEqualTo(TERMS);
+    assertThat(ports.termsRecords)
+        .containsExactly(new InMemoryPorts.TermsRecord(USER, "2026-12-16", TERMS.acceptedAt()));
+    assertThat(ports.termsWrites).isZero();
+    assertThat(ports.outbox).hasSize(1);
+    assertThat(ports.outbox.get(0).type()).isEqualTo("UserProfileChanged");
+  }
+
+  @Test
+  @DisplayName("US-03 D8 a first call without terms creates the account without them and records nothing")
+  void firstCallWithoutTermsRecordsNothing() {
+    var result = service.me(identityWithTerms(null));
+
+    assertThat(result.account().terms()).isNull();
+    assertThat(ports.accounts.get(USER).terms()).isNull();
+    assertThat(ports.termsRecords).isEmpty();
+    assertThat(ports.termsWrites).isZero();
+  }
+
+  @Test
+  @DisplayName("US-03 D8 an account without terms stores them at the first call that has them")
+  void accountWithoutTermsStoresThemLater() {
+    stored("ana@farol.test", AccountStatus.Active);
+    clock.advance(Duration.ofHours(1).plusNanos(789)); // .123456789 + 789 ns = .123457578, cut to .123457
+
+    var result = service.me(identityWithTerms(TERMS));
+
+    assertThat(result.account().terms()).isEqualTo(TERMS);
+    assertThat(result.account().version()).isEqualTo(1);
+    assertThat(result.account().updatedAt()).isEqualTo(Instant.parse("2026-11-17T11:00:00.123457Z"));
+    assertThat(ports.accounts.get(USER)).isEqualTo(result.account());
+    assertThat(ports.termsRecords).hasSize(1);
+    assertThat(ports.outbox).isEmpty();
+  }
+
+  @Test
+  @DisplayName("US-03 D8 an account with terms never changes them")
+  void accountWithTermsNeverChangesThem() {
+    var account = stored("ana@farol.test", AccountStatus.Active).withTerms(TERMS, START_MICROS);
+    ports.accounts.put(USER, account);
+
+    var result = service.me(identityWithTerms(
+        new TermsAcceptance("2027-01-01", Instant.parse("2027-01-01T00:00:00Z"))));
+
+    assertThat(result.account()).isEqualTo(account);
+    assertThat(ports.accounts.get(USER)).isEqualTo(account);
+    assertThat(ports.termsRecords).isEmpty();
+    assertThat(ports.termsWrites).isZero();
+  }
+
+  @Test
+  @DisplayName("US-03 D8 an account without terms and a call without them stays as it is")
+  void accountWithoutTermsAndCallWithoutThemStays() {
+    var account = stored("ana@farol.test", AccountStatus.Active);
+
+    service.me(identityWithTerms(null));
+
+    assertThat(ports.accounts.get(USER)).isEqualTo(account);
+    assertThat(ports.termsWrites).isZero();
+    assertThat(ports.termsRecords).isEmpty();
+  }
+
+  @Test
+  @DisplayName("US-03 D8 a disabled, pending-deletion or tombstoned account records nothing")
+  void unavailableAccountsRecordNothing() {
+    stored("ana@farol.test", AccountStatus.Disabled);
+    assertThatThrownBy(() -> service.me(identityWithTerms(TERMS))).isInstanceOf(AccountDisabledException.class);
+
+    stored("ana@farol.test", AccountStatus.DeletionPending);
+    assertThatThrownBy(() -> service.me(identityWithTerms(TERMS))).isInstanceOf(AccountUnavailableException.class);
+
+    ports.accounts.clear();
+    ports.tombstones.add(USER);
+    assertThatThrownBy(() -> service.me(identityWithTerms(TERMS))).isInstanceOf(AccountUnavailableException.class);
+
+    assertThat(ports.termsWrites).isZero();
+    assertThat(ports.termsRecords).isEmpty();
+  }
+
+  @Test
+  @DisplayName("US-03 D8 the call that loses the race records the token's terms when the winner's account has none")
+  void losingTheRaceRecordsTheTerms() {
+    var winner = new UserAccount(USER, "ana@farol.test", true, "Winner", AccountStatus.Active, 1,
+        START_MICROS.minusSeconds(1), START_MICROS.minusSeconds(1));
+    ports.concurrentWinner = winner;
+
+    var result = service.me(identityWithTerms(TERMS));
+
+    assertThat(result.account().terms()).isEqualTo(TERMS);
+    assertThat(result.account().displayName()).isEqualTo("Winner");
+    assertThat(ports.accounts.get(USER)).isEqualTo(result.account());
+    assertThat(ports.termsRecords).hasSize(1);
+    assertThat(ports.outbox).isEmpty();
+  }
+
+  @Test
+  @DisplayName("US-03 D8 the call that loses the race to a winner with terms records nothing")
+  void losingTheRaceToAWinnerWithTermsRecordsNothing() {
+    var winner = new UserAccount(USER, "ana@farol.test", true, "Winner", AccountStatus.Active, 1,
+        START_MICROS.minusSeconds(1), START_MICROS.minusSeconds(1), TERMS);
+    ports.concurrentWinner = winner;
+
+    var result = service.me(identityWithTerms(
+        new TermsAcceptance("2027-01-01", Instant.parse("2027-01-01T00:00:00Z"))));
+
+    assertThat(result.account()).isEqualTo(winner);
+    assertThat(ports.termsRecords).isEmpty();
+  }
+
+  @Test
+  @DisplayName("US-03 D8 a lost recordTerms leaves the account as read and records nothing")
+  void lostRecordTermsRecordsNothing() {
+    var account = stored("ana@farol.test", AccountStatus.Active);
+    var racing = new MeService(new UserAccountsThatLoseTerms(ports), ports, ports, ports, clock,
+        BootstrapAdmin.of("daniel@farol.test"), ports);
+
+    var result = racing.me(identityWithTerms(TERMS));
+
+    assertThat(result.account()).isEqualTo(account);
+    assertThat(ports.termsRecords).isEmpty();
+  }
+
+  /** The accounts port when another call wrote the terms between the read and the write. */
+  private record UserAccountsThatLoseTerms(InMemoryPorts delegate) implements UserAccounts {
+    @Override
+    public java.util.Optional<UserAccount> findById(UUID userId) {
+      return delegate.findById(userId);
+    }
+
+    @Override
+    public java.util.Optional<UserAccount> findByEmail(String email) {
+      return delegate.findByEmail(email);
+    }
+
+    @Override
+    public boolean insertIfAbsent(UserAccount account) {
+      return delegate.insertIfAbsent(account);
+    }
+
+    @Override
+    public void updateEmail(UserAccount account) {
+      delegate.updateEmail(account);
+    }
+
+    @Override
+    public int releaseVerifiedEmail(String email, UUID keep, Instant at) {
+      return delegate.releaseVerifiedEmail(email, keep, at);
+    }
+
+    @Override
+    public boolean recordTerms(UUID userId, TermsAcceptance terms, Instant updatedAt) {
+      return false;
+    }
   }
 }
