@@ -37,6 +37,8 @@ class JdbcLocalCopies implements LocalCopies, ProcessedMessages {
 
   private static final Logger log = LoggerFactory.getLogger(JdbcLocalCopies.class);
   private static final String EVENT_ID = "eventId";
+  private static final String EVENT_ID_COLUMN = "event_id";
+  private static final String STATUS = "status";
   private static final String TEAM_ID = "teamId";
   private static final String VERSION = "version";
 
@@ -112,7 +114,7 @@ class JdbcLocalCopies implements LocalCopies, ProcessedMessages {
         .param(EVENT_ID, m.eventId())
         .param("userId", m.userId())
         .param("role", m.role().name())
-        .param("status", m.status().name())
+        .param(STATUS, m.status().name())
         .param("teamIds", m.teamIds().toArray(UUID[]::new))
         .param(VERSION, m.version())
         .update() == 1;
@@ -158,8 +160,8 @@ class JdbcLocalCopies implements LocalCopies, ProcessedMessages {
   @Override
   public Optional<EventState> event(UUID eventId) {
     return jdbc.sql("SELECT * FROM event_copy WHERE event_id = :eventId").param(EVENT_ID, eventId)
-        .query((rs, row) -> new EventState(rs.getObject("event_id", UUID.class),
-            EventState.Status.valueOf(rs.getString("status")), rs.getLong(VERSION)))
+        .query((rs, row) -> new EventState(rs.getObject(EVENT_ID_COLUMN, UUID.class),
+            EventState.Status.valueOf(rs.getString(STATUS)), rs.getLong(VERSION)))
         .optional();
   }
 
@@ -171,17 +173,17 @@ class JdbcLocalCopies implements LocalCopies, ProcessedMessages {
           WHERE event_copy.version < excluded.version
         """)
         .param(EVENT_ID, e.eventId())
-        .param("status", e.status().name())
+        .param(STATUS, e.status().name())
         .param(VERSION, e.version())
         .update() == 1;
   }
 
   private static Membership membership(ResultSet rs, int row) throws SQLException {
     return new Membership(
-        rs.getObject("event_id", UUID.class),
+        rs.getObject(EVENT_ID_COLUMN, UUID.class),
         rs.getString("user_id"),
         Membership.Role.valueOf(rs.getString("role")),
-        Membership.Status.valueOf(rs.getString("status")),
+        Membership.Status.valueOf(rs.getString(STATUS)),
         Set.of((UUID[]) rs.getArray("team_ids").getArray()),
         rs.getLong(VERSION));
   }
@@ -190,7 +192,7 @@ class JdbcLocalCopies implements LocalCopies, ProcessedMessages {
     List<StoredPermission> stored = json.readValue(rs.getString("permissions"), new TypeReference<>() {});
     return new Team(
         rs.getObject("team_id", UUID.class),
-        rs.getObject("event_id", UUID.class),
+        rs.getObject(EVENT_ID_COLUMN, UUID.class),
         rs.getString("name"),
         stored.stream().map(p -> new TeamPermission(Permission.fromWireName(p.permission()),
             Set.copyOf(p.reportTypes()))).toList(),

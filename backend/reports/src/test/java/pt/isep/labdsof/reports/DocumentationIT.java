@@ -176,15 +176,15 @@ class DocumentationIT {
   @Test
   @DisplayName("US-47 AC-1 the record, features and the changelog have the story, and every test its spec names exists")
   void us47SpecNamesRealTests() throws Exception {
-    var record = "Meetings/2026-12-15-sprint-c-planning.md";
+    var minutes = "Meetings/2026-12-15-sprint-c-planning.md";
     assertThat(Files.readString(ROOT.resolve("CHANGELOG.md")))
-        .contains("Report a problem on the map (US-47, #105, Bruno de Abreu Lopes)").contains(record);
-    assertThat(Files.readString(ROOT.resolve("Docs/" + record))).contains("## Applied");
+        .contains("Report a problem on the map (US-47, #105, Bruno de Abreu Lopes)").contains(minutes);
+    assertThat(Files.readString(ROOT.resolve("Docs/" + minutes))).contains("## Applied");
     assertThat(Files.readString(ROOT.resolve("Docs/Product/features.md")))
         .contains("The expiry times above were **decided on 15 December 2026**")
         .contains("~~Report types and expiry times (§6.1): team decision~~ Closed on 15 December 2026")
         .doesNotContain("The expiry times above are still open");
-    assertThat(Files.readString(ROOT.resolve("Docs/README.md"))).contains("](" + record + ")");
+    assertThat(Files.readString(ROOT.resolve("Docs/README.md"))).contains("](" + minutes + ")");
     assertThat(Files.readString(ROOT.resolve("Docs/Technical/api-outline.md")))
         .contains("15 December 2026 (#105, US-47)");
     specNamesRealTests(ROOT.resolve("Docs/specs/US-47-report-a-problem.md"), "US-47", 20, 2);

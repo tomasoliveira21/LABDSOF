@@ -96,10 +96,12 @@ class ReportServiceTest {
 
     assertThat(again.created()).isFalse();
     assertThat(again.report()).isEqualTo(first);
-    assertThatThrownBy(() -> service().submit(EVENT, "rita", client, ReportType.Hazard, POINT))
+    var service = service();
+    var elsewhere = new Location(4, 0.42, 0.77);
+    assertThatThrownBy(() -> service.submit(EVENT, "rita", client, ReportType.Hazard, POINT))
         .isInstanceOf(ClientRequestConflictException.class);
-    assertThatThrownBy(() -> service().submit(EVENT, "rita", client, ReportType.QueueAtEntrance,
-        new Location(4, 0.42, 0.77))).isInstanceOf(ClientRequestConflictException.class);
+    assertThatThrownBy(() -> service.submit(EVENT, "rita", client, ReportType.QueueAtEntrance, elsewhere))
+        .isInstanceOf(ClientRequestConflictException.class);
     // The same clientRequestId from another member is another report
     assertThat(service().submit(EVENT, "rui", client, ReportType.QueueAtEntrance, POINT).created()).isTrue();
     assertThat(ports.reports).hasSize(2);
@@ -131,7 +133,9 @@ class ReportServiceTest {
     // No EventChanged received for the event: refused too
     var unknown = UUID.randomUUID();
     ports.upsertIfNewer(new Membership(unknown, "rita", Role.EventAdmin, Membership.Status.Active, Set.of(), 1));
-    assertThatThrownBy(() -> service().submit(unknown, "rita", UUID.randomUUID(), ReportType.Hazard, POINT))
+    var service = service();
+    var client = UUID.randomUUID();
+    assertThatThrownBy(() -> service.submit(unknown, "rita", client, ReportType.Hazard, POINT))
         .isInstanceOf(EventNotOpenException.class);
   }
 
@@ -139,7 +143,8 @@ class ReportServiceTest {
   @DisplayName("US-47 AC-1 a non-member gets 404, recorded as a refusal")
   void nonMember() {
     assertThatThrownBy(() -> report("stranger", ReportType.Hazard)).isInstanceOf(NotFoundException.class);
-    assertThatThrownBy(() -> service().list(EVENT, "stranger", null)).isInstanceOf(NotFoundException.class);
+    var service = service();
+    assertThatThrownBy(() -> service.list(EVENT, "stranger", null)).isInstanceOf(NotFoundException.class);
     // Not a member of a closed event either: 404 first, so the status is not revealed
     event(EventState.Status.Closed, 5);
     assertThatThrownBy(() -> report("stranger", ReportType.Hazard)).isInstanceOf(NotFoundException.class);

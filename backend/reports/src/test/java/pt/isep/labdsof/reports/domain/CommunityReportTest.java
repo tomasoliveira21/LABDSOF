@@ -6,7 +6,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Arrays;
-import java.util.HashMap;
+import java.util.EnumMap;
 import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.DisplayName;
@@ -50,7 +50,7 @@ class CommunityReportTest {
   @Test
   @DisplayName("US-47 AC-1 the expiry of each type is the table decided on 15 December 2026")
   void expiryTable() {
-    var minutes = new HashMap<ReportType, Long>();
+    var minutes = new EnumMap<ReportType, Long>(ReportType.class);
     Arrays.stream(ReportType.values()).forEach(type -> minutes.put(type,
         type.expiresAt(NOW) == null ? null : Duration.between(NOW, type.expiresAt(NOW)).toMinutes()));
 

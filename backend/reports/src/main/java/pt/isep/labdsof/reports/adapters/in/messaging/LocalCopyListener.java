@@ -31,6 +31,8 @@ import tools.jackson.databind.json.JsonMapper;
 class LocalCopyListener {
 
   private static final Logger log = LoggerFactory.getLogger(LocalCopyListener.class);
+  private static final String EVENT_ID = "eventId";
+  private static final String VERSION = "version";
 
   /** The envelope of API outline §7.1. */
   record Envelope(UUID messageId, String type, Integer schemaVersion, Instant occurredAt, String producer,
@@ -128,15 +130,15 @@ class LocalCopyListener {
 
   private Membership membership(Envelope envelope) {
     var p = payload(envelope, MembershipPayload.class);
-    return new Membership(required(envelope.eventId(), "eventId"), p.userId(), required(p.role(), "role"),
+    return new Membership(required(envelope.eventId(), EVENT_ID), p.userId(), required(p.role(), "role"),
         required(p.status(), "status"), items(p.teamIds(), "teamIds"),
-        required(p.version(), "version"));
+        required(p.version(), VERSION));
   }
 
   private EventState event(Envelope envelope) {
     var p = payload(envelope, EventPayload.class);
-    return new EventState(required(envelope.eventId(), "eventId"), required(p.status(), "status"),
-        required(p.version(), "version"));
+    return new EventState(required(envelope.eventId(), EVENT_ID), required(p.status(), "status"),
+        required(p.version(), VERSION));
   }
 
   private Team team(Envelope envelope) {
@@ -146,9 +148,9 @@ class LocalCopyListener {
             Permission.fromWireName(required(permission.permission(), "permission")),
             permission.reportTypes() == null ? Set.of() : items(permission.reportTypes(), "reportTypes")))
         .toList();
-    return new Team(required(p.teamId(), "teamId"), required(envelope.eventId(), "eventId"), p.name(),
+    return new Team(required(p.teamId(), "teamId"), required(envelope.eventId(), EVENT_ID), p.name(),
         permissions, items(p.handledCategories(), "handledCategories"),
-        required(p.deleted(), "deleted"), required(p.version(), "version"));
+        required(p.deleted(), "deleted"), required(p.version(), VERSION));
   }
 
   private static <T> T required(T value, String name) {
