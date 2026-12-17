@@ -24,8 +24,11 @@ import org.springframework.web.method.HandlerMethod;
 import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerMapping;
 import org.yaml.snakeyaml.Yaml;
 import pt.isep.labdsof.reports.application.HelpRequestService;
+import pt.isep.labdsof.reports.application.ReportService;
+import pt.isep.labdsof.reports.domain.EventState;
 import pt.isep.labdsof.reports.domain.Location;
 import pt.isep.labdsof.reports.domain.Membership;
+import pt.isep.labdsof.reports.domain.ReportType;
 
 /** AC-6: the hand-written contracts match what Reports serves and sends (SDD rule R3, spec D14, D15). */
 class ContractIT extends IntegrationTest {
@@ -34,6 +37,7 @@ class ContractIT extends IntegrationTest {
 
   @Autowired @Qualifier("requestMappingHandlerMapping") RequestMappingHandlerMapping mappings;
   @Autowired HelpRequestService service;
+  @Autowired ReportService reportService;
 
   @SuppressWarnings("unchecked")
   static Map<String, Map<String, Object>> paths() throws Exception {
@@ -104,7 +108,9 @@ class ContractIT extends IntegrationTest {
         "POST /api/v1/events/{eventId}/field-tasks/{taskId}/accept",
         "POST /api/v1/events/{eventId}/field-tasks/{taskId}/resolve",
         "POST /api/v1/events/{eventId}/reports",
-        "GET /api/v1/events/{eventId}/reports");
+        "GET /api/v1/events/{eventId}/reports",
+        "POST /api/v1/events/{eventId}/reports/{reportId}/confirm",
+        "POST /api/v1/events/{eventId}/reports/{reportId}/reject");
     assertThat(paths().keySet()).noneMatch(path -> path.contains("/demo/"));
   }
 
@@ -130,6 +136,29 @@ class ContractIT extends IntegrationTest {
     var leaking = body.replace("\"payload\": {", "\"payload\": {\"description\": \"Friend fainted\", ");
     assertThat(leaking).isNotEqualTo(body);
     assertThat(schema.validate(leaking, InputFormat.JSON)).isNotEmpty();
+  }
+
+  @Test
+  @DisplayName("US-50 AC-1 the ReportConfirmed the outbox sends matches its JSON Schema")
+  void reportConfirmed() {
+    var event = UUID.randomUUID();
+    copies.upsertIfNewer(new EventState(event, EventState.Status.Published, 1));
+    member(event, "ana", Membership.Role.EventAdmin);
+    var report = reportService.submit(event, "ana", UUID.randomUUID(), ReportType.Hazard, new Location(3, 0.4, 0.7))
+        .report();
+    reportService.confirm(event, "ana", report.id());
+    var body = jdbc.sql("SELECT body::text FROM outbox WHERE body->'payload'->>'reportId' = :id")
+        .param("id", report.id().toString()).query(String.class).single();
+
+    var schema = schema("report.confirmed.schema.json");
+    assertThat(schema.validate(body, InputFormat.JSON)).isEmpty();
+    // The map point stays in Reports (M-8), and Badges needs every field of §7.4
+    for (var invalid : List.of(body.replace("\"payload\": {", "\"payload\": {\"location\": {\"x\": 0.4}, "),
+        body.replace("\"reporterUserId\"", "\"reporter\""), body.replace("\"confirmed\": true", "\"confirmed\": false"),
+        body.replace("\"version\": 2", "\"version\": 0"), body.replace("\"Hazard\"", "\"Litter\""))) {
+      assertThat(invalid).isNotEqualTo(body);
+      assertThat(schema.validate(invalid, InputFormat.JSON)).as(invalid).isNotEmpty();
+    }
   }
 
   @Test

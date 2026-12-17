@@ -1,0 +1,26 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "report.confirmed.schema.json",
+  "title": "ReportConfirmed",
+  "description": "Published by Reports to farol.reports with routing key report.confirmed, through the outbox (ADR-004), when a reviewer confirms a report (US-50); consumed by Badges from badges.reports-events (US-54, US-55). Full state with a version (API outline §7.3, §7.4): upsert one row per reportId and ignore a version not newer than the one kept. reporterUserId is the account whose badges the report counts for: it is personal data, never shown to anyone (decision 6 of 15 December 2026) and never logged. No map point (assessment M-8). actorUserId is the reviewer. AMQP properties: message_id = messageId, type = ReportConfirmed, persistent.",
+  "allOf": [{ "$ref": "envelope.schema.json" }],
+  "properties": {
+    "type": { "const": "ReportConfirmed" },
+    "schemaVersion": { "const": 1 },
+    "producer": { "const": "reports" },
+    "eventId": { "type": "string", "format": "uuid" },
+    "payload": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["reportId", "reporterUserId", "type", "confirmed", "confirmedAt", "version"],
+      "properties": {
+        "reportId": { "type": "string", "format": "uuid" },
+        "reporterUserId": { "type": "string", "description": "The reporter's sub. Empty once the reporter deleted the account (API outline §7.4, US-05; not built yet): Badges ignores the report" },
+        "type": { "enum": ["QueueAtEntrance", "CrowdedArea", "WcProblem", "NoWater", "Hazard", "TransportProblem", "WrongInformation"] },
+        "confirmed": { "const": true },
+        "confirmedAt": { "type": "string", "format": "date-time" },
+        "version": { "type": "integer", "minimum": 1, "description": "The report's version: 1 when it was made, one more at each change" }
+      }
+    }
+  }
+}
