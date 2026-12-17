@@ -222,6 +222,9 @@ def main(env_path: str) -> int:
         if config_id else (0, {}, "{}")
     check(status == 200 and json.loads(body).get("config", {}).get("termsVersion") == "2026-12-16",
           "US-03 the terms version is 2026-12-16")
+    status, _, body = request(plain, f"{base}/admin/realms/{REALM}/users/profile", headers=admin)
+    check(status == 200 and json.loads(body).get("unmanagedAttributePolicy") is None,
+          "US-03 the user profile leaves unmanaged attributes off (users cannot write the terms attributes)")
     check(realm.get("bruteForceProtected") is True, "brute-force detection is on")
     check("length(10)" in realm.get("passwordPolicy", "") and "notEmail" in realm.get("passwordPolicy", ""),
           "password policy: at least 10 characters, not the e-mail")

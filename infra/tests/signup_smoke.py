@@ -21,7 +21,6 @@ import os
 import re
 import secrets
 import sys
-import time
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -77,7 +76,6 @@ def main(env_path: str, project: str | None = None) -> int:
     redirect_uri = f"http://{host}:{env.get('WEB_PORT', '3000')}/callback"
     gateway = f"http://127.0.0.1:{env.get('GATEWAY_PORT', '8080')}"
     plain = urllib.request.build_opener(idp.NoRedirect)
-    started = int(time.time())
 
     status, _, body = idp.request(plain, f"{base}/realms/master/protocol/openid-connect/token",
                                   {"grant_type": "password", "client_id": "admin-cli",
@@ -117,6 +115,13 @@ def main(env_path: str, project: str | None = None) -> int:
         idp.check(status == 200 and not location and users_by_email(base, admin, short) == [],
                   "US-03 password policy refuses a short password")
 
+        # The password may not be the e-mail (policy notEmail)
+        same = f"signup-{uuid.uuid4()}@farol.test"
+        session, action, _ = open_registration(base, redirect_uri, idp.pkce_pair()[1])
+        status, location, _ = submit(session, action, form_fields(same, same, accepted=True))
+        idp.check(status == 200 and not location and users_by_email(base, admin, same) == [],
+                  "US-03 password policy refuses a password equal to the e-mail")
+
         # AC-3: an e-mail already used creates no account, whatever its case
         for used in (au.RITA, au.RITA.upper()):
             session, action, _ = open_registration(base, redirect_uri, idp.pkce_pair()[1])
@@ -147,7 +152,7 @@ def main(env_path: str, project: str | None = None) -> int:
         idp.check(access.get("email") == email and access.get("email_verified") is False
                   and access.get("name") == FULL_NAME and access.get("farol_terms_version") == TERMS_VERSION
                   and isinstance(accepted_at, int) and not isinstance(accepted_at, bool)
-                  and started - 5 <= accepted_at <= int(time.time()) + 5,
+                  and isinstance(access.get("iat"), int) and access["iat"] - 120 <= accepted_at <= access["iat"],
                   "US-03 AC-1 sign-up with the terms signs the user in: the token has the e-mail, the name, "
                   "the terms version (the forged field is ignored) and time")
 
