@@ -18,8 +18,8 @@ public interface CommunityReports {
 
   /**
    * What one member may see of the event's reports, in order of arrival (submittedAt, then id) (spec US-47 D3, D5):
-   * their own, whatever their status; the reports of the {@code types} they review while Pending, and, when
-   * {@code since} is not null, also those updated after it, whatever their status.
+   * their own, whatever their status; the reports of the {@code types} they review while Pending and not past their
+   * expiry at {@code now}, and, when {@code since} is not null, also those that left Pending and changed after it.
    */
-  List<CommunityReport> visible(UUID eventId, String userId, Set<ReportType> types, Instant since);
+  List<CommunityReport> visible(UUID eventId, String userId, Set<ReportType> types, Instant since, Instant now);
 }

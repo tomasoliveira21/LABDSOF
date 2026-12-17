@@ -309,10 +309,12 @@ class InMemoryPorts implements HelpRequests, FieldTasks, LocalCopies, Outbox, Pr
   }
 
   @Override
-  public List<CommunityReport> visible(UUID eventId, String userId, Set<ReportType> types, Instant since) {
+  public List<CommunityReport> visible(UUID eventId, String userId, Set<ReportType> types, Instant since,
+      Instant now) {
     return reports.stream().filter(r -> r.eventId().equals(eventId))
         .filter(r -> r.reporterId().equals(userId) || types.contains(r.type())
-            && (r.status() == ReportStatus.Pending || since != null && r.updatedAt().isAfter(since)))
+            && (r.status() == ReportStatus.Pending ? r.expiresAt() == null || r.expiresAt().isAfter(now)
+                : since != null && r.updatedAt().isAfter(since)))
         .sorted(Comparator.comparing(CommunityReport::submittedAt).thenComparing(r -> r.id().toString())).toList();
   }
 }

@@ -66,18 +66,22 @@ class JdbcCommunityReports implements CommunityReports {
   }
 
   @Override
-  public List<CommunityReport> visible(UUID eventId, String userId, Set<ReportType> types, Instant since) {
+  public List<CommunityReport> visible(UUID eventId, String userId, Set<ReportType> types, Instant since,
+      Instant now) {
     return jdbc.sql("""
         SELECT * FROM community_report
         WHERE event_id = :eventId
           AND (reporter_id = :userId
-               OR (type = ANY (:types) AND (status = 'Pending' OR updated_at > CAST(:since AS timestamptz))))
+               OR (type = ANY (:types)
+                   AND ((status = 'Pending' AND (expires_at IS NULL OR expires_at > :now))
+                        OR (status <> 'Pending' AND updated_at > CAST(:since AS timestamptz)))))
         ORDER BY submitted_at, id
         """)
         .param(EVENT_ID, eventId)
         .param("userId", userId)
         .param("types", types.stream().map(Enum::name).toArray(String[]::new))
         .param("since", since == null ? null : Timestamp.from(since))
+        .param("now", Timestamp.from(now))
         .query(JdbcCommunityReports::map)
         .list();
   }

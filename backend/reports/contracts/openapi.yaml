@@ -619,11 +619,12 @@ paths:
       summary: Live list of the reports the caller may see (US-47)
       description: >-
         Any active member (spec US-47 D3). A member with Reports.Review for a type, through a team that is not
-        deleted, and the EventAdmin (every type) get the Pending reports of the types they review; every member
+        deleted, and the EventAdmin (every type) get the Pending reports of the types they review, until their
+        expiresAt; every member
         gets their own reports, whatever their status; nothing else. A member who may see nothing gets an empty
         list. Every answer is that whole list, as the caller's teams and membership are now; with updatedSince,
-        it also has the reviewed reports changed after it, whatever their status, so one that left Pending (US-50)
-        is sent once more (spec US-47 D5). Replace the page's rows with each answer and drop those that are not
+        it also has the reviewed reports that left Pending (US-50) and changed after it, so each is sent once
+        more (spec US-47 D5). Replace the page's rows with each answer and drop those that are not
         Pending. In order of arrival. serverTime is 5 s before the server's time, to send as updatedSince next
         time. The backoffice page polls every 10 s (decision 7 of 15 December 2026). No item names the reporter
         (D4). The confirmed reports on everyone's map are US-49.
@@ -632,7 +633,7 @@ paths:
         - $ref: '#/components/parameters/UpdatedSince'
       responses:
         '200':
-          description: The reports changed since updatedSince, and the serverTime to send next time.
+          description: The whole list the caller may see now, and the serverTime to send next time.
           content:
             application/json:
               schema:

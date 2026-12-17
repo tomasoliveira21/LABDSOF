@@ -218,4 +218,22 @@ class ReportServiceTest {
     ports.upsertIfNewer(new Membership(EVENT, "tom", Role.RegularUser, Membership.Status.Active, Set.of(SECURITY), 2));
     assertThat(service().list(EVENT, "tom", NOW.plusSeconds(5)).items()).containsExactly(fresh);
   }
+
+  @Test
+  @DisplayName("US-47 AC-1 a pending report past its expiry leaves the reviewers' list, the reporter keeps it")
+  void expired() {
+    var queue = report("rita", ReportType.QueueAtEntrance);
+    var hazard = report("rita", ReportType.Hazard);
+
+    clock = Clock.fixed(queue.expiresAt().minusMillis(1), ZoneOffset.UTC);
+    assertThat(service().list(EVENT, "sara", null).items()).containsExactly(queue);
+
+    clock = Clock.fixed(queue.expiresAt(), ZoneOffset.UTC);
+    assertThat(service().list(EVENT, "sara", null).items()).isEmpty();
+    // A page that last polled before the report was made does not get it either
+    assertThat(service().list(EVENT, "sara", NOW.minusSeconds(60)).items()).isEmpty();
+    // A type without expiry stays until the team closes it
+    assertThat(service().list(EVENT, "admin", null).items()).containsExactly(hazard);
+    assertThat(service().list(EVENT, "rita", null).items()).containsExactlyInAnyOrder(queue, hazard);
+  }
 }

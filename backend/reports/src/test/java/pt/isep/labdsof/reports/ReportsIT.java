@@ -174,7 +174,7 @@ class ReportsIT extends IntegrationTest {
     String id = JsonPath.read(report(rita, "CrowdedArea").body(), "$.id");
     var next = get(reports(event) + "?updatedSince=" + serverTime, JWKS.valid(guard));
     assertThat(JsonPath.<List<String>>read(next.body(), "$.items[*].id")).containsExactly(id);
-    // Every answer is the whole list: a pending report is still there after its time, so the page replaces its rows
+    // Every answer is the whole list: a pending report not changed since is still there, so the page replaces its rows
     var later = Instant.now().plusSeconds(60);
     assertThat(JsonPath.<List<String>>read(get(reports(event) + "?updatedSince=" + later, JWKS.valid(guard)).body(),
         "$.items[*].id")).containsExactly(id);
@@ -187,6 +187,24 @@ class ReportsIT extends IntegrationTest {
         2));
     assertThat(JsonPath.<List<String>>read(get(reports(event) + "?updatedSince=" + since, JWKS.valid(newcomer)).body(),
         "$.items[*].id")).containsExactly(id);
+  }
+
+  @Test
+  @DisplayName("US-47 AC-1 a reviewer no longer gets a pending report past its expiry, the reporter does")
+  void expired() throws Exception {
+    String id = JsonPath.read(report(rita, "CrowdedArea").body(), "$.id");
+    String hazard = JsonPath.read(report(rita, "Hazard").body(), "$.id");
+    assertThat(ids(guard)).containsExactly(id);
+
+    jdbc.sql("UPDATE community_report SET expires_at = now() - interval '1 minute' WHERE id = :id")
+        .param("id", UUID.fromString(id)).update();
+
+    assertThat(ids(guard)).isEmpty();
+    var since = Instant.now().minusSeconds(3600);
+    assertThat(JsonPath.<List<String>>read(get(reports(event) + "?updatedSince=" + since, JWKS.valid(guard)).body(),
+        "$.items[*].id")).isEmpty();
+    assertThat(ids(admin)).containsExactly(hazard);
+    assertThat(ids(rita)).containsExactly(id, hazard);
   }
 
   @Test
