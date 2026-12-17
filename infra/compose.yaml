@@ -339,6 +339,9 @@ services:
       KC_BOOTSTRAP_ADMIN_USERNAME: ${KEYCLOAK_ADMIN_USER:?set KEYCLOAK_ADMIN_USER in infra/.env}
       KC_BOOTSTRAP_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD:?set KEYCLOAK_ADMIN_PASSWORD in infra/.env}
       JAVA_OPTS_KC_HEAP: "-XX:MaxRAMPercentage=70.0"
+      # Keycloak's own log line for a failed event (REGISTER_ERROR, LOGIN_ERROR) carries the e-mail, the name and the IP address
+      # of whoever failed; at debug they stay out of the container log (M-10, US-03). Brute-force detection does not read the log.
+      KC_SPI_EVENTS_LISTENER__JBOSS_LOGGING__ERROR_LEVEL: debug
       # Placeholders of infra/keycloak/farol-realm.json, filled at import (security assessment, finding 8)
       FAROL_WEB_ORIGIN: http://${PUBLIC_HOST:-localhost}:${WEB_PORT:-3000}
       FAROL_AUTH_USERS_CLIENT_SECRET: ${FAROL_AUTH_USERS_CLIENT_SECRET:?set FAROL_AUTH_USERS_CLIENT_SECRET in infra/.env}

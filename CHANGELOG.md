@@ -11,11 +11,12 @@ All notable changes to the repository documentation. Format based on [Keep a Cha
 - `infra/keycloak/extension/`: the Keycloak extension `farol-registration-terms`, built in a Maven stage of the Keycloak image and checked by `mvn verify` in CI. It refuses the form without the terms (and, with no version configured, every registration) and writes the user attributes `farol_terms_version` and `farol_terms_accepted_at`.
 - `farol-realm.json`: sign-up on, the `farol registration` flow, the terms version `2026-12-16` set once, and two access-token mappers for the attributes. The terms text and its scrolling box are in the Farol theme. Open for the owner in review: the contact for personal-data questions.
 - Auth & Users: `V3__terms_acceptance.sql` (`terms_version`, `terms_accepted_at`, both nullable); `GET /me` stores the terms from the two claims when it creates the account, or at the first call that carries them, and never overwrites them. One `INFO` line, `Recorded the accepted terms (US-03)`, with no e-mail or name; a malformed claim is ignored with a `WARN` that never shows its value. The response of `GET /me` and the events do not change.
-- `infra/tests/signup_smoke.py` (11 checks, run in CI after the Auth & Users smoke) drives the real form: the terms and version shown, no box, a short password, an e-mail already used, a sign-up with an accented name, a forged field ignored, and the account's terms stored.
+- `infra/tests/signup_smoke.py` (12 checks, run in CI after the Auth & Users smoke) drives the real form: the terms and version shown, no box, a short password, an e-mail already used, a sign-up with an accented name, a forged field ignored, and the account's terms stored.
 - [ADR-006](Docs/Technical/adr/0006-identity-and-access.md): addendum of 17 December 2026, *proposed*, to be accepted in this PR's review.
 
 ### Changed
-- `identity_smoke.py`: the check that sign-up is off is replaced by six checks of the US-03 realm settings.
+- `identity_smoke.py`: the check that sign-up is off is replaced by seven checks of the US-03 realm settings.
+- `infra/compose.yaml`: Keycloak's error events (failed sign-ups and logins) are logged at debug, so the container log holds no e-mail, name or IP address of a failed attempt (M-10).
 - ADR-006 (Keycloak setup table), the security and privacy assessment (§8.4 record built, §8.6 item 2 for the terms), the domain model, the API outline (`GET /me`), NFR-19's status and [`local-delivery.md`](Docs/Technical/local-delivery.md).
 
 ### Notes
