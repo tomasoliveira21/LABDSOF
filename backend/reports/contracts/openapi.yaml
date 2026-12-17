@@ -1029,7 +1029,7 @@ components:
       enum: [QueueAtEntrance, CrowdedArea, WcProblem, NoWater, Hazard, TransportProblem, WrongInformation]
     ReportStatus:
       type: string
-      description: The domain model's ReportStatus. Served so far: Pending (US-47), Confirmed and Rejected (US-50).
+      description: The domain model's ReportStatus. Pending (US-47), Confirmed and Rejected (US-50) are the ones served so far.
       enum: [Pending, Confirmed, Rejected, Expired, Resolved, Unconfirmed]
     SubmitReport:
       type: object
