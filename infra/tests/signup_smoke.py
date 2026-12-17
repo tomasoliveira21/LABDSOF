@@ -1,10 +1,11 @@
 """Smoke test of the sign-up (US-03): run against a stack started with `docker compose up --wait`.
 
 Drives Keycloak's real registration form, as the web app's Criar conta button opens it: the page shows the terms
-of version 2026-12-16 and the box; without the box, with a short password or with an e-mail already used (any
-case) no account is created and the page says why in Portuguese; with the box, and a forged `farol_terms_version`
-field that must be ignored, the user is signed in, the access token carries the terms version and time, and the
-first GET /api/v1/me creates the Farol account with the terms, the accented name unchanged, which psql reads back.
+of version 2026-12-16, with the contact for personal data, and the box; without the box, with a short password or
+with an e-mail already used (any case) no account is created and the page says why in Portuguese; with the box,
+and a forged `farol_terms_version` field that must be ignored, the user is signed in, the access token carries the
+terms version and time, and the first GET /api/v1/me creates the Farol account with the terms, the accented name
+unchanged, which psql reads back.
 The Keycloak user the smoke creates is deleted at the end through the Admin API.
 
 Standard library only; reuses the helpers of identity_smoke.py and auth_users_smoke.py. Values come from the
@@ -31,6 +32,8 @@ import auth_users_smoke as au  # noqa: E402 - path set above (python -I leaves t
 import identity_smoke as idp  # noqa: E402
 
 TERMS_VERSION = "2026-12-16"
+CONTACT = "1190409@isep.ipp.pt"  # the contact for personal data in the terms (D13)
+FORWARDED = "a equipa encaminha o pedido para a organização desse evento"
 NOT_ACCEPTED = "Para criar a conta tens de aceitar os termos."
 EMAIL_TAKEN = "Já existe uma conta com este e-mail."
 FIRST_NAME = "Inês"
@@ -96,6 +99,8 @@ def main(env_path: str, project: str | None = None) -> int:
         idp.check(action is not None and 'id="kc-registration-terms-text"' in page and TERMS_VERSION in page
                   and 'name="termsAccepted"' in page,
                   f"US-03 the registration page shows the terms, version {TERMS_VERSION} and the box")
+        idp.check(CONTACT in page and FORWARDED in page,
+                  f"US-03 the terms give {CONTACT} for personal data, forwarded to the event's organisation (D13)")
         if action is None:
             print("::error::Keycloak did not offer the registration form")
             return 1
