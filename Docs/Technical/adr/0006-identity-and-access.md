@@ -34,6 +34,7 @@
 | Audience | A mapper adds `aud = farol-api` to `farol-web`; every service requires it |
 | Login | Email as username; Portuguese and English pages; generic error on wrong credentials (US-01) |
 | Brute-force detection | On, per account (not per IP: carrier-grade NAT at the venue) |
+| Login events | Only `LOGIN` and `LOGIN_ERROR` are stored in Keycloak's database, for 30 days (`eventsEnabled`, `enabledEventTypes`, `eventsExpiration`), with the e-mail and the IP address, to investigate a brute-force attempt (security and privacy assessment §7); since US-03 (#86). Error events stay out of the container log (M-10) |
 | Password policy | Minimum length 10, not equal to the email |
 | Sign-up | Off in Sprint B (seeded accounts); on since US-03 (#86), with the terms accepted on the form: the `farol registration` flow, whose Farol terms step (`farol-registration-terms`) records the version and time of the terms. Addendum of 17 December 2026 below |
 | Email verification, reset by email | Out of the MVP: no SMTP server. Known limitation |

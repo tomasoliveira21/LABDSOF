@@ -226,6 +226,13 @@ def main(env_path: str) -> int:
     check(status == 200 and json.loads(body).get("unmanagedAttributePolicy") is None,
           "US-03 the user profile leaves unmanaged attributes off (users cannot write the terms attributes)")
     check(realm.get("bruteForceProtected") is True, "brute-force detection is on")
+    check(realm.get("eventsEnabled") is True and realm.get("eventsExpiration") == 2592000
+          and sorted(realm.get("enabledEventTypes", [])) == ["LOGIN", "LOGIN_ERROR"],
+          "US-03 only login events are stored, for 30 days, as the terms say (no names of failed sign-ups)")
+    status, _, body = request(plain, f"{base}/admin/realms/{REALM}/events?type=LOGIN&max=1", headers=admin)
+    stored = json.loads(body) if status == 200 else []
+    check(len(stored) == 1 and bool(stored[0].get("ipAddress")),
+          "US-03 the login of step 2 is stored as a login event, with its IP address")
     check("length(10)" in realm.get("passwordPolicy", "") and "notEmail" in realm.get("passwordPolicy", ""),
           "password policy: at least 10 characters, not the e-mail")
     check(realm.get("revokeRefreshToken") is True and realm.get("refreshTokenMaxReuse") == 0,

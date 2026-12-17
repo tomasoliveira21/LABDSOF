@@ -185,7 +185,7 @@ Assignment §6.4 asks for retention and deletion, and the privacy notice (§8) m
 | Community report | On the map until it expires (20–60 min, features §6.1); in Reports until the event closes, plus 30 days | Deleted from Reports. Badges keeps report id, type and reporter until the account is deleted | The all-time *Report history* badge needs the count across years |
 | Check-in | In Events until the event closes, plus 30 days | Deleted; the attendance count stays in Badges | Same as above |
 | Account, memberships, team assignments, badges, consent records | While the account exists | Deleted when the user deletes it (US-05) | The user's own history of events and badges |
-| Keycloak login and admin events | **30 days** (realm setting) | Expire | Enough to investigate a brute-force attempt during an 8-night festival |
+| Keycloak login and admin events | **30 days** (realm setting `eventsExpiration`; since US-03 only `LOGIN` and `LOGIN_ERROR` are stored, with the e-mail and the IP address; sign-up and admin events are not stored) | Expire | Enough to investigate a brute-force attempt during an 8-night festival |
 | Container logs | Rotated at **10 MiB × 2 files** per container (Docker) | Overwritten | Enough to follow one correlation id through a demo; there is no separate log store |
 | Sanitised log exports | At most **14 days** | Deleted | Only as evidence of a demo or a drill; sanitised, so they hold no request text, locations, names or tokens (M-10) |
 | Metrics | **1 day** or **512 MiB**, whichever comes first (Prometheus) | Deleted | Dashboards and alerts need only the recent window; labels hold no personal data (M-10) |
