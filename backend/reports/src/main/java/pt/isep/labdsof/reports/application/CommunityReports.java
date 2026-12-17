@@ -6,6 +6,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import pt.isep.labdsof.reports.domain.CommunityReport;
+import pt.isep.labdsof.reports.domain.ReportStatus;
 import pt.isep.labdsof.reports.domain.ReportType;
 
 /** Port: the community reports of Reports' own database. Every read is filtered by event (ADR-003 decision 3). */
@@ -15,6 +16,15 @@ public interface CommunityReports {
   boolean insertIfNew(CommunityReport report);
 
   Optional<CommunityReport> findReport(UUID eventId, String reporterId, UUID clientRequestId);
+
+  /** The report, locked until the transaction ends, so two reviewers never decide it at once (spec US-50 D5). */
+  Optional<CommunityReport> findReportForUpdate(UUID eventId, UUID reportId);
+
+  /**
+   * Saves a decision on a report read with {@link #findReportForUpdate}: its status, updatedAt and version, and who
+   * moved it from {@code from}, and when (spec US-50 D9).
+   */
+  void saveReview(CommunityReport decided, ReportStatus from, String reviewerId);
 
   /**
    * What one member may see of the event's reports, in order of arrival (submittedAt, then id) (spec US-47 D3, D5):

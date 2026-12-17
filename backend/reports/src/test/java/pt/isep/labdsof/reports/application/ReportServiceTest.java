@@ -9,6 +9,7 @@ import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
@@ -23,10 +24,11 @@ import pt.isep.labdsof.reports.domain.Membership.Role;
 import pt.isep.labdsof.reports.domain.Permission;
 import pt.isep.labdsof.reports.domain.ReportStatus;
 import pt.isep.labdsof.reports.domain.ReportType;
+import pt.isep.labdsof.reports.domain.RequestConflictException;
 import pt.isep.labdsof.reports.domain.Team;
 import pt.isep.labdsof.reports.domain.Team.TeamPermission;
 
-/** US-47 (#105): the report use cases on the in-memory ports (spec US-47 D3 to D7). */
+/** US-47 (#105), US-50 (#108): the report use cases on the in-memory ports (specs US-47 D3 to D7, US-50 D2 to D11). */
 class ReportServiceTest {
 
   static final Instant NOW = Instant.parse("2027-05-08T23:14:05.123456789Z");
@@ -40,7 +42,7 @@ class ReportServiceTest {
   Clock clock = Clock.fixed(NOW, ZoneOffset.UTC);
 
   ReportService service() {
-    return new ReportService(ports, ports, audit, clock);
+    return new ReportService(ports, ports, ports, audit, clock);
   }
 
   void member(String user, Role role, UUID... teams) {
@@ -160,7 +162,7 @@ class ReportServiceTest {
     var hazard = report("rui", ReportType.Hazard);
     // Not Pending any more (US-50 to US-53 move it): out of the first load
     ports.reports.add(new CommunityReport(UUID.randomUUID(), EVENT, "rui", UUID.randomUUID(),
-        ReportType.QueueAtEntrance, POINT, ReportStatus.Rejected, NOW, NOW, null));
+        ReportType.QueueAtEntrance, POINT, ReportStatus.Rejected, NOW, NOW, null, 2));
     // Another event's report of the same type
     ports.reports.add(CommunityReport.submit(UUID.randomUUID(), UUID.randomUUID(), "rui", UUID.randomUUID(),
         ReportType.QueueAtEntrance, POINT, NOW));
@@ -177,7 +179,7 @@ class ReportServiceTest {
     var mine = report("rita", ReportType.QueueAtEntrance);
     report("rui", ReportType.QueueAtEntrance);
     var rejected = new CommunityReport(UUID.randomUUID(), EVENT, "rita", UUID.randomUUID(), ReportType.Hazard,
-        POINT, ReportStatus.Rejected, NOW, NOW, null);
+        POINT, ReportStatus.Rejected, NOW, NOW, null, 2);
     ports.reports.add(rejected);
 
     assertThat(service().list(EVENT, "rita", null).items()).containsExactlyInAnyOrder(mine, rejected);
@@ -199,13 +201,13 @@ class ReportServiceTest {
     assertThat(service().list(EVENT, "sara", since).items()).containsExactly(old, fresh);
     // A reviewed report that left Pending after since is sent once more, so the page drops it; later, not at all
     var confirmed = new CommunityReport(old.id(), EVENT, "rita", old.clientRequestId(), old.type(), POINT,
-        ReportStatus.Confirmed, old.submittedAt(), NOW.plusSeconds(3), old.expiresAt());
+        ReportStatus.Confirmed, old.submittedAt(), NOW.plusSeconds(3), old.expiresAt(), 2);
     ports.reports.set(ports.reports.indexOf(old), confirmed);
     assertThat(service().list(EVENT, "sara", since).items()).containsExactly(confirmed, fresh);
     assertThat(service().list(EVENT, "sara", NOW.plusSeconds(5)).items()).containsExactly(fresh);
     // Not reviewed by the caller: never sent, even when it changed after since
     var rejected = new CommunityReport(UUID.randomUUID(), EVENT, "rui", UUID.randomUUID(), ReportType.Hazard, POINT,
-        ReportStatus.Rejected, NOW, NOW.plusSeconds(4), null);
+        ReportStatus.Rejected, NOW, NOW.plusSeconds(4), null, 2);
     ports.reports.add(rejected);
     assertThat(service().list(EVENT, "sara", since).items()).containsExactly(confirmed, fresh);
     // The reporter always has their own reports, whatever their status or type
@@ -235,5 +237,115 @@ class ReportServiceTest {
     // A type without expiry stays until the team closes it
     assertThat(service().list(EVENT, "admin", null).items()).containsExactly(hazard);
     assertThat(service().list(EVENT, "rita", null).items()).containsExactlyInAnyOrder(queue, hazard);
+  }
+
+  CommunityReport stored(UUID id) {
+    return ports.reports.stream().filter(r -> r.id().equals(id)).findFirst().orElseThrow();
+  }
+
+  @Test
+  @DisplayName("US-50 AC-1 a confirmed report is recorded and published for its reporter")
+  void confirm() {
+    var report = report("rita", ReportType.QueueAtEntrance);
+    clock = Clock.fixed(NOW.plusSeconds(60), ZoneOffset.UTC);
+    // To the microsecond, as the database keeps it
+    var at = Instant.parse("2027-05-08T23:15:05.123456Z");
+
+    var confirmed = service().confirm(EVENT, "sara", report.id());
+
+    assertThat(confirmed).isEqualTo(report.confirm(at)).isEqualTo(stored(report.id()));
+    assertThat(ports.reviews).containsExactly(
+        new InMemoryPorts.Review(report.id(), "sara", at, ReportStatus.Pending, ReportStatus.Confirmed));
+    assertThat(ports.outbox).singleElement().satisfies(event -> {
+      assertThat(event.exchange()).isEqualTo("farol.reports");
+      assertThat(event.routingKey()).isEqualTo("report.confirmed");
+      assertThat(event.type()).isEqualTo("ReportConfirmed");
+      assertThat(event.schemaVersion()).isEqualTo(1);
+      assertThat(event.occurredAt()).isEqualTo(at);
+      assertThat(event.eventId()).isEqualTo(EVENT);
+      assertThat(event.actorUserId()).isEqualTo("sara");
+      // The reporter's account is for Badges' count (§7.4); the map point stays in Reports (M-8)
+      assertThat(event.payload()).isEqualTo(Map.of("reportId", report.id().toString(), "reporterUserId", "rita",
+          "type", "QueueAtEntrance", "confirmed", true, "confirmedAt", "2027-05-08T23:15:05.123456Z",
+          "version", 2L));
+    });
+  }
+
+  @Test
+  @DisplayName("US-50 AC-2 a rejected report is recorded and nothing is published")
+  void reject() {
+    var report = report("rita", ReportType.QueueAtEntrance);
+    clock = Clock.offset(clock, Duration.ofSeconds(60));
+
+    var rejected = service().reject(EVENT, "sara", report.id());
+
+    assertThat(rejected.status()).isEqualTo(ReportStatus.Rejected);
+    assertThat(stored(report.id())).isEqualTo(rejected);
+    assertThat(ports.reviews).containsExactly(new InMemoryPorts.Review(report.id(), "sara", rejected.updatedAt(),
+        ReportStatus.Pending, ReportStatus.Rejected));
+    assertThat(ports.outbox).isEmpty();
+    // Other participants never get it; its reporter sees what became of it (US-47 D3)
+    assertThat(service().list(EVENT, "rui", NOW.minusSeconds(60)).items()).isEmpty();
+    assertThat(service().list(EVENT, "rita", null).items()).containsExactly(rejected);
+  }
+
+  @Test
+  @DisplayName("US-50 AC-1 a repeated decision is not recorded or published again, the other one is a conflict")
+  void repeated() {
+    var confirmed = report("rita", ReportType.QueueAtEntrance).id();
+    var rejected = report("rita", ReportType.QueueAtEntrance).id();
+    var first = service().confirm(EVENT, "sara", confirmed);
+    var second = service().reject(EVENT, "sara", rejected);
+    clock = Clock.offset(clock, Duration.ofHours(2));
+
+    // A retry, and another reviewer who agrees, also once the report would have expired (D4)
+    for (var reviewer : List.of("sara", "admin")) {
+      assertThat(service().confirm(EVENT, reviewer, confirmed)).isEqualTo(first);
+      assertThat(service().reject(EVENT, reviewer, rejected)).isEqualTo(second);
+    }
+    var service = service();
+    assertThatThrownBy(() -> service.reject(EVENT, "admin", confirmed)).isInstanceOf(RequestConflictException.class);
+    assertThatThrownBy(() -> service.confirm(EVENT, "admin", rejected)).isInstanceOf(RequestConflictException.class);
+
+    assertThat(stored(confirmed)).isEqualTo(first);
+    assertThat(stored(rejected)).isEqualTo(second);
+    assertThat(ports.reviews).hasSize(2);
+    assertThat(ports.outbox).hasSize(1);
+  }
+
+  @Test
+  @DisplayName("US-50 AC-3 only who reviews the type decides, the EventAdmin every type")
+  void whoDecides() {
+    var hazard = report("sara", ReportType.Hazard).id();
+    var service = service();
+
+    // No type at all: 403, the same for a report that does not exist (D2)
+    assertThatThrownBy(() -> service.confirm(EVENT, "rita", hazard)).isInstanceOf(ForbiddenException.class);
+    assertThatThrownBy(() -> service.reject(EVENT, "rita", UUID.randomUUID())).isInstanceOf(ForbiddenException.class);
+    assertThat(refusals).containsExactly(Refusal.MISSING_PERMISSION, Refusal.MISSING_PERMISSION);
+    refusals.clear();
+    // Reviews other types: 404, even for the reporter's own report; as an unknown one
+    assertThatThrownBy(() -> service.confirm(EVENT, "sara", hazard)).isInstanceOf(NotFoundException.class);
+    assertThatThrownBy(() -> service.reject(EVENT, "sara", hazard)).isInstanceOf(NotFoundException.class);
+    assertThatThrownBy(() -> service.reject(EVENT, "sara", UUID.randomUUID())).isInstanceOf(NotFoundException.class);
+    assertThat(refusals).containsExactly(Refusal.NOT_VISIBLE, Refusal.NOT_VISIBLE, Refusal.NOT_VISIBLE);
+    refusals.clear();
+    assertThatThrownBy(() -> service.confirm(EVENT, "stranger", hazard)).isInstanceOf(NotFoundException.class);
+    assertThat(refusals).containsExactly(Refusal.NOT_A_MEMBER);
+    assertThat(stored(hazard).status()).isEqualTo(ReportStatus.Pending);
+    assertThat(ports.reviews).isEmpty();
+    assertThat(ports.outbox).isEmpty();
+
+    assertThat(service.confirm(EVENT, "admin", hazard).status()).isEqualTo(ReportStatus.Confirmed);
+  }
+
+  @Test
+  @DisplayName("US-50 AC-1 a reviewer may decide their own report, also after the event closed")
+  void ownAndClosed() {
+    var own = report("sara", ReportType.QueueAtEntrance).id();
+    event(EventState.Status.Closed, 2);
+    assertThat(service().confirm(EVENT, "sara", own).status()).isEqualTo(ReportStatus.Confirmed);
+    assertThat(ports.outbox).singleElement()
+        .satisfies(event -> assertThat(event.payload()).containsEntry("reporterUserId", "sara"));
   }
 }
