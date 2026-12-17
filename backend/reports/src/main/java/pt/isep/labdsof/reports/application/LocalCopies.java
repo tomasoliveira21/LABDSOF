@@ -5,6 +5,7 @@ import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import pt.isep.labdsof.reports.domain.EventState;
 import pt.isep.labdsof.reports.domain.Membership;
 import pt.isep.labdsof.reports.domain.Team;
 
@@ -32,4 +33,10 @@ public interface LocalCopies {
 
   /** Inserts or replaces the copy; false when the copy already has this or a newer version. */
   boolean upsertIfNewer(Team team);
+
+  /** The event's status, from EventChanged; empty until Reports has received one (spec US-47 D6). */
+  Optional<EventState> event(UUID eventId);
+
+  /** Inserts or replaces the copy; false when the copy already has this or a newer version. */
+  boolean upsertIfNewer(EventState event);
 }

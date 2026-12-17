@@ -151,7 +151,7 @@ The permission model is decided in [ADR-006](adr/0006-identity-and-access.md) (*
 |---|---|---|
 | Help request | The requester: only id, category, status and time of the last change (US-24). `HelpRequests.Triage` and EventAdmins: all of it. Members of the routed team: category, map point and description, **while its field task is live** (`Open` or `Accepted`), through their task list only. *Built in #78* ([spec US-31](../specs/US-31-field-team-tasks.md) D1 to D3; the description was added by the story's owner on 27 November 2026, because the responder needs to know what is wrong before going; it can hold health data, which is what the responding team is there to act on) | `HelpRequests.Triage`: priority, status, team, close. A member of the routed team: accept its `Open` task, which puts the request *on the way* (*built in #79*, [spec US-32](../specs/US-32-accept-field-task.md) D1, D2). The member who accepted it, while still in that team: resolve, which makes the request *Resolved* (*built in #80*, [spec US-33](../specs/US-33-resolve-field-task.md) D1, D6) |
 | Help-request history | `HelpRequests.Triage`, EventAdmins | Nobody: append only (T19) |
-| Community report | The reporter: their own, in any status. Other participants: confirmed and active, without the reporter (US-49). `Reports.Review` for its type: all of it, **without the reporter's name** **[PROPOSED]**. EventAdmins: also the reporter, to act on misuse (features §6.4) | `Reports.Review` for its type: confirm, reject, unconfirm, dispatch. The member who accepted the field task: answer, resolve |
+| Community report | The reporter: their own, in any status. Other participants: confirmed and active, without the reporter (US-49). `Reports.Review` for its type, and EventAdmins: type, map point, status and times, **never the reporter** (decided on 15 December 2026, [record](../Meetings/2026-12-15-sprint-c-planning.md), decision 6; US-47). Reports keeps the reporter's account ID for the report limit (US-48) and the badges | `Reports.Review` for its type: confirm, reject, unconfirm, dispatch. The member who accepted the field task: answer, resolve |
 | Check-in, badges | The user only; no endpoint for another user's badges (outline D9) | The user: badge preferences (US-56) |
 | Account | The user; the FarolAdmin, through AC-9 only | The user (US-04, US-05) |
 | Memberships and team assignments | EventAdmins of that event; the member, for their own | EventAdmins of that event, including making a member EventAdmin (US-15); the FarolAdmin, only to name the first or a new EventAdmin (US-06, US-08) |
@@ -327,7 +327,7 @@ The owners of each decision are in the [decisions guide](architecture-decisions-
 | 12 | No dependency or image scanning (T18) | Checks in CI | ADR-010 | Sprint B |
 | 13 | Retention periods and clean-up jobs (§7) | The periods of §7 | Team (guide D5): ✅ decided as NFR-19 and NFR-13 (26 October 2026; telemetry simplified 27 October 2026) | Clean-up jobs in Sprint C |
 | 14 | Consent records and the help-request consent (§8.3, §8.4) | New fields; criteria in US-03 and US-12 | Domain model; stories | US-12, Sprint B |
-| 15 | Reviewers see who made a report (AC-3) | Reporter visible to EventAdmins only | Team | Before US-50 |
+| 15 | Reviewers see who made a report (AC-3) | Reporter visible to EventAdmins only. ✅ Decided on 15 December 2026: Reports never shows it, to EventAdmins neither ([record](../Meetings/2026-12-15-sprint-c-planning.md), decision 6; US-47) | Team | Before US-50 |
 
 ## 11. How the controls are verified
 

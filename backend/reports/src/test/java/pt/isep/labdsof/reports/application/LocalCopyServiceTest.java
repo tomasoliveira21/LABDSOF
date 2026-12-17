@@ -1,6 +1,7 @@
 package pt.isep.labdsof.reports.application;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.time.Clock;
 import java.time.Instant;
@@ -12,6 +13,7 @@ import java.util.UUID;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import pt.isep.labdsof.reports.application.LocalCopyService.Outcome;
+import pt.isep.labdsof.reports.domain.EventState;
 import pt.isep.labdsof.reports.domain.Membership;
 import pt.isep.labdsof.reports.domain.Membership.Role;
 import pt.isep.labdsof.reports.domain.Membership.Status;
@@ -196,5 +198,25 @@ class LocalCopyServiceTest {
     }
     assertThat(ports.tasks).extracting(InMemoryPorts.Task::status).containsExactly("Cancelled", "Cancelled");
     assertThat(ports.decisions).allSatisfy(d -> assertThat(d.changes()).isEmpty());
+  }
+
+  @Test
+  @DisplayName("US-47 AC-1 EventChanged keeps the newest status, once per message")
+  void eventStatus() {
+    var message = UUID.randomUUID();
+    assertThat(service.apply(message, new EventState(EVENT, EventState.Status.Draft, 1))).isEqualTo(Outcome.APPLIED);
+    assertThat(service.apply(message, new EventState(EVENT, EventState.Status.Published, 2)))
+        .isEqualTo(Outcome.DUPLICATE);
+    assertThat(ports.event(EVENT).orElseThrow().status()).isEqualTo(EventState.Status.Draft);
+    assertThat(service.apply(UUID.randomUUID(), new EventState(EVENT, EventState.Status.Published, 2)))
+        .isEqualTo(Outcome.APPLIED);
+    assertThat(service.apply(UUID.randomUUID(), new EventState(EVENT, EventState.Status.Closed, 2)))
+        .isEqualTo(Outcome.STALE);
+    assertThat(service.apply(UUID.randomUUID(), new EventState(EVENT, EventState.Status.Draft, 1)))
+        .isEqualTo(Outcome.STALE);
+    assertThat(ports.event(EVENT).orElseThrow()).isEqualTo(new EventState(EVENT, EventState.Status.Published, 2));
+    assertThat(ports.event(UUID.randomUUID())).isEmpty();
+    assertThatThrownBy(() -> new EventState(EVENT, EventState.Status.Draft, 0))
+        .isInstanceOf(IllegalArgumentException.class);
   }
 }
