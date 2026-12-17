@@ -8,7 +8,7 @@ All notable changes to the repository documentation. Format based on [Keep a Cha
 
 ### Added
 - Reports: `POST /api/v1/events/{eventId}/reports/{reportId}/confirm` and `…/reject`, for who reviews the report's type and for the EventAdmin. Only a pending report that has not expired can be decided (`409` otherwise); of two reviewers at once the first decision is kept, and the same decision again is `200` and changes nothing. No answer or log line names the reporter or the reviewer.
-- `ReportConfirmed` (`report.confirmed`, `contracts/events/report.confirmed.schema.json`), published through the outbox with the reporter's account, the type, the time and the report's version, without the map point. A rejection publishes nothing. The messages wait in `badges.reports-events` until Badges reads them.
+- `ReportConfirmed` (`report.confirmed`, `contracts/events/report.confirmed.schema.json`), published through the outbox with the reporter's account, the type, the time and the report's version, without the map point. The outbox row drops the reporter once the message is sent. A rejection publishes nothing. The messages wait in `badges.reports-events` until Badges reads them.
 - Flyway `V10`: the report's `version` and `community_report_change`, which records each decision (who, when, old and new status).
 - `Docs/specs/US-50-confirm-or-reject-report.md`; four checks in `infra/tests/reports_smoke.py`.
 

@@ -162,6 +162,9 @@ class ReviewReportIT extends IntegrationTest {
     assertThat(JsonPath.<Map<String, Object>>read(message, "$.payload")).isEqualTo(Map.of("reportId", id,
         "reporterUserId", rita, "type", "QueueAtEntrance", "confirmed", true,
         "confirmedAt", confirmed.get("updatedAt"), "version", 2));
+    // Once sent, the outbox forgets who reported it, so deleting the report or the account leaves no copy (D6)
+    assertThat(jdbc.sql("SELECT body::text FROM outbox WHERE body->'payload'->>'reportId' = :id").param("id", id)
+        .query(String.class).single()).doesNotContain(rita).contains("ReportConfirmed");
   }
 
   /** Runs a Reports process with its publisher until the outbox is empty, as production does. */

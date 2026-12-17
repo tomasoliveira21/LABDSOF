@@ -83,7 +83,7 @@ Every item Farol stores, where it lives and who can see it. Retention is in §7.
 | **Help request:** map point, required text, category and priority (suggested by the AI or set by the control room), times, status | Reports | The requester (status only); `HelpRequests.Triage`; EventAdmins; the routed team | **Special category possible** | Core journey (F6, F7) |
 | Triage suggestion and its reason | Reports | `HelpRequests.Triage` | Same as the request | AI assistance (F8) |
 | Audit entries: actor (`sub`; for help requests also the display name, US-28; for a report confirmed or rejected only the `sub`, and no one is shown it yet, US-50), time, old and new values | Each service | `HelpRequests.Triage` (history), EventAdmins | Personal | Accountability (assignment §6.6, SC9) |
-| Community report: type, map point, reporter, times | Reports; Badges keeps report id, type and reporter | Reviewers of its type; other participants only when confirmed, **without the reporter** (US-49) | Personal (where a person was, when) | F12, F13, badges (F14) |
+| Community report: type, map point, reporter, times | Reports; Badges keeps report id, type and reporter (from `ReportConfirmed`; the outbox row drops the reporter once it is published, US-50) | Reviewers of its type; other participants only when confirmed, **without the reporter** (US-49) | Personal (where a person was, when) | F12, F13, badges (F14) |
 | Check-in: account, event, time | Events; the count in Badges | The user | Personal (presence at an event) | Attendance badge (F15, F16) |
 | Badge progress and preferences | Badges | The user; others never (outline D9) | Personal | F14, F15 |
 | Consent records (§8.4) | Auth & Users | The user | Personal | Proof of consent (GDPR art. 7(1)) |
