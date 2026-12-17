@@ -13,6 +13,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.springframework.beans.factory.annotation.Autowired;
 
 /** {@code GET /api/v1/me} over real HTTP with signed tokens; every test uses its own user id. */
 class MeIT extends IntegrationTest {
@@ -153,11 +154,15 @@ class MeIT extends IntegrationTest {
     me(JWKS.claims(user.toString()));
     assertThat(termsRow(user).get("terms_version")).isNull();
     var versionBefore = termsRow(user).get("version");
+    var updatedBefore = ((java.sql.Timestamp) termsRow(user).get("updated_at")).toInstant();
 
     me(withTerms(user));
 
     var row = termsRow(user);
     assertThat(row.get("terms_version")).isEqualTo("2026-12-16");
+    assertThat(((java.sql.Timestamp) row.get("terms_accepted_at")).toInstant())
+        .isEqualTo(java.time.Instant.parse("2026-12-16T00:00:00Z"));
+    assertThat(((java.sql.Timestamp) row.get("updated_at")).toInstant()).isAfter(updatedBefore);
     assertThat(row.get("version")).isEqualTo(versionBefore);
     assertThat(outboxRows(user)).isEqualTo(1);
   }
@@ -178,6 +183,27 @@ class MeIT extends IntegrationTest {
     assertThat(accountRows(user)).isEqualTo(1);
     assertThat(termsRow(user).get("terms_version")).isEqualTo("2026-12-16");
     assertThat(outboxRows(user)).isEqualTo(1);
+  }
+
+  @Autowired
+  private pt.isep.labdsof.authusers.application.UserAccounts accounts;
+
+  @Test
+  @DisplayName("US-03 D8 the database writes the terms only once")
+  void databaseWritesTheTermsOnlyOnce() {
+    var user = UUID.randomUUID();
+    me(JWKS.claims(user.toString()));
+    var first = new pt.isep.labdsof.authusers.domain.TermsAcceptance("2026-12-16",
+        java.time.Instant.parse("2026-12-16T00:00:00Z"));
+    var second = new pt.isep.labdsof.authusers.domain.TermsAcceptance("2027-01-01",
+        java.time.Instant.parse("2027-01-01T00:00:00Z"));
+
+    assertThat(accounts.recordTerms(user, first, java.time.Instant.now())).isTrue();
+    assertThat(accounts.recordTerms(user, second, java.time.Instant.now())).isFalse();
+
+    var row = termsRow(user);
+    assertThat(row.get("terms_version")).isEqualTo("2026-12-16");
+    assertThat(((java.sql.Timestamp) row.get("terms_accepted_at")).toInstant()).isEqualTo(first.acceptedAt());
   }
 
   @Test

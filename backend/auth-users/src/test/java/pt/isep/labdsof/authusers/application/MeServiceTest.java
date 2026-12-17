@@ -407,12 +407,13 @@ class MeServiceTest {
   @DisplayName("US-03 D8 an account without terms stores them at the first call that has them")
   void accountWithoutTermsStoresThemLater() {
     stored("ana@farol.test", AccountStatus.Active);
+    clock.advance(Duration.ofHours(1).plusNanos(789)); // .123456789 + 789 ns = .123457578, cut to .123457
 
     var result = service.me(identityWithTerms(TERMS));
 
     assertThat(result.account().terms()).isEqualTo(TERMS);
     assertThat(result.account().version()).isEqualTo(1);
-    assertThat(result.account().updatedAt()).isEqualTo(START_MICROS);
+    assertThat(result.account().updatedAt()).isEqualTo(Instant.parse("2026-11-17T11:00:00.123457Z"));
     assertThat(ports.accounts.get(USER)).isEqualTo(result.account());
     assertThat(ports.termsRecords).hasSize(1);
     assertThat(ports.outbox).isEmpty();
