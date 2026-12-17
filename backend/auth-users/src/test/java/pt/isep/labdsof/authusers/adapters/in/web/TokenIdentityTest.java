@@ -7,15 +7,24 @@ import java.util.UUID;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
+import pt.isep.labdsof.authusers.domain.TermsAcceptance;
 
+@ExtendWith(OutputCaptureExtension.class)
 class TokenIdentityTest {
+
+  private static final Instant NOW = Instant.parse("2026-12-16T10:00:00Z");
+  private static final String VERSION = "farol_terms_version";
+  private static final String ACCEPTED_AT = "farol_terms_accepted_at";
 
   private static final UUID USER = UUID.fromString("11111111-2222-3333-4444-555555555555");
 
@@ -82,5 +91,90 @@ class TokenIdentityTest {
 
     assertThat(identity.userId()).isEqualTo(USER);
     assertThat(identity.email()).isEqualTo("ana@farol.test");
+  }
+
+  private static Stream<Arguments> malformedTerms() {
+    long ok = 1797379200L;
+    long future = NOW.getEpochSecond() + 301;
+    return Stream.of(
+        Arguments.of("only the version", "2026-12-16", null, ACCEPTED_AT, null),
+        Arguments.of("only the time", null, ok, VERSION, null),
+        Arguments.of("empty version", "", ok, VERSION, null),
+        Arguments.of("33 character version", "a".repeat(33), ok, VERSION, "a".repeat(33)),
+        Arguments.of("version with a space", "2026 12", ok, VERSION, "2026 12"),
+        Arguments.of("version that is a number", 2026, ok, VERSION, null),
+        Arguments.of("time as a string", "2026-12-16", "1797379200", ACCEPTED_AT, "1797379200"),
+        Arguments.of("fractional time", "2026-12-16", 1.5, ACCEPTED_AT, "1.5"),
+        Arguments.of("zero time", "2026-12-16", 0L, ACCEPTED_AT, null),
+        Arguments.of("negative time", "2026-12-16", -1L, ACCEPTED_AT, null),
+        Arguments.of("time past the skew", "2026-12-16", future, ACCEPTED_AT, String.valueOf(future)));
+  }
+
+  @Test
+  @DisplayName("US-03 AC-1 both claims make the terms")
+  void bothClaimsMakeTheTerms(CapturedOutput output) {
+    var terms = TokenIdentity.withTerms(
+        token().claim(VERSION, "2026-12-16").claim(ACCEPTED_AT, 1797379200L).build(), NOW).terms();
+
+    assertThat(terms).isEqualTo(new TermsAcceptance("2026-12-16", Instant.ofEpochSecond(1797379200L)));
+    var integer = TokenIdentity.withTerms(
+        token().claim(VERSION, "2026-12-16").claim(ACCEPTED_AT, 1797379200).build(), NOW).terms();
+    assertThat(integer).isEqualTo(terms);
+    var limit = TokenIdentity.withTerms(
+        token().claim(VERSION, "2026-12-16").claim(ACCEPTED_AT, NOW.getEpochSecond() + 300).build(), NOW).terms();
+    assertThat(limit.acceptedAt()).isEqualTo(NOW.plusSeconds(300));
+    assertThat(output.getAll()).doesNotContain("WARN");
+  }
+
+  @Test
+  @DisplayName("US-03 D7 a token without terms claims has no terms and logs nothing")
+  void noClaimsNoTermsNoLog(CapturedOutput output) {
+    assertThat(TokenIdentity.withTerms(token().claim("email", "ana@farol.test").build(), NOW).terms()).isNull();
+    assertThat(output.getAll()).doesNotContain("WARN").doesNotContain("terms claim");
+  }
+
+  @ParameterizedTest(name = "[{index}] {0}")
+  @MethodSource("malformedTerms")
+  @DisplayName("US-03 AC-4 malformed terms claims are no terms and log a warning naming the claim")
+  void malformedTermsAreRefused(String label, Object version, Object seconds, String refused,
+      String leaked, CapturedOutput output) {
+    var builder = token();
+    if (version != null) {
+      builder.claim(VERSION, version);
+    }
+    if (seconds != null) {
+      builder.claim(ACCEPTED_AT, seconds);
+    }
+
+    assertThat(TokenIdentity.withTerms(builder.build(), NOW).terms()).isNull();
+
+    var warnings = output.getAll().lines().filter(line -> line.contains("WARN")).toList();
+    assertThat(warnings).hasSize(1);
+    assertThat(warnings.get(0)).contains("Refused the terms claim " + refused);
+    if (leaked != null) {
+      assertThat(output.getAll()).doesNotContain(leaked);
+    }
+  }
+
+  @Test
+  @DisplayName("US-03 D7 of(Jwt) reads no terms")
+  void ofReadsNoTerms() {
+    var jwt = token().claim(VERSION, "2026-12-16").claim(ACCEPTED_AT, 1797379200L).build();
+
+    assertThat(TokenIdentity.of(jwt).terms()).isNull();
+  }
+
+  @Test
+  @DisplayName("US-03 D7 the current identity with terms is read from the authenticated token")
+  void currentWithTermsComesFromTheSecurityContext() {
+    var jwt = token().claim("email", "ana@farol.test").claim(VERSION, "2026-12-16").claim(ACCEPTED_AT, 1797379200L)
+        .build();
+    SecurityContextHolder.getContext().setAuthentication(new JwtAuthenticationToken(jwt));
+
+    var identity = TokenIdentity.currentWithTerms(NOW);
+
+    assertThat(identity.email()).isEqualTo("ana@farol.test");
+    assertThat(identity.terms().version()).isEqualTo("2026-12-16");
+    assertThat(TokenIdentity.current().terms()).isNull();
   }
 }
