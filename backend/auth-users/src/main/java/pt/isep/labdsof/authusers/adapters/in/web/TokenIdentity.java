@@ -50,7 +50,7 @@ final class TokenIdentity {
     // Only a JSON boolean counts: the string "true" must not grant the bootstrap role (spec T4)
     Boolean emailVerified = claims.get("email_verified") instanceof Boolean verified ? verified : null;
     return new Identity(UUID.fromString(jwt.getSubject()), text(claims, "email"), emailVerified, text(claims, "name"),
-        terms);
+        terms, jwt.getIssuedAt());
   }
 
   /** Both claims valid, or none: anything else is no terms, and one WARN that names the claim, never its value. */

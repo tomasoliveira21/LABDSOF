@@ -71,9 +71,15 @@ final class InMemoryPorts implements UserAccounts, Tombstones, GlobalRoleGrants,
 
   /** A terms record as the audit logs it: the user, the version and the time accepted. */
   record TermsRecord(UUID userId, String version, Instant acceptedAt) {}
+
+  /** A rename as the audit logs it: the user and the new version (US-04 AC-3). */
+  record Renamed(UUID userId, long version) {}
+  final List<Renamed> renamedNames = new ArrayList<>();
   int insertAttempts;
   /** When set, the next insert loses the race: this account is stored as if another call just committed it. */
   UserAccount concurrentWinner;
+  /** When set, the next rename loses the race: this account is stored as if another call just renamed it. */
+  UserAccount renameWinner;
   /** When set, the next insert is refused but stores nothing: the conflict was on the e-mail, not the subject. */
   boolean insertConflictsWithoutAnAccount;
   /** When set, the next join loses the race: this membership is stored as if another scan had just committed it. */
@@ -126,6 +132,11 @@ final class InMemoryPorts implements UserAccounts, Tombstones, GlobalRoleGrants,
 
   @Override
   public OptionalLong rename(UUID userId, String displayName, Instant issuedAt, Instant updatedAt) {
+    if (renameWinner != null) {
+      accounts.put(renameWinner.userId(), renameWinner);
+      renameWinner = null;
+      return OptionalLong.empty();
+    }
     var account = accounts.get(userId);
     if (account == null || !account.displayNameAt().isBefore(issuedAt)) {
       return OptionalLong.empty();
@@ -137,6 +148,11 @@ final class InMemoryPorts implements UserAccounts, Tombstones, GlobalRoleGrants,
   @Override
   public void termsRecorded(UUID userId, String termsVersion, Instant acceptedAt) {
     termsRecords.add(new TermsRecord(userId, termsVersion, acceptedAt));
+  }
+
+  @Override
+  public void displayNameChanged(UUID userId, long version) {
+    renamedNames.add(new Renamed(userId, version));
   }
 
   @Override

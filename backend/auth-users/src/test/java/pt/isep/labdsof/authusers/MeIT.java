@@ -46,7 +46,8 @@ class MeIT extends IntegrationTest {
     jdbc.sql("""
         INSERT INTO user_account (user_id, email, email_verified, display_name, status, version, created_at,
             updated_at, display_name_at)
-        VALUES (:id, :email, false, 'Ana', :status, 1, '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z')
+        VALUES (:id, :email, false, 'Ana', :status, 1, '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z',
+            '2026-01-01T00:00:00Z')
         """).param("id", user).param("email", email).param("status", status).update();
   }
 
@@ -70,20 +71,95 @@ class MeIT extends IntegrationTest {
   }
 
   @Test
-  @DisplayName("191 AC-5 a second GET /api/v1/me answers the same account, refreshes the e-mail, keeps the name "
-      + "and writes no event")
+  @DisplayName("191 AC-5 a second GET /api/v1/me answers the same account, refreshes the e-mail and writes no event")
   void secondCallRefreshesTheEmail() {
     var user = UUID.randomUUID();
     me(JWKS.claims(user.toString()).claim("name", "Ana Silva"));
 
     var response = me(JWKS.claims(user.toString()).claim("email", "new-" + user + "@farol.test")
-        .claim("name", "Another Name"));
+        .claim("name", "Ana Silva"));
 
     assertThat(response.statusCode()).isEqualTo(200);
     assertThat(ApiClient.json(response)).containsEntry("userId", user.toString())
         .containsEntry("email", "new-" + user + "@farol.test").containsEntry("displayName", "Ana Silva");
     assertThat(emailOf(user)).isEqualTo("new-" + user + "@farol.test");
     assertThat(outboxRows(user)).isEqualTo(1);
+  }
+
+  private JWTClaimsSet.Builder namedAt(UUID user, String name, java.time.Instant issuedAt) {
+    return JWKS.claims(user.toString()).claim("name", name).issueTime(java.util.Date.from(issuedAt));
+  }
+
+  private List<Long> outboxVersions(UUID user) {
+    return jdbc.sql("SELECT (body->'payload'->>'version')::bigint FROM outbox "
+        + "WHERE type = 'UserProfileChanged' AND body->'payload'->>'userId' = :id ORDER BY 1")
+        .param("id", user.toString()).query(Long.class).list();
+  }
+
+  private static java.time.Instant secondsAgo(long seconds) {
+    return java.time.Instant.now().minusSeconds(seconds).truncatedTo(java.time.temporal.ChronoUnit.SECONDS);
+  }
+
+  @Test
+  @DisplayName("US-04 AC-1 a later token with a new name changes displayName and publishes a second "
+      + "UserProfileChanged")
+  void aLaterTokenWithANewNameRenames() {
+    var user = UUID.randomUUID();
+    me(namedAt(user, "Ana Silva", secondsAgo(60)));
+
+    var response = me(namedAt(user, "Conceição Gonçalves", secondsAgo(0)));
+
+    assertThat(response.statusCode()).isEqualTo(200);
+    assertThat(ApiClient.json(response)).containsEntry("displayName", "Conceição Gonçalves");
+    assertThat(outboxVersions(user)).containsExactly(1L, 2L);
+  }
+
+  @Test
+  @DisplayName("US-04 D4 the old token after the change keeps the new name and writes no event")
+  void theOldTokenKeepsTheNewName() {
+    var user = UUID.randomUUID();
+    var old = namedAt(user, "Ana Silva", secondsAgo(60)).build();
+    me(JWKS.sign(old));
+    me(namedAt(user, "Conceição Gonçalves", secondsAgo(0)));
+
+    var response = me(JWKS.sign(old));
+
+    assertThat(ApiClient.json(response)).containsEntry("displayName", "Conceição Gonçalves");
+    assertThat(outboxRows(user)).isEqualTo(2);
+  }
+
+  @Test
+  @DisplayName("US-04 D4 concurrent calls with the same new token rename once")
+  void concurrentCallsRenameOnce() throws Exception {
+    var user = UUID.randomUUID();
+    me(namedAt(user, "Ana Silva", secondsAgo(60)));
+    var token = JWKS.sign(namedAt(user, "Nova Pessoa", secondsAgo(0)).build());
+
+    try (var pool = Executors.newFixedThreadPool(8)) {
+      var calls = java.util.stream.IntStream.range(0, 8).mapToObj(i -> pool.submit(() -> me(token))).toList();
+      for (var call : calls) {
+        var response = call.get();
+        assertThat(response.statusCode()).isEqualTo(200);
+        assertThat(ApiClient.json(response)).containsEntry("displayName", "Nova Pessoa");
+      }
+    }
+
+    assertThat(outboxRows(user)).isEqualTo(2);
+    assertThat(jdbc.sql("SELECT version FROM user_account WHERE user_id = :id").param("id", user)
+        .query(Long.class).single()).isEqualTo(2L);
+  }
+
+  @Test
+  @DisplayName("US-04 D4 two changes arriving in reverse order end on the later name")
+  void changesInReverseOrderEndOnTheLaterName() {
+    var user = UUID.randomUUID();
+    me(namedAt(user, "Ana Silva", secondsAgo(60)));
+
+    me(namedAt(user, "Nome B", secondsAgo(0)));
+    var response = me(namedAt(user, "Nome A", secondsAgo(30)));
+
+    assertThat(ApiClient.json(response)).containsEntry("displayName", "Nome B");
+    assertThat(outboxVersions(user)).containsExactly(1L, 2L);
   }
 
   @Test

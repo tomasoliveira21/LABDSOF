@@ -122,6 +122,20 @@ class EventContractIT extends IntegrationTest {
   }
 
   @Test
+  @DisplayName("US-04 D6 the UserProfileChanged of a rename matches its schema")
+  void aRenameMatchesTheProfileSchema() {
+    var id = UUID.randomUUID();
+    var renamed = UserAccount.provision(id, id + "@farol.test", true, "Ana Silva", Instant.now())
+        .renamed("Nova", Instant.now(), 2, Instant.now());
+
+    var body = json.writeValueAsString(
+        OutgoingEvent.userProfileChanged(UUID.randomUUID(), renamed, id.toString()).envelope());
+
+    assertThat(schema(PROFILE).validate(body, InputFormat.JSON)).isEmpty();
+    assertThat(schema(ENVELOPE).validate(body, InputFormat.JSON)).isEmpty();
+  }
+
+  @Test
   @DisplayName("191 D10 the UserProfileChanged and GlobalRoleChanged the outbox sends to RabbitMQ match their "
       + "JSON Schemas")
   void sentMessagesMatchTheSchemas() {

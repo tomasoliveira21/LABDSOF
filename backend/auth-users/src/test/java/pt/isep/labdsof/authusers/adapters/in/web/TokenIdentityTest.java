@@ -55,6 +55,15 @@ class TokenIdentityTest {
     assertThat(identity.name()).isEqualTo("Ana Silva");
   }
 
+  @Test
+  @DisplayName("US-04 D4 the token's iat reaches the identity, and a token without iat gives null")
+  void theIatReachesTheIdentity() {
+    var at = Instant.parse("2026-12-18T09:30:00Z");
+
+    assertThat(TokenIdentity.of(token().issuedAt(at).build()).issuedAt()).isEqualTo(at);
+    assertThat(TokenIdentity.of(token().claims(claims -> claims.remove("iat")).build()).issuedAt()).isNull();
+  }
+
   @ParameterizedTest(name = "[{index}] {0}")
   @MethodSource("verifiedValues")
   @DisplayName("191 AC-6 only a JSON boolean true or false counts as email_verified")
