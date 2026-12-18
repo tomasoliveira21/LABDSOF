@@ -11,13 +11,21 @@ public record UserAccount(UUID userId, String email, boolean emailVerified, Stri
 
   public static final int MAX_DISPLAY_NAME = 100;
 
-  /** An account without recorded terms: one created before sign-up existed, or from a token that carried none. */
+  /**
+   * An account without recorded terms: one created before sign-up existed, or from a token that carried none. It sets
+   * {@code displayNameAt = createdAt}, so it is for tests and for rows from before US-04 only (V4 backfilled them so);
+   * any other account passes the name's time to the canonical constructor (US-04 D5).
+   */
   public UserAccount(UUID userId, String email, boolean emailVerified, String displayName, AccountStatus status,
       long version, Instant createdAt, Instant updatedAt) {
     this(userId, email, emailVerified, displayName, status, version, createdAt, updatedAt, null);
   }
 
-  /** An account whose name was taken when it was created (D5). */
+  /**
+   * An account whose name was taken when it was created: it sets {@code displayNameAt = createdAt}, so it is for tests
+   * and for rows from before US-04 only (V4 backfilled them so); any other account passes the name's time to the
+   * canonical constructor (US-04 D5).
+   */
   public UserAccount(UUID userId, String email, boolean emailVerified, String displayName, AccountStatus status,
       long version, Instant createdAt, Instant updatedAt, TermsAcceptance terms) {
     this(userId, email, emailVerified, displayName, status, version, createdAt, updatedAt, terms, createdAt);
