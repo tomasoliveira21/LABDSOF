@@ -136,7 +136,7 @@ public class MeService {
     var now = now();
     var version = accounts.rename(account.userId(), name, identity.issuedAt(), now);
     if (version.isEmpty()) {
-      // Another call stored a later name between the read and the write: its event is the one that counts
+      // Another call stored the same or a later name between the read and the write: its event is the one that counts
       return accounts.findById(account.userId()).orElse(account);
     }
     var renamed = account.renamed(name, identity.issuedAt(), version.getAsLong(), now);
