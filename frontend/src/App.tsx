@@ -107,6 +107,8 @@ export default function App() {
     event.preventDefault();
     if (destination.href === window.location.href) return;
     window.history.pushState(null, "", destination);
+    // The line after a return from Keycloak belongs to the page it came back to
+    setNotice("");
     setLocation(destination);
     window.scrollTo(0, 0);
   }
@@ -117,6 +119,7 @@ export default function App() {
     url.searchParams.delete("area");
     url.searchParams.set("view", next);
     window.history.pushState(null, "", url);
+    setNotice("");
     setLocation(url);
   }
 
