@@ -63,10 +63,9 @@ See [AccountStatus](domain-model.md#accountstatus) and [MembershipStatus](domain
 
 | Method | Path | Purpose | Requires | Story |
 |---|---|---|---|---|
-| — | _identity provider_ | Sign up, log in and log out happen in Keycloak; the web app sends its token on every call (§1.4). Sign-up asks for the terms on Keycloak's form | — | US-01, US-02, US-03 |
-| `GET` | `/me` | My account: name, e-mail and global roles (`FarolAdmin`), so the web app knows what to show. The first call creates the account (§1.4); it also stores the version and time of the accepted terms from the token's `farol_terms_version` and `farol_terms_accepted_at` claims, at the first call that carries them, and never changes them after. The response does not show them | Authenticated | US-01, US-03 |
+| — | _identity provider_ | Sign up, log in and log out happen in Keycloak; the web app sends its token on every call (§1.4). Sign-up asks for the terms on Keycloak's form. The name and the password change on Keycloak's own pages (US-04), opened by the web app as application-initiated actions | — | US-01, US-02, US-03, US-04 |
+| `GET` | `/me` | My account: name, e-mail and global roles (`FarolAdmin`), so the web app knows what to show. The first call creates the account (§1.4); it also stores the version and time of the accepted terms from the token's `farol_terms_version` and `farol_terms_accepted_at` claims, at the first call that carries them, and never changes them after. The response does not show them. Since US-04 it follows the name in the token: a token issued after the stored name, with another name, changes `displayName` and publishes `UserProfileChanged` | Authenticated | US-01, US-03, US-04 |
 | `GET` | `/me/memberships` | The events I am a member of, with my role and teams. Event name and status are omitted until the local projection is available | Authenticated | US-01 |
-| `PATCH` | `/me` | Change my display name. The password changes in Keycloak | Authenticated | US-04 |
 | `DELETE` | `/me` | Delete my account; `422` if I am the last EventAdmin of an event or the last `FarolAdmin`. `202` while the deletion is pending (flow below) | Authenticated | US-05 |
 | `GET` | `/accounts?email=` | Find the account to name as EventAdmin: exact match only, no partial search and no list; answers only the account id and display name; audited (assessment AC-9) | FarolAdmin | US-06, US-08 |
 | `POST` | `/events/{eventId}/members` | Name a user EventAdmin of an event (`{ userId, role: EventAdmin }`), the first one or a new one; recorded with who and when | FarolAdmin | US-06, US-08 |
@@ -398,7 +397,7 @@ Every Must and Should story (US-01 to US-58, except the Could US-46) has at leas
 | US-01 | Keycloak (§1.4), `GET /me`, `GET /me/memberships` | — |
 | US-02 | Keycloak (§1.4) | — |
 | US-03 | Keycloak sign-up (§1.4), `GET /me` | `UserProfileChanged` |
-| US-04 | `PATCH /me` | — |
+| US-04 | Keycloak's profile and password pages (§1.4), `GET /me` | `UserProfileChanged` |
 | US-05 | `DELETE /me` | `UserDeleted` |
 | US-06 | `GET /accounts`, `POST …/members`, `POST /events` | `GlobalRoleChanged`, `EventChanged` |
 | US-07 | `GET /events` | `MembershipChanged`, `GlobalRoleChanged`, `UserProfileChanged` |
