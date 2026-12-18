@@ -96,12 +96,14 @@ class JdbcCommunityReports implements CommunityReports {
       throw new IllegalStateException("report changed without its lock");
     }
     jdbc.sql("""
-        INSERT INTO community_report_change (report_id, event_id, actor_user_id, changed_at, old_status, new_status)
-        VALUES (:id, :eventId, :actor, :changedAt, :oldStatus, :newStatus)
+        INSERT INTO community_report_change (report_id, event_id, actor_user_id, actor_name, changed_at, old_status,
+            new_status)
+        VALUES (:id, :eventId, :actor, :actorName, :changedAt, :oldStatus, :newStatus)
         """)
         .param("id", decided.id())
         .param(EVENT_ID, decided.eventId())
         .param("actor", reviewer.userId())
+        .param("actorName", reviewer.name())
         .param("changedAt", at)
         .param("oldStatus", from.name())
         .param("newStatus", decided.status().name())

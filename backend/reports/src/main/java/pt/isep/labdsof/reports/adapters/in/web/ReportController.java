@@ -33,7 +33,8 @@ import pt.isep.labdsof.reports.domain.RequestConflictException;
 
 /**
  * Community reports (API outline §4, contracts/openapi.yaml): make one and the live list (spec US-47), confirm or reject
- * one (spec US-50). The caller is always the token's sub; no answer names the reporter (US-47 D4).
+ * one (spec US-50), unconfirm one (spec US-51). The caller is always the token's sub; no answer names the reporter (US-47
+ * D4).
  */
 @RestController
 @RequestMapping("/api/v1/events/{eventId}/reports")
@@ -80,6 +81,12 @@ class ReportController {
   @PostMapping(value = "/{reportId}/reject", produces = "application/json")
   ReportView reject(@PathVariable UUID eventId, @PathVariable UUID reportId, @AuthenticationPrincipal Jwt jwt) {
     return view(service.reject(eventId, HelpRequestController.actor(jwt), reportId));
+  }
+
+  /** A reviewer of the type unconfirms a confirmed report (US-51 AC-1, spec D1 to D7). */
+  @PostMapping(value = "/{reportId}/unconfirm", produces = "application/json")
+  ReportView unconfirm(@PathVariable UUID eventId, @PathVariable UUID reportId, @AuthenticationPrincipal Jwt jwt) {
+    return view(service.unconfirm(eventId, HelpRequestController.actor(jwt), reportId));
   }
 
   /** A valid token without a sub names nobody: the 404 of a non-member (as HelpRequestController#actor). */

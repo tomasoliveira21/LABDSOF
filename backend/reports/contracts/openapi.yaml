@@ -715,6 +715,38 @@ paths:
         '409':
           $ref: '#/components/responses/Conflict'
 
+  /api/v1/events/{eventId}/reports/{reportId}/unconfirm:
+    parameters:
+      - $ref: '#/components/parameters/EventId'
+      - $ref: '#/components/parameters/ReportId'
+    post:
+      tags: [Community reports]
+      operationId: unconfirmReport
+      summary: Unconfirm a confirmed report (US-51)
+      description: >-
+        Same access, 403 and 404 as confirm (spec US-51 D2). No body. Confirmed becomes Unconfirmed, recorded with
+        who, their name (the token's name claim) and when, and ReportUnconfirmed is published so the report stops
+        counting for the reporter's badges (contracts/events/report.unconfirmed.schema.json, D7). It leaves the
+        participants' map (US-49 shows only confirmed reports); its reporter still sees it in their own list,
+        Unconfirmed. Unconfirming an Unconfirmed report again answers 200 and changes nothing (D4). 409 when the
+        report is Pending (The report is not confirmed), has another status (The report is already Rejected) or is
+        past its expiresAt (The report has expired) (D3). An Unconfirmed report cannot be confirmed again (D5). The
+        answer names neither the reporter nor the reviewer.
+      x-farol-status: implemented
+      responses:
+        '200':
+          $ref: '#/components/responses/Report'
+        '400':
+          $ref: '#/components/responses/Invalid'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+
 components:
   securitySchemes:
     bearer:
@@ -1029,7 +1061,7 @@ components:
       enum: [QueueAtEntrance, CrowdedArea, WcProblem, NoWater, Hazard, TransportProblem, WrongInformation]
     ReportStatus:
       type: string
-      description: The domain model's ReportStatus. Pending (US-47), Confirmed and Rejected (US-50) are the ones served so far.
+      description: The domain model's ReportStatus. Pending (US-47), Confirmed and Rejected (US-50), and Unconfirmed (US-51) are the ones served so far.
       enum: [Pending, Confirmed, Rejected, Expired, Resolved, Unconfirmed]
     SubmitReport:
       type: object
