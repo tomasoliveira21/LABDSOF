@@ -303,13 +303,14 @@ class ReportServiceTest {
   void order() {
     five();
     var service = service();
+    var client = UUID.randomUUID();
     // At the limit, but removed from the event since: 404, not 429
     ports.upsertIfNewer(new Membership(EVENT, "rita", Role.RegularUser, Membership.Status.Removed, Set.of(), 2));
-    assertThatThrownBy(() -> service.submit(EVENT, "rita", UUID.randomUUID(), ReportType.Hazard, POINT))
+    assertThatThrownBy(() -> service.submit(EVENT, "rita", client, ReportType.Hazard, POINT))
         .isInstanceOf(NotFoundException.class);
     ports.upsertIfNewer(new Membership(EVENT, "rita", Role.RegularUser, Membership.Status.Active, Set.of(), 3));
     event(EventState.Status.Closed, 2);
-    assertThatThrownBy(() -> service.submit(EVENT, "rita", UUID.randomUUID(), ReportType.Hazard, POINT))
+    assertThatThrownBy(() -> service.submit(EVENT, "rita", client, ReportType.Hazard, POINT))
         .isInstanceOf(EventNotOpenException.class);
     assertThat(ports.reports).hasSize(5);
   }
