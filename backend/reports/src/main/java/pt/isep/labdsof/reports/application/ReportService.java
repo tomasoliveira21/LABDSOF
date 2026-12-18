@@ -71,6 +71,7 @@ public class ReportService {
       throw new TooManyReportsException(wait.get());
     }
     var report = CommunityReport.submit(UUID.randomUUID(), eventId, userId, clientRequestId, type, location, now);
+    // Defensive: under the lock a retry of the same ID is found above; kept for a caller without it (US-47 D7)
     if (!reports.insertIfNew(report)) {
       return retried(reports.findReport(eventId, userId, clientRequestId).orElseThrow(), type, location);
     }

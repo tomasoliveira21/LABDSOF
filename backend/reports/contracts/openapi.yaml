@@ -618,7 +618,8 @@ paths:
           description: >-
             The account already has the most reports to this event the window allows (ADR-013 L-3, spec
             US-48 D3, D4); nothing is saved. Retry-After is the whole number of seconds, at least 1, until it can
-            report again, and the detail says the same (Too many reports: you can report again in N seconds).
+            report again, and the detail says the same (Too many reports: you can report again in N seconds). The
+            gateway's own limit (L-1) also answers 429 with another detail, so a page should read Retry-After.
           headers:
             Retry-After:
               schema:

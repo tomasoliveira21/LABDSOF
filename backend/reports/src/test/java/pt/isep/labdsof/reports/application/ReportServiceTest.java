@@ -237,6 +237,7 @@ class ReportServiceTest {
     assertThat(service().list(EVENT, "admin", null).items()).containsExactly(hazard);
     assertThat(service().list(EVENT, "rita", null).items()).containsExactlyInAnyOrder(queue, hazard);
   }
+
   /** Five reports of rita's in the event, one a minute from NOW, the clock then at the last one. */
   List<CommunityReport> five() {
     var sent = new ArrayList<CommunityReport>();
@@ -302,7 +303,11 @@ class ReportServiceTest {
   void order() {
     five();
     var service = service();
-    assertThatThrownBy(() -> report("stranger", ReportType.Hazard)).isInstanceOf(NotFoundException.class);
+    // At the limit, but removed from the event since: 404, not 429
+    ports.upsertIfNewer(new Membership(EVENT, "rita", Role.RegularUser, Membership.Status.Removed, Set.of(), 2));
+    assertThatThrownBy(() -> service.submit(EVENT, "rita", UUID.randomUUID(), ReportType.Hazard, POINT))
+        .isInstanceOf(NotFoundException.class);
+    ports.upsertIfNewer(new Membership(EVENT, "rita", Role.RegularUser, Membership.Status.Active, Set.of(), 3));
     event(EventState.Status.Closed, 2);
     assertThatThrownBy(() -> service.submit(EVENT, "rita", UUID.randomUUID(), ReportType.Hazard, POINT))
         .isInstanceOf(EventNotOpenException.class);
