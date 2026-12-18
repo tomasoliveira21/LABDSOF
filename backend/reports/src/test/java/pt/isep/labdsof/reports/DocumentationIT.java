@@ -200,6 +200,16 @@ class DocumentationIT {
     specNamesRealTests(ROOT.resolve("Docs/specs/US-50-confirm-or-reject-report.md"), "US-50", 20, 3);
   }
 
+  @Test
+  @DisplayName("US-51 AC-1 the changelog and the API outline have the story, and every test its spec names exists")
+  void us51SpecNamesRealTests() throws Exception {
+    assertThat(Files.readString(ROOT.resolve("CHANGELOG.md")))
+        .contains("Unconfirm a report (US-51, #109, Bruno de Abreu Lopes)");
+    assertThat(Files.readString(ROOT.resolve("Docs/Technical/api-outline.md")))
+        .contains("18 December 2026 (#109, US-51)");
+    specNamesRealTests(ROOT.resolve("Docs/specs/US-51-unconfirm-a-report.md"), "US-51", 16, 1);
+  }
+
   static void specNamesRealTests(Path spec, String prefix, int atLeast, int criteria) throws Exception {
     String tests;
     try (var files = Files.walk(Path.of("src/test/java"))) {
