@@ -21,6 +21,21 @@ All notable changes to the repository documentation. Format based on [Keep a Cha
 - **No realm change, so no `down -v`.** `docker compose -f infra/compose.yaml up --build` is enough, and Flyway's `V4` and `V5` run at start-up. A builder whose local Keycloak database predates US-03 still needs the US-03 reset first; US-04 itself adds no realm change.
 - Not in it: changing the e-mail (it is the username and cannot be verified without SMTP), and a Farol log or stored event for a password change (D10).
 
+## [Unreleased] · 2026-12-18 · Report rate limit (US-48, #106, Bruno de Abreu Lopes)
+
+**Why:** more than 5 reports in 10 minutes looks like spam or badge farming (`features.md` §7, *Why these numbers*), and a participant who reaches the limit must know when they can report again. Spec: [`Docs/specs/US-48-report-rate-limit.md`](Docs/specs/US-48-report-rate-limit.md).
+
+### Added
+- Reports enforces ADR-013 L-3 on `POST /api/v1/events/{eventId}/reports`: once the account has 5 saved reports in the event in the last 10 minutes, the next one is `429` with `Retry-After` and the message *Too many reports: you can report again in N seconds*, and nothing is saved. Only saved reports count (decision 3 of 15 December 2026): a retry with the same `clientRequestId` is still answered and uses nothing up. Two reports at once cannot both pass the limit (a lock per account and event).
+- The settings `farol.reports.limit` (5) and `farol.reports.limit-window` (10 min).
+- `Docs/specs/US-48-report-rate-limit.md`.
+
+### Changed
+- ADR-013 (a dated note under *Rate limits*), the API outline (§4, a dated note), the security and privacy assessment (T15 test) and `openapi.yaml` (`429` on `submitReport`).
+
+### Not in it
+- The message on the report page, which the web app builds (what it needs is on #106), and a Compose variable for the limit, added when a k6 profile of #282 needs one.
+
 ## [Unreleased] · 2026-12-17 · Sign up with the terms (US-03, #86, António Guerra)
 
 **Why:** a new user creates an account and accepts the terms before joining events (US-03), and the assessment (§8.4, §8.6) asks for a record of which terms were accepted and when. Keycloak's own terms step records nothing, so a small Farol extension does. Spec: [`Docs/specs/US-03-sign-up.md`](Docs/specs/US-03-sign-up.md).

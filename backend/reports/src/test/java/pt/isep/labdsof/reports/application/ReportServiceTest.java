@@ -23,10 +23,11 @@ import pt.isep.labdsof.reports.domain.Membership.Role;
 import pt.isep.labdsof.reports.domain.Permission;
 import pt.isep.labdsof.reports.domain.ReportStatus;
 import pt.isep.labdsof.reports.domain.ReportType;
+import pt.isep.labdsof.reports.domain.SubmitLimit;
 import pt.isep.labdsof.reports.domain.Team;
 import pt.isep.labdsof.reports.domain.Team.TeamPermission;
 
-/** US-47 (#105): the report use cases on the in-memory ports (spec US-47 D3 to D7). */
+/** US-47 (#105), US-48 (#106): the report use cases on the in-memory ports (specs US-47 D3 to D7, US-48 D3 to D6). */
 class ReportServiceTest {
 
   static final Instant NOW = Instant.parse("2027-05-08T23:14:05.123456789Z");
@@ -40,7 +41,7 @@ class ReportServiceTest {
   Clock clock = Clock.fixed(NOW, ZoneOffset.UTC);
 
   ReportService service() {
-    return new ReportService(ports, ports, audit, clock);
+    return new ReportService(ports, ports, audit, new SubmitLimit(5, Duration.ofMinutes(10)), clock);
   }
 
   void member(String user, Role role, UUID... teams) {
@@ -235,5 +236,82 @@ class ReportServiceTest {
     // A type without expiry stays until the team closes it
     assertThat(service().list(EVENT, "admin", null).items()).containsExactly(hazard);
     assertThat(service().list(EVENT, "rita", null).items()).containsExactlyInAnyOrder(queue, hazard);
+  }
+
+  /** Five reports of rita's in the event, one a minute from NOW, the clock then at the last one. */
+  List<CommunityReport> five() {
+    var sent = new ArrayList<CommunityReport>();
+    for (int i = 0; i < 5; i++) {
+      clock = Clock.fixed(NOW.plus(Duration.ofMinutes(i)), ZoneOffset.UTC);
+      sent.add(report("rita", ReportType.QueueAtEntrance));
+    }
+    return sent;
+  }
+
+  @Test
+  @DisplayName("US-48 AC-1 the sixth report in ten minutes is refused with when to report again")
+  void sixth() {
+    var sent = five();
+    // 9 min 30 s after the first: it leaves the window in 30 s
+    clock = Clock.fixed(NOW.plusSeconds(570), ZoneOffset.UTC);
+    var service = service();
+    var client = UUID.randomUUID();
+
+    assertThatThrownBy(() -> service.submit(EVENT, "rita", client, ReportType.Hazard, POINT))
+        .isInstanceOfSatisfying(TooManyReportsException.class, e -> {
+          assertThat(e.retryAfter()).isEqualTo(Duration.ofSeconds(30));
+          assertThat(e.getMessage()).isEqualTo("Too many reports: you can report again in 30 seconds");
+        });
+    assertThat(ports.reports).containsExactlyElementsOf(sent);
+    // Under the lock of the account and event, counting from 10 minutes before now (D4, D6)
+    assertThat(ports.calls).endsWith("lock report rita " + EVENT,
+        "count reports rita " + EVENT + " after " + NOW.plusSeconds(570).minus(Duration.ofMinutes(10))
+            .truncatedTo(java.time.temporal.ChronoUnit.MICROS));
+
+    // When the first leaves the window, one more fits
+    clock = Clock.fixed(sent.getFirst().submittedAt().plus(Duration.ofMinutes(10)), ZoneOffset.UTC);
+    assertThat(service().submit(EVENT, "rita", client, ReportType.Hazard, POINT).created()).isTrue();
+  }
+
+  @Test
+  @DisplayName("US-48 AC-1 only saved reports in the event count, and a retry is answered at the limit")
+  void whatCounts() {
+    var sent = five();
+    // A rejected report still counts: it was sent (D3)
+    var rejected = sent.getFirst();
+    ports.reports.set(0, new CommunityReport(rejected.id(), EVENT, "rita", rejected.clientRequestId(), rejected.type(),
+        POINT, ReportStatus.Rejected, rejected.submittedAt(), rejected.submittedAt(), rejected.expiresAt()));
+    var service = service();
+    assertThatThrownBy(() -> report("rita", ReportType.Hazard)).isInstanceOf(TooManyReportsException.class);
+
+    // A retry is answered and counts nothing
+    var last = sent.getLast();
+    var retry = service.submit(EVENT, "rita", last.clientRequestId(), last.type(), last.location());
+    assertThat(retry.created()).isFalse();
+    assertThat(retry.report()).isEqualTo(last);
+    // Another account in the event; the same account in another event
+    assertThat(report("rui", ReportType.Hazard).reporterId()).isEqualTo("rui");
+    var other = UUID.randomUUID();
+    ports.upsertIfNewer(new EventState(other, EventState.Status.Published, 1));
+    ports.upsertIfNewer(new Membership(other, "rita", Role.RegularUser, Membership.Status.Active, Set.of(), 1));
+    assertThat(service.submit(other, "rita", UUID.randomUUID(), ReportType.Hazard, POINT).created()).isTrue();
+    assertThat(ports.reports).hasSize(7);
+  }
+
+  @Test
+  @DisplayName("US-48 AC-1 the limit is checked after membership and the event's status")
+  void order() {
+    five();
+    var service = service();
+    var client = UUID.randomUUID();
+    // At the limit, but removed from the event since: 404, not 429
+    ports.upsertIfNewer(new Membership(EVENT, "rita", Role.RegularUser, Membership.Status.Removed, Set.of(), 2));
+    assertThatThrownBy(() -> service.submit(EVENT, "rita", client, ReportType.Hazard, POINT))
+        .isInstanceOf(NotFoundException.class);
+    ports.upsertIfNewer(new Membership(EVENT, "rita", Role.RegularUser, Membership.Status.Active, Set.of(), 3));
+    event(EventState.Status.Closed, 2);
+    assertThatThrownBy(() -> service.submit(EVENT, "rita", client, ReportType.Hazard, POINT))
+        .isInstanceOf(EventNotOpenException.class);
+    assertThat(ports.reports).hasSize(5);
   }
 }
