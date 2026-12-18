@@ -16,6 +16,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import pt.isep.labdsof.reports.application.AccessAudit.Refusal;
+import pt.isep.labdsof.reports.domain.Actor;
 import pt.isep.labdsof.reports.domain.CommunityReport;
 import pt.isep.labdsof.reports.domain.EventState;
 import pt.isep.labdsof.reports.domain.Location;
@@ -28,7 +29,10 @@ import pt.isep.labdsof.reports.domain.RequestConflictException;
 import pt.isep.labdsof.reports.domain.Team;
 import pt.isep.labdsof.reports.domain.Team.TeamPermission;
 
-/** US-47 (#105), US-50 (#108): the report use cases on the in-memory ports (specs US-47 D3 to D7, US-50 D2 to D11). */
+/**
+ * US-47 (#105), US-50 (#108), US-51 (#109): the report use cases on the in-memory ports (specs US-47 D3 to D7, US-50 D2
+ * to D11, US-51 D2 to D9).
+ */
 class ReportServiceTest {
 
   static final Instant NOW = Instant.parse("2027-05-08T23:14:05.123456789Z");
@@ -66,6 +70,11 @@ class ReportServiceTest {
 
   CommunityReport report(String user, ReportType type) {
     return service().submit(EVENT, user, UUID.randomUUID(), type, POINT).report();
+  }
+
+  /** The member as the token names them (spec US-51 D8). */
+  static Actor actor(String user) {
+    return new Actor(user, "Name of " + user);
   }
 
   @Test
@@ -251,11 +260,11 @@ class ReportServiceTest {
     // To the microsecond, as the database keeps it
     var at = Instant.parse("2027-05-08T23:15:05.123456Z");
 
-    var confirmed = service().confirm(EVENT, "sara", report.id());
+    var confirmed = service().confirm(EVENT, actor("sara"), report.id());
 
     assertThat(confirmed).isEqualTo(report.confirm(at)).isEqualTo(stored(report.id()));
     assertThat(ports.reviews).containsExactly(
-        new InMemoryPorts.Review(report.id(), "sara", at, ReportStatus.Pending, ReportStatus.Confirmed));
+        new InMemoryPorts.Review(report.id(), actor("sara"), at, ReportStatus.Pending, ReportStatus.Confirmed));
     assertThat(ports.outbox).singleElement().satisfies(event -> {
       assertThat(event.exchange()).isEqualTo("farol.reports");
       assertThat(event.routingKey()).isEqualTo("report.confirmed");
@@ -277,11 +286,11 @@ class ReportServiceTest {
     var report = report("rita", ReportType.QueueAtEntrance);
     clock = Clock.offset(clock, Duration.ofSeconds(60));
 
-    var rejected = service().reject(EVENT, "sara", report.id());
+    var rejected = service().reject(EVENT, actor("sara"), report.id());
 
     assertThat(rejected.status()).isEqualTo(ReportStatus.Rejected);
     assertThat(stored(report.id())).isEqualTo(rejected);
-    assertThat(ports.reviews).containsExactly(new InMemoryPorts.Review(report.id(), "sara", rejected.updatedAt(),
+    assertThat(ports.reviews).containsExactly(new InMemoryPorts.Review(report.id(), actor("sara"), rejected.updatedAt(),
         ReportStatus.Pending, ReportStatus.Rejected));
     assertThat(ports.outbox).isEmpty();
     // Other participants never get it; its reporter sees what became of it (US-47 D3)
@@ -294,18 +303,19 @@ class ReportServiceTest {
   void repeated() {
     var confirmed = report("rita", ReportType.QueueAtEntrance).id();
     var rejected = report("rita", ReportType.QueueAtEntrance).id();
-    var first = service().confirm(EVENT, "sara", confirmed);
-    var second = service().reject(EVENT, "sara", rejected);
+    var first = service().confirm(EVENT, actor("sara"), confirmed);
+    var second = service().reject(EVENT, actor("sara"), rejected);
     clock = Clock.offset(clock, Duration.ofHours(2));
 
     // A retry, and another reviewer who agrees, also once the report would have expired (D4)
     for (var reviewer : List.of("sara", "admin")) {
-      assertThat(service().confirm(EVENT, reviewer, confirmed)).isEqualTo(first);
-      assertThat(service().reject(EVENT, reviewer, rejected)).isEqualTo(second);
+      assertThat(service().confirm(EVENT, actor(reviewer), confirmed)).isEqualTo(first);
+      assertThat(service().reject(EVENT, actor(reviewer), rejected)).isEqualTo(second);
     }
     var service = service();
-    assertThatThrownBy(() -> service.reject(EVENT, "admin", confirmed)).isInstanceOf(RequestConflictException.class);
-    assertThatThrownBy(() -> service.confirm(EVENT, "admin", rejected)).isInstanceOf(RequestConflictException.class);
+    var admin = actor("admin");
+    assertThatThrownBy(() -> service.reject(EVENT, admin, confirmed)).isInstanceOf(RequestConflictException.class);
+    assertThatThrownBy(() -> service.confirm(EVENT, admin, rejected)).isInstanceOf(RequestConflictException.class);
 
     assertThat(stored(confirmed)).isEqualTo(first);
     assertThat(stored(rejected)).isEqualTo(second);
@@ -321,23 +331,23 @@ class ReportServiceTest {
     var service = service();
 
     // No type at all: 403, the same for a report that does not exist (D2)
-    assertThatThrownBy(() -> service.confirm(EVENT, "rita", hazard)).isInstanceOf(ForbiddenException.class);
-    assertThatThrownBy(() -> service.reject(EVENT, "rita", unknown)).isInstanceOf(ForbiddenException.class);
+    assertThatThrownBy(() -> service.confirm(EVENT, actor("rita"), hazard)).isInstanceOf(ForbiddenException.class);
+    assertThatThrownBy(() -> service.reject(EVENT, actor("rita"), unknown)).isInstanceOf(ForbiddenException.class);
     assertThat(refusals).containsExactly(Refusal.MISSING_PERMISSION, Refusal.MISSING_PERMISSION);
     refusals.clear();
     // Reviews other types: 404, even for the reporter's own report; as an unknown one
-    assertThatThrownBy(() -> service.confirm(EVENT, "sara", hazard)).isInstanceOf(NotFoundException.class);
-    assertThatThrownBy(() -> service.reject(EVENT, "sara", hazard)).isInstanceOf(NotFoundException.class);
-    assertThatThrownBy(() -> service.reject(EVENT, "sara", unknown)).isInstanceOf(NotFoundException.class);
+    assertThatThrownBy(() -> service.confirm(EVENT, actor("sara"), hazard)).isInstanceOf(NotFoundException.class);
+    assertThatThrownBy(() -> service.reject(EVENT, actor("sara"), hazard)).isInstanceOf(NotFoundException.class);
+    assertThatThrownBy(() -> service.reject(EVENT, actor("sara"), unknown)).isInstanceOf(NotFoundException.class);
     assertThat(refusals).containsExactly(Refusal.NOT_VISIBLE, Refusal.NOT_VISIBLE, Refusal.NOT_VISIBLE);
     refusals.clear();
-    assertThatThrownBy(() -> service.confirm(EVENT, "stranger", hazard)).isInstanceOf(NotFoundException.class);
+    assertThatThrownBy(() -> service.confirm(EVENT, actor("stranger"), hazard)).isInstanceOf(NotFoundException.class);
     assertThat(refusals).containsExactly(Refusal.NOT_A_MEMBER);
     assertThat(stored(hazard).status()).isEqualTo(ReportStatus.Pending);
     assertThat(ports.reviews).isEmpty();
     assertThat(ports.outbox).isEmpty();
 
-    assertThat(service.confirm(EVENT, "admin", hazard).status()).isEqualTo(ReportStatus.Confirmed);
+    assertThat(service.confirm(EVENT, actor("admin"), hazard).status()).isEqualTo(ReportStatus.Confirmed);
   }
 
   @Test
@@ -345,8 +355,90 @@ class ReportServiceTest {
   void ownAndClosed() {
     var own = report("sara", ReportType.QueueAtEntrance).id();
     event(EventState.Status.Closed, 2);
-    assertThat(service().confirm(EVENT, "sara", own).status()).isEqualTo(ReportStatus.Confirmed);
+    assertThat(service().confirm(EVENT, actor("sara"), own).status()).isEqualTo(ReportStatus.Confirmed);
     assertThat(ports.outbox).singleElement()
         .satisfies(event -> assertThat(event.payload()).containsEntry("reporterUserId", "sara"));
+  }
+
+  /** A report of rita's, confirmed by the EventAdmin at NOW. */
+  CommunityReport confirmed(ReportType type) {
+    var report = report("rita", type);
+    return service().confirm(EVENT, actor("admin"), report.id());
+  }
+
+  @Test
+  @DisplayName("US-51 AC-1 an unconfirmed report is recorded with the reviewer's name and published for its reporter")
+  void unconfirm() {
+    var confirmed = confirmed(ReportType.QueueAtEntrance);
+    clock = Clock.fixed(NOW.plusSeconds(60), ZoneOffset.UTC);
+    var at = Instant.parse("2027-05-08T23:15:05.123456Z");
+
+    var unconfirmed = service().unconfirm(EVENT, actor("sara"), confirmed.id());
+
+    assertThat(unconfirmed).isEqualTo(confirmed.unconfirm(at)).isEqualTo(stored(confirmed.id()));
+    assertThat(unconfirmed.status()).isEqualTo(ReportStatus.Unconfirmed);
+    assertThat(ports.reviews).containsExactly(
+        new InMemoryPorts.Review(confirmed.id(), actor("admin"), Instant.parse("2027-05-08T23:14:05.123456Z"),
+            ReportStatus.Pending, ReportStatus.Confirmed),
+        new InMemoryPorts.Review(confirmed.id(), actor("sara"), at, ReportStatus.Confirmed,
+            ReportStatus.Unconfirmed));
+    assertThat(ports.outbox).hasSize(2).last().satisfies(event -> {
+      assertThat(event.exchange()).isEqualTo("farol.reports");
+      assertThat(event.routingKey()).isEqualTo("report.unconfirmed");
+      assertThat(event.type()).isEqualTo("ReportUnconfirmed");
+      assertThat(event.schemaVersion()).isEqualTo(1);
+      assertThat(event.occurredAt()).isEqualTo(at);
+      assertThat(event.eventId()).isEqualTo(EVENT);
+      assertThat(event.actorUserId()).isEqualTo("sara");
+      // The same full state as ReportConfirmed, one version later, so Badges keeps the newer one (§7.3)
+      assertThat(event.payload()).isEqualTo(Map.of("reportId", confirmed.id().toString(), "reporterUserId", "rita",
+          "type", "QueueAtEntrance", "confirmed", false, "revokedAt", "2027-05-08T23:15:05.123456Z",
+          "version", 3L));
+    });
+  }
+
+  @Test
+  @DisplayName("US-51 AC-1 a repeated unconfirm is not recorded or published again")
+  void unconfirmRepeated() {
+    var id = confirmed(ReportType.QueueAtEntrance).id();
+    var first = service().unconfirm(EVENT, actor("sara"), id);
+    clock = Clock.offset(clock, Duration.ofHours(2));
+
+    // A retry, and another reviewer who agrees, also once the report would have expired (D4)
+    assertThat(service().unconfirm(EVENT, actor("sara"), id)).isEqualTo(first);
+    assertThat(service().unconfirm(EVENT, actor("admin"), id)).isEqualTo(first);
+    // No way back (D5)
+    var service = service();
+    var admin = actor("admin");
+    assertThatThrownBy(() -> service.confirm(EVENT, admin, id)).isInstanceOf(RequestConflictException.class);
+
+    assertThat(stored(id)).isEqualTo(first);
+    assertThat(ports.reviews).hasSize(2);
+    assertThat(ports.outbox).extracting(OutgoingEvent::type).containsExactly("ReportConfirmed", "ReportUnconfirmed");
+  }
+
+  @Test
+  @DisplayName("US-51 AC-1 only who reviews the type unconfirms, the EventAdmin every type")
+  void whoUnconfirms() {
+    var queue = confirmed(ReportType.QueueAtEntrance).id();
+    var hazard = confirmed(ReportType.Hazard).id();
+    var service = service();
+
+    assertThatThrownBy(() -> service.unconfirm(EVENT, actor("rita"), queue)).isInstanceOf(ForbiddenException.class);
+    assertThatThrownBy(() -> service.unconfirm(EVENT, actor("rui"), UUID.randomUUID()))
+        .isInstanceOf(ForbiddenException.class);
+    assertThat(refusals).containsExactly(Refusal.MISSING_PERMISSION, Refusal.MISSING_PERMISSION);
+    refusals.clear();
+    assertThatThrownBy(() -> service.unconfirm(EVENT, actor("sara"), hazard)).isInstanceOf(NotFoundException.class);
+    assertThatThrownBy(() -> service.unconfirm(EVENT, actor("stranger"), queue))
+        .isInstanceOf(NotFoundException.class);
+    assertThat(refusals).containsExactly(Refusal.NOT_VISIBLE, Refusal.NOT_A_MEMBER);
+    assertThat(ports.reviews).hasSize(2);
+    assertThat(ports.outbox).hasSize(2);
+
+    // A reviewer of the type, also in a closed event; the EventAdmin, any type (D2, D9)
+    event(EventState.Status.Closed, 2);
+    assertThat(service.unconfirm(EVENT, actor("sara"), queue).status()).isEqualTo(ReportStatus.Unconfirmed);
+    assertThat(service.unconfirm(EVENT, actor("admin"), hazard).status()).isEqualTo(ReportStatus.Unconfirmed);
   }
 }

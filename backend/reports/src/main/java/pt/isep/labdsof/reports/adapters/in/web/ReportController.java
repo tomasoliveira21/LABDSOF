@@ -73,13 +73,13 @@ class ReportController {
   /** A reviewer of the type confirms a pending report (US-50 AC-1, spec D1 to D6). */
   @PostMapping(value = "/{reportId}/confirm", produces = "application/json")
   ReportView confirm(@PathVariable UUID eventId, @PathVariable UUID reportId, @AuthenticationPrincipal Jwt jwt) {
-    return view(service.confirm(eventId, caller(jwt), reportId));
+    return view(service.confirm(eventId, HelpRequestController.actor(jwt), reportId));
   }
 
   /** A reviewer of the type rejects a pending report (US-50 AC-2, spec D1 to D5, D7). */
   @PostMapping(value = "/{reportId}/reject", produces = "application/json")
   ReportView reject(@PathVariable UUID eventId, @PathVariable UUID reportId, @AuthenticationPrincipal Jwt jwt) {
-    return view(service.reject(eventId, caller(jwt), reportId));
+    return view(service.reject(eventId, HelpRequestController.actor(jwt), reportId));
   }
 
   /** A valid token without a sub names nobody: the 404 of a non-member (as HelpRequestController#actor). */

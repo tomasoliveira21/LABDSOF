@@ -141,4 +141,48 @@ class CommunityReportTest {
     assertThat(pending(ReportType.Hazard).confirm(NOW.plus(Duration.ofDays(9))).status())
         .isEqualTo(ReportStatus.Confirmed);
   }
+
+  @Test
+  @DisplayName("US-51 AC-1 a confirmed report is unconfirmed with a new time and version")
+  void unconfirm() {
+    var report = pending(ReportType.QueueAtEntrance).confirm(NOW.plusSeconds(60));
+    var at = NOW.plusSeconds(120);
+    assertThat(report.unconfirm(at)).isEqualTo(new CommunityReport(report.id(), report.eventId(), report.reporterId(),
+        report.clientRequestId(), report.type(), report.location(), ReportStatus.Unconfirmed, report.submittedAt(), at,
+        report.expiresAt(), 3));
+  }
+
+  @Test
+  @DisplayName("US-51 AC-1 unconfirming again changes nothing")
+  void unconfirmAgain() {
+    // Long after the report would have expired: a late retry still reads the change (D4)
+    var unconfirmed = in(ReportStatus.Unconfirmed);
+    assertThat(unconfirmed.unconfirm(NOW.plus(Duration.ofDays(1)))).isSameAs(unconfirmed);
+  }
+
+  @Test
+  @DisplayName("US-51 AC-1 only a confirmed report before its expiry can be unconfirmed")
+  void onlyConfirmed() {
+    var at = NOW.plusSeconds(60);
+    assertThatThrownBy(() -> in(ReportStatus.Pending).unconfirm(at)).isInstanceOf(RequestConflictException.class)
+        .hasMessage("The report is not confirmed");
+    for (var status : List.of(ReportStatus.Rejected, ReportStatus.Expired, ReportStatus.Resolved)) {
+      assertThatThrownBy(() -> in(status).unconfirm(at)).as(status.name())
+          .isInstanceOf(RequestConflictException.class).hasMessage("The report is already " + status);
+    }
+    // No way back: an unconfirmed report is not confirmed again (D5)
+    assertThatThrownBy(() -> in(ReportStatus.Unconfirmed).confirm(at)).isInstanceOf(RequestConflictException.class)
+        .hasMessage("The report is already Unconfirmed");
+
+    var confirmed = in(ReportStatus.Confirmed);
+    assertThat(confirmed.unconfirm(confirmed.expiresAt().minusMillis(1)).status())
+        .isEqualTo(ReportStatus.Unconfirmed);
+    for (var late : List.of(confirmed.expiresAt(), confirmed.expiresAt().plusMillis(1))) {
+      assertThatThrownBy(() -> confirmed.unconfirm(late)).isInstanceOf(RequestConflictException.class)
+          .hasMessage("The report has expired");
+    }
+    // Hazard has no limit
+    var hazard = pending(ReportType.Hazard).confirm(NOW);
+    assertThat(hazard.unconfirm(NOW.plus(Duration.ofDays(9))).status()).isEqualTo(ReportStatus.Unconfirmed);
+  }
 }

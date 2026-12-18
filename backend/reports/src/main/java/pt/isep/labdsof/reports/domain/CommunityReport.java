@@ -42,26 +42,37 @@ public record CommunityReport(UUID id, UUID eventId, String reporterId, UUID cli
 
   /** Pending becomes Confirmed at {@code at}: it counts for its reporter's badges (US-50, US-54). */
   public CommunityReport confirm(Instant at) {
-    return decide(ReportStatus.Confirmed, at);
+    return change(ReportStatus.Pending, ReportStatus.Confirmed, at);
   }
 
   /** Pending becomes Rejected at {@code at}: no other participant ever sees it (US-50 AC-2). */
   public CommunityReport reject(Instant at) {
-    return decide(ReportStatus.Rejected, at);
+    return change(ReportStatus.Pending, ReportStatus.Rejected, at);
   }
 
-  /** The same decision again is this report, unchanged (D4); only Pending and before its expiry otherwise (D3). */
-  private CommunityReport decide(ReportStatus decision, Instant at) {
-    if (status == decision) {
+  /** Confirmed becomes Unconfirmed at {@code at}: it leaves the map and stops counting (spec US-51 D3, D4). */
+  public CommunityReport unconfirm(Instant at) {
+    if (status == ReportStatus.Pending) {
+      throw new RequestConflictException("The report is not confirmed");
+    }
+    return change(ReportStatus.Confirmed, ReportStatus.Unconfirmed, at);
+  }
+
+  /**
+   * {@code from} becomes {@code to} before the report's expiry (US-50 D3, US-51 D3); a report already {@code to} is
+   * this report, unchanged (US-50 D4, US-51 D4); any other status is a conflict.
+   */
+  private CommunityReport change(ReportStatus from, ReportStatus to, Instant at) {
+    if (status == to) {
       return this;
     }
-    if (status != ReportStatus.Pending) {
+    if (status != from) {
       throw new RequestConflictException("The report is already " + status);
     }
     if (expiresAt != null && !expiresAt.isAfter(at)) {
       throw new RequestConflictException("The report has expired");
     }
-    return new CommunityReport(id, eventId, reporterId, clientRequestId, type, location, decision, submittedAt, at,
+    return new CommunityReport(id, eventId, reporterId, clientRequestId, type, location, to, submittedAt, at,
         expiresAt, version + 1);
   }
 }

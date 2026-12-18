@@ -11,6 +11,7 @@ import java.util.UUID;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
 import pt.isep.labdsof.reports.application.CommunityReports;
+import pt.isep.labdsof.reports.domain.Actor;
 import pt.isep.labdsof.reports.domain.CommunityReport;
 import pt.isep.labdsof.reports.domain.Location;
 import pt.isep.labdsof.reports.domain.ReportStatus;
@@ -78,7 +79,7 @@ class JdbcCommunityReports implements CommunityReports {
   }
 
   @Override
-  public void saveReview(CommunityReport decided, ReportStatus from, String reviewerId) {
+  public void saveReview(CommunityReport decided, ReportStatus from, Actor reviewer) {
     var at = Timestamp.from(decided.updatedAt());
     int updated = jdbc.sql("""
         UPDATE community_report SET status = :status, updated_at = :updatedAt, version = :version
@@ -100,7 +101,7 @@ class JdbcCommunityReports implements CommunityReports {
         """)
         .param("id", decided.id())
         .param(EVENT_ID, decided.eventId())
-        .param("actor", reviewerId)
+        .param("actor", reviewer.userId())
         .param("changedAt", at)
         .param("oldStatus", from.name())
         .param("newStatus", decided.status().name())
