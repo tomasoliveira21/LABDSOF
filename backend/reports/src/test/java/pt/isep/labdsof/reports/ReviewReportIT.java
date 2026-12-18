@@ -600,6 +600,8 @@ class ReviewReportIT extends IntegrationTest {
       answers.add(two.get());
     }
     assertThat(answers).extracting(HttpResponse::statusCode).containsOnly(200);
+    // The second one waited for the lock and got the first one's report (D4, D6)
+    assertThat(answers.stream().map(a -> JsonPath.<String>read(a.body(), "$.updatedAt")).distinct()).hasSize(1);
     assertThat(status(id)).isEqualTo("Unconfirmed");
     assertThat(decisions(id)).hasSize(2).last().asString().endsWith(" Confirmed Unconfirmed");
     assertThat(outbox(id)).containsExactlyInAnyOrder("ReportConfirmed", "ReportUnconfirmed");
@@ -648,13 +650,18 @@ class ReviewReportIT extends IntegrationTest {
   @DisplayName("US-51 AC-1 no answer or log line names the reporter or the reviewer")
   void unconfirmNobodyNamed(CapturedOutput output) throws Exception {
     var id = confirmed("QueueAtEntrance");
-    var answers = List.of(act(guard, id, "unconfirm").body(), act(guard, id, "unconfirm").body(),
-        act(guard, id, "confirm").body(),
-        get(reports(event) + "?updatedSince=" + Instant.now().minusSeconds(60), JWKS.valid(guard)).body());
+    // The reviewer's name is in the token, and only the record keeps it (D8)
+    var named = JWKS.named(guard, "Miguel Sousa");
+    var answers = List.of(post(reports(event) + "/" + id + "/unconfirm", named, "").body(),
+        post(reports(event) + "/" + id + "/unconfirm", named, "").body(),
+        post(reports(event) + "/" + id + "/confirm", named, "").body(),
+        get(reports(event) + "?updatedSince=" + Instant.now().minusSeconds(60), named).body());
     publishOutbox();
 
-    assertThat(answers).noneMatch(answer -> answer.contains(rita) || answer.contains(guard));
+    assertThat(answers).noneMatch(answer -> answer.contains(rita) || answer.contains(guard)
+        || answer.contains("Miguel Sousa"));
     assertThat(output.getAll()).contains("Report " + id + " reviewed: Confirmed -> Unconfirmed")
-        .contains("(ReportUnconfirmed) published").doesNotContain(rita).doesNotContain(guard);
+        .contains("(ReportUnconfirmed) published").doesNotContain(rita).doesNotContain(guard)
+        .doesNotContain("Miguel Sousa");
   }
 }
