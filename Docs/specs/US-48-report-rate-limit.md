@@ -62,7 +62,7 @@ No migration: the unique key `(event_id, reporter_id, client_request_id)` of V9 
 - **G6** guard: no blocking finding and no warning. Test census 1618 → 1625 declarations.
 - **G7** `CHANGELOG.md`, ADR-013 (a dated note), the API outline (§4, a dated note), the security and privacy assessment (T15), `application.properties`, this spec; `DocumentationIT` checks them.
 - **G8** independent review of `fb4590b...HEAD`: no correctness, concurrency, wiring or security finding; three low findings and a nit, all *fixed*: `US-48 AC-1 the limit is checked after membership and the event's status` now gives a removed member 5 saved reports, so it proves `404` before `429`; the `429` of the contract says the gateway's L-1 answers `429` too, so a page reads `Retry-After`; a comment marks the insert fallback as defensive (under the lock it is reached only by a caller without it, and the US-47 test of D7 still covers it); a blank line.
-- **G9** pull request: *pending.*
+- **G9** pull request #299: `CI` and the SonarQube quality gate passed on `6a62817`, with 0 open issues. The first analysis found two issues (`java:S5778`, two calls in one `assertThatThrownBy` lambda), fixed in the code.
 - The issue text still marks the 5 in 10 minutes *[PROPOSED]*; the meeting of 15 December 2026 settled it, and its record says the mark goes with US-48.
 - **Page:** what the report page needs is on #106, for the web app's owner.
 - Not done, and not claimed: a Compose variable for the limit (D7), the k6 runs (#282).
