@@ -2,6 +2,25 @@
 
 All notable changes to the repository documentation. Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [Unreleased] · 2026-12-18 · Professor's feedback on the Sprint 2 presentation (Bruno de Abreu Lopes)
+
+### Added
+- [`Docs/Meetings/2026-12-18-sprint-2-presentation-feedback.md`](Docs/Meetings/2026-12-18-sprint-2-presentation-feedback.md): coverage instead of test counts, a live demo in the final presentation, mockups and issue links on the slides, tests for the AI, and sequence diagrams for the stories. All open.
+
+## [Unreleased] · 2026-12-18 · Process views of the Sprint B stories and the US-34 slide (#296, Bruno de Abreu Lopes)
+
+**Why:** each Sprint B story of the PL presentation is shown with its process view at the four levels ([ADR-009](Docs/Technical/adr/0009-architecture-documentation.md)). Only the help-request and transport flows had one, drawn in October, before the stories were built. The US-34 slide did not show where a request leaves the AI path.
+
+### Added
+- `Docs/Technical/diagrams/process-view-level-{1..4}-us-14-event-data-isolation.drawio.svg`, `-us-20-points-of-interest`, `-us-34-ai-triage` and `-us-41-next-buses`: 16 sequence diagrams drawn from the code as merged, listed in [`architecture.md` §14](Docs/Technical/architecture.md#14-architecture-diagrams) with the points where they differ from the Sprint A views.
+
+### Changed
+- `Docs/Presentation/Farol_Sprint_B_PL_Presentation.pptx`, slide 3 (US-34): the four steps lead to *Suggested*, each of steps 2 to 4 has its exit to *NotTriaged* with the reason (`Unavailable`, `Timeout`, `ProviderError`, `InvalidOutput`, `Abstained`), and both paths end with the operator. The default team is part of *Suggested*, not a state, and the model call reads 20 s at most (US-34 D2, D6). Speaker notes rewritten to match.
+
+### Not in it
+- The Sprint A *help request and triage* and *transport import* views are unchanged.
+- The API outline, the US-20 spec and the US-14 notes are not corrected here, though the code differs in places. The 5-per-10-minutes limit is enforced in Reports. Transports acknowledges `PointOfInterestChanged` without storing it (US-37). Reports does not refuse help requests in a suspended event, and no service handles `UserStatusChanged` yet.
+
 ## [Unreleased] · 2026-12-17 · Sign up with the terms (US-03, #86, António Guerra)
 
 **Why:** a new user creates an account and accepts the terms before joining events (US-03), and the assessment (§8.4, §8.6) asks for a record of which terms were accepted and when. Keycloak's own terms step records nothing, so a small Farol extension does. Spec: [`Docs/specs/US-03-sign-up.md`](Docs/specs/US-03-sign-up.md).
