@@ -20,6 +20,7 @@ import pt.isep.labdsof.reports.domain.ReportType;
 class JdbcCommunityReports implements CommunityReports {
 
   private static final String EVENT_ID = "eventId";
+  private static final String REPORTER_ID = "reporterId";
 
   private final JdbcClient jdbc;
 
@@ -39,7 +40,7 @@ class JdbcCommunityReports implements CommunityReports {
         """)
         .param("id", r.id())
         .param(EVENT_ID, r.eventId())
-        .param("reporterId", r.reporterId())
+        .param(REPORTER_ID, r.reporterId())
         .param("clientRequestId", r.clientRequestId())
         .param("type", r.type().name())
         .param("mapVersion", r.location().mapVersion())
@@ -59,10 +60,31 @@ class JdbcCommunityReports implements CommunityReports {
         WHERE event_id = :eventId AND reporter_id = :reporterId AND client_request_id = :clientRequestId
         """)
         .param(EVENT_ID, eventId)
-        .param("reporterId", reporterId)
+        .param(REPORTER_ID, reporterId)
         .param("clientRequestId", clientRequestId)
         .query(JdbcCommunityReports::map)
         .optional();
+  }
+
+  @Override
+  public void lockReporter(UUID eventId, String reporterId) {
+    // A lock per account and event, released at the end of the submit transaction (spec US-48 D6)
+    jdbc.sql("SELECT pg_advisory_xact_lock(hashtextextended(:key, 0))").param("key", eventId + "/" + reporterId)
+        .query().singleRow();
+  }
+
+  @Override
+  public List<Instant> reportedSince(UUID eventId, String reporterId, Instant from) {
+    // The unique key (event_id, reporter_id, client_request_id) serves this read
+    return jdbc.sql("""
+        SELECT submitted_at FROM community_report
+        WHERE event_id = :eventId AND reporter_id = :reporterId AND submitted_at > :from
+        """)
+        .param(EVENT_ID, eventId)
+        .param(REPORTER_ID, reporterId)
+        .param("from", Timestamp.from(from))
+        .query((rs, row) -> rs.getTimestamp(1).toInstant())
+        .list();
   }
 
   @Override
