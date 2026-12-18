@@ -2,6 +2,18 @@
 
 All notable changes to the repository documentation. Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [Unreleased] · 2026-12-18 · The phone's location is Ready (US-23 AC-2, #251, Bruno de Abreu Lopes)
+
+**Why:** #251 was not *Ready*: decision 5 of 15 December 2026 chose three reference points and an affine transform, but the rest of the design, the mockups, ADR-007 and assessment M-1 were still open.
+
+### Added
+- `Docs/Meetings/2026-12-18-phone-location-decisions.md`: eight decisions by the story's owner, for the team's review in the pull request of #251: the conversion runs in the browser and only the point, the accuracy and the source are sent; accuracy above 50 m or a point outside the map image falls back to the map point; new map versions start without reference points; `Map.Edit` sets them; one story and one pull request; the control room sees an accuracy circle.
+- `Docs/Product/mockups/US-23-AC-2-phone-location.svg`: every state of the participant's flow, the control room's view and the backoffice reference points.
+
+### Changed
+- [ADR-007](Docs/Technical/adr/0007-venue-map-representation.md): decision 6 (the phone's location on a map version); the open point is closed.
+- Security and privacy assessment M-1, the domain model (`ReferencePoint`, `locationSource`, `locationAccuracyMetres`), the mockups README and the documentation index.
+
 ## [Unreleased] · 2026-12-21 · Individual badge preferences (US-56, #114)
 
 ### Added

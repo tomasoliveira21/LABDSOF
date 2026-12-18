@@ -8,7 +8,7 @@
 - **The upload hardening in decision 2.** The security assessment names this ADR as the place where it is decided (T9, finding 10, M-11).
 - **The rule for new map versions in decision 3.** It was already taken in the API outline (D5); this ADR now points to it.
 
-The phone location and the phone spike stay open (*Open points*).
+The phone spike stays open (*Open points*). **Decision 6**, the phone's location on a map version, was added on 18 December 2026 (#251): decision 5 of the [Sprint C planning of 15 December 2026](../../Meetings/2026-12-15-sprint-c-planning.md) and the [record of 18 December 2026](../../Meetings/2026-12-18-phone-location-decisions.md).
 
 History: investigated in issue #44 for the React Native app and approved on 22 October 2026. The same day the React Native app was removed and the product became **one React web app** (meeting with the professor, 22 October 2026, P9; [ADR-002](0002-backend-and-frontend-technology.md); #125), so on 23 October 2026 the rendering part (*Decision* 1 and 4) was rewritten for the browser. The rest (normalised coordinates, PDF converted on upload, file storage) did not change. Source: [`architecture-decisions-guide.md`](../architecture-decisions-guide.md) F3; related: D1 (PostgreSQL, no PostGIS), A2 (the Events service owns the venue map), F1 and G1. User stories (numbering of 22 October 2026): US-19 to US-23, US-27, US-46, US-47 ([`features.md`](../../Product/features.md)).
 
@@ -65,6 +65,12 @@ The venue map (F5, Must) is the shared spatial reference of the product: points 
    - **Browser zoom stays on.** The page never sets `user-scalable=no` or `maximum-scale` (WCAG 1.4.4). Only the map's own container takes the pinch, with `touch-action: none`, and the spike of decision 4 checks that this works.
 
    Checked in the accessibility review of Sprint C (assignment §7.3.2, item 5).
+6. **The phone's location on a map version** (added on 18 December 2026, #251; [Sprint C planning](../../Meetings/2026-12-15-sprint-c-planning.md), decision 5, and the [record of 18 December 2026](../../Meetings/2026-12-18-phone-location-decisions.md)). The map has no geographic data, so a member with `Map.Edit` (or the EventAdmin) sets **three reference points** on a map version: each one a place on the image (`x`, `y`, normalised) and its latitude and longitude. Three pairs fix the six parameters of an **affine transform** from latitude and longitude to the image, which takes in scale, rotation and the skew of a drawn map; two points would give only scale and rotation.
+   - **The conversion runs in the browser.** The phone pages read the map version's reference points from Events, with the image, and convert the phone's position there. Only the normalised point and the reported accuracy in metres leave the phone; latitude and longitude are never sent or stored.
+   - **When the phone's position is not used** (the participant then marks the place on the map, US-23 AC-3): the version has no reference points; the permission is refused or the position does not come; the reported accuracy is above **50 m**; the converted point falls outside the image (x or y outside 0 to 1).
+   - **The accuracy on the map:** the transform also gives the map's scale, so the control room draws the accuracy as a circle around the point.
+   - **New map versions start without reference points.** A new image can have another scale or framing; points of interest are still copied (decision 3). Until its points are set, the version works with map points only.
+   - **Three points almost on one line are refused**, because the transform cannot be solved from them.
 
 ## Consequences
 
@@ -76,6 +82,7 @@ The venue map (F5, Must) is the shared spatial reference of the product: points 
 - **The Events service parses untrusted PDFs.** PDFBox runs with size and page limits, and a failed conversion rejects the upload with a clear error instead of saving a broken map version.
 - **Every upload is decoded and re-encoded on the server**, within the limits of decision 2. It costs some CPU per upload, and uploads are rare (a few map versions per event).
 - **The accessible map is our code too.** The zoom buttons, the keyboard pan, the focusable markers and the list of points need component tests, like the rest of the map.
+- **Reference points are per map version.** Each new upload needs its three points again before the phone's location works on it (decision 6); until then the participant marks the place by hand.
 - **Library risk:** one dependency for pan and zoom. If it stops being maintained or fails the spike, the fallback in *Decision* 4 replaces it without touching the markers.
 
 ## Alternatives considered
@@ -91,7 +98,7 @@ The venue map (F5, Must) is the shared spatial reference of the product: points 
 
 ## Open points
 
-- **Phone location (1 November 2026, [record](../../Meetings/2026-11-01-sprint-a-close-decisions.md), #175):** product decision 4 of 30 October 2026 (phone location first, map as the fallback) is phased. Sprint B uses map points only. Before the phone's location arrives in Sprint C, this ADR must say how a phone position (latitude, longitude, accuracy) is placed on a map version with no geographic data, e.g. two or three reference points set by the EventAdmin; assessment M-1 changes with it.
+- ~~**Phone location (1 November 2026, [record](../../Meetings/2026-11-01-sprint-a-close-decisions.md), #175):** how a phone position is placed on a map version with no geographic data.~~ Closed on 18 December 2026: *Decision* 6.
 - Phone spike on a real iPhone and a real Android phone (*Decision* 4): before US-21 and US-22; owner to be set when the stories are planned.
 - **Image size against SC1** (found in the review of 4 November 2026). [SC1](../../Product/product-vision.md#5-measurable-success-criteria) asks for the venue map in at most 5 s on a slow 3G profile, cold. A PNG of up to 4096 px can weigh far more than fits in that time. The spike measures it with a real venue map. If it does not fit, the Events service also renders a smaller image that phones load first, and the full image only when the map is zoomed in.
 - **Pixel limit for uploaded images** (*Decision* 2): set when US-19 is specified.

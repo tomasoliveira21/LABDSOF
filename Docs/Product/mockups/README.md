@@ -28,3 +28,9 @@ Use the [domain lifecycles](../../Technical/domain-model.md#states-and-transitio
 | [US-24 · Follow a help request](https://github.com/tomasoliveira21/LABDSOF/issues/72) | [Follow a help request](US-24-follow-request.svg) |
 
 The artboards use fictitious requests and locations. The QR flow uses the same unavailable-link message for draft, suspended, closed and invalid links so it does not disclose event details. The help form uses manual map placement for Sprint B.
+
+### Sprint C mockups
+
+| Story | Artboards |
+|---|---|
+| [US-23 AC-2 · Use the phone's location when asking for help](https://github.com/tomasoliveira21/LABDSOF/issues/251) | [Phone location](US-23-AC-2-phone-location.svg): permission, locating, found, refused or unavailable, too inaccurate (above 50 m), outside the venue, the control room's accuracy circle and the backoffice reference points ([record of 18 December 2026](../../Meetings/2026-12-18-phone-location-decisions.md)) |
