@@ -32,7 +32,7 @@
 ### 1.4 Identity
 
 - Login, logout and sign-up happen in Keycloak; Auth & Users has no `/login`, `/logout` or sign-up endpoint ([ADR-006](adr/0006-identity-and-access.md), guide E1).
-- The account is created **just in time**, at the user's first authenticated `GET /me`; Auth & Users then publishes `UserProfileChanged` (§7.4). Never for a deleted `sub` (tombstone, §2): a token issued before the deletion gets `401`.
+- The account is created **just in time**, at the user's first authenticated `GET /me`; Auth & Users then publishes `UserProfileChanged` (§7.4). Never for a deleted `sub` (tombstone, §2): a token issued before the deletion gets `401`. A later `GET /me` whose token carries another name, issued after the stored one, updates `displayName` and publishes `UserProfileChanged` (US-04).
 - The sign-up form is Keycloak's. Its Farol step puts the two terms claims in the access token (ADR-006, addendum of 17 December 2026); a malformed pair is ignored with a warning and the call goes on.
 - `/me` stands for the account of the token's user. A user's `userId` is the token's `sub`.
 
