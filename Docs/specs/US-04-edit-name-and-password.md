@@ -15,7 +15,7 @@
 |---|---|---|
 | AC-1 | Given I am logged in, when I edit my name, then the change is saved *(issue)*: Keycloak keeps it, the next `GET /me` answers it, Auth & Users publishes `UserProfileChanged` with the next version, and the access token carries it in `name` | `account_smoke.py`, `MeServiceTest`, `MeIT`, `UserAccountTest` |
 | AC-2 | Given I change my password, when I log in again, then only the new password works *(issue)* | `account_smoke.py` |
-| AC-3 | Following a name change writes one `INFO` line with the correlation id, the `userId` and the new version, and never the name *(DoD, structured logs; M-10)* | `MeIT`, `LoggingIT` |
+| AC-3 | Following a name change writes one `INFO` line with the correlation id, the `userId` and the new version, and never the name *(DoD, structured logs; M-10)* | `LoggingIT` |
 
 The DoD's authorisation item does not apply. Neither page touches event data, and Keycloak opens both pages only for the account that is logged in.
 
@@ -55,7 +55,7 @@ The [specs README](README.md) gates apply to `backend/auth-users`, as they did f
 
 | Case | Expected | Test |
 |---|---|---|
-| A new name saved on the profile page | The returning token carries it; `GET /me` answers it; one `UserProfileChanged` with version + 1; one `INFO` line without the name | `account_smoke.py` *US-04 AC-1*, `MeIT` *US-04 AC-1*, *US-04 AC-3* |
+| A new name saved on the profile page | The returning token carries it; `GET /me` answers it; one `UserProfileChanged` with version + 1; one `INFO` line without the name | `account_smoke.py` *US-04 AC-1*, `MeIT` *US-04 AC-1*, `LoggingIT` *US-04 AC-3* |
 | A name saved within the same second as sign-up | `iat` counts whole seconds and D4 needs a later one, so this token is not followed and the next one is. The smoke therefore waits for the next whole second after signing up before it saves the profile, or AC-1 would fail at random | `account_smoke.py` |
 | The terms attributes after a profile save | Kept: `UpdateProfile` calls `profile.update(false, …)`, which writes only the page's attributes and removes no other. The token still carries `farol_terms_version` and `farol_terms_accepted_at`, and Auth & Users' record is never overwritten anyway (US-03 D8) | `account_smoke.py` |
 | The profile page cancelled | `kc_action_status=cancelled`; the name, the version and the outbox are unchanged | `account_smoke.py` |

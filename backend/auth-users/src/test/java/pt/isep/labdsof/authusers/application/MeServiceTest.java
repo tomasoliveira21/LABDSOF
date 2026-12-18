@@ -169,6 +169,53 @@ class MeServiceTest {
     assertThat(ports.renamedNames).isEmpty();
   }
 
+  @ParameterizedTest(name = "name [{0}]")
+  @NullAndEmptySource
+  @ValueSource(strings = {"  ", " \t"})
+  @DisplayName("US-04 D4 a missing or blank name is followed as the e-mail's local part, as at provisioning, and a "
+      + "later token without a name changes nothing once that is the stored name")
+  void aMissingOrBlankNameIsFollowedAsTheEmailsLocalPart(String name) {
+    stored("ana@farol.test", AccountStatus.Active);
+    var iat = START_MICROS.plusSeconds(30);
+
+    var result = service.me(identity(name, iat));
+    var later = service.me(identity(name, iat.plusSeconds(30)));
+
+    assertThat(result.account().displayName()).isEqualTo("ana")
+        .isEqualTo(UserAccount.displayNameFrom(name, "ana@farol.test"));
+    assertThat(result.account().version()).isEqualTo(2);
+    assertThat(later.account()).isEqualTo(result.account());
+    assertThat(ports.accounts.get(USER)).isEqualTo(result.account());
+    assertThat(ports.outbox).hasSize(1);
+    assertThat(ports.outbox.get(0).payload()).isEqualTo(
+        java.util.Map.of("userId", USER.toString(), "displayName", "ana", "version", 2L));
+    assertThat(ports.renamedNames).containsExactly(new InMemoryPorts.Renamed(USER, 2));
+  }
+
+  @Test
+  @DisplayName("US-04 D4 a name of more than 100 characters with a NUL is stored cut and cleaned, as at provisioning, "
+      + "and neither the same token nor a later one with that name updates it again")
+  void aLongNameWithANulIsStoredCutAndCleaned() {
+    stored("ana@farol.test", AccountStatus.Active);
+    var iat = START_MICROS.plusSeconds(30);
+    var emoji = "😀"; // one character, two UTF-16 units
+    var claim = "  Ana\0 " + emoji.repeat(120);
+    var expected = "Ana " + emoji.repeat(96);
+
+    var result = service.me(identity(claim, iat));
+    var again = service.me(identity(claim, iat));
+    var later = service.me(identity(claim, iat.plusSeconds(30)));
+
+    assertThat(expected.codePointCount(0, expected.length())).isEqualTo(UserAccount.MAX_DISPLAY_NAME);
+    assertThat(result.account().displayName()).isEqualTo(expected).doesNotContain("\0");
+    assertThat(result.account().version()).isEqualTo(2);
+    assertThat(ports.accounts.get(USER).displayName()).isEqualTo(expected);
+    assertThat(again.account()).isEqualTo(result.account());
+    assertThat(later.account()).isEqualTo(result.account());
+    assertThat(ports.outbox).hasSize(1);
+    assertThat(ports.renamedNames).containsExactly(new InMemoryPorts.Renamed(USER, 2));
+  }
+
   @Test
   @DisplayName("US-04 D4 a rename lost to another call answers the stored account and publishes nothing")
   void aRenameLostToAnotherCallPublishesNothing() {

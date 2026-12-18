@@ -155,7 +155,7 @@ class LoggingIT extends IntegrationTest {
             && "Followed the name in the token (US-04)".equals(line.get("message")))
         .toList();
     assertThat(followed).hasSize(1);
-    assertThat(followed.get(0)).containsEntry("userId", user.toString());
+    assertThat(followed.get(0)).containsEntry("level", "INFO").containsEntry("userId", user.toString());
     assertThat(String.valueOf(followed.get(0).get("version"))).isEqualTo("2");
     assertThat(followed.get(0).toString()).doesNotContain(oldName, newName, user + "@farol.test");
   }
