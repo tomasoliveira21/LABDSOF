@@ -303,6 +303,18 @@ class InMemoryPorts implements HelpRequests, FieldTasks, LocalCopies, Outbox, Pr
   }
 
   @Override
+  public void lockReporter(UUID eventId, String reporterId) {
+    calls.add("lock report " + reporterId + " " + eventId);
+  }
+
+  @Override
+  public List<Instant> reportedSince(UUID eventId, String reporterId, Instant from) {
+    calls.add("count reports " + reporterId + " " + eventId + " after " + from);
+    return reports.stream().filter(r -> r.eventId().equals(eventId) && r.reporterId().equals(reporterId))
+        .map(CommunityReport::submittedAt).filter(t -> t.isAfter(from)).toList();
+  }
+
+  @Override
   public Optional<CommunityReport> findReport(UUID eventId, String reporterId, UUID clientRequestId) {
     return reports.stream().filter(r -> r.eventId().equals(eventId) && r.reporterId().equals(reporterId)
         && r.clientRequestId().equals(clientRequestId)).findFirst();

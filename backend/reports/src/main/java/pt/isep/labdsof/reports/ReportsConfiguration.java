@@ -9,6 +9,7 @@ import org.springframework.amqp.rabbit.listener.SimpleMessageListenerContainer;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.context.annotation.Primary;
 import org.springframework.scheduling.annotation.EnableScheduling;
 import pt.isep.labdsof.reports.adapters.out.persistence.JdbcOutbox;
 import pt.isep.labdsof.reports.domain.SubmitLimit;
@@ -24,8 +25,16 @@ class ReportsConfiguration {
 
   /** L-2 of ADR-013, in Reports since 24 November 2026: settings, tuned with the k6 results (spec US-23 D6). */
   @Bean
+  @Primary
   SubmitLimit submitLimit(@Value("${farol.help-requests.limit:5}") int limit,
       @Value("${farol.help-requests.limit-window:10m}") Duration window) {
+    return new SubmitLimit(limit, window);
+  }
+
+  /** L-3 of ADR-013, per account and event: settings, as L-2 (spec US-48 D7). */
+  @Bean
+  SubmitLimit reportLimit(@Value("${farol.reports.limit:5}") int limit,
+      @Value("${farol.reports.limit-window:10m}") Duration window) {
     return new SubmitLimit(limit, window);
   }
 
