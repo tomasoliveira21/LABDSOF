@@ -1,4 +1,5 @@
 import Keycloak from "keycloak-js";
+import type { AccountAction, ActionStatus } from "./accountActions";
 
 const config = {
   url: import.meta.env.VITE_KEYCLOAK_URL || "http://localhost:8180",
@@ -8,6 +9,10 @@ const config = {
 const gateway = import.meta.env.VITE_GATEWAY_URL || "http://localhost:8080";
 const keycloak = new Keycloak(config);
 const callback = () => new URL("/callback", window.location.origin).href;
+
+let accountAction: { status: ActionStatus; action?: string } | undefined;
+// Set before init() so the callback from Keycloak's account pages is not missed.
+keycloak.onActionUpdate = (status, action) => { accountAction = { status, action }; };
 
 export type Account = { userId: string; email: string; displayName: string; globalRoles: string[] };
 
@@ -30,6 +35,16 @@ export function login() {
 
 export function register() {
   return keycloak.register({ redirectUri: callback() });
+}
+
+export function changeAccount(action: AccountAction) {
+  return keycloak.login({ action, redirectUri: callback() });
+}
+
+export function takeAccountAction() {
+  const result = accountAction;
+  accountAction = undefined;
+  return result;
 }
 
 export function logout() {

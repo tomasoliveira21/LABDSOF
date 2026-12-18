@@ -11,7 +11,9 @@ import { useApi } from "./operations/useApi";
 import EventPage from "./session/EventPage";
 import MembershipList, { eventStatuses } from "./session/MembershipList";
 import type { Membership } from "./session/MembershipList";
-import { apiFetch, initializeSession, login, logout, register, onSessionEnd } from "./session/client";
+import { apiFetch, changeAccount, initializeSession, login, logout, register, onSessionEnd, takeAccountAction } from "./session/client";
+import { actionMessage } from "./session/accountActions";
+import type { AccountAction } from "./session/accountActions";
 import type { Account } from "./session/client";
 import { canOpen, eventIdFromPath, isEventPath } from "./session/eventPath";
 import { adminLink, canReturnTo, invitationEventId, navigation, postLoginPath } from "./session/routes";
@@ -22,12 +24,14 @@ import "./operations/operations.css";
 
 const redirectKey = "farol-post-login-path";
 const registerError = "Não foi possível abrir o registo. Tenta novamente.";
+const accountError = "Não foi possível concluir a alteração. Tenta novamente.";
 const loginError = "Não foi possível iniciar sessão. Tenta novamente.";
 
 export default function App() {
   const [account, setAccount] = useState<Account>();
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
   const [leaving, setLeaving] = useState(false);
   const [location, setLocation] = useState(() => new URL(window.location.href));
   const { pathname, search } = location;
@@ -58,6 +62,11 @@ export default function App() {
           if (!response.ok) throw new Error("Account request failed");
           const current: Account = await response.json();
           if (!request.signal.aborted) setAccount(current);
+        }
+        const result = takeAccountAction();
+        const message = result && actionMessage(result.status, result.action);
+        if (message && !request.signal.aborted) {
+          if (message.error) setError(message.text); else setNotice(message.text);
         }
       } catch {
         if (!request.signal.aborted) setError(loginError);
@@ -125,6 +134,15 @@ export default function App() {
       if (canReturnTo(pathname)) sessionStorage.setItem(redirectKey, pathname + search);
       await register();
     } catch { setError(registerError); }
+  }
+
+  async function changeAccountPage(action: AccountAction) {
+    setError("");
+    setNotice("");
+    try {
+      if (canReturnTo(pathname)) sessionStorage.setItem(redirectKey, pathname + search);
+      await changeAccount(action);
+    } catch { setError(accountError); }
   }
 
   async function signOut() {
@@ -197,6 +215,12 @@ export default function App() {
         </div>
         <div className="rail-foot">
           <div><Icon name="user" size={16} /><span>{account.displayName}</span></div>
+          <button type="button" onClick={() => void changeAccountPage("UPDATE_PROFILE")}>
+            Editar perfil
+          </button>
+          <button type="button" onClick={() => void changeAccountPage("UPDATE_PASSWORD")}>
+            Alterar palavra-passe
+          </button>
           <button type="button" aria-label="Terminar sessão" disabled={leaving} onClick={() => void signOut()}>
             <Icon name="logout" size={17} /> {leaving ? "A terminar sessão…" : "Sair"}
           </button>
@@ -207,7 +231,7 @@ export default function App() {
         <nav className="live-mobile-links" aria-label="Acessos rápidos">
           {links.map(link => <a href={link.path} key={link.path} aria-current={pathname === link.path ? "page" : undefined}>{link.title}</a>)}
         </nav>
-        <Feedback error={error} />
+        <Feedback error={error} notice={notice} />
         {invitation ? <Invitation key={invitation} eventId={invitation} />
           : membership ? <EventPage key={membership.eventId} membership={membership} view={view} userId={account.userId}
               onView={changeView} onEventChange={memberships.refresh} />
@@ -225,6 +249,10 @@ export default function App() {
           : <section className="member-card">
               <h1>{pathname === "/staff" ? "Área da equipa" : "Área do participante"}</h1>
               <p>Sessão iniciada como <strong>{account.displayName}</strong>.</p>
+              <div className="account-actions">
+                <button type="button" onClick={() => void changeAccountPage("UPDATE_PROFILE")}>Editar perfil</button>
+                <button type="button" onClick={() => void changeAccountPage("UPDATE_PASSWORD")}>Alterar palavra-passe</button>
+              </div>
               {memberships.loading && <Loading>A carregar os teus eventos…</Loading>}
               <Feedback error={memberships.error} retry={memberships.refresh} />
               {memberships.data && <MembershipList events={memberships.data} staff={pathname === "/staff"} />}
