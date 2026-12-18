@@ -537,5 +537,10 @@ class MeServiceTest {
     public boolean recordTerms(UUID userId, TermsAcceptance terms, Instant updatedAt) {
       return false;
     }
+
+    @Override
+    public java.util.OptionalLong rename(UUID userId, String displayName, Instant issuedAt, Instant updatedAt) {
+      return delegate.rename(userId, displayName, issuedAt, updatedAt);
+    }
   }
 }

@@ -13,6 +13,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.OptionalLong;
 import java.util.Set;
 import java.util.UUID;
 import pt.isep.labdsof.authusers.application.EventCopies.Copy;
@@ -121,6 +122,16 @@ final class InMemoryPorts implements UserAccounts, Tombstones, GlobalRoleGrants,
     }
     accounts.put(userId, account.withTerms(terms, updatedAt));
     return true;
+  }
+
+  @Override
+  public OptionalLong rename(UUID userId, String displayName, Instant issuedAt, Instant updatedAt) {
+    var account = accounts.get(userId);
+    if (account == null || !account.displayNameAt().isBefore(issuedAt)) {
+      return OptionalLong.empty();
+    }
+    accounts.put(userId, account.renamed(displayName, issuedAt, account.version() + 1, updatedAt));
+    return OptionalLong.of(account.version() + 1);
   }
 
   @Override

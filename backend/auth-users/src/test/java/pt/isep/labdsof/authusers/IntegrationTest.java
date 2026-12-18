@@ -31,8 +31,8 @@ public abstract class IntegrationTest {
   protected void seedAccount(UUID userId, String displayName) {
     jdbc.sql("""
         INSERT INTO user_account (user_id, email, email_verified, display_name, status, version, created_at,
-                                  updated_at)
-        VALUES (:id, :email, true, :name, 'Active', 1, now(), now())
+                                  updated_at, display_name_at)
+        VALUES (:id, :email, true, :name, 'Active', 1, now(), now(), now())
         """)
         .param("id", userId).param("email", userId + "@farol.test").param("name", displayName)
         .update();

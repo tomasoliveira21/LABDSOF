@@ -46,8 +46,8 @@ class AccountLookupIT extends IntegrationTest {
     var user = UUID.randomUUID();
     jdbc.sql("""
         INSERT INTO user_account (user_id, email, email_verified, display_name, status, version, created_at,
-                                  updated_at)
-        VALUES (:id, :email, true, 'Sofia Organiser', 'Active', 1, now(), now())
+                                  updated_at, display_name_at)
+        VALUES (:id, :email, true, 'Sofia Organiser', 'Active', 1, now(), now(), now())
         """).param("id", user).param("email", email).update();
     return user;
   }

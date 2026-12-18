@@ -45,8 +45,8 @@ class MeIT extends IntegrationTest {
   private void insertAccount(UUID user, String email, String status) {
     jdbc.sql("""
         INSERT INTO user_account (user_id, email, email_verified, display_name, status, version, created_at,
-            updated_at)
-        VALUES (:id, :email, false, 'Ana', :status, 1, '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z')
+            updated_at, display_name_at)
+        VALUES (:id, :email, false, 'Ana', :status, 1, '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z')
         """).param("id", user).param("email", email).param("status", status).update();
   }
 
@@ -204,6 +204,30 @@ class MeIT extends IntegrationTest {
     var row = termsRow(user);
     assertThat(row.get("terms_version")).isEqualTo("2026-12-16");
     assertThat(((java.sql.Timestamp) row.get("terms_accepted_at")).toInstant()).isEqualTo(first.acceptedAt());
+  }
+
+  @Test
+  @DisplayName("US-04 D4 the database renames only from a later token and answers the new version")
+  void databaseRenamesOnlyFromALaterToken() {
+    var user = UUID.randomUUID();
+    var t = java.time.Instant.parse("2026-12-18T10:00:00Z");
+    jdbc.sql("""
+        INSERT INTO user_account (user_id, email, email_verified, display_name, status, version, created_at,
+            updated_at, display_name_at)
+        VALUES (:id, :email, false, 'Ana', 'Active', 1, :t, :t, :t)
+        """).param("id", user).param("email", user + "@farol.test")
+        .param("t", java.sql.Timestamp.from(t)).update();
+    var now = java.time.Instant.now();
+
+    assertThat(accounts.rename(user, "Nova", t.plusSeconds(1), now)).isEqualTo(java.util.OptionalLong.of(2));
+    assertThat(accounts.rename(user, "Nova", t.plusSeconds(1), now)).isEmpty();
+    assertThat(accounts.rename(user, "Outra", t, now)).isEmpty();
+
+    var row = jdbc.sql("SELECT display_name, display_name_at, version FROM user_account WHERE user_id = :id")
+        .param("id", user).query().singleRow();
+    assertThat(row.get("display_name")).isEqualTo("Nova");
+    assertThat(((java.sql.Timestamp) row.get("display_name_at")).toInstant()).isEqualTo(t.plusSeconds(1));
+    assertThat(row.get("version")).isEqualTo(2L);
   }
 
   @Test

@@ -2,6 +2,7 @@ package pt.isep.labdsof.authusers.application;
 
 import java.time.Instant;
 import java.util.Optional;
+import java.util.OptionalLong;
 import java.util.UUID;
 import pt.isep.labdsof.authusers.domain.TermsAcceptance;
 import pt.isep.labdsof.authusers.domain.UserAccount;
@@ -35,4 +36,10 @@ public interface UserAccounts {
    * version of the account is unchanged. True when this call wrote them.
    */
   boolean recordTerms(UUID userId, TermsAcceptance terms, Instant updatedAt);
+
+  /**
+   * Stores the name of a token issued at {@code issuedAt} only when the stored name is older than that, and answers
+   * the new version when this call wrote it (US-04 D4); empty when another call or a later token got there first.
+   */
+  OptionalLong rename(UUID userId, String displayName, Instant issuedAt, Instant updatedAt);
 }

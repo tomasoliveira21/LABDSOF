@@ -15,8 +15,9 @@ class MigrationIT extends IntegrationTest {
   // email_verified false, so the same address may be reused: these tests are about the other constraints, and only a
   // verified e-mail is unique (D3, D5)
   private static final String ACCOUNT_SQL = """
-      INSERT INTO user_account (user_id, email, email_verified, display_name, status, version, created_at, updated_at)
-      VALUES (:id, 'a@farol.test', false, :name, :status, 1, now(), now())
+      INSERT INTO user_account (user_id, email, email_verified, display_name, status, version, created_at, updated_at,
+          display_name_at)
+      VALUES (:id, 'a@farol.test', false, :name, :status, 1, now(), now(), now())
       """;
 
   private static final OffsetDateTime ACCEPTED_AT = OffsetDateTime.parse("2026-12-16T10:00:00Z");
@@ -128,6 +129,22 @@ class MigrationIT extends IntegrationTest {
   }
 
   @Test
+  @DisplayName("US-04 D5 Flyway adds display_name_at as a required timestamptz")
+  void flywayAddsDisplayNameAtAsARequiredTimestamptz() {
+    assertThat(columnType("user_account", "display_name_at")).isEqualTo("timestamp with time zone");
+    assertThat(jdbc.sql("""
+        SELECT is_nullable FROM information_schema.columns
+        WHERE table_name = 'user_account' AND column_name = 'display_name_at'
+        """).query(String.class).single()).isEqualTo("NO");
+    assertThatThrownBy(() -> jdbc.sql("""
+        INSERT INTO user_account (user_id, email, email_verified, display_name, status, version, created_at,
+            updated_at)
+        VALUES (:id, 'a@farol.test', false, 'Rita', 'Active', 1, now(), now())
+        """).param("id", UUID.randomUUID()).update())
+        .isInstanceOf(DataIntegrityViolationException.class);
+  }
+
+  @Test
   @DisplayName("US-03 D9 the database refuses half a terms record and a version over 32 characters")
   void refusesHalfATermsRecordAndALongVersion() {
     insertWithTerms("a".repeat(32), ACCEPTED_AT);
@@ -142,8 +159,8 @@ class MigrationIT extends IntegrationTest {
   private void insertWithTerms(String version, OffsetDateTime acceptedAt) {
     jdbc.sql("""
         INSERT INTO user_account (user_id, email, email_verified, display_name, status, version, created_at,
-            updated_at, terms_version, terms_accepted_at)
-        VALUES (:id, 'a@farol.test', false, 'Rita', 'Active', 1, now(), now(), :v, :t)
+            updated_at, terms_version, terms_accepted_at, display_name_at)
+        VALUES (:id, 'a@farol.test', false, 'Rita', 'Active', 1, now(), now(), :v, :t, now())
         """).param("id", UUID.randomUUID()).param("v", version).param("t", acceptedAt).update();
   }
 
@@ -162,8 +179,8 @@ class MigrationIT extends IntegrationTest {
   private void insertWithEmail(UUID id, String email, boolean verified) {
     jdbc.sql("""
         INSERT INTO user_account (user_id, email, email_verified, display_name, status, version, created_at,
-            updated_at)
-        VALUES (:id, :email, :verified, 'Rita', 'Active', 1, now(), now())
+            updated_at, display_name_at)
+        VALUES (:id, :email, :verified, 'Rita', 'Active', 1, now(), now(), now())
         """).param("id", id).param("email", email).param("verified", verified).update();
   }
 

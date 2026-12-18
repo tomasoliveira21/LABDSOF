@@ -154,8 +154,8 @@ class LoggingIT extends IntegrationTest {
     var disabled = UUID.randomUUID();
     jdbc.sql("""
         INSERT INTO user_account (user_id, email, email_verified, display_name, status, version, created_at,
-            updated_at)
-        VALUES (:id, :email, true, :name, 'Disabled', 1, '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z')
+            updated_at, display_name_at)
+        VALUES (:id, :email, true, :name, 'Disabled', 1, '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z')
         """).param("id", disabled).param("email", email.replace("leak-", "disabled-")).param("name", name).update();
     var disabledToken = JWKS.sign(JWKS.claims(disabled.toString()).claim("email", email).claim("name", name).build());
     var badEmail = URLEncoder.encode("not-" + email.replace("@", "-at-"), StandardCharsets.UTF_8);
