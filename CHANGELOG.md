@@ -8,7 +8,7 @@ All notable changes to the repository documentation. Format based on [Keep a Cha
 
 ### Added
 - The web app's *Editar perfil* and *Alterar palavra-passe* buttons, in the rail's foot and in the home page's account card. Each opens Keycloak's page as an application-initiated action (`UPDATE_PROFILE`, `UPDATE_PASSWORD`), and the user returns to where they were, with one line: *O teu nome foi atualizado.*, *A palavra-passe foi alterada.*, or an error. Cancelling shows nothing.
-- Auth & Users: `V4__display_name_at.sql` (`display_name_at`, the issue time of the token the stored name came from). `GET /me` follows the name in the token: a token issued after the stored name, with another name, changes `displayName`, adds 1 to the version and publishes `UserProfileChanged`; an older token, or one without `iat`, changes nothing. One `INFO` line, `Followed the name in the token (US-04)`, with the `userId` and the version and never the name.
+- Auth & Users: `V4__display_name_at.sql` (`display_name_at`, the issue time of the token the stored name came from) and `V5__display_name_at_default.sql` (its default, the insert time, so an Auth & Users from before US-04 can still create accounts on the new schema). `GET /me` follows the name in the token: a token issued after the stored name, with another name, changes `displayName`, adds 1 to the version and publishes `UserProfileChanged`; an older token, or one without `iat`, changes nothing. One `INFO` line, `Followed the name in the token (US-04)`, with the `userId` and the version and never the name.
 - The Farol theme's Portuguese wording for Keycloak's profile page, password page and log-in-again page (five texts).
 - `infra/tests/account_smoke.py` (15 checks, run in CI after `signup_smoke.py`) drives both pages over HTTP: a new name in the token and in `GET /me`, cancelling, a blank name, an accented name, a new password with the old one refused, a short or mismatched password, the *Terminar sessão nos outros dispositivos* box, and a crafted `kc_action=UPDATE_EMAIL`. `identity_smoke.py` gained three realm checks (`US-04 D3`).
 - `Docs/Meetings/2026-12-18-where-the-name-is-edited.md`: the owner's decisions D1, D9 and D10.
@@ -18,7 +18,7 @@ All notable changes to the repository documentation. Format based on [Keep a Cha
 - `farol.css`: one rule keeps Keycloak's *Reiniciar o login* tooltip inside the card at 375 px, where it made the log-in-again page 496 px wide.
 
 ### Notes
-- **No realm change, so no `down -v`.** `docker compose -f infra/compose.yaml up --build` is enough, and Flyway's `V4` runs at start-up. A builder whose local Keycloak database predates US-03 still needs the US-03 reset first; US-04 itself adds no realm change.
+- **No realm change, so no `down -v`.** `docker compose -f infra/compose.yaml up --build` is enough, and Flyway's `V4` and `V5` run at start-up. A builder whose local Keycloak database predates US-03 still needs the US-03 reset first; US-04 itself adds no realm change.
 - Not in it: changing the e-mail (it is the username and cannot be verified without SMTP), and a Farol log or stored event for a password change (D10).
 
 ## [Unreleased] · 2026-12-17 · Sign up with the terms (US-03, #86, António Guerra)

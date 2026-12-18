@@ -129,19 +129,26 @@ class MigrationIT extends IntegrationTest {
   }
 
   @Test
-  @DisplayName("US-04 D5 Flyway adds display_name_at as a required timestamptz")
-  void flywayAddsDisplayNameAtAsARequiredTimestamptz() {
+  @DisplayName("US-04 D5 Flyway adds display_name_at as a required timestamptz, and an insert without it gets the "
+      + "insert's time, so an Auth & Users from before US-04 can still create accounts")
+  void flywayAddsDisplayNameAtAsARequiredTimestamptzDefaultingToTheInsertTime() {
     assertThat(columnType("user_account", "display_name_at")).isEqualTo("timestamp with time zone");
     assertThat(jdbc.sql("""
         SELECT is_nullable FROM information_schema.columns
         WHERE table_name = 'user_account' AND column_name = 'display_name_at'
         """).query(String.class).single()).isEqualTo("NO");
-    assertThatThrownBy(() -> jdbc.sql("""
+    var id = UUID.randomUUID();
+
+    // The insert of an Auth & Users from before US-04, which does not know the column
+    jdbc.sql("""
         INSERT INTO user_account (user_id, email, email_verified, display_name, status, version, created_at,
             updated_at)
         VALUES (:id, 'a@farol.test', false, 'Rita', 'Active', 1, now(), now())
-        """).param("id", UUID.randomUUID()).update())
-        .isInstanceOf(DataIntegrityViolationException.class);
+        """).param("id", id).update();
+
+    assertThat(jdbc.sql("SELECT display_name_at = created_at FROM user_account WHERE user_id = :id")
+        .param("id", id).query(Boolean.class).single())
+        .as("now() in the insert's transaction, as created_at").isTrue();
   }
 
   @Test
