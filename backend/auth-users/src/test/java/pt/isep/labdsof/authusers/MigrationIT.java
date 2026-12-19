@@ -6,9 +6,12 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.UUID;
+import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.jdbc.datasource.DriverManagerDataSource;
 
 class MigrationIT extends IntegrationTest {
 
@@ -149,6 +152,38 @@ class MigrationIT extends IntegrationTest {
     assertThat(jdbc.sql("SELECT display_name_at = created_at FROM user_account WHERE user_id = :id")
         .param("id", id).query(Boolean.class).single())
         .as("now() in the insert's transaction, as created_at").isTrue();
+  }
+
+  @Test
+  @DisplayName("US-04 D5 V4 gives an account created before US-04 its creation time as the time of its name")
+  void v4BackfillsDisplayNameAtWithTheCreationTime() {
+    // A database of its own, migrated to V3 first: the shared one is already at the latest version, and a second
+    // user_account in it would break the information_schema lookups of the other tests
+    var database = "backfill_" + UUID.randomUUID().toString().replace("-", "");
+    jdbc.sql("CREATE DATABASE " + database).update();
+    try {
+      var postgres = Infrastructure.POSTGRES;
+      var source = new DriverManagerDataSource(
+          "jdbc:postgresql://%s:%d/%s".formatted(postgres.getHost(), postgres.getMappedPort(5432), database),
+          postgres.getUsername(), postgres.getPassword());
+      Flyway.configure().dataSource(source).target("3").load().migrate();
+      var id = UUID.randomUUID();
+      var created = OffsetDateTime.parse("2026-11-02T09:30:00Z");
+      var before = JdbcClient.create(source);
+      before.sql("""
+          INSERT INTO user_account (user_id, email, email_verified, display_name, status, version, created_at,
+              updated_at)
+          VALUES (:id, 'a@farol.test', false, 'Rita', 'Active', 1, :created, :created)
+          """).param("id", id).param("created", created).update();
+
+      Flyway.configure().dataSource(source).load().migrate();
+
+      assertThat(before.sql("SELECT display_name_at FROM user_account WHERE user_id = :id")
+          .param("id", id).query(OffsetDateTime.class).single())
+          .as("created_at, not the time of the migration").isAtSameInstantAs(created);
+    } finally {
+      jdbc.sql("DROP DATABASE IF EXISTS " + database + " WITH (FORCE)").update();
+    }
   }
 
   @Test
