@@ -345,13 +345,23 @@ class ReportServiceTest {
   }
 
   @Test
-  @DisplayName("US-50 AC-1 a reviewer may decide their own report, also after the event closed")
+  @DisplayName("US-50 AC-1 a reviewer may confirm their own report without badge credit, also after the event closed")
   void ownAndClosed() {
     var own = report("sara", ReportType.QueueAtEntrance).id();
+    var ritas = report("rita", ReportType.QueueAtEntrance).id();
+    var ruis = report("rui", ReportType.QueueAtEntrance).id();
     event(EventState.Status.Closed, 2);
     assertThat(service().confirm(EVENT, "sara", own).status()).isEqualTo(ReportStatus.Confirmed);
+    // Recorded, but no ReportConfirmed: one's own confirmation earns nothing (D11, features.md §6.4)
+    assertThat(ports.reviews).singleElement().satisfies(review -> assertThat(review.reviewerId()).isEqualTo("sara"));
+    assertThat(ports.outbox).isEmpty();
+    // The same for the EventAdmin; another reviewer's confirmation still counts
+    ports.upsertIfNewer(new Membership(EVENT, "rita", Role.EventAdmin, Membership.Status.Active, Set.of(), 2));
+    assertThat(service().confirm(EVENT, "rita", ritas).status()).isEqualTo(ReportStatus.Confirmed);
+    assertThat(ports.outbox).isEmpty();
+    service().confirm(EVENT, "sara", ruis);
     assertThat(ports.outbox).singleElement()
-        .satisfies(event -> assertThat(event.payload()).containsEntry("reporterUserId", "sara"));
+        .satisfies(event -> assertThat(event.payload()).containsEntry("reporterUserId", "rui"));
   }
 
   /** Five reports of rita's in the event, one a minute from NOW, the clock then at the last one. */

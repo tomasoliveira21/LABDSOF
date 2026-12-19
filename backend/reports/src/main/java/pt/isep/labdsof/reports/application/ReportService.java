@@ -106,13 +106,14 @@ public class ReportService {
 
   /**
    * A reviewer of its type, or the EventAdmin, confirms a pending report: it counts for its reporter, whom Badges learns
-   * from ReportConfirmed, published in the same transaction (spec US-50 D2 to D6).
+   * from ReportConfirmed, published in the same transaction (spec US-50 D2 to D6). A reviewer's own report is confirmed
+   * but not published, so it earns them nothing (D11).
    */
   @Transactional
   public CommunityReport confirm(UUID eventId, String userId, UUID reportId) {
     var before = lockedReport(eventId, userId, reportId);
     var confirmed = before.confirm(clock.instant().truncatedTo(ChronoUnit.MICROS));
-    if (saved(before, confirmed, userId)) {
+    if (saved(before, confirmed, userId) && !userId.equals(confirmed.reporterId())) {
       outbox.add(OutgoingEvent.reportConfirmed(UUID.randomUUID(), confirmed, userId));
     }
     return confirmed;
