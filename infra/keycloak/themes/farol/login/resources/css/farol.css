@@ -214,6 +214,19 @@ html.login-pf body.farol-login {
     overflow-wrap: anywhere;
 }
 
+/* Keycloak draws the hidden "Reiniciar o login" tooltip to the right of its button, outside the card: on a phone it
+   widened the log-in-again page (US-04) to about 500 px, so the page opened zoomed out. Below the button it fits. */
+.farol-login .kc-login-tooltip .kc-tooltip-text {
+    top: calc(100% + 6px);
+    right: 0;
+    left: auto;
+    z-index: 1;
+}
+
+.farol-login .kc-login-tooltip .kc-tooltip-text::after {
+    display: none;
+}
+
 @media (max-width: 740px) {
     .farol-login #kc-header {
         min-height: 60px;

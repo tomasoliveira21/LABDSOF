@@ -7,14 +7,28 @@ import java.util.UUID;
 
 /** A Farol account, created the first time its token reaches {@code GET /me} (ADR-006 decision 6, spec D5). */
 public record UserAccount(UUID userId, String email, boolean emailVerified, String displayName, AccountStatus status,
-    long version, Instant createdAt, Instant updatedAt, TermsAcceptance terms) {
+    long version, Instant createdAt, Instant updatedAt, TermsAcceptance terms, Instant displayNameAt) {
 
   public static final int MAX_DISPLAY_NAME = 100;
 
-  /** An account without recorded terms: one created before sign-up existed, or from a token that carried none. */
+  /**
+   * An account without recorded terms: one created before sign-up existed, or from a token that carried none. It sets
+   * {@code displayNameAt = createdAt}, so it is for tests and for rows from before US-04 only (V4 backfilled them so);
+   * any other account passes the name's time to the canonical constructor (US-04 D5).
+   */
   public UserAccount(UUID userId, String email, boolean emailVerified, String displayName, AccountStatus status,
       long version, Instant createdAt, Instant updatedAt) {
     this(userId, email, emailVerified, displayName, status, version, createdAt, updatedAt, null);
+  }
+
+  /**
+   * An account whose name was taken when it was created: it sets {@code displayNameAt = createdAt}, so it is for tests
+   * and for rows from before US-04 only (V4 backfilled them so); any other account passes the name's time to the
+   * canonical constructor (US-04 D5).
+   */
+  public UserAccount(UUID userId, String email, boolean emailVerified, String displayName, AccountStatus status,
+      long version, Instant createdAt, Instant updatedAt, TermsAcceptance terms) {
+    this(userId, email, emailVerified, displayName, status, version, createdAt, updatedAt, terms, createdAt);
   }
 
   public UserAccount {
@@ -24,6 +38,7 @@ public record UserAccount(UUID userId, String email, boolean emailVerified, Stri
     Objects.requireNonNull(status, "status");
     Objects.requireNonNull(createdAt, "createdAt");
     Objects.requireNonNull(updatedAt, "updatedAt");
+    Objects.requireNonNull(displayNameAt, "displayNameAt");
   }
 
   public static UserAccount provision(UUID userId, String email, boolean emailVerified, String name, Instant now) {
@@ -32,9 +47,15 @@ public record UserAccount(UUID userId, String email, boolean emailVerified, Stri
 
   public static UserAccount provision(UUID userId, String email, boolean emailVerified, String name, Instant now,
       TermsAcceptance terms) {
+    return provision(userId, email, emailVerified, name, now, terms, null);
+  }
+
+  /** {@code nameIssuedAt} is the {@code iat} of the token the name came from: the name's time (D5), or null. */
+  public static UserAccount provision(UUID userId, String email, boolean emailVerified, String name, Instant now,
+      TermsAcceptance terms, Instant nameIssuedAt) {
     var stored = now.truncatedTo(ChronoUnit.MICROS);
     return new UserAccount(userId, email, emailVerified, displayNameFrom(name, email), AccountStatus.Active, 1, stored,
-        stored, terms);
+        stored, terms, nameIssuedAt == null ? stored : nameIssuedAt);
   }
 
   /**
@@ -49,16 +70,32 @@ public record UserAccount(UUID userId, String email, boolean emailVerified, Stri
     return candidate.substring(0, candidate.offsetByCodePoints(0, Math.min(length, MAX_DISPLAY_NAME)));
   }
 
+  /** The name this account would hold for the {@code name} claim: the claim, or the e-mail's local part. */
+  public String nameFrom(String nameClaim) {
+    return displayNameFrom(nameClaim, email);
+  }
+
+  /** True when a token issued after the stored name carries a name that derives to another one (D4). */
+  public boolean follows(String nameClaim, Instant issuedAt) {
+    return issuedAt != null && issuedAt.isAfter(displayNameAt) && !nameFrom(nameClaim).equals(displayName);
+  }
+
+  /** The account after following a token's name: a new version, because UserProfileChanged is published (D4). */
+  public UserAccount renamed(String newName, Instant issuedAt, long newVersion, Instant now) {
+    return new UserAccount(userId, email, emailVerified, newName, status, newVersion, createdAt,
+        now.truncatedTo(ChronoUnit.MICROS), terms, issuedAt);
+  }
+
   /** An e-mail change publishes nothing (UserProfileChanged carries only the display name), so the version stays. */
   public UserAccount withEmail(String newEmail, boolean verified, Instant now) {
     return new UserAccount(userId, newEmail, verified, displayName, status, version, createdAt,
-        now.truncatedTo(ChronoUnit.MICROS), terms);
+        now.truncatedTo(ChronoUnit.MICROS), terms, displayNameAt);
   }
 
   /** Recording the terms publishes nothing either (D8), so the version stays. */
   public UserAccount withTerms(TermsAcceptance accepted, Instant now) {
     return new UserAccount(userId, email, emailVerified, displayName, status, version, createdAt,
-        now.truncatedTo(ChronoUnit.MICROS), accepted);
+        now.truncatedTo(ChronoUnit.MICROS), accepted, displayNameAt);
   }
 
   /**

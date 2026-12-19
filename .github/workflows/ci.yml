@@ -146,6 +146,8 @@ jobs:
         run: python3 -I infra/tests/auth_users_smoke.py infra/.env.example farol-ci
       - name: Check sign-up with the terms through Keycloak and Auth & Users (US-03)
         run: python3 -I infra/tests/signup_smoke.py infra/.env.example farol-ci
+      - name: Check the name and password pages through Keycloak and Auth & Users (US-04)
+        run: python3 -I infra/tests/account_smoke.py infra/.env.example farol-ci
       - name: Check that Events validates Keycloak tokens and hides events from non-members (#192)
         run: python3 -I infra/tests/events_smoke.py infra/.env.example farol-ci
       - name: Check that Transports validates Keycloak tokens and reads the bus source through WireMock (#193)

@@ -10,6 +10,7 @@ classDiagram
         class UserAccount {
             +string email
             +string displayName
+            +datetime displayNameAt
             +AccountStatus status
             +string termsVersion
             +datetime termsAcceptedAt
@@ -187,7 +188,7 @@ classDiagram
 
 | Service / area | Entity or concept | Purpose and main rule |
 |---|---|---|
-| Auth & Users | **UserAccount** | One account across events for participants and event teams. Holds the e-mail (login name, also kept by Keycloak; assessment §3) and the display name only (NFR-19, assessment M-6). The version and time of the accepted terms (`termsVersion`, `termsAcceptedAt`; assessment §8.4, US-03), both empty for an account that never saw the sign-up form, such as a seeded one. What a user can do in an event comes from their membership of that event and the teams they are in, not from simply having an account. |
+| Auth & Users | **UserAccount** | One account across events for participants and event teams. Holds the e-mail (login name, also kept by Keycloak; assessment §3) and the display name only (NFR-19, assessment M-6). The display name follows Keycloak's name, with the time of the token it came from (`displayNameAt`; US-04). The version and time of the accepted terms (`termsVersion`, `termsAcceptedAt`; assessment §8.4, US-03), both empty for an account that never saw the sign-up form, such as a seeded one. What a user can do in an event comes from their membership of that event and the teams they are in, not from simply having an account. |
 | Auth & Users | **EngagementPreferences** | The account's badge earning and visibility preferences. Badges are private by default; earning is optional. |
 | Auth & Users | **GlobalRoleGrant** | Grants the only platform-wide role, `FarolAdmin` (persona P4): creates events for verified organisations, names EventAdmins, suspends and reactivates events. It does not grant access to any event's help requests, reports or participants. |
 | Auth & Users | **EventMembership** | Links an account to one event with a role (`EventAdmin` or `RegularUser`) and a membership status. Created as `RegularUser` when the user joins the event (US-12), or as `EventAdmin` when the FarolAdmin names them (US-06, US-08). The same account can be EventAdmin in one event and RegularUser in another. Once the first EventAdmin is named, the event keeps at least one active EventAdmin: the last one cannot be removed or demoted. A new event has no membership until then (API outline D3 = B). **[PROPOSED]** (assessment §8.3): the version and time of the help-request consent given when joining. |

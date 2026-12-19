@@ -244,6 +244,7 @@ For the course, Farol runs only on the team's machine with test accounts, so no 
 - The user's rights: access, correction (US-04), deletion (US-05), withdrawing a consent, objecting; and the right to complain to the CNPD.
 - **Not bundled into the terms:** the help-request consent (§8.3) and badges (US-56) are separate, optional choices.
 - **Records:** Auth & Users stores the version and time of the accepted terms. **Built** in US-03 (17 December 2026, [spec](../specs/US-03-sign-up.md)): Keycloak's registration form refuses an unticked box and records both, and the account takes them from the token. **[PROPOSED]** still: each membership stores the version and time of the help-request consent (US-12).
+- **Correction:** the right of correction is **built** in US-04 (18 December 2026, [spec](../specs/US-04-edit-name-and-password.md)): the name changes on Keycloak's profile page and the password on its password page, and Auth & Users follows the name in the token. Earlier help-request history entries keep the name the member had when they acted ([record of 22 November 2026](../Meetings/2026-11-22-help-request-history-names.md); US-04 spec §6) until they are deleted with the request (§7). The e-mail cannot be corrected without SMTP: it is the username and cannot be verified.
 
 ### 8.5 Before a hosted AI provider receives real text
 
