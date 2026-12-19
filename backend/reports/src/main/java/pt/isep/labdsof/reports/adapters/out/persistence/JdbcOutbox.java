@@ -81,8 +81,9 @@ public class JdbcOutbox implements Outbox {
   }
 
   /**
-   * The row stays as a record of what was sent, without the reporter of a ReportConfirmed: the broker has it now, and a
-   * copy here would outlive the report and the account (spec US-50 D6). Other events have no such field.
+   * The row stays as a record of what was sent, without the reporter of a ReportConfirmed or a ReportUnconfirmed: the
+   * broker has it now, and a copy here would outlive the report and the account (specs US-50 D6, US-51 D7). The field
+   * is removed from every row, so an event that has none is unchanged.
    */
   public void markPublished(long id, Instant at) {
     jdbc.sql("UPDATE outbox SET published_at = :at, last_error = NULL, body = body #- '{payload,reporterUserId}' "

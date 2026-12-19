@@ -48,4 +48,16 @@ public record OutgoingEvent(
             "type", report.type().name(), "confirmed", true, "confirmedAt", report.updatedAt().toString(),
             "version", report.version()));
   }
+
+  /**
+   * A report just unconfirmed by {@code reviewerId}: the same full state as {@link #reportConfirmed}, one version later,
+   * so Badges removes it from the reporter's count (API outline §7.4, spec US-51 D7).
+   */
+  public static OutgoingEvent reportUnconfirmed(UUID messageId, CommunityReport report, String reviewerId) {
+    return new OutgoingEvent(messageId, REPORTS_EXCHANGE, "report.unconfirmed", "ReportUnconfirmed",
+        1, report.updatedAt(), report.eventId(), reviewerId,
+        Map.of("reportId", report.id().toString(), "reporterUserId", report.reporterId(),
+            "type", report.type().name(), "confirmed", false, "revokedAt", report.updatedAt().toString(),
+            "version", report.version()));
+  }
 }

@@ -25,6 +25,7 @@ import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandl
 import org.yaml.snakeyaml.Yaml;
 import pt.isep.labdsof.reports.application.HelpRequestService;
 import pt.isep.labdsof.reports.application.ReportService;
+import pt.isep.labdsof.reports.domain.Actor;
 import pt.isep.labdsof.reports.domain.EventState;
 import pt.isep.labdsof.reports.domain.Location;
 import pt.isep.labdsof.reports.domain.Membership;
@@ -110,7 +111,8 @@ class ContractIT extends IntegrationTest {
         "POST /api/v1/events/{eventId}/reports",
         "GET /api/v1/events/{eventId}/reports",
         "POST /api/v1/events/{eventId}/reports/{reportId}/confirm",
-        "POST /api/v1/events/{eventId}/reports/{reportId}/reject");
+        "POST /api/v1/events/{eventId}/reports/{reportId}/reject",
+        "POST /api/v1/events/{eventId}/reports/{reportId}/unconfirm");
     assertThat(paths().keySet()).noneMatch(path -> path.contains("/demo/"));
   }
 
@@ -148,7 +150,7 @@ class ContractIT extends IntegrationTest {
     member(event, "rui", Membership.Role.RegularUser);
     var report = reportService.submit(event, "rui", UUID.randomUUID(), ReportType.Hazard, new Location(3, 0.4, 0.7))
         .report();
-    reportService.confirm(event, "ana", report.id());
+    reportService.confirm(event, new Actor("ana", "Ana"), report.id());
     var body = jdbc.sql("SELECT body::text FROM outbox WHERE body->'payload'->>'reportId' = :id")
         .param("id", report.id().toString()).query(String.class).single();
 
@@ -158,6 +160,31 @@ class ContractIT extends IntegrationTest {
     for (var invalid : List.of(body.replace("\"payload\": {", "\"payload\": {\"location\": {\"x\": 0.4}, "),
         body.replace("\"reporterUserId\"", "\"reporter\""), body.replace("\"confirmed\": true", "\"confirmed\": false"),
         body.replace("\"version\": 2", "\"version\": 0"), body.replace("\"Hazard\"", "\"Litter\""))) {
+      assertThat(invalid).isNotEqualTo(body);
+      assertThat(schema.validate(invalid, InputFormat.JSON)).as(invalid).isNotEmpty();
+    }
+  }
+
+  @Test
+  @DisplayName("US-51 AC-1 the ReportUnconfirmed the outbox sends matches its JSON Schema")
+  void reportUnconfirmed() {
+    var event = UUID.randomUUID();
+    copies.upsertIfNewer(new EventState(event, EventState.Status.Published, 1));
+    member(event, "ana", Membership.Role.EventAdmin);
+    var report = reportService.submit(event, "ana", UUID.randomUUID(), ReportType.Hazard, new Location(3, 0.4, 0.7))
+        .report();
+    reportService.confirm(event, new Actor("ana", "Ana"), report.id());
+    reportService.unconfirm(event, new Actor("ana", "Ana"), report.id());
+    var body = jdbc.sql("SELECT body::text FROM outbox WHERE body->'payload'->>'reportId' = :id "
+        + "AND type = 'ReportUnconfirmed'").param("id", report.id().toString()).query(String.class).single();
+
+    var schema = schema("report.unconfirmed.schema.json");
+    assertThat(schema.validate(body, InputFormat.JSON)).isEmpty();
+    // As ReportConfirmed: no map point (M-8), every field of §7.4, and it never says confirmed
+    for (var invalid : List.of(body.replace("\"payload\": {", "\"payload\": {\"location\": {\"x\": 0.4}, "),
+        body.replace("\"reporterUserId\"", "\"reporter\""), body.replace("\"confirmed\": false", "\"confirmed\": true"),
+        body.replace("\"revokedAt\"", "\"confirmedAt\""), body.replace("\"version\": 3", "\"version\": 0"),
+        body.replace("\"Hazard\"", "\"Litter\""))) {
       assertThat(invalid).isNotEqualTo(body);
       assertThat(schema.validate(invalid, InputFormat.JSON)).as(invalid).isNotEmpty();
     }

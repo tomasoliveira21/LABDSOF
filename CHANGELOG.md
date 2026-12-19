@@ -2,6 +2,22 @@
 
 All notable changes to the repository documentation. Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [Unreleased] · 2026-12-18 · Unconfirm a report (US-51, #109, Bruno de Abreu Lopes)
+
+**Why:** a report confirmed by mistake, or found to be false, must stop being shown and rewarded (F13, `features.md` §6.2 item 4), and Badges needs the unconfirmations to lower the count (US-54, US-55). Spec: [`Docs/specs/US-51-unconfirm-a-report.md`](Docs/specs/US-51-unconfirm-a-report.md).
+
+### Added
+- Reports: `POST /api/v1/events/{eventId}/reports/{reportId}/unconfirm`, with the access of `confirm` (who reviews the report's type, and the EventAdmin). Only a confirmed report can be unconfirmed, also after its expiry (`409` otherwise); unconfirming it again is `200` and changes nothing, and an unconfirmed report cannot be confirmed again. No answer or log line names the reporter or the reviewer.
+- `ReportUnconfirmed` (`report.unconfirmed`, `contracts/events/report.unconfirmed.schema.json`), published through the outbox with the same fields as `ReportConfirmed` and a newer version, without the map point. The outbox row drops the reporter once the message is sent. The messages wait in `badges.reports-events` until Badges reads them.
+- Flyway `V11`: `actor_name` in `community_report_change`. Every decision on a report (confirm, reject, unconfirm) now records the member's name from the token, next to their `sub` and the time.
+- `Docs/specs/US-51-unconfirm-a-report.md`; two checks in `infra/tests/reports_smoke.py`.
+
+### Changed
+- The API outline (§4: a dated note, the access of `unconfirm`, no reconfirmation; §7.4), the domain model (`Expired → Unconfirmed` proposed, no reconfirmation), the security and privacy assessment (§3, audit entries and Badges' copy; §6, M-7 amended for the names in the report decisions; §7, the queued `ReportUnconfirmed`), `local-delivery.md` and `openapi.yaml`.
+
+### Not in it
+- The map of confirmed reports and the expiry (US-49), Badges' count and tiers (US-54, US-55), a page that shows the record, and the button on the backoffice page *Reports*, which the web app builds (what it needs is on #109).
+
 ## [Unreleased] · 2026-12-17 · Confirm or reject a report (US-50, #108, Bruno de Abreu Lopes)
 
 **Why:** only a report the responsible team confirms is shown and rewarded (F13), and Badges needs the confirmations before it can count them (US-54). Spec: [`Docs/specs/US-50-confirm-or-reject-report.md`](Docs/specs/US-50-confirm-or-reject-report.md).

@@ -1,8 +1,8 @@
 package pt.isep.labdsof.reports.domain;
 
 /**
- * The member who changes a request: the token's sub, and the token's name copied into the history so the entry says
- * who acted under the name they had (spec US-28 D5). A missing or blank name is null; a longer one is cut at
+ * The member who changes a help request or decides on a community report: the token's sub, and the token's name copied
+ * into the history so the entry says who acted under the name they had (specs US-28 D5, US-51 D8). A missing or blank name is null; a longer one is cut at
  * {@link #MAX_NAME} characters (code points), so a profile name cannot grow every history row (G8 review).
  */
 public record Actor(String userId, String name) {

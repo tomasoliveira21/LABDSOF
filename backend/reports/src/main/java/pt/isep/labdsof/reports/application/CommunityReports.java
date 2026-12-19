@@ -5,6 +5,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import pt.isep.labdsof.reports.domain.Actor;
 import pt.isep.labdsof.reports.domain.CommunityReport;
 import pt.isep.labdsof.reports.domain.ReportStatus;
 import pt.isep.labdsof.reports.domain.ReportType;
@@ -24,7 +25,7 @@ public interface CommunityReports {
    * Saves a decision on a report read with {@link #findReportForUpdate}: its status, updatedAt and version, and who
    * moved it from {@code from}, and when (spec US-50 D9).
    */
-  void saveReview(CommunityReport decided, ReportStatus from, String reviewerId);
+  void saveReview(CommunityReport decided, ReportStatus from, Actor reviewer);
 
   /** Locks the reporter's submits to the event until the transaction ends (spec US-48 D6). */
   void lockReporter(UUID eventId, String reporterId);

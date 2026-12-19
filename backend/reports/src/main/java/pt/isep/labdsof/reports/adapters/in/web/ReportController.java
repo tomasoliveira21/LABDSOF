@@ -1,5 +1,7 @@
 package pt.isep.labdsof.reports.adapters.in.web;
 
+import static pt.isep.labdsof.reports.adapters.in.web.HelpRequestController.actor;
+
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotNull;
 import java.net.URI;
@@ -35,7 +37,8 @@ import pt.isep.labdsof.reports.domain.RequestConflictException;
 
 /**
  * Community reports (API outline §4, contracts/openapi.yaml): make one and the live list (spec US-47), confirm or reject
- * one (spec US-50). The caller is always the token's sub; no answer names the reporter (US-47 D4).
+ * one (spec US-50), unconfirm one (spec US-51). The caller is always the token's sub; no answer names the
+ * reporter (US-47 D4).
  */
 @RestController
 @RequestMapping("/api/v1/events/{eventId}/reports")
@@ -58,7 +61,7 @@ class ReportController {
   ResponseEntity<ReportView> submit(@PathVariable UUID eventId, @AuthenticationPrincipal Jwt jwt,
       @Valid @RequestBody SubmitBody body) {
     var location = new Location(body.location().mapVersion(), body.location().x(), body.location().y());
-    var result = service.submit(eventId, caller(jwt), body.clientRequestId(), body.type(), location);
+    var result = service.submit(eventId, actor(jwt).userId(), body.clientRequestId(), body.type(), location);
     return ResponseEntity.status(result.created() ? HttpStatus.CREATED : HttpStatus.OK)
         .location(URI.create("/api/v1/events/" + eventId + "/reports/" + result.report().id()))
         .body(view(result.report()));
@@ -68,29 +71,26 @@ class ReportController {
   @GetMapping(produces = "application/json")
   ListView<ReportView> list(@PathVariable UUID eventId, @RequestParam(required = false) Instant updatedSince,
       @AuthenticationPrincipal Jwt jwt) {
-    var changes = service.list(eventId, caller(jwt), updatedSince);
+    var changes = service.list(eventId, actor(jwt).userId(), updatedSince);
     return new ListView<>(changes.items().stream().map(ReportController::view).toList(), changes.serverTime());
   }
 
   /** A reviewer of the type confirms a pending report (US-50 AC-1, spec D1 to D6). */
   @PostMapping(value = "/{reportId}/confirm", produces = "application/json")
   ReportView confirm(@PathVariable UUID eventId, @PathVariable UUID reportId, @AuthenticationPrincipal Jwt jwt) {
-    return view(service.confirm(eventId, caller(jwt), reportId));
+    return view(service.confirm(eventId, actor(jwt), reportId));
   }
 
   /** A reviewer of the type rejects a pending report (US-50 AC-2, spec D1 to D5, D7). */
   @PostMapping(value = "/{reportId}/reject", produces = "application/json")
   ReportView reject(@PathVariable UUID eventId, @PathVariable UUID reportId, @AuthenticationPrincipal Jwt jwt) {
-    return view(service.reject(eventId, caller(jwt), reportId));
+    return view(service.reject(eventId, actor(jwt), reportId));
   }
 
-  /** A valid token without a sub names nobody: the 404 of a non-member (as HelpRequestController#actor). */
-  private static String caller(Jwt jwt) {
-    var subject = jwt.getSubject();
-    if (subject == null || subject.isBlank()) {
-      throw new NotFoundException();
-    }
-    return subject;
+  /** A reviewer of the type unconfirms a confirmed report (US-51 AC-1, spec D1 to D7). */
+  @PostMapping(value = "/{reportId}/unconfirm", produces = "application/json")
+  ReportView unconfirm(@PathVariable UUID eventId, @PathVariable UUID reportId, @AuthenticationPrincipal Jwt jwt) {
+    return view(service.unconfirm(eventId, actor(jwt), reportId));
   }
 
   private static ReportView view(CommunityReport r) {
