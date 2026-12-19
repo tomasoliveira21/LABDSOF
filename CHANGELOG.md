@@ -2,6 +2,12 @@
 
 All notable changes to the repository documentation. Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [Unreleased] · 2026-12-19 · Help request not sent (US-25, #97)
+
+### Changed
+- The participant sees *Pedido não enviado* on an offline first attempt. If a reply is lost, the form keeps the warning even when the gateway refuses a retry. *Reenviar* keeps the same request ID for unchanged content unless Reports rejects an ID conflict (409). Only a valid confirmation opens *Os meus pedidos*.
+- The help form shows first-aid pins and names from the loaded map on failure, or explains that no posts are marked. The zoom controls sit beside the map so they leave the pins visible. [Spec and tests](Docs/specs/US-25-help-request-not-sent.md).
+
 ## [Unreleased] · 2026-12-18 · Edit name and password (US-04, #87, António Guerra)
 
 **Why:** a user edits their name and password (US-04). Keycloak already has the pages, so the web app opens them and Auth & Users follows the name in the token, instead of the `PATCH /me` the API outline planned. The owner decided this on 18 December 2026 ([record](Docs/Meetings/2026-12-18-where-the-name-is-edited.md)). Spec: [`Docs/specs/US-04-edit-name-and-password.md`](Docs/specs/US-04-edit-name-and-password.md).
