@@ -188,7 +188,8 @@ class JdbcHelpRequests implements HelpRequests {
         WITH saved AS (
             UPDATE triage_suggestion SET state = :state, suggested_category = :category,
                 suggested_priority = :priority, suggested_reason = :reason, not_triaged_reason = :notTriagedReason,
-                updated_at = :updatedAt
+                updated_at = :updatedAt,
+                suggestion_stored_at = CASE WHEN :state = 'Suggested' THEN clock_timestamp() ELSE NULL END
             WHERE request_id = :id AND event_id = :eventId AND state = 'Pending' AND not_triaged_reason IS NULL
               AND clock_timestamp() <= :deadline
             RETURNING request_id)
