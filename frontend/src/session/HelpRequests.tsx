@@ -9,9 +9,9 @@ import { Feedback, Loading } from "../operations/ui";
 import { useApi } from "../operations/useApi";
 import { VenueMapImage } from "../operations/VenueMap";
 import { apiFetch } from "./client";
+import { firstAidPins, prepareRequest, sendHelpRequest } from "./helpSubmission";
+import type { Pending } from "./helpSubmission";
 import { startVisiblePolling } from "./polling";
-
-type Pending = { fingerprint: string; id: string };
 
 export default function HelpRequests({ eventId, canSubmit, open, showList, onClose, onSent }: {
   eventId: string; canSubmit: boolean; open: boolean; showList: boolean;
@@ -78,41 +78,29 @@ export default function HelpRequests({ eventId, canSubmit, open, showList, onClo
     if (!canSubmit || !map.data || !point || !text || text.length > 500 || submission.current) return;
 
     const fields = { description: text, location: { mapVersion: map.data.version, ...point } };
-    const fingerprint = JSON.stringify(fields);
-    if (pending.current?.fingerprint !== fingerprint) pending.current = { fingerprint, id: crypto.randomUUID() };
+    const attempt = prepareRequest(fields, pending.current);
+    pending.current = attempt;
     const controller = new AbortController();
     submission.current = controller;
     setBusy(true);
-    setSubmitError("");
     try {
-      const response = await apiFetch(`${path}/help-requests`, {
+      const result = await sendHelpRequest(navigator.onLine !== false, () => apiFetch(`${path}/help-requests`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ ...fields, clientRequestId: pending.current.id }),
-        signal: controller.signal,
-      });
+        body: JSON.stringify({ ...fields, clientRequestId: attempt.id }),
+        signal: AbortSignal.any([controller.signal, AbortSignal.timeout(15_000)]),
+      }));
       if (controller.signal.aborted) return;
-      if (!response.ok) {
-        if (response.status === 422) {
+      if ("error" in result) {
+        setSubmitError(result.error);
+        if (result.refreshMap) {
           setPicked(undefined);
           map.refresh();
         }
-        const retryAfter = response.headers.get("Retry-After");
-        if (response.status === 429) {
-          setSubmitError(retryAfter && /^\d+$/.test(retryAfter)
-            ? `Atingiste o limite de pedidos. Tenta novamente dentro de ${retryAfter} s.`
-            : "Atingiste o limite de pedidos. Aguarda antes de tentar novamente.");
-        } else if (response.status === 422) {
-          setSubmitError("O mapa ou o evento mudou. Confirma o local no mapa atualizado.");
-        } else if ([401, 403, 404].includes(response.status)) {
-          setSubmitError("O envio de pedidos para este evento não está disponível.");
-        } else {
-          setSubmitError("O pedido não foi confirmado. Tenta novamente.");
-        }
         return;
       }
-      const saved: ParticipantRequest = await response.json();
-      if (controller.signal.aborted) return;
+      const { saved } = result;
+      setSubmitError("");
       revision.current += 1;
       pending.current = undefined;
       setItems(previous => [...(previous ?? []).filter(item => item.id !== saved.id), saved]);
@@ -120,15 +108,13 @@ export default function HelpRequests({ eventId, canSubmit, open, showList, onClo
       setPicked(undefined);
       setSelected(undefined);
       onSent(saved.id);
-    } catch {
-      if (!controller.signal.aborted) setSubmitError("O pedido não foi confirmado. Tenta novamente.");
     } finally {
       submission.current = undefined;
       if (!controller.signal.aborted) setBusy(false);
     }
   }
 
-  const firstAid = submitError ? map.data?.pointsOfInterest.filter(poi => poi.type === "FirstAid") ?? [] : [];
+  const firstAid = submitError ? firstAidPins(map.data) : [];
   return <>
     <dialog className="help-dialog" aria-labelledby="help-dialog-title" ref={dialog} onCancel={event => {
       event.preventDefault();
@@ -149,15 +135,17 @@ export default function HelpRequests({ eventId, canSubmit, open, showList, onClo
         {mapVersion !== undefined && <>
           <VenueMapImage key={mapVersion} eventId={eventId} version={mapVersion} point={point} compact
             onPick={busy ? undefined : position => setPicked({ point: position, version: mapVersion })}
-            pins={firstAid.map(poi => ({ id: poi.poiId, label: poi.name, icon: "cross", ...poi.position }))} />
+            pins={firstAid} />
           <small role="status">{point ? "Localização assinalada." : "Toca no mapa ou usa as setas e Enter para marcar o local."}</small>
         </>}
-        {firstAid.length > 0 && <p>Primeiros socorros: {firstAid.map(poi => poi.name).join(", ")}</p>}
-        <Feedback error={submitError} />
+        <Feedback error={busy ? undefined : submitError} />
+        {submitError && map.data && <p className="help-first-aid">{firstAid.length
+          ? `Postos de primeiros socorros no mapa: ${firstAid.map(pin => pin.label).join(", ")}.`
+          : "Não há postos de primeiros socorros assinalados neste mapa."}</p>}
         <div className="dialog-actions">
           <button type="button" className="secondary-action" disabled={busy} onClick={onClose}>Cancelar</button>
           <button type="submit" className="help-cta" disabled={busy || !point || !description.trim()}>
-            {busy ? "A enviar…" : "Enviar pedido"} <Icon name="arrow-right" size={17} />
+            {busy ? "A enviar…" : submitError ? "Reenviar" : "Enviar pedido"} <Icon name="arrow-right" size={17} />
           </button>
         </div>
       </form>}
