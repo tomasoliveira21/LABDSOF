@@ -37,6 +37,7 @@
 | Login events | Only `LOGIN` and `LOGIN_ERROR` are stored in Keycloak's database, for 30 days (`eventsEnabled`, `enabledEventTypes`, `eventsExpiration`), with the e-mail and the IP address, to investigate a brute-force attempt (security and privacy assessment §7); since US-03 (#86). Error events stay out of the container log (M-10) |
 | Password policy | Minimum length 10, not equal to the email |
 | Sign-up | Off in Sprint B (seeded accounts); on since US-03 (#86), with the terms accepted on the form: the `farol registration` flow, whose Farol terms step (`farol-registration-terms`) records the version and time of the terms. Addendum of 17 December 2026 below |
+| Profile and password | Keycloak's own pages, opened by the web app as application-initiated actions (`UPDATE_PROFILE`, `UPDATE_PASSWORD`; US-04, #87). The e-mail is fixed: `UPDATE_EMAIL` is off and the e-mail is the username. Auth & Users follows the name in the token |
 | Email verification, reset by email | Out of the MVP: no SMTP server. Known limitation |
 | Token lifetimes | Access token 5 min; refresh tokens rotated. Session idle 12 h (a night shift on a control-room laptop); 30 days with *Remember me* (P1 on their own phone) |
 | Database | Its own `keycloak` database on the PostgreSQL server |

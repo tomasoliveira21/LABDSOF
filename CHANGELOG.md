@@ -2,6 +2,25 @@
 
 All notable changes to the repository documentation. Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [Unreleased] · 2026-12-18 · Edit name and password (US-04, #87, António Guerra)
+
+**Why:** a user edits their name and password (US-04). Keycloak already has the pages, so the web app opens them and Auth & Users follows the name in the token, instead of the `PATCH /me` the API outline planned. The owner decided this on 18 December 2026 ([record](Docs/Meetings/2026-12-18-where-the-name-is-edited.md)). Spec: [`Docs/specs/US-04-edit-name-and-password.md`](Docs/specs/US-04-edit-name-and-password.md).
+
+### Added
+- The web app's *Editar perfil* and *Alterar palavra-passe* buttons, in the rail's foot and in the home page's account card. Each opens Keycloak's page as an application-initiated action (`UPDATE_PROFILE`, `UPDATE_PASSWORD`), and the user returns to where they were, with one line: *O teu nome foi atualizado.*, *A palavra-passe foi alterada.*, or an error. Cancelling shows nothing.
+- Auth & Users: `V4__display_name_at.sql` (`display_name_at`, the issue time of the token the stored name came from) and `V5__display_name_at_default.sql` (its default, the insert time, so an Auth & Users from before US-04 can still create accounts on the new schema). `GET /me` follows the name in the token: a token issued after the stored name, with another name, changes `displayName`, adds 1 to the version and publishes `UserProfileChanged`; an older token, or one without `iat`, changes nothing. One `INFO` line, `Followed the name in the token (US-04)`, with the `userId` and the version and never the name.
+- The Farol theme's Portuguese wording for Keycloak's profile page, password page and log-in-again page (five texts).
+- `infra/tests/account_smoke.py` (15 checks, run in CI after `signup_smoke.py`) drives both pages over HTTP: a new name in the token and in `GET /me`, cancelling, a blank name, an accented name, a new password with the old one refused, a short or mismatched password, the *Terminar sessão nos outros dispositivos* box, and a crafted `kc_action=UPDATE_EMAIL`. `identity_smoke.py` gained three realm checks (`US-04 D3`).
+- `Docs/Meetings/2026-12-18-where-the-name-is-edited.md`: the owner's decisions D1, D9 and D10.
+
+### Changed
+- `PATCH /me` is dropped from the API outline; `GET /me` and the story table say that the name follows the token. The event's description, spec #191 D5, the domain model (`displayNameAt`), the assessment (§8.4, the right of correction is built), ADR-006's Keycloak setup table, `Docs/README.md` and [`local-delivery.md`](Docs/Technical/local-delivery.md).
+- `farol.css`: one rule keeps Keycloak's *Reiniciar o login* tooltip inside the card at 375 px, where it made the log-in-again page 496 px wide.
+
+### Notes
+- **No realm change, so no `down -v`.** `docker compose -f infra/compose.yaml up --build` is enough, and Flyway's `V4` and `V5` run at start-up. A builder whose local Keycloak database predates US-03 still needs the US-03 reset first; US-04 itself adds no realm change.
+- Not in it: changing the e-mail (it is the username and cannot be verified without SMTP), and a Farol log or stored event for a password change (D10).
+
 ## [Unreleased] · 2026-12-18 · Report rate limit (US-48, #106, Bruno de Abreu Lopes)
 
 **Why:** more than 5 reports in 10 minutes looks like spam or badge farming (`features.md` §7, *Why these numbers*), and a participant who reaches the limit must know when they can report again. Spec: [`Docs/specs/US-48-report-rate-limit.md`](Docs/specs/US-48-report-rate-limit.md).

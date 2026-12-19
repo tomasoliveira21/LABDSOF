@@ -168,4 +168,89 @@ class UserAccountTest {
     assertThat(account.withEmail("new@farol.test", true, NOW).terms()).isEqualTo(terms);
     assertThat(UserAccount.provision(USER, "ana@farol.test", true, "Ana", NOW).terms()).isNull();
   }
+
+  private static final Instant T = Instant.parse("2026-12-18T10:00:00Z");
+
+  private static UserAccount namedAt(String name, Instant displayNameAt) {
+    return new UserAccount(USER, "ana@farol.test", true, name, AccountStatus.Active, 1,
+        Instant.parse("2026-01-01T00:00:00Z"), Instant.parse("2026-01-02T00:00:00Z"), null, displayNameAt);
+  }
+
+  @Test
+  @DisplayName("US-04 D5 provision stores the token's iat as the name's time, or the creation time without one")
+  void provisionStoresTheIatAsTheNamesTime() {
+    var iat = Instant.parse("2026-12-18T09:59:00Z");
+
+    var withIat = UserAccount.provision(USER, "ana@farol.test", true, "Ana", NOW, null, iat);
+    var without = UserAccount.provision(USER, "ana@farol.test", true, "Ana", NOW, null, null);
+
+    assertThat(withIat.displayNameAt()).isEqualTo(iat);
+    assertThat(without.displayNameAt()).isEqualTo(Instant.parse("2026-11-17T10:00:00.123456Z"));
+    assertThat(UserAccount.provision(USER, "ana@farol.test", true, "Ana", NOW).displayNameAt())
+        .isEqualTo(without.createdAt());
+  }
+
+  @Test
+  @DisplayName("US-04 D4 a later token with another name is followed")
+  void aLaterTokenWithAnotherNameIsFollowed() {
+    assertThat(namedAt("Ana", T).follows("Conceição Gonçalves", T.plusSeconds(1))).isTrue();
+  }
+
+  @Test
+  @DisplayName("US-04 D4 a token issued at or before the stored name's time, or without iat, is not followed")
+  void anOlderTokenIsNotFollowed() {
+    var account = namedAt("Ana", T);
+
+    assertThat(account.follows("Other", T)).isFalse();
+    assertThat(account.follows("Other", T.minusSeconds(1))).isFalse();
+    assertThat(account.follows("Other", null)).isFalse();
+  }
+
+  @Test
+  @DisplayName("US-04 D4 a name that derives to the stored one is not followed")
+  void aNameThatDerivesToTheStoredOneIsNotFollowed() {
+    var claim = "b".repeat(120);
+    var later = T.plusSeconds(1);
+
+    assertThat(namedAt("b".repeat(100), T).follows(claim, later)).isFalse();
+    assertThat(namedAt("Ana", T).follows("  Ana  ", later)).isFalse();
+    assertThat(namedAt("Ana", T).follows("An\0a", later)).isFalse();
+  }
+
+  @Test
+  @DisplayName("US-04 D4 a missing or blank name follows the e-mail's local part")
+  void aMissingOrBlankNameFollowsTheEmailsLocalPart() {
+    var account = namedAt("Ana Silva", T);
+
+    assertThat(account.nameFrom(null)).isEqualTo("ana");
+    assertThat(account.nameFrom("  ")).isEqualTo("ana");
+    assertThat(account.follows(null, T.plusSeconds(1))).isTrue();
+  }
+
+  @Test
+  @DisplayName("US-04 D4 renamed carries the new name, its iat, the new version and the update time")
+  void renamedCarriesTheNewNameItsIatTheVersionAndTheUpdateTime() {
+    var terms = new TermsAcceptance("2026-12-16", Instant.parse("2026-12-16T00:00:00Z"));
+    var original = new UserAccount(USER, "ana@farol.test", true, "Ana", AccountStatus.Active, 1,
+        Instant.parse("2026-01-01T00:00:00Z"), Instant.parse("2026-01-02T00:00:00Z"), terms, T);
+
+    var renamed = original.renamed("Nova", T.plusSeconds(5), 2, NOW);
+
+    assertThat(renamed.displayName()).isEqualTo("Nova");
+    assertThat(renamed.displayNameAt()).isEqualTo(T.plusSeconds(5));
+    assertThat(renamed.version()).isEqualTo(2);
+    assertThat(renamed.updatedAt()).isEqualTo(Instant.parse("2026-11-17T10:00:00.123456Z"));
+    assertThat(renamed).usingRecursiveComparison()
+        .ignoringFields("displayName", "displayNameAt", "version", "updatedAt").isEqualTo(original);
+  }
+
+  @Test
+  @DisplayName("US-04 D5 withEmail and withTerms keep displayNameAt")
+  void withEmailAndWithTermsKeepDisplayNameAt() {
+    var account = namedAt("Ana", T);
+    var terms = new TermsAcceptance("2026-12-16", Instant.parse("2026-12-16T00:00:00Z"));
+
+    assertThat(account.withEmail("new@farol.test", true, NOW).displayNameAt()).isEqualTo(T);
+    assertThat(account.withTerms(terms, NOW).displayNameAt()).isEqualTo(T);
+  }
 }

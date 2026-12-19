@@ -7,6 +7,7 @@ import java.sql.Types;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.Optional;
+import java.util.OptionalLong;
 import java.util.UUID;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
@@ -29,7 +30,7 @@ class JdbcUserAccounts implements UserAccounts {
   public Optional<UserAccount> findByEmail(String email) {
     return jdbc.sql("""
         SELECT user_id, email, email_verified, display_name, status, version, created_at, updated_at,
-            terms_version, terms_accepted_at
+            terms_version, terms_accepted_at, display_name_at
         FROM user_account WHERE lower(email) = lower(:email)
         """)
         .param("email", email)
@@ -41,7 +42,7 @@ class JdbcUserAccounts implements UserAccounts {
   public Optional<UserAccount> findById(UUID userId) {
     return jdbc.sql("""
         SELECT user_id, email, email_verified, display_name, status, version, created_at, updated_at,
-            terms_version, terms_accepted_at
+            terms_version, terms_accepted_at, display_name_at
         FROM user_account WHERE user_id = :userId
         """)
         .param("userId", userId)
@@ -53,7 +54,8 @@ class JdbcUserAccounts implements UserAccounts {
     return new UserAccount(rs.getObject("user_id", UUID.class), rs.getString("email"),
         rs.getBoolean("email_verified"), rs.getString("display_name"),
         AccountStatus.valueOf(rs.getString("status")), rs.getLong("version"),
-        rs.getTimestamp("created_at").toInstant(), rs.getTimestamp("updated_at").toInstant(), terms(rs));
+        rs.getTimestamp("created_at").toInstant(), rs.getTimestamp("updated_at").toInstant(), terms(rs),
+        rs.getTimestamp("display_name_at").toInstant());
   }
 
   private static TermsAcceptance terms(ResultSet rs) throws SQLException {
@@ -66,9 +68,9 @@ class JdbcUserAccounts implements UserAccounts {
     // Concurrent calls for the same sub can collide on both the primary key and the verified-email index (D5).
     return jdbc.sql("""
         INSERT INTO user_account (user_id, email, email_verified, display_name, status, version, created_at,
-            updated_at, terms_version, terms_accepted_at)
+            updated_at, terms_version, terms_accepted_at, display_name_at)
         VALUES (:userId, :email, :emailVerified, :displayName, :status, :version, :createdAt, :updatedAt,
-            :termsVersion, :termsAcceptedAt)
+            :termsVersion, :termsAcceptedAt, :displayNameAt)
         ON CONFLICT DO NOTHING
         """)
         .param("userId", account.userId())
@@ -82,7 +84,26 @@ class JdbcUserAccounts implements UserAccounts {
         .param("termsVersion", account.terms() == null ? null : account.terms().version(), Types.VARCHAR)
         .param("termsAcceptedAt", account.terms() == null ? null : account.terms().acceptedAt().atOffset(ZoneOffset.UTC),
             Types.TIMESTAMP_WITH_TIMEZONE)
+        .param("displayNameAt", Timestamp.from(account.displayNameAt()))
         .update() == 1;
+  }
+
+  @Override
+  public OptionalLong rename(UUID userId, String displayName, Instant issuedAt, Instant updatedAt) {
+    return jdbc.sql("""
+        UPDATE user_account
+        SET display_name = :displayName, display_name_at = :issuedAt, version = version + 1, updated_at = :updatedAt
+        WHERE user_id = :userId AND display_name_at < :issuedAt
+        RETURNING version
+        """)
+        .param("displayName", displayName)
+        .param("issuedAt", Timestamp.from(issuedAt))
+        .param("updatedAt", Timestamp.from(updatedAt))
+        .param("userId", userId)
+        .query(Long.class)
+        .optional()
+        .map(OptionalLong::of)
+        .orElseGet(OptionalLong::empty);
   }
 
   @Override

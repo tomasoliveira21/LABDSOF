@@ -38,6 +38,10 @@ class MeServiceTest {
     return new Identity(USER, email, verified, name);
   }
 
+  private static Identity identity(String name, Instant issuedAt) {
+    return new Identity(USER, "ana@farol.test", true, name, null, issuedAt);
+  }
+
   private static final TermsAcceptance TERMS = new TermsAcceptance("2026-12-16", Instant.parse("2026-12-16T00:00:00Z"));
 
   private static Identity identityWithTerms(TermsAcceptance terms) {
@@ -100,7 +104,8 @@ class MeServiceTest {
   }
 
   @Test
-  @DisplayName("191 AC-5 a second call refreshes the e-mail from the token and keeps the display name")
+  @DisplayName("191 AC-5 a second call refreshes the e-mail from the token and keeps the display name when the token has "
+      + "no iat (US-04 D4)")
   void secondCallRefreshesEmailAndKeepsName() {
     service.me(identity("ana@farol.test", true, "Ana Silva"));
     clock.advance(Duration.ofHours(1));
@@ -115,6 +120,166 @@ class MeServiceTest {
     assertThat(ports.accounts.get(USER)).isEqualTo(second.account());
     assertThat(ports.emailUpdates).isEqualTo(1);
     assertThat(ports.outbox).hasSize(1);
+  }
+
+  @Test
+  @DisplayName("US-04 AC-1 a later token with another name renames the account, publishes UserProfileChanged with "
+      + "version 2 and audits it")
+  void aLaterTokenRenamesTheAccount() {
+    stored("ana@farol.test", AccountStatus.Active);
+    var iat = START_MICROS.plusSeconds(30);
+
+    var result = service.me(identity("Conceição Gonçalves", iat));
+
+    assertThat(result.account().displayName()).isEqualTo("Conceição Gonçalves");
+    assertThat(result.account().version()).isEqualTo(2);
+    assertThat(result.account().displayNameAt()).isEqualTo(iat);
+    assertThat(ports.accounts.get(USER)).isEqualTo(result.account());
+    assertThat(ports.outbox).hasSize(1);
+    var event = ports.outbox.get(0);
+    assertThat(event.type()).isEqualTo("UserProfileChanged");
+    assertThat(event.actorUserId()).isEqualTo(USER.toString());
+    assertThat(event.payload()).isEqualTo(
+        java.util.Map.of("userId", USER.toString(), "displayName", "Conceição Gonçalves", "version", 2L));
+    assertThat(ports.renamedNames).containsExactly(new InMemoryPorts.Renamed(USER, 2));
+  }
+
+  @ParameterizedTest(name = "iat is the stored time minus {0} s")
+  @ValueSource(longs = {0, 1})
+  @DisplayName("US-04 D4 a token issued at or before the stored name's time keeps the name and publishes nothing")
+  void aTokenNotAfterTheNameKeepsIt(long secondsBefore) {
+    var account = stored("ana@farol.test", AccountStatus.Active);
+
+    var result = service.me(identity("Another Name", account.displayNameAt().minusSeconds(secondsBefore)));
+
+    assertThat(result.account()).isEqualTo(account);
+    assertNothingWritten(account);
+    assertThat(ports.renamedNames).isEmpty();
+  }
+
+  @Test
+  @DisplayName("US-04 D4 a token without iat keeps the name and publishes nothing")
+  void aTokenWithoutIatKeepsTheName() {
+    var account = stored("ana@farol.test", AccountStatus.Active);
+
+    var result = service.me(identity("Another Name", null));
+
+    assertThat(result.account()).isEqualTo(account);
+    assertNothingWritten(account);
+    assertThat(ports.renamedNames).isEmpty();
+  }
+
+  @ParameterizedTest(name = "name [{0}]")
+  @NullAndEmptySource
+  @ValueSource(strings = {"  ", " \t"})
+  @DisplayName("US-04 D4 a missing or blank name is followed as the e-mail's local part, as at provisioning, and a "
+      + "later token without a name changes nothing once that is the stored name")
+  void aMissingOrBlankNameIsFollowedAsTheEmailsLocalPart(String name) {
+    stored("ana@farol.test", AccountStatus.Active);
+    var iat = START_MICROS.plusSeconds(30);
+
+    var result = service.me(identity(name, iat));
+    var later = service.me(identity(name, iat.plusSeconds(30)));
+
+    assertThat(result.account().displayName()).isEqualTo("ana")
+        .isEqualTo(UserAccount.displayNameFrom(name, "ana@farol.test"));
+    assertThat(result.account().version()).isEqualTo(2);
+    assertThat(later.account()).isEqualTo(result.account());
+    assertThat(ports.accounts.get(USER)).isEqualTo(result.account());
+    assertThat(ports.outbox).hasSize(1);
+    assertThat(ports.outbox.get(0).payload()).isEqualTo(
+        java.util.Map.of("userId", USER.toString(), "displayName", "ana", "version", 2L));
+    assertThat(ports.renamedNames).containsExactly(new InMemoryPorts.Renamed(USER, 2));
+  }
+
+  @Test
+  @DisplayName("US-04 D4 a name of more than 100 characters with a NUL is stored cut and cleaned, as at provisioning, "
+      + "and neither the same token nor a later one with that name updates it again")
+  void aLongNameWithANulIsStoredCutAndCleaned() {
+    stored("ana@farol.test", AccountStatus.Active);
+    var iat = START_MICROS.plusSeconds(30);
+    var emoji = "😀"; // one character, two UTF-16 units
+    var claim = "  Ana\0 " + emoji.repeat(120);
+    var expected = "Ana " + emoji.repeat(96);
+
+    var result = service.me(identity(claim, iat));
+    var again = service.me(identity(claim, iat));
+    var later = service.me(identity(claim, iat.plusSeconds(30)));
+
+    assertThat(expected.codePointCount(0, expected.length())).isEqualTo(UserAccount.MAX_DISPLAY_NAME);
+    assertThat(result.account().displayName()).isEqualTo(expected).doesNotContain("\0");
+    assertThat(result.account().version()).isEqualTo(2);
+    assertThat(ports.accounts.get(USER).displayName()).isEqualTo(expected);
+    assertThat(again.account()).isEqualTo(result.account());
+    assertThat(later.account()).isEqualTo(result.account());
+    assertThat(ports.outbox).hasSize(1);
+    assertThat(ports.renamedNames).containsExactly(new InMemoryPorts.Renamed(USER, 2));
+  }
+
+  @Test
+  @DisplayName("US-04 D4 a rename lost to another call answers the stored account and publishes nothing")
+  void aRenameLostToAnotherCallPublishesNothing() {
+    stored("ana@farol.test", AccountStatus.Active);
+    var winner = new UserAccount(USER, "ana@farol.test", true, "Winner", AccountStatus.Active, 2, START_MICROS,
+        START_MICROS.plusSeconds(60), null, START_MICROS.plusSeconds(60));
+    ports.renameWinner = winner;
+
+    var result = service.me(identity("Loser", START_MICROS.plusSeconds(30)));
+
+    assertThat(result.account()).isEqualTo(winner);
+    assertThat(ports.accounts).isEqualTo(java.util.Map.of(USER, winner));
+    assertThat(ports.outbox).isEmpty();
+    assertThat(ports.renamedNames).isEmpty();
+  }
+
+  @Test
+  @DisplayName("US-04 D4 two changes arriving in reverse order end on the later name")
+  void changesInReverseOrderEndOnTheLaterName() {
+    stored("ana@farol.test", AccountStatus.Active);
+
+    service.me(identity("Name B", START_MICROS.plusSeconds(2)));
+    var result = service.me(identity("Name A", START_MICROS.plusSeconds(1)));
+
+    assertThat(result.account().displayName()).isEqualTo("Name B");
+    assertThat(result.account().version()).isEqualTo(2);
+    assertThat(ports.outbox).hasSize(1);
+    assertThat(ports.renamedNames).containsExactly(new InMemoryPorts.Renamed(USER, 2));
+  }
+
+  @Test
+  @DisplayName("US-04 D4 a disabled, pending-deletion or tombstoned account with a new name changes nothing")
+  void unavailableAccountsAreNotRenamed() {
+    var later = START_MICROS.plusSeconds(30);
+    var disabled = stored("ana@farol.test", AccountStatus.Disabled);
+    assertThatThrownBy(() -> service.me(identity("New", later))).isInstanceOf(AccountDisabledException.class);
+    assertThat(ports.accounts.get(USER)).isEqualTo(disabled);
+
+    var pending = stored("ana@farol.test", AccountStatus.DeletionPending);
+    assertThatThrownBy(() -> service.me(identity("New", later))).isInstanceOf(AccountUnavailableException.class);
+    assertThat(ports.accounts.get(USER)).isEqualTo(pending);
+
+    ports.accounts.clear();
+    ports.tombstones.add(USER);
+    assertThatThrownBy(() -> service.me(identity("New", later))).isInstanceOf(AccountUnavailableException.class);
+
+    assertThat(ports.accounts).isEmpty();
+    assertThat(ports.outbox).isEmpty();
+    assertThat(ports.renamedNames).isEmpty();
+  }
+
+  @Test
+  @DisplayName("US-04 D5 the first call stores the token's iat as the name's time, and the same token later "
+      + "changes nothing")
+  void theFirstCallStoresTheIatAsTheNamesTime() {
+    var iat = START_MICROS.minusSeconds(45);
+
+    var first = service.me(identity("Ana Silva", iat));
+    var again = service.me(identity("Ana Silva", iat));
+
+    assertThat(first.account().displayNameAt()).isEqualTo(iat);
+    assertThat(again).isEqualTo(first);
+    assertThat(ports.outbox).hasSize(1);
+    assertThat(ports.renamedNames).isEmpty();
   }
 
   @Test
@@ -536,6 +701,11 @@ class MeServiceTest {
     @Override
     public boolean recordTerms(UUID userId, TermsAcceptance terms, Instant updatedAt) {
       return false;
+    }
+
+    @Override
+    public java.util.OptionalLong rename(UUID userId, String displayName, Instant issuedAt, Instant updatedAt) {
+      return delegate.rename(userId, displayName, issuedAt, updatedAt);
     }
   }
 }
