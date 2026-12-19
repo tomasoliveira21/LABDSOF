@@ -133,6 +133,33 @@ class LoggingIT extends IntegrationTest {
     assertThat(recorded.get(0).toString()).doesNotContain(user + "@farol.test");
   }
 
+  @Test
+  @DisplayName("US-04 AC-3 following a name change is logged with the correlation id, the userId and the version, "
+      + "never the name")
+  void followingTheNameIsLogged(CapturedOutput output) {
+    var user = UUID.randomUUID();
+    var oldName = "Antiga Pessoa " + user;
+    var newName = "Nova Pessoa " + user;
+    var now = java.time.Instant.now().truncatedTo(java.time.temporal.ChronoUnit.SECONDS);
+    get("/api/v1/me", JWKS.sign(JWKS.claims(user.toString()).claim("name", oldName)
+        .issueTime(java.util.Date.from(now.minusSeconds(60))).build()), "first-" + UUID.randomUUID());
+    var correlationId = "rename-" + UUID.randomUUID();
+    var token = JWKS.sign(JWKS.claims(user.toString()).claim("name", newName)
+        .issueTime(java.util.Date.from(now)).build());
+
+    get("/api/v1/me", token, correlationId);
+
+    awaitAccessLine(output, correlationId, 200);
+    var followed = logLines(output).stream()
+        .filter(line -> correlationId.equals(line.get("correlationId"))
+            && "Followed the name in the token (US-04)".equals(line.get("message")))
+        .toList();
+    assertThat(followed).hasSize(1);
+    assertThat(followed.get(0)).containsEntry("level", "INFO").containsEntry("userId", user.toString());
+    assertThat(String.valueOf(followed.get(0).get("version"))).isEqualTo("2");
+    assertThat(followed.get(0).toString()).doesNotContain(oldName, newName, user + "@farol.test");
+  }
+
   private String awaitedRequest(CapturedOutput output, String method, String path, String token, String body,
       int status) {
     var correlationId = "leak-" + UUID.randomUUID();
@@ -154,8 +181,9 @@ class LoggingIT extends IntegrationTest {
     var disabled = UUID.randomUUID();
     jdbc.sql("""
         INSERT INTO user_account (user_id, email, email_verified, display_name, status, version, created_at,
-            updated_at)
-        VALUES (:id, :email, true, :name, 'Disabled', 1, '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z')
+            updated_at, display_name_at)
+        VALUES (:id, :email, true, :name, 'Disabled', 1, '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z',
+            '2026-01-01T00:00:00Z')
         """).param("id", disabled).param("email", email.replace("leak-", "disabled-")).param("name", name).update();
     var disabledToken = JWKS.sign(JWKS.claims(disabled.toString()).claim("email", email).claim("name", name).build());
     var badEmail = URLEncoder.encode("not-" + email.replace("@", "-at-"), StandardCharsets.UTF_8);

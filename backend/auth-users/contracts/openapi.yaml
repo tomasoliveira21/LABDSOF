@@ -39,6 +39,8 @@ paths:
       summary: My account; the first call creates it (just in time, API outline §1.4)
       description: >-
         Creates the account from the token at the first call and publishes UserProfileChanged.
+        A later call whose token carries another name, issued after the stored one, updates
+        displayName and publishes UserProfileChanged (US-04).
         Grants FarolAdmin when the token's e-mail equals the configured bootstrap e-mail and
         email_verified is true (#179). A deleted account (tombstone) gets 401; an account being
         deleted gets 401; a disabled account gets 403.

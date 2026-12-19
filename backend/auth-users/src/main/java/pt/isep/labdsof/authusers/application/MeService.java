@@ -52,7 +52,7 @@ public class MeService {
       accounts.releaseVerifiedEmail(email, identity.userId(), now());
     }
     var account = UserAccount.provision(identity.userId(), email, verified, identity.name(), clock.instant(),
-        identity.terms());
+        identity.terms(), identity.issuedAt());
     if (!accounts.insertIfAbsent(account)) {
       // Another first call may have created this subject. An e-mail conflict alone cannot select an account.
       var concurrent = accounts.findById(identity.userId())
@@ -86,7 +86,7 @@ public class MeService {
     if (account.status() == AccountStatus.DeletionPending) {
       throw new AccountUnavailableException();
     }
-    var current = recordTerms(refreshEmail(account, email, verified), identity.terms());
+    var current = followName(recordTerms(refreshEmail(account, email, verified), identity.terms()), identity);
     var roles = grants.rolesOf(account.userId());
     if (roles.contains(GlobalRole.FarolAdmin) || !bootstrap.grants(email, verified)) {
       return new MyAccount(current, roles);
@@ -125,6 +125,24 @@ public class MeService {
     }
     audit.termsRecorded(account.userId(), terms.version(), terms.acceptedAt());
     return account.withTerms(terms, now);
+  }
+
+  /** Keycloak's name is the only source of the name: a token issued after the stored one's wins (US-04 D4). */
+  private UserAccount followName(UserAccount account, Identity identity) {
+    if (!account.follows(identity.name(), identity.issuedAt())) {
+      return account;
+    }
+    var name = account.nameFrom(identity.name());
+    var now = now();
+    var version = accounts.rename(account.userId(), name, identity.issuedAt(), now);
+    if (version.isEmpty()) {
+      // Another call stored the same or a later name between the read and the write: its event is the one that counts
+      return accounts.findById(account.userId()).orElse(account);
+    }
+    var renamed = account.renamed(name, identity.issuedAt(), version.getAsLong(), now);
+    outbox.add(OutgoingEvent.userProfileChanged(UUID.randomUUID(), renamed, account.userId().toString()));
+    audit.displayNameChanged(account.userId(), version.getAsLong());
+    return renamed;
   }
 
   private void grantFarolAdmin(UUID userId, Instant at) {

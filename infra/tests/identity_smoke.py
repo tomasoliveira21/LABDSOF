@@ -233,6 +233,15 @@ def main(env_path: str) -> int:
     stored = json.loads(body) if status == 200 else []
     check(len(stored) == 1 and bool(stored[0].get("ipAddress")),
           "US-03 the login of step 2 is stored as a login event, with its IP address")
+    # US-04: the realm file lists no required actions, so the import adds Keycloak's defaults (spec D3)
+    status, _, body = request(plain, f"{base}/admin/realms/{REALM}/authentication/required-actions", headers=admin)
+    actions = {action.get("alias"): action for action in json.loads(body)} if status == 200 else {}
+    check(all(actions.get(alias, {}).get("enabled") is True for alias in ("UPDATE_PROFILE", "UPDATE_PASSWORD")),
+          "US-04 D3 Keycloak's profile and password pages are on")
+    check(status == 200 and actions.get("UPDATE_EMAIL", {}).get("enabled", False) is False,
+          "US-04 D3 the update-email action is off")
+    check(realm.get("registrationEmailAsUsername") is True and realm.get("editUsernameAllowed") is False,
+          "US-04 D3 the e-mail is the username and cannot be edited")
     check("length(10)" in realm.get("passwordPolicy", "") and "notEmail" in realm.get("passwordPolicy", ""),
           "password policy: at least 10 characters, not the e-mail")
     check(realm.get("revokeRefreshToken") is True and realm.get("refreshTokenMaxReuse") == 0,
