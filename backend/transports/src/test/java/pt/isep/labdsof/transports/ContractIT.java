@@ -288,7 +288,7 @@ class ContractIT extends IntegrationTest {
 
   @ParameterizedTest(name = "[{index}] {0}")
   @CsvSource({"GET,/bus-observations", "GET,/transport-source-status", "POST,/transport-options"})
-  @DisplayName("193 AC-2 a malformed event id is refused with 400 before the 501")
+  @DisplayName("193 AC-2 a malformed event id is refused with 400 before the access check")
   void malformedEventIdIsRefused(String method, String suffix) {
     var body = method.equals("POST") ? BODIES.get("POST /api/v1/events/{eventId}/transport-options") : null;
     var headers = body == null ? new String[0] : new String[] {"Content-Type", JSON_TYPE};
@@ -311,7 +311,7 @@ class ContractIT extends IntegrationTest {
       a departure without its time    | {"mode":"Shuttle","name":"A","departures":[{"destination":"Trindade"}]}
       not JSON                        | not json
       """)
-  @DisplayName("193 AC-4 an invalid transport option body is refused with 400 before the 501")
+  @DisplayName("193 AC-4 an invalid transport option body is refused with 400 before the access check")
   void invalidTransportOptionIsRefused(String name, String body) {
     var response = new ApiClient(port).send("POST", "/api/v1/events/" + UUID.randomUUID() + "/transport-options",
         "Bearer " + JWKS.valid(UUID.randomUUID().toString()), body.formatted("n".repeat(101)),

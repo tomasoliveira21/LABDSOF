@@ -248,6 +248,17 @@ class TransportSourceStatusIT extends IntegrationTest {
   }
 
   @Test
+  @DisplayName("US-43 D4 an event with 20 bus routes, the most it may have, answers busRouteCount 20 while the source "
+      + "is down")
+  void twentyRoutesWhileDown() {
+    var now = now();
+    run(ImportOutcome.Succeeded, now.minusSeconds(60));
+    run(ImportOutcome.Unavailable, now.minusSeconds(30));
+
+    assertThat(status(20)).containsEntry("available", false).containsEntry("busRouteCount", 20);
+  }
+
+  @Test
   @DisplayName("US-43 AC-4 a refused read logs the audit line with the correlation id; an answered read writes only "
       + "the request line")
   void logged(CapturedOutput output) {

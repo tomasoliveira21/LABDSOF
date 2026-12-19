@@ -97,6 +97,10 @@ class SourceImportIT {
 
       imports.record(new SourceImport(t.plusSeconds(119), t.plusSeconds(120), ImportOutcome.Succeeded, 5, null));
       assertThat(imports.failedAfter(t.plusSeconds(90))).isFalse();
+
+      // An Invalid run alone counts too: no Unavailable run finished after this time
+      imports.record(new SourceImport(t.plusSeconds(149), t.plusSeconds(150), ImportOutcome.Invalid, null, "no route"));
+      assertThat(imports.failedAfter(t.plusSeconds(149))).isTrue();
     } finally {
       jdbc().sql("DELETE FROM source_import WHERE finished_at >= :from")
           .param("from", java.sql.Timestamp.from(t.minusSeconds(1))).update();
