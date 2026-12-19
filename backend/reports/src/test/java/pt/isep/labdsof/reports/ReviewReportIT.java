@@ -551,7 +551,7 @@ class ReviewReportIT extends IntegrationTest {
   }
 
   @Test
-  @DisplayName("US-51 AC-1 a report that is not confirmed or past its expiry gets 409")
+  @DisplayName("US-51 AC-1 a report that is not confirmed gets 409, a confirmed one past its expiry is unconfirmed")
   void unconfirmConflict() throws Exception {
     var id = report(rita, "QueueAtEntrance");
     var refused = act(guard, id, "unconfirm");
@@ -568,16 +568,15 @@ class ReviewReportIT extends IntegrationTest {
     refused = act(guard, id, "confirm");
     assertThat(refused.statusCode()).isEqualTo(409);
     assertThat(JsonPath.<String>read(refused.body(), "$.detail")).isEqualTo("The report is already Unconfirmed");
-    // Confirmed, but its time is up: it is Expired for everyone but the status, until US-49 (D3)
-    set(id, "status", "Confirmed");
-    set(id, "expires_at", java.sql.Timestamp.from(Instant.now()));
-    refused = act(guard, id, "unconfirm");
-    assertThat(refused.statusCode()).isEqualTo(409);
-    assertThat(JsonPath.<String>read(refused.body(), "$.detail")).isEqualTo("The report has expired");
-
-    assertThat(status(id)).isEqualTo("Confirmed");
     assertThat(decisions(id)).isEmpty();
     assertThat(outbox(id)).isEmpty();
+    // Confirmed, and its time is up: still unconfirmed, so it stops counting (D3)
+    set(id, "status", "Confirmed");
+    set(id, "expires_at", java.sql.Timestamp.from(Instant.now()));
+    assertThat(act(guard, id, "unconfirm").statusCode()).isEqualTo(200);
+    assertThat(status(id)).isEqualTo("Unconfirmed");
+    assertThat(decisions(id)).hasSize(1);
+    assertThat(outbox(id)).hasSize(1);
   }
 
   @Test

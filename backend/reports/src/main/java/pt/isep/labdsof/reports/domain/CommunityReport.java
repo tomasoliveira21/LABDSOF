@@ -42,34 +42,37 @@ public record CommunityReport(UUID id, UUID eventId, String reporterId, UUID cli
 
   /** Pending becomes Confirmed at {@code at}: it counts for its reporter's badges (US-50, US-54). */
   public CommunityReport confirm(Instant at) {
-    return change(ReportStatus.Pending, ReportStatus.Confirmed, at);
+    return change(ReportStatus.Pending, ReportStatus.Confirmed, at, true);
   }
 
   /** Pending becomes Rejected at {@code at}: no other participant ever sees it (US-50 AC-2). */
   public CommunityReport reject(Instant at) {
-    return change(ReportStatus.Pending, ReportStatus.Rejected, at);
+    return change(ReportStatus.Pending, ReportStatus.Rejected, at, true);
   }
 
-  /** Confirmed becomes Unconfirmed at {@code at}: it leaves the map and stops counting (spec US-51 D3, D4). */
+  /**
+   * Confirmed becomes Unconfirmed at {@code at}, also after its expiry: it leaves the map and stops counting (spec US-51
+   * D3, D4).
+   */
   public CommunityReport unconfirm(Instant at) {
     if (status == ReportStatus.Pending) {
       throw new RequestConflictException("The report is not confirmed");
     }
-    return change(ReportStatus.Confirmed, ReportStatus.Unconfirmed, at);
+    return change(ReportStatus.Confirmed, ReportStatus.Unconfirmed, at, false);
   }
 
   /**
-   * {@code from} becomes {@code to} before the report's expiry (US-50 D3, US-51 D3); a report already {@code to} is
-   * this report, unchanged (US-50 D4, US-51 D4); any other status is a conflict.
+   * {@code from} becomes {@code to}, if {@code beforeExpiry} only before the report's expiry (US-50 D3, US-51 D3); a
+   * report already {@code to} is this report, unchanged (US-50 D4, US-51 D4); any other status is a conflict.
    */
-  private CommunityReport change(ReportStatus from, ReportStatus to, Instant at) {
+  private CommunityReport change(ReportStatus from, ReportStatus to, Instant at, boolean beforeExpiry) {
     if (status == to) {
       return this;
     }
     if (status != from) {
       throw new RequestConflictException("The report is already " + status);
     }
-    if (expiresAt != null && !expiresAt.isAfter(at)) {
+    if (beforeExpiry && expiresAt != null && !expiresAt.isAfter(at)) {
       throw new RequestConflictException("The report has expired");
     }
     return new CommunityReport(id, eventId, reporterId, clientRequestId, type, location, to, submittedAt, at,

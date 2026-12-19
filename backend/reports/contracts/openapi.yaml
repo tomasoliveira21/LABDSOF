@@ -744,8 +744,8 @@ paths:
         counting for the reporter's badges (contracts/events/report.unconfirmed.schema.json, D7). It leaves the
         participants' map (US-49 shows only confirmed reports); its reporter still sees it in their own list,
         Unconfirmed. Unconfirming an Unconfirmed report again answers 200 and changes nothing (D4). 409 when the
-        report is Pending (The report is not confirmed), has another status (The report is already Rejected) or is
-        past its expiresAt (The report has expired) (D3). An Unconfirmed report cannot be confirmed again (D5). The
+        report is Pending (The report is not confirmed) or has another status (The report is already Rejected) (D3); a
+        confirmed report past its expiresAt is still unconfirmed. An Unconfirmed report cannot be confirmed again (D5). The
         answer names neither the reporter nor the reviewer.
       x-farol-status: implemented
       responses:

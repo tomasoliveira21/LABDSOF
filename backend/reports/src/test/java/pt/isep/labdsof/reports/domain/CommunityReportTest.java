@@ -161,7 +161,7 @@ class CommunityReportTest {
   }
 
   @Test
-  @DisplayName("US-51 AC-1 only a confirmed report before its expiry can be unconfirmed")
+  @DisplayName("US-51 AC-1 only a confirmed report can be unconfirmed, also after its expiry")
   void onlyConfirmed() {
     var at = NOW.plusSeconds(60);
     assertThatThrownBy(() -> in(ReportStatus.Pending).unconfirm(at)).isInstanceOf(RequestConflictException.class)
@@ -174,12 +174,11 @@ class CommunityReportTest {
     assertThatThrownBy(() -> in(ReportStatus.Unconfirmed).confirm(at)).isInstanceOf(RequestConflictException.class)
         .hasMessage("The report is already Unconfirmed");
 
+    // Before, at and after its expiry: a false report found late still loses its credit (D3)
     var confirmed = in(ReportStatus.Confirmed);
-    assertThat(confirmed.unconfirm(confirmed.expiresAt().minusMillis(1)).status())
-        .isEqualTo(ReportStatus.Unconfirmed);
-    for (var late : List.of(confirmed.expiresAt(), confirmed.expiresAt().plusMillis(1))) {
-      assertThatThrownBy(() -> confirmed.unconfirm(late)).isInstanceOf(RequestConflictException.class)
-          .hasMessage("The report has expired");
+    var expiry = confirmed.expiresAt();
+    for (var when : List.of(expiry.minusMillis(1), expiry, expiry.plusMillis(1))) {
+      assertThat(confirmed.unconfirm(when).status()).isEqualTo(ReportStatus.Unconfirmed);
     }
     // Hazard has no limit
     var hazard = pending(ReportType.Hazard).confirm(NOW);
