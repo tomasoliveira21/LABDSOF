@@ -20,8 +20,9 @@ import pt.isep.labdsof.reports.domain.SubmitLimit;
 
 /**
  * Use cases on community reports: a member reports a problem at a point of the map, and the live list shows each member
- * the pending reports of the types they review and their own (spec US-47); who reviews its type confirms or rejects a
- * report (spec US-50). The reporter is never shown or logged (US-47 D4).
+ * the pending reports of the types they review and their own (spec US-47); the account's reports are limited in time
+ * (spec US-48); who reviews its type confirms or rejects a report (spec US-50) and unconfirms a confirmed one (spec
+ * US-51). The reporter is never shown or logged (US-47 D4).
  */
 @Service
 public class ReportService {
