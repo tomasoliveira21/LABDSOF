@@ -1,6 +1,6 @@
 # Where the name is edited, the other sessions box and the password change
 
-**Recorded:** 18 December 2026 · **Source:** decisions D1, D9 and D10 of [spec US-04](../specs/US-04-edit-name-and-password.md), taken by the owner (António Guerra) on 18 December 2026. D1 changes something the team agreed, the API outline's `PATCH /me`, so the specs README asks for this record. This is a record of decisions, not minutes of a meeting.
+**Recorded:** 18 December 2026 · **Source:** decisions D1, D9 and D10 of [spec US-04](../specs/US-04-edit-name-and-password.md), proposed by the owner of US-04 (António Guerra) on 18 December 2026 on PR [#300](https://github.com/tomasoliveira21/LABDSOF/pull/300), and accepted with the approval of that PR. D1 changes something the team agreed, the API outline's `PATCH /me`, so the specs README asks for this record. It also changes Auth & Users, whose owner is Tiago Teixeira (decision 13 of [15 November 2026](2026-11-15-sprint-a-review-and-sprint-b-planning.md)), so his review of that PR is asked for D1. This is a record of decisions, not minutes of a meeting.
 
 ## Decisions
 
