@@ -11,6 +11,7 @@ import java.util.UUID;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
 import pt.isep.labdsof.reports.application.CommunityReports;
+import pt.isep.labdsof.reports.domain.Actor;
 import pt.isep.labdsof.reports.domain.CommunityReport;
 import pt.isep.labdsof.reports.domain.Location;
 import pt.isep.labdsof.reports.domain.ReportStatus;
@@ -79,7 +80,7 @@ class JdbcCommunityReports implements CommunityReports {
   }
 
   @Override
-  public void saveReview(CommunityReport decided, ReportStatus from, String reviewerId) {
+  public void saveReview(CommunityReport decided, ReportStatus from, Actor reviewer) {
     var at = Timestamp.from(decided.updatedAt());
     int updated = jdbc.sql("""
         UPDATE community_report SET status = :status, updated_at = :updatedAt, version = :version
@@ -96,12 +97,14 @@ class JdbcCommunityReports implements CommunityReports {
       throw new IllegalStateException("report changed without its lock");
     }
     jdbc.sql("""
-        INSERT INTO community_report_change (report_id, event_id, actor_user_id, changed_at, old_status, new_status)
-        VALUES (:id, :eventId, :actor, :changedAt, :oldStatus, :newStatus)
+        INSERT INTO community_report_change (report_id, event_id, actor_user_id, actor_name, changed_at, old_status,
+            new_status)
+        VALUES (:id, :eventId, :actor, :actorName, :changedAt, :oldStatus, :newStatus)
         """)
         .param("id", decided.id())
         .param(EVENT_ID, decided.eventId())
-        .param("actor", reviewerId)
+        .param("actor", reviewer.userId())
+        .param("actorName", reviewer.name())
         .param("changedAt", at)
         .param("oldStatus", from.name())
         .param("newStatus", decided.status().name())

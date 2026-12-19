@@ -119,8 +119,8 @@ def main(env_path: str) -> int:
               "reporting a problem answers 404 to a user who is not a member of the event")
     idp.check(call(gateway, reports, token) == 404,
               "the reports list answers 404 to a user who is not a member of the event")
-    # US-50 (#108): confirming and rejecting a report go through the gateway
-    for action in ("confirm", "reject"):
+    # US-50 (#108), US-51 (#109): confirming, rejecting and unconfirming a report go through the gateway
+    for action in ("confirm", "reject", "unconfirm"):
         decide = f"{reports}/{uuid.uuid4()}/{action}"
         idp.check(call(gateway, decide, None, {}) == 401, f"{action} a report needs a token (401)")
         idp.check(call(gateway, decide, token, {}) == 404,

@@ -1,6 +1,7 @@
 package pt.isep.labdsof.reports;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.tuple;
 import static org.awaitility.Awaitility.await;
 
 import com.jayway.jsonpath.JsonPath;
@@ -33,8 +34,8 @@ import pt.isep.labdsof.reports.domain.Permission;
 import pt.isep.labdsof.reports.domain.Team;
 
 /**
- * US-50 (#108): who reviews a report's type confirms or rejects it, over HTTP on the real database and broker (spec
- * US-50 §5). Every test uses its own event and accounts.
+ * US-50 (#108), US-51 (#109): who reviews a report's type confirms, rejects or unconfirms it, over HTTP on the real
+ * database and broker (specs US-50 §5, US-51 §5). Every test uses its own event and accounts.
  */
 class ReviewReportIT extends IntegrationTest {
 
@@ -181,7 +182,8 @@ class ReviewReportIT extends IntegrationTest {
   /** Runs a Reports process with its publisher until the outbox is empty, as production does. */
   void publishOutbox() {
     // The help requests other test classes left unpublished are not this test's concern (as OutboxIT)
-    jdbc.sql("UPDATE outbox SET published_at = now() WHERE published_at IS NULL AND type <> 'ReportConfirmed'").update();
+    jdbc.sql("UPDATE outbox SET published_at = now() WHERE published_at IS NULL "
+        + "AND type NOT IN ('ReportConfirmed', 'ReportUnconfirmed')").update();
     try (var reports = Infrastructure.startReports(Map.of("farol.outbox.enabled", "true"))) {
       assertThat(reports.isRunning()).isTrue();
       await().atMost(Duration.ofSeconds(20)).until(() -> jdbc.sql("SELECT count(*) FROM outbox "
@@ -196,7 +198,9 @@ class ReviewReportIT extends IntegrationTest {
     while ((message = broker.receive(BADGES, 500)) != null) {
       var body = new String(message.getBody(), StandardCharsets.UTF_8);
       if (body.contains(id)) {
-        assertThat(message.getMessageProperties().getReceivedRoutingKey()).isEqualTo("report.confirmed");
+        var unconfirmed = "ReportUnconfirmed".equals(JsonPath.read(body, "$.type"));
+        assertThat(message.getMessageProperties().getReceivedRoutingKey())
+            .isEqualTo(unconfirmed ? "report.unconfirmed" : "report.confirmed");
         messages.add(body);
       }
     }
@@ -357,6 +361,10 @@ class ReviewReportIT extends IntegrationTest {
   @Test
   @DisplayName("US-50 AC-3 another event's member or report gets 404 without revealing it")
   void notFound() throws Exception {
+    notFound(ACTIONS);
+  }
+
+  void notFound(List<String> actions) throws Exception {
     var id = report(rita, "QueueAtEntrance");
     var removed = "removed-" + UUID.randomUUID();
     copies.upsertIfNewer(new Membership(event, removed, Role.EventAdmin, Membership.Status.Removed, Set.of(), 1));
@@ -364,7 +372,7 @@ class ReviewReportIT extends IntegrationTest {
     var elsewhere = "elsewhere-" + UUID.randomUUID();
     member(other, elsewhere, Role.EventAdmin);
     var bodies = new ArrayList<String>();
-    for (var action : ACTIONS) {
+    for (var action : actions) {
       var paths = new ArrayList<HttpResponse<String>>();
       for (var token : List.of(JWKS.valid("nobody-" + UUID.randomUUID()), JWKS.valid(removed), JWKS.valid(elsewhere),
           JWKS.withoutSubject())) {
@@ -387,10 +395,14 @@ class ReviewReportIT extends IntegrationTest {
   @Test
   @DisplayName("US-50 AC-3 every bad token gets 401")
   void badTokens() throws Exception {
+    badTokens(ACTIONS);
+  }
+
+  void badTokens(List<String> actions) throws Exception {
     var id = report(rita, "QueueAtEntrance");
     for (var token : Arrays.asList(null, JWKS.expired(guard), JWKS.wrongSignature(guard), JWKS.wrongIssuer(guard),
         JWKS.wrongAudience(guard), "not-a-jwt")) {
-      for (var action : ACTIONS) {
+      for (var action : actions) {
         assertThat(post(reports(event) + "/" + id + "/" + action, token, "").statusCode())
             .as(String.valueOf(token)).isEqualTo(401);
       }
@@ -401,7 +413,11 @@ class ReviewReportIT extends IntegrationTest {
   @Test
   @DisplayName("US-50 AC-3 a malformed event or report ID is rejected")
   void malformed() throws Exception {
-    for (var action : ACTIONS) {
+    malformed(ACTIONS);
+  }
+
+  void malformed(List<String> actions) throws Exception {
+    for (var action : actions) {
       assertThat(post("/api/v1/events/not-a-uuid/reports/" + UUID.randomUUID() + "/" + action, JWKS.valid(guard), "")
           .statusCode()).isEqualTo(400);
       assertThat(act(guard, "not-a-uuid", action).statusCode()).isEqualTo(400);
@@ -424,5 +440,227 @@ class ReviewReportIT extends IntegrationTest {
     assertThat(output.getAll()).contains("Report " + confirmed + " reviewed: Pending -> Confirmed")
         .contains("Report " + rejected + " reviewed: Pending -> Rejected").contains("(ReportConfirmed) published")
         .doesNotContain(rita).doesNotContain(guard);
+  }
+
+  static final List<String> UNCONFIRM = List.of("unconfirm");
+
+  /** A report of rita's, confirmed by the EventAdmin. */
+  String confirmed(String type) throws Exception {
+    var id = report(rita, type);
+    assertThat(act(admin, id, "confirm").statusCode()).isEqualTo(200);
+    return id;
+  }
+
+  /** Who changed the report, under which name, when and to what, oldest first. */
+  List<Map<String, Object>> record(String id) {
+    return jdbc.sql("SELECT actor_user_id, actor_name, changed_at, new_status FROM community_report_change "
+        + "WHERE report_id = :id AND event_id = :event ORDER BY id").param("id", UUID.fromString(id))
+        .param("event", event).query().listOfRows();
+  }
+
+  @Test
+  @DisplayName("US-51 AC-1 a reviewer unconfirms a confirmed report and Badges gets ReportUnconfirmed after ReportConfirmed")
+  void unconfirmed() throws Exception {
+    var id = confirmed("QueueAtEntrance");
+    Map<String, Object> before = list(rita, null).getFirst();
+
+    var response = post(reports(event) + "/" + id + "/unconfirm", JWKS.named(guard, "Miguel Sousa"), "");
+
+    assertThat(response.statusCode()).as(response.body()).isEqualTo(200);
+    Map<String, Object> unconfirmed = JsonPath.read(response.body(), "$");
+    assertThat(unconfirmed).containsOnlyKeys("id", "type", "location", "status", "submittedAt", "updatedAt",
+        "expiresAt");
+    // Only the status and its time change
+    before.put("status", "Unconfirmed");
+    before.put("updatedAt", unconfirmed.get("updatedAt"));
+    assertThat(unconfirmed).isEqualTo(before);
+    assertThat(decisions(id)).containsExactly(admin + " Pending Confirmed", guard + " Confirmed Unconfirmed");
+
+    // Badges' queue: the confirmation, then the unconfirmation one version later, so it stops counting
+    publishOutbox();
+    var messages = received(id);
+    assertThat(messages).extracting(m -> JsonPath.<String>read(m, "$.type"))
+        .containsExactly("ReportConfirmed", "ReportUnconfirmed");
+    var message = messages.getLast();
+    assertThat(JsonPath.<String>read(message, "$.eventId")).isEqualTo(event.toString());
+    assertThat(JsonPath.<String>read(message, "$.actorUserId")).isEqualTo(guard);
+    assertThat(JsonPath.<Map<String, Object>>read(message, "$.payload")).isEqualTo(Map.of("reportId", id,
+        "reporterUserId", rita, "type", "QueueAtEntrance", "confirmed", false,
+        "revokedAt", unconfirmed.get("updatedAt"), "version", 3));
+    // Once sent, the outbox forgets who reported it (D7)
+    assertThat(jdbc.sql("SELECT body::text FROM outbox WHERE body->'payload'->>'reportId' = :id").param("id", id)
+        .query(String.class).list()).hasSize(2).noneMatch(body -> body.contains(rita));
+  }
+
+  @Test
+  @DisplayName("US-51 AC-1 every decision is recorded with the reviewer's name and the time")
+  void recordedWithName() throws Exception {
+    var unconfirmed = report(rita, "QueueAtEntrance");
+    var rejected = report(rita, "QueueAtEntrance");
+    var confirm = post(reports(event) + "/" + unconfirmed + "/confirm", JWKS.named(guard, "Miguel Sousa"), "");
+    var reject = post(reports(event) + "/" + rejected + "/reject", JWKS.named(chief, "Ana Costa"), "");
+    // A token without a name records none
+    var unconfirm = act(admin, unconfirmed, "unconfirm");
+
+    var rows = new ArrayList<>(record(unconfirmed));
+    rows.addAll(record(rejected));
+    assertThat(rows).extracting(row -> row.get("actor_user_id"), row -> row.get("actor_name"),
+        row -> row.get("new_status")).containsExactly(
+            tuple(guard, "Miguel Sousa", "Confirmed"),
+            tuple(admin, null, "Unconfirmed"),
+            tuple(chief, "Ana Costa", "Rejected"));
+    var answers = List.of(confirm, unconfirm, reject);
+    for (int i = 0; i < rows.size(); i++) {
+      assertThat(((java.sql.Timestamp) rows.get(i).get("changed_at")).toInstant())
+          .isEqualTo(Instant.parse(JsonPath.read(answers.get(i).body(), "$.updatedAt")));
+    }
+  }
+
+  @Test
+  @DisplayName("US-51 AC-1 an unconfirmed report leaves the lists and its reporter sees it Unconfirmed")
+  void unconfirmedInTheLists() throws Exception {
+    var id = confirmed("QueueAtEntrance");
+    var since = Instant.now().minusSeconds(1);
+    Map<String, Object> unconfirmed = JsonPath.read(act(guard, id, "unconfirm").body(), "$");
+
+    // The reporter sees what became of it; the reviewers get it once more, to drop it; nobody else ever (D10)
+    assertThat(list(rita, null)).containsExactly(unconfirmed);
+    assertThat(list(chief, since)).containsExactly(unconfirmed);
+    assertThat(list(chief, null)).isEmpty();
+    assertThat(list(chief, Instant.now().plusSeconds(60))).isEmpty();
+    assertThat(list(rui, since)).isEmpty();
+    assertThat(list(rui, null)).isEmpty();
+  }
+
+  @Test
+  @DisplayName("US-51 AC-1 a repeated unconfirm answers the same report and is not published again")
+  void unconfirmRepeated() throws Exception {
+    var id = confirmed("QueueAtEntrance");
+    var first = act(guard, id, "unconfirm");
+    // The time of its type passes: a late retry still gets its answer (D4)
+    set(id, "expires_at", java.sql.Timestamp.from(Instant.now().minusSeconds(60)));
+    var answers = List.of(first, act(guard, id, "unconfirm"), act(chief, id, "unconfirm"),
+        act(admin, id, "unconfirm"));
+
+    assertThat(answers).extracting(HttpResponse::statusCode).containsOnly(200);
+    assertThat(answers).extracting(a -> JsonPath.<String>read(a.body(), "$.updatedAt")).containsOnly(
+        JsonPath.<String>read(first.body(), "$.updatedAt"));
+    assertThat(status(id)).isEqualTo("Unconfirmed");
+    assertThat(decisions(id)).hasSize(2);
+    assertThat(outbox(id)).containsExactlyInAnyOrder("ReportConfirmed", "ReportUnconfirmed");
+  }
+
+  @Test
+  @DisplayName("US-51 AC-1 a report that is not confirmed gets 409, a confirmed one past its expiry is unconfirmed")
+  void unconfirmConflict() throws Exception {
+    var id = report(rita, "QueueAtEntrance");
+    var refused = act(guard, id, "unconfirm");
+    assertThat(refused.statusCode()).isEqualTo(409);
+    assertThat(JsonPath.<String>read(refused.body(), "$.detail")).isEqualTo("The report is not confirmed");
+    for (var status : List.of("Rejected", "Expired", "Resolved")) {
+      set(id, "status", status);
+      refused = act(guard, id, "unconfirm");
+      assertThat(refused.statusCode()).as(status).isEqualTo(409);
+      assertThat(JsonPath.<String>read(refused.body(), "$.detail")).isEqualTo("The report is already " + status);
+    }
+    // No way back from Unconfirmed (D5)
+    set(id, "status", "Unconfirmed");
+    refused = act(guard, id, "confirm");
+    assertThat(refused.statusCode()).isEqualTo(409);
+    assertThat(JsonPath.<String>read(refused.body(), "$.detail")).isEqualTo("The report is already Unconfirmed");
+    assertThat(decisions(id)).isEmpty();
+    assertThat(outbox(id)).isEmpty();
+    // Confirmed, and its time is up: still unconfirmed, so it stops counting (D3)
+    set(id, "status", "Confirmed");
+    set(id, "expires_at", java.sql.Timestamp.from(Instant.now()));
+    assertThat(act(guard, id, "unconfirm").statusCode()).isEqualTo(200);
+    assertThat(status(id)).isEqualTo("Unconfirmed");
+    assertThat(decisions(id)).hasSize(1);
+    assertThat(outbox(id)).hasSize(1);
+  }
+
+  @Test
+  @DisplayName("US-51 AC-1 two reviewers unconfirming at once keep one change")
+  void unconfirmAtOnce() throws Exception {
+    var id = confirmed("CrowdedArea");
+    var start = new CountDownLatch(1);
+    var answers = new ArrayList<HttpResponse<String>>();
+    try (var pool = Executors.newFixedThreadPool(2)) {
+      var one = pool.submit(() -> {
+        start.await();
+        return act(guard, id, "unconfirm");
+      });
+      var two = pool.submit(() -> {
+        start.await();
+        return act(chief, id, "unconfirm");
+      });
+      start.countDown();
+      answers.add(one.get());
+      answers.add(two.get());
+    }
+    assertThat(answers).extracting(HttpResponse::statusCode).containsOnly(200);
+    // The second one waited for the lock and got the first one's report (D4, D6)
+    assertThat(answers.stream().map(a -> JsonPath.<String>read(a.body(), "$.updatedAt")).distinct()).hasSize(1);
+    assertThat(status(id)).isEqualTo("Unconfirmed");
+    assertThat(decisions(id)).hasSize(2).last().asString().endsWith(" Confirmed Unconfirmed");
+    assertThat(outbox(id)).containsExactlyInAnyOrder("ReportConfirmed", "ReportUnconfirmed");
+  }
+
+  @Test
+  @DisplayName("US-51 AC-1 a member who does not review the type cannot unconfirm, an EventAdmin can")
+  void whoUnconfirms() throws Exception {
+    var id = confirmed("QueueAtEntrance");
+    for (var user : List.of(rita, rui, nurse)) {
+      assertThat(act(user, id, "unconfirm").statusCode()).isEqualTo(403);
+      assertThat(act(user, UUID.randomUUID().toString(), "unconfirm").statusCode()).isEqualTo(403);
+    }
+    assertThat(act(cleaner, id, "unconfirm").statusCode()).isEqualTo(404);
+    assertThat(status(id)).isEqualTo("Confirmed");
+    assertThat(outbox(id)).containsExactly("ReportConfirmed");
+
+    assertThat(act(admin, id, "unconfirm").statusCode()).isEqualTo(200);
+    assertThat(status(id)).isEqualTo("Unconfirmed");
+  }
+
+  @Test
+  @DisplayName("US-51 AC-1 another event's member or report gets 404 without revealing it")
+  void unconfirmNotFound() throws Exception {
+    notFound(UNCONFIRM);
+  }
+
+  @Test
+  @DisplayName("US-51 AC-1 every bad token gets 401")
+  void unconfirmBadTokens() throws Exception {
+    badTokens(UNCONFIRM);
+  }
+
+  @Test
+  @DisplayName("US-51 AC-1 a malformed event or report ID is rejected")
+  void unconfirmMalformed() throws Exception {
+    malformed(UNCONFIRM);
+    // A body is not read: it cannot set the status (D1)
+    var id = confirmed("QueueAtEntrance");
+    var response = post(reports(event) + "/" + id + "/unconfirm", JWKS.valid(guard), "{\"status\":\"Confirmed\"}");
+    assertThat(JsonPath.<String>read(response.body(), "$.status")).isEqualTo("Unconfirmed");
+  }
+
+  @Test
+  @ExtendWith(OutputCaptureExtension.class)
+  @DisplayName("US-51 AC-1 no answer or log line names the reporter or the reviewer")
+  void unconfirmNobodyNamed(CapturedOutput output) throws Exception {
+    var id = confirmed("QueueAtEntrance");
+    // The reviewer's name is in the token, and only the record keeps it (D8)
+    var named = JWKS.named(guard, "Miguel Sousa");
+    var answers = List.of(post(reports(event) + "/" + id + "/unconfirm", named, "").body(),
+        post(reports(event) + "/" + id + "/unconfirm", named, "").body(),
+        post(reports(event) + "/" + id + "/confirm", named, "").body(),
+        get(reports(event) + "?updatedSince=" + Instant.now().minusSeconds(60), named).body());
+    publishOutbox();
+
+    assertThat(answers).noneMatch(answer -> answer.contains(rita) || answer.contains(guard)
+        || answer.contains("Miguel Sousa"));
+    assertThat(output.getAll()).contains("Report " + id + " reviewed: Confirmed -> Unconfirmed")
+        .contains("(ReportUnconfirmed) published").doesNotContain(rita).doesNotContain(guard)
+        .doesNotContain("Miguel Sousa");
   }
 }

@@ -321,7 +321,7 @@ class InMemoryPorts implements HelpRequests, FieldTasks, LocalCopies, Outbox, Pr
   }
 
   /** One decision saved through {@link #saveReview}. */
-  record Review(UUID reportId, String reviewerId, Instant at, ReportStatus from, ReportStatus to) {}
+  record Review(UUID reportId, Actor reviewer, Instant at, ReportStatus from, ReportStatus to) {}
 
   final List<Review> reviews = new ArrayList<>();
 
@@ -331,13 +331,13 @@ class InMemoryPorts implements HelpRequests, FieldTasks, LocalCopies, Outbox, Pr
   }
 
   @Override
-  public void saveReview(CommunityReport decided, ReportStatus from, String reviewerId) {
+  public void saveReview(CommunityReport decided, ReportStatus from, Actor reviewer) {
     var current = findReportForUpdate(decided.eventId(), decided.id()).orElseThrow();
     if (current.version() + 1 != decided.version()) {
       throw new IllegalStateException("lost update");
     }
     reports.set(reports.indexOf(current), decided);
-    reviews.add(new Review(decided.id(), reviewerId, decided.updatedAt(), from, decided.status()));
+    reviews.add(new Review(decided.id(), reviewer, decided.updatedAt(), from, decided.status()));
   }
 
   @Override
