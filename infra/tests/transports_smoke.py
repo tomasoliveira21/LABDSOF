@@ -2,7 +2,7 @@
 
 Checks, through the API gateway, that Transports validates real Keycloak tokens (ADR-006): no token and a tampered
 token get 401 Problem Details; Rita's real token is accepted, and both operations of US-41 reach Transports' access
-check: reading the buses and adding a route answer 404 for an event Rita is not a member of (US-41 D14; this smoke
+check: reading the buses, adding a route and reading the source status answer 404 for an event Rita is not a member of (US-41 D14, US-43 D9; this smoke
 writes nothing, so the full path is in the integration tests); a malformed event id gets
 400; the X-Correlation-Id comes back. Then it checks inside the stack that the
 `transports` schema comes from Flyway, that the scheduled job has read the recorded buses through WireMock and
@@ -137,6 +137,11 @@ def main(env_path: str, project: str | None = None) -> int:
     idp.check(smoke.is_problem(status, headers, body, 404) and smoke.problem(body).get("detail") == NOT_FOUND,
               "POST /api/v1/events/{id}/transport-options with Rita's Keycloak token reaches the access check: 404 "
               "for an event she is not a member of (US-41)" + ("" if status == 404 else f" (got {status})"))
+
+    status, headers, body = smoke.call(gateway, f"/api/v1/events/{uuid.uuid4()}/transport-source-status", rita)
+    idp.check(smoke.is_problem(status, headers, body, 404) and smoke.problem(body).get("detail") == NOT_FOUND,
+              "US-43 D9 GET /api/v1/events/{id}/transport-source-status with Rita's Keycloak token reaches the access "
+              "check: 404 for an event she is not a member of" + ("" if status == 404 else f" (got {status})"))
 
     status, headers, body = smoke.call(gateway, "/api/v1/events/not-a-uuid/bus-observations", rita)
     idp.check(smoke.is_problem(status, headers, body, 400),
