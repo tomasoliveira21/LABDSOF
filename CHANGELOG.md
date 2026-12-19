@@ -5,7 +5,7 @@ All notable changes to the repository documentation. Format based on [Keep a Cha
 ## [Unreleased] · 2026-12-19 · Help request not sent (US-25, #97)
 
 ### Changed
-- The participant sees *Pedido não enviado* when offline and a warning when the team may have received the request but the reply is missing. *Reenviar* keeps the same request ID for an unchanged submission. Only a valid confirmation opens *Os meus pedidos*.
+- The participant sees *Pedido não enviado* on an offline first attempt. If a reply is lost, the form keeps the warning even when the gateway refuses a retry. *Reenviar* keeps the same request ID for unchanged content unless Reports rejects an ID conflict (409). Only a valid confirmation opens *Os meus pedidos*.
 - The help form shows first-aid pins and names from the loaded map on failure, or explains that no posts are marked. The zoom controls sit beside the map so they leave the pins visible. [Spec and tests](Docs/specs/US-25-help-request-not-sent.md).
 
 ## [Unreleased] · 2026-12-18 · Edit name and password (US-04, #87, António Guerra)

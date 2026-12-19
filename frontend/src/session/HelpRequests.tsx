@@ -9,7 +9,7 @@ import { Feedback, Loading } from "../operations/ui";
 import { useApi } from "../operations/useApi";
 import { VenueMapImage } from "../operations/VenueMap";
 import { apiFetch } from "./client";
-import { firstAidPins, prepareRequest, sendHelpRequest } from "./helpSubmission";
+import { firstAidPins, sendHelpRequest } from "./helpSubmission";
 import type { Pending } from "./helpSubmission";
 import { startVisiblePolling } from "./polling";
 
@@ -78,20 +78,17 @@ export default function HelpRequests({ eventId, canSubmit, open, showList, onClo
     if (!canSubmit || !map.data || !point || !text || text.length > 500 || submission.current) return;
 
     const fields = { description: text, location: { mapVersion: map.data.version, ...point } };
-    const attempt = prepareRequest(fields, pending.current);
-    pending.current = attempt;
     const controller = new AbortController();
     submission.current = controller;
     setBusy(true);
     try {
-      const result = await sendHelpRequest(navigator.onLine !== false, () => apiFetch(`${path}/help-requests`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ ...fields, clientRequestId: attempt.id }),
-        signal: AbortSignal.any([controller.signal, AbortSignal.timeout(15_000)]),
-      }));
+      const result = await sendHelpRequest({
+        fields, previous: pending.current, online: navigator.onLine !== false, signal: controller.signal,
+        post: init => apiFetch(`${path}/help-requests`, init),
+      });
       if (controller.signal.aborted) return;
       if ("error" in result) {
+        pending.current = result.pending;
         setSubmitError(result.error);
         if (result.refreshMap) {
           setPicked(undefined);
