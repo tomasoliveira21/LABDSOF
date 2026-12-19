@@ -144,7 +144,9 @@ class ContractIT extends IntegrationTest {
     var event = UUID.randomUUID();
     copies.upsertIfNewer(new EventState(event, EventState.Status.Published, 1));
     member(event, "ana", Membership.Role.EventAdmin);
-    var report = reportService.submit(event, "ana", UUID.randomUUID(), ReportType.Hazard, new Location(3, 0.4, 0.7))
+    // Another member's report: one's own confirmation is not published (spec US-50 D11)
+    member(event, "rui", Membership.Role.RegularUser);
+    var report = reportService.submit(event, "rui", UUID.randomUUID(), ReportType.Hazard, new Location(3, 0.4, 0.7))
         .report();
     reportService.confirm(event, "ana", report.id());
     var body = jdbc.sql("SELECT body::text FROM outbox WHERE body->'payload'->>'reportId' = :id")
