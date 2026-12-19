@@ -102,7 +102,7 @@ class ContractIT extends IntegrationTest {
         model(ROUTE, "externalRoute", "name", "busCount"),
         model(new BusObservations(POSITION, List.of(ROUTE), AT, false, List.of(BUS)),
             "venue", "routes", "dataAsOf", "stale", "buses"),
-        model(new TransportSourceStatus(true, AT), "available", "lastValidImportAt"),
+        model(new TransportSourceStatus(true, AT, 1), "available", "lastValidImportAt", "busRouteCount"),
         model(new NewDeparture("Trindade", AT), "destination", "scheduledAt"),
         model(DEPARTURE, "destination", "scheduledAt", "expectedAt"),
         model(new NewTransportOption(TransportMode.SHUTTLE, "Shuttle A", "205", List.of(ID),
@@ -225,13 +225,10 @@ class ContractIT extends IntegrationTest {
         "POST /api/v1/events/{eventId}/transport-options");
   }
 
-  /** A valid request for one operation; {@code story} is the 501 story, null for the status. */
-  record SampleRequest(String method, String path, String body, String contentType, String story) {}
+  /** A valid request for one operation. */
+  record SampleRequest(String method, String path, String body, String contentType) {}
 
   private static final String JSON_TYPE = "application/json";
-
-  private static final Map<String, String> STORIES = Map.of(
-      "GET /api/v1/events/{eventId}/transport-source-status", "US-43");
 
   private static final Map<String, String> BODIES = Map.of(
       "POST /api/v1/events/{eventId}/transport-options", "{\"mode\":\"ExternalBus\",\"externalRoute\":\"205\"}");
@@ -241,11 +238,12 @@ class ContractIT extends IntegrationTest {
     var method = operation.substring(0, operation.indexOf(' '));
     var path = operation.substring(operation.indexOf(' ') + 1).replace("{eventId}", UUID.randomUUID().toString());
     var body = BODIES.get(operation);
-    return new SampleRequest(method, path, body, body == null ? null : JSON_TYPE, STORIES.get(operation));
+    return new SampleRequest(method, path, body, body == null ? null : JSON_TYPE);
   }
 
-  private static Stream<String> laterStoryOperations() {
-    return contractOperations().stream().filter(STORIES::containsKey);
+  /** The operations on one event, every one behind the caller's access to it. */
+  private static Stream<String> eventOperations() {
+    return contractOperations().stream().filter(operation -> operation.contains("/events/{eventId}/"));
   }
 
   @Test
@@ -263,23 +261,17 @@ class ContractIT extends IntegrationTest {
   }
 
   @ParameterizedTest(name = "[{index}] {0}")
-  @MethodSource("laterStoryOperations")
-  @DisplayName("193 AC-4 every operation of a later story answers 501 Problem Details naming its story")
-  void laterStoriesAnswer501(String operation) {
+  @MethodSource("eventOperations")
+  @DisplayName("US-43 D9 every event operation of the contract reaches the access check: 404 for an unknown event")
+  void everyEventOperationReachesTheAccessCheck(String operation) {
     var sample = sampleRequest(operation);
     var headers = sample.contentType() == null ? new String[0] : new String[] {"Content-Type", sample.contentType()};
 
     var response = new ApiClient(port).send(sample.method(), sample.path(),
         "Bearer " + JWKS.valid(UUID.randomUUID().toString()), sample.body(), headers);
 
-    ApiClient.assertProblem(response, 501);
-    assertThat(ApiClient.json(response).get("detail")).isEqualTo("This operation arrives with " + sample.story() + ".");
-  }
-
-  @Test
-  @DisplayName("193 AC-4 one operation of the contract belongs to a later story (US-41 serves the other two)")
-  void laterStoriesAreTheContractOperationsButStatus() {
-    assertThat(laterStoryOperations().toList()).containsExactly("GET /api/v1/events/{eventId}/transport-source-status");
+    ApiClient.assertProblem(response, 404);
+    assertThat(ApiClient.json(response).get("detail")).isEqualTo("Event not found.");
   }
 
   @ParameterizedTest(name = "[{index}] {0} {1}")

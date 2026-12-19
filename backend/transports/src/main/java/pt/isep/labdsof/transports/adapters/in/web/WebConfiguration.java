@@ -10,6 +10,7 @@ import pt.isep.labdsof.transports.adapters.in.web.generated.model.BusObservation
 import pt.isep.labdsof.transports.adapters.in.web.generated.model.BusObservations;
 import pt.isep.labdsof.transports.adapters.in.web.generated.model.BusRouteSummary;
 import pt.isep.labdsof.transports.adapters.in.web.generated.model.TransportOption;
+import pt.isep.labdsof.transports.adapters.in.web.generated.model.TransportSourceStatus;
 
 @Configuration
 class WebConfiguration {
@@ -24,14 +25,16 @@ class WebConfiguration {
 
   /**
    * The contract's optional fields are absent, never {@code null} (spec US-41 D6: {@code dataAsOf} before the first
-   * valid import, a route's {@code name}, a bus's {@code fleetVehicleId}), as Auth &amp; Users does for its models.
+   * valid import, a route's {@code name}, a bus's {@code fleetVehicleId}; US-43 D4: {@code lastValidImportAt} before
+   * the first valid import), as Auth &amp; Users does for its models.
    */
   @Bean
   JsonMapperBuilderCustomizer omitMissingOptionalFields() {
     return builder -> builder.addMixIn(BusObservations.class, OmitNulls.class)
         .addMixIn(BusObservation.class, OmitNulls.class)
         .addMixIn(BusRouteSummary.class, OmitNulls.class)
-        .addMixIn(TransportOption.class, OmitNulls.class);
+        .addMixIn(TransportOption.class, OmitNulls.class)
+        .addMixIn(TransportSourceStatus.class, OmitNulls.class);
   }
 
   @JsonInclude(JsonInclude.Include.NON_NULL)

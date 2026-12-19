@@ -276,14 +276,25 @@ components:
     TransportSourceStatus:
       type: object
       additionalProperties: false
-      required: [available]
+      required: [available, busRouteCount]
       properties:
         available:
           type: boolean
+          description: >-
+            True when the last import succeeded and ended no more than the freshness limit (5 min) ago
+            (US-43 D3)
         lastValidImportAt:
           type: string
           format: date-time
           description: Absent before the first valid import
+        busRouteCount:
+          type: integer
+          format: int32
+          minimum: 0
+          maximum: 20
+          description: >-
+            How many external bus routes the event has; the web app warns only when there is at least
+            one (US-43 D4)
     NewDeparture:
       type: object
       additionalProperties: false
