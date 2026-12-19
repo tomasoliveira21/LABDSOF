@@ -27,6 +27,12 @@ public interface CommunityReports {
    */
   void saveReview(CommunityReport decided, ReportStatus from, Actor reviewer);
 
+  /** Locks the reporter's submits to the event until the transaction ends (spec US-48 D6). */
+  void lockReporter(UUID eventId, String reporterId);
+
+  /** When the reporter's saved reports to the event were submitted, those strictly after {@code from} (US-48 D3, D4). */
+  List<Instant> reportedSince(UUID eventId, String reporterId, Instant from);
+
   /**
    * What one member may see of the event's reports, in order of arrival (submittedAt, then id) (spec US-47 D3, D5):
    * their own, whatever their status; the reports of the {@code types} they review while Pending and not past their

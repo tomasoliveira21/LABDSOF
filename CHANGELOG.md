@@ -24,15 +24,30 @@ All notable changes to the repository documentation. Format based on [Keep a Cha
 
 ### Added
 - Reports: `POST /api/v1/events/{eventId}/reports/{reportId}/confirm` and `…/reject`, for who reviews the report's type and for the EventAdmin. Only a pending report that has not expired can be decided (`409` otherwise); of two reviewers at once the first decision is kept, and the same decision again is `200` and changes nothing. No answer or log line names the reporter or the reviewer.
-- `ReportConfirmed` (`report.confirmed`, `contracts/events/report.confirmed.schema.json`), published through the outbox with the reporter's account, the type, the time and the report's version, without the map point. The outbox row drops the reporter once the message is sent. A rejection publishes nothing. The messages wait in `badges.reports-events` until Badges reads them.
+- `ReportConfirmed` (`report.confirmed`, `contracts/events/report.confirmed.schema.json`), published through the outbox with the reporter's account, the type, the time and the report's version, without the map point; not for a reviewer's own report, which earns no badge credit. The outbox row drops the reporter once the message is sent. A rejection publishes nothing. The messages wait in `badges.reports-events` until Badges reads them.
 - Flyway `V10`: the report's `version` and `community_report_change`, which records each decision (who, when, old and new status).
 - `Docs/specs/US-50-confirm-or-reject-report.md`; four checks in `infra/tests/reports_smoke.py`.
 
 ### Changed
-- The API outline (§4, a dated note), the security and privacy assessment (§3, audit entries), `local-delivery.md` and `openapi.yaml`.
+- The API outline (§4, a dated note), the security and privacy assessment (§3: audit entries, Badges' copy with the reviewer's `sub`; §7: the messages waiting in `badges.reports-events`, and Badges dropping one for an account already deleted), `local-delivery.md` and `openapi.yaml`.
 
 ### Not in it
 - The confirmed reports on the map and the expiry (US-49), unconfirm (US-51), Badges' count (US-54), and the buttons on the backoffice page *Reports*, which the web app builds (what they need is on #108).
+
+## [Unreleased] · 2026-12-18 · Report rate limit (US-48, #106, Bruno de Abreu Lopes)
+
+**Why:** more than 5 reports in 10 minutes looks like spam or badge farming (`features.md` §7, *Why these numbers*), and a participant who reaches the limit must know when they can report again. Spec: [`Docs/specs/US-48-report-rate-limit.md`](Docs/specs/US-48-report-rate-limit.md).
+
+### Added
+- Reports enforces ADR-013 L-3 on `POST /api/v1/events/{eventId}/reports`: once the account has 5 saved reports in the event in the last 10 minutes, the next one is `429` with `Retry-After` and the message *Too many reports: you can report again in N seconds*, and nothing is saved. Only saved reports count (decision 3 of 15 December 2026): a retry with the same `clientRequestId` is still answered and uses nothing up. Two reports at once cannot both pass the limit (a lock per account and event).
+- The settings `farol.reports.limit` (5) and `farol.reports.limit-window` (10 min).
+- `Docs/specs/US-48-report-rate-limit.md`.
+
+### Changed
+- ADR-013 (a dated note under *Rate limits*), the API outline (§4, a dated note), the security and privacy assessment (T15 test) and `openapi.yaml` (`429` on `submitReport`).
+
+### Not in it
+- The message on the report page, which the web app builds (what it needs is on #106), and a Compose variable for the limit, added when a k6 profile of #282 needs one.
 
 ## [Unreleased] · 2026-12-17 · Sign up with the terms (US-03, #86, António Guerra)
 

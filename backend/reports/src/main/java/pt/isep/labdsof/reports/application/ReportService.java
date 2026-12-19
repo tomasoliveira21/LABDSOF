@@ -7,6 +7,7 @@ import java.util.List;
 import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import pt.isep.labdsof.reports.application.AccessAudit.Refusal;
@@ -15,6 +16,7 @@ import pt.isep.labdsof.reports.domain.CommunityReport;
 import pt.isep.labdsof.reports.domain.EventState;
 import pt.isep.labdsof.reports.domain.Location;
 import pt.isep.labdsof.reports.domain.ReportType;
+import pt.isep.labdsof.reports.domain.SubmitLimit;
 
 /**
  * Use cases on community reports: a member reports a problem at a point of the map, and the live list shows each member
@@ -30,14 +32,16 @@ public class ReportService {
   private final LocalCopies copies;
   private final Outbox outbox;
   private final AccessAudit audit;
+  private final SubmitLimit limit;
   private final Clock clock;
 
   public ReportService(CommunityReports reports, LocalCopies copies, Outbox outbox, AccessAudit audit,
-      Clock clock) {
+      @Qualifier("reportLimit") SubmitLimit limit, Clock clock) {
     this.reports = reports;
     this.copies = copies;
     this.outbox = outbox;
     this.audit = audit;
+    this.limit = limit;
     this.clock = clock;
   }
 
@@ -48,13 +52,15 @@ public class ReportService {
   public record Changes(List<CommunityReport> items, Instant serverTime) {}
 
   /**
-   * Saves a Pending report. Checks, in order: membership (404), a retry of a saved report (answered even once the
-   * event is closed), the event's status (422), then saves it; a concurrent retry that saved first is answered as a
-   * retry (D6, D7).
+   * Saves a Pending report. Checks, in order: membership (404), then under a lock per account and event: a retry of a
+   * saved report (answered even once the event is closed or at the limit), the event's status (422), the limit L-3
+   * (429), then saves it (specs US-47 D6, D7; US-48 D3 to D6).
    */
   @Transactional
   public Submitted submit(UUID eventId, String userId, UUID clientRequestId, ReportType type, Location location) {
     Members.access(copies, audit, clock, eventId, userId);
+    // The lock first, then the clock: two submits cannot both pass the limit (US-48 D6)
+    reports.lockReporter(eventId, userId);
     var saved = reports.findReport(eventId, userId, clientRequestId);
     if (saved.isPresent()) {
       return retried(saved.get(), type, location);
@@ -63,8 +69,13 @@ public class ReportService {
       throw new EventNotOpenException();
     }
     // To the microsecond, as the database keeps it, so the answer and every later read are the same
-    var report = CommunityReport.submit(UUID.randomUUID(), eventId, userId, clientRequestId, type, location,
-        clock.instant().truncatedTo(ChronoUnit.MICROS));
+    var now = clock.instant().truncatedTo(ChronoUnit.MICROS);
+    var wait = limit.retryAfter(reports.reportedSince(eventId, userId, limit.since(now)), now);
+    if (wait.isPresent()) {
+      throw new TooManyReportsException(wait.get());
+    }
+    var report = CommunityReport.submit(UUID.randomUUID(), eventId, userId, clientRequestId, type, location, now);
+    // Defensive: under the lock a retry of the same ID is found above; kept for a caller without it (US-47 D7)
     if (!reports.insertIfNew(report)) {
       return retried(reports.findReport(eventId, userId, clientRequestId).orElseThrow(), type, location);
     }
@@ -96,13 +107,14 @@ public class ReportService {
 
   /**
    * A reviewer of its type, or the EventAdmin, confirms a pending report: it counts for its reporter, whom Badges learns
-   * from ReportConfirmed, published in the same transaction (spec US-50 D2 to D6).
+   * from ReportConfirmed, published in the same transaction (spec US-50 D2 to D6). A reviewer's own report is confirmed
+   * but not published, so it earns them nothing (D11).
    */
   @Transactional
   public CommunityReport confirm(UUID eventId, Actor reviewer, UUID reportId) {
     var before = lockedReport(eventId, reviewer.userId(), reportId);
     var confirmed = before.confirm(clock.instant().truncatedTo(ChronoUnit.MICROS));
-    if (saved(before, confirmed, reviewer)) {
+    if (saved(before, confirmed, reviewer) && !reviewer.userId().equals(confirmed.reporterId())) {
       outbox.add(OutgoingEvent.reportConfirmed(UUID.randomUUID(), confirmed, reviewer.userId()));
     }
     return confirmed;

@@ -26,12 +26,13 @@ import pt.isep.labdsof.reports.domain.Permission;
 import pt.isep.labdsof.reports.domain.ReportStatus;
 import pt.isep.labdsof.reports.domain.ReportType;
 import pt.isep.labdsof.reports.domain.RequestConflictException;
+import pt.isep.labdsof.reports.domain.SubmitLimit;
 import pt.isep.labdsof.reports.domain.Team;
 import pt.isep.labdsof.reports.domain.Team.TeamPermission;
 
 /**
- * US-47 (#105), US-50 (#108), US-51 (#109): the report use cases on the in-memory ports (specs US-47 D3 to D7, US-50 D2
- * to D11, US-51 D2 to D9).
+ * US-47 (#105), US-48 (#106), US-50 (#108), US-51 (#109): the report use cases on the in-memory ports (specs US-47 D3
+ * to D7, US-48 D3 to D6, US-50 D2 to D11, US-51 D2 to D9).
  */
 class ReportServiceTest {
 
@@ -46,7 +47,7 @@ class ReportServiceTest {
   Clock clock = Clock.fixed(NOW, ZoneOffset.UTC);
 
   ReportService service() {
-    return new ReportService(ports, ports, ports, audit, clock);
+    return new ReportService(ports, ports, ports, audit, new SubmitLimit(5, Duration.ofMinutes(10)), clock);
   }
 
   void member(String user, Role role, UUID... teams) {
@@ -351,13 +352,101 @@ class ReportServiceTest {
   }
 
   @Test
-  @DisplayName("US-50 AC-1 a reviewer may decide their own report, also after the event closed")
+  @DisplayName("US-50 AC-1 a reviewer may confirm their own report without badge credit, also after the event closed")
   void ownAndClosed() {
     var own = report("sara", ReportType.QueueAtEntrance).id();
+    var ritas = report("rita", ReportType.QueueAtEntrance).id();
+    var ruis = report("rui", ReportType.QueueAtEntrance).id();
     event(EventState.Status.Closed, 2);
     assertThat(service().confirm(EVENT, actor("sara"), own).status()).isEqualTo(ReportStatus.Confirmed);
+    // Recorded, but no ReportConfirmed: one's own confirmation earns nothing (D11, features.md §6.4)
+    assertThat(ports.reviews).singleElement().satisfies(review -> assertThat(review.reviewer()).isEqualTo(actor("sara")));
+    assertThat(ports.outbox).isEmpty();
+    // The same for the EventAdmin; another reviewer's confirmation still counts
+    ports.upsertIfNewer(new Membership(EVENT, "rita", Role.EventAdmin, Membership.Status.Active, Set.of(), 2));
+    assertThat(service().confirm(EVENT, actor("rita"), ritas).status()).isEqualTo(ReportStatus.Confirmed);
+    assertThat(ports.outbox).isEmpty();
+    service().confirm(EVENT, actor("sara"), ruis);
     assertThat(ports.outbox).singleElement()
-        .satisfies(event -> assertThat(event.payload()).containsEntry("reporterUserId", "sara"));
+        .satisfies(event -> assertThat(event.payload()).containsEntry("reporterUserId", "rui"));
+  }
+
+  /** Five reports of rita's in the event, one a minute from NOW, the clock then at the last one. */
+  List<CommunityReport> five() {
+    var sent = new ArrayList<CommunityReport>();
+    for (int i = 0; i < 5; i++) {
+      clock = Clock.fixed(NOW.plus(Duration.ofMinutes(i)), ZoneOffset.UTC);
+      sent.add(report("rita", ReportType.QueueAtEntrance));
+    }
+    return sent;
+  }
+
+  @Test
+  @DisplayName("US-48 AC-1 the sixth report in ten minutes is refused with when to report again")
+  void sixth() {
+    var sent = five();
+    // 9 min 30 s after the first: it leaves the window in 30 s
+    clock = Clock.fixed(NOW.plusSeconds(570), ZoneOffset.UTC);
+    var service = service();
+    var client = UUID.randomUUID();
+
+    assertThatThrownBy(() -> service.submit(EVENT, "rita", client, ReportType.Hazard, POINT))
+        .isInstanceOfSatisfying(TooManyReportsException.class, e -> {
+          assertThat(e.retryAfter()).isEqualTo(Duration.ofSeconds(30));
+          assertThat(e.getMessage()).isEqualTo("Too many reports: you can report again in 30 seconds");
+        });
+    assertThat(ports.reports).containsExactlyElementsOf(sent);
+    // Under the lock of the account and event, counting from 10 minutes before now (D4, D6)
+    assertThat(ports.calls).endsWith("lock report rita " + EVENT,
+        "count reports rita " + EVENT + " after " + NOW.plusSeconds(570).minus(Duration.ofMinutes(10))
+            .truncatedTo(java.time.temporal.ChronoUnit.MICROS));
+
+    // When the first leaves the window, one more fits
+    clock = Clock.fixed(sent.getFirst().submittedAt().plus(Duration.ofMinutes(10)), ZoneOffset.UTC);
+    assertThat(service().submit(EVENT, "rita", client, ReportType.Hazard, POINT).created()).isTrue();
+  }
+
+  @Test
+  @DisplayName("US-48 AC-1 only saved reports in the event count, and a retry is answered at the limit")
+  void whatCounts() {
+    var sent = five();
+    // A rejected report still counts: it was sent (D3)
+    var rejected = sent.getFirst();
+    ports.reports.set(0, new CommunityReport(rejected.id(), EVENT, "rita", rejected.clientRequestId(), rejected.type(),
+        POINT, ReportStatus.Rejected, rejected.submittedAt(), rejected.submittedAt(), rejected.expiresAt(),
+        rejected.version() + 1));
+    var service = service();
+    assertThatThrownBy(() -> report("rita", ReportType.Hazard)).isInstanceOf(TooManyReportsException.class);
+
+    // A retry is answered and counts nothing
+    var last = sent.getLast();
+    var retry = service.submit(EVENT, "rita", last.clientRequestId(), last.type(), last.location());
+    assertThat(retry.created()).isFalse();
+    assertThat(retry.report()).isEqualTo(last);
+    // Another account in the event; the same account in another event
+    assertThat(report("rui", ReportType.Hazard).reporterId()).isEqualTo("rui");
+    var other = UUID.randomUUID();
+    ports.upsertIfNewer(new EventState(other, EventState.Status.Published, 1));
+    ports.upsertIfNewer(new Membership(other, "rita", Role.RegularUser, Membership.Status.Active, Set.of(), 1));
+    assertThat(service.submit(other, "rita", UUID.randomUUID(), ReportType.Hazard, POINT).created()).isTrue();
+    assertThat(ports.reports).hasSize(7);
+  }
+
+  @Test
+  @DisplayName("US-48 AC-1 the limit is checked after membership and the event's status")
+  void order() {
+    five();
+    var service = service();
+    var client = UUID.randomUUID();
+    // At the limit, but removed from the event since: 404, not 429
+    ports.upsertIfNewer(new Membership(EVENT, "rita", Role.RegularUser, Membership.Status.Removed, Set.of(), 2));
+    assertThatThrownBy(() -> service.submit(EVENT, "rita", client, ReportType.Hazard, POINT))
+        .isInstanceOf(NotFoundException.class);
+    ports.upsertIfNewer(new Membership(EVENT, "rita", Role.RegularUser, Membership.Status.Active, Set.of(), 3));
+    event(EventState.Status.Closed, 2);
+    assertThatThrownBy(() -> service.submit(EVENT, "rita", client, ReportType.Hazard, POINT))
+        .isInstanceOf(EventNotOpenException.class);
+    assertThat(ports.reports).hasSize(5);
   }
 
   /** A report of rita's, confirmed by the EventAdmin at NOW. */
