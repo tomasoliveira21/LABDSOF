@@ -53,6 +53,8 @@ Counters are kept in memory (Bucket4j with Caffeine) while there is one gateway 
 
 *24 November 2026 (#71, US-23): L-2 is enforced by Reports, not by the gateway ([record](../../Meetings/2026-11-24-help-request-rate-limit.md)). Reports counts the help requests it saved for the account in every event, under a lock per account, so a retry with the same `clientRequestId` or a refused request uses nothing up, the count survives a restart and `Retry-After` is exact ([spec US-23](../../specs/US-23-ask-for-help.md)). Key and values are unchanged; the values are the Reports settings `farol.help-requests.limit` and `farol.help-requests.limit-window`. The table above is kept as written.*
 
+*18 December 2026 (#106, US-48): L-3 is built in Reports as written (account + event, 5 per 10 min), counted as L-2: only the reports Reports saved count, under a lock per account and event, so a retry with the same `clientRequestId` or a refused report uses nothing up ([record of 15 December 2026](../../Meetings/2026-12-15-sprint-c-planning.md), decision 3; [spec US-48](../../specs/US-48-report-rate-limit.md)). The values are the Reports settings `farol.reports.limit` and `farol.reports.limit-window`.*
+
 ### CORS and edge settings
 
 - **Allowed origins:** the web container's origin and `http://localhost:5173` (Vite dev server), from configuration.

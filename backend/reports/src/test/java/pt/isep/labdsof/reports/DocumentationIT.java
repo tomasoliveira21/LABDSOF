@@ -200,6 +200,19 @@ class DocumentationIT {
     specNamesRealTests(ROOT.resolve("Docs/specs/US-50-confirm-or-reject-report.md"), "US-50", 20, 3);
   }
 
+  @Test
+  @DisplayName("US-48 AC-1 the changelog, the API outline and the settings have the story, and every test its spec names exists")
+  void us48SpecNamesRealTests() throws Exception {
+    assertThat(Files.readString(ROOT.resolve("CHANGELOG.md")))
+        .contains("Report rate limit (US-48, #106, Bruno de Abreu Lopes)");
+    assertThat(Files.readString(ROOT.resolve("Docs/Technical/api-outline.md")))
+        .contains("18 December 2026 (#106, US-48)");
+    // The values ReportLimitIT tests are the production ones
+    assertThat(Files.readString(Path.of("src/main/resources/application.properties")))
+        .contains("farol.reports.limit=5").contains("farol.reports.limit-window=10m");
+    specNamesRealTests(ROOT.resolve("Docs/specs/US-48-report-rate-limit.md"), "US-48", 7, 1);
+  }
+
   static void specNamesRealTests(Path spec, String prefix, int atLeast, int criteria) throws Exception {
     String tests;
     try (var files = Files.walk(Path.of("src/test/java"))) {

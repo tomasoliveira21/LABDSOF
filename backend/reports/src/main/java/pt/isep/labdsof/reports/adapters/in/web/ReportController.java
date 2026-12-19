@@ -5,6 +5,7 @@ import jakarta.validation.constraints.NotNull;
 import java.net.URI;
 import java.time.Instant;
 import java.util.UUID;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
@@ -25,6 +26,7 @@ import pt.isep.labdsof.reports.application.EventNotOpenException;
 import pt.isep.labdsof.reports.application.ForbiddenException;
 import pt.isep.labdsof.reports.application.NotFoundException;
 import pt.isep.labdsof.reports.application.ReportService;
+import pt.isep.labdsof.reports.application.TooManyReportsException;
 import pt.isep.labdsof.reports.domain.CommunityReport;
 import pt.isep.labdsof.reports.domain.Location;
 import pt.isep.labdsof.reports.domain.ReportStatus;
@@ -94,6 +96,14 @@ class ReportController {
   private static ReportView view(CommunityReport r) {
     return new ReportView(r.id(), r.type(), new LocationBody(r.location().mapVersion(), r.location().x(),
         r.location().y()), r.status(), r.submittedAt(), r.updatedAt(), r.expiresAt());
+  }
+
+  /** L-3 (ADR-013, spec US-48 D4, D5): 429 with Retry-After in seconds; the page says when to report again. */
+  @ExceptionHandler(TooManyReportsException.class)
+  ResponseEntity<ProblemDetail> tooMany(TooManyReportsException e) {
+    return ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS)
+        .header(HttpHeaders.RETRY_AFTER, Long.toString(e.retryAfter().toSeconds()))
+        .body(ProblemDetail.forStatusAndDetail(HttpStatus.TOO_MANY_REQUESTS, e.getMessage()));
   }
 
   @ExceptionHandler(EventNotOpenException.class)

@@ -19,11 +19,11 @@ import pt.isep.labdsof.reports.domain.Membership;
 
 /**
  * One Spring context on the shared containers, reused by every *IT that extends this class. Its tests send many help
- * requests from one account, so the account limit (L-2) is lifted here; AskForHelpIT tests it with the production
- * values in its own context (spec US-23 D6).
+ * requests and reports from one account, so the limits L-2 and L-3 are lifted here; AskForHelpIT and ReportLimitIT test
+ * them with the production values in their own contexts (specs US-23 D6, US-48 D7).
  */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
-@TestPropertySource(properties = "farol.help-requests.limit=1000000")
+@TestPropertySource(properties = {"farol.help-requests.limit=1000000", "farol.reports.limit=1000000"})
 public abstract class IntegrationTest {
 
   @DynamicPropertySource

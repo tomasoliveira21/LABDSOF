@@ -573,8 +573,9 @@ paths:
         as Pending, with expiresAt from the type (features.md §6.1, decided on 15 December 2026; null for Hazard
         and WrongInformation). Sending the same clientRequestId again returns the report already saved (200),
         also once the event is closed; sending it with another type or point is refused (409) (D7). Nothing is
-        published. The answer never names the reporter (D4). Planned with US-48: 429 with Retry-After after 5
-        reports of the account in the event in 10 minutes (decision 3 of 15 December 2026).
+        published. The answer never names the reporter (D4). 429 with Retry-After once the account has 5 saved
+        reports in the event in the last 10 minutes (ADR-013 L-3, spec US-48); a retry of a saved report is
+        still answered.
       x-farol-status: implemented
       requestBody:
         required: true
@@ -613,6 +614,20 @@ paths:
           $ref: '#/components/responses/Conflict'
         '422':
           $ref: '#/components/responses/Unprocessable'
+        '429':
+          description: >-
+            The account already has the most reports to this event the window allows (ADR-013 L-3, spec
+            US-48 D3, D4); nothing is saved. Retry-After is the whole number of seconds, at least 1, until it can
+            report again, and the detail says the same (Too many reports: you can report again in N seconds). The
+            gateway's own limit (L-1) also answers 429 with another detail, so a page should read Retry-After.
+          headers:
+            Retry-After:
+              schema:
+                type: integer
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
     get:
       tags: [Community reports]
       operationId: listReports
