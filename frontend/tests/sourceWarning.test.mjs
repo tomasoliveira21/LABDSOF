@@ -51,3 +51,7 @@ test("US-43 D4 an event with no bus route gives no warning", () => {
 test("US-43 D4 no answer yet gives no warning", () => {
   assert.equal(sourceWarning(undefined, new Date("2026-12-19T10:00:00Z")), undefined);
 });
+
+test("US-43 D7 an unreadable time still warns, without a time", () => {
+  assert.deepEqual(sourceWarning(down("not-a-date"), new Date("2026-12-19T10:00:00Z")), { title, detail: advice });
+});

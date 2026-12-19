@@ -23,6 +23,7 @@ export function sourceWarning(status: TransportSourceStatus | undefined, now: Da
     return { title, detail: `Ainda não há dados válidos dos autocarros. ${ADVICE}` };
   }
   const last = new Date(status.lastValidImportAt);
+  if (Number.isNaN(last.getTime())) return { title, detail: ADVICE };
   const sameDay = lisbonDate.format(last) === lisbonDate.format(now);
   const time = `às ${formatTime(status.lastValidImportAt)}`;
   const when = sameDay ? time : `de ${day.format(last)} ${time}`;
