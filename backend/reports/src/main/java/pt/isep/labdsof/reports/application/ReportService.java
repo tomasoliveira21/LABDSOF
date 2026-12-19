@@ -10,6 +10,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import pt.isep.labdsof.reports.application.AccessAudit.Refusal;
 import pt.isep.labdsof.reports.domain.CommunityReport;
 import pt.isep.labdsof.reports.domain.EventState;
 import pt.isep.labdsof.reports.domain.Location;
@@ -17,9 +18,9 @@ import pt.isep.labdsof.reports.domain.ReportType;
 import pt.isep.labdsof.reports.domain.SubmitLimit;
 
 /**
- * Use cases on community reports (spec US-47): a member reports a problem at a point of the map, and the live list
- * shows each member the pending reports of the types they review and their own. The reporter is never shown or
- * logged (D4).
+ * Use cases on community reports: a member reports a problem at a point of the map, and the live list shows each member
+ * the pending reports of the types they review and their own (spec US-47); who reviews its type confirms or rejects a
+ * report (spec US-50). The reporter is never shown or logged (US-47 D4).
  */
 @Service
 public class ReportService {
@@ -28,14 +29,16 @@ public class ReportService {
 
   private final CommunityReports reports;
   private final LocalCopies copies;
+  private final Outbox outbox;
   private final AccessAudit audit;
   private final SubmitLimit limit;
   private final Clock clock;
 
-  public ReportService(CommunityReports reports, LocalCopies copies, AccessAudit audit,
+  public ReportService(CommunityReports reports, LocalCopies copies, Outbox outbox, AccessAudit audit,
       @Qualifier("reportLimit") SubmitLimit limit, Clock clock) {
     this.reports = reports;
     this.copies = copies;
+    this.outbox = outbox;
     this.audit = audit;
     this.limit = limit;
     this.clock = clock;
@@ -99,5 +102,56 @@ public class ReportService {
     var now = clock.instant().truncatedTo(ChronoUnit.MICROS);
     return new Changes(reports.visible(eventId, userId, access.reviewedTypes(), since, now),
         now.minus(HelpRequestService.POLL_OVERLAP));
+  }
+
+  /**
+   * A reviewer of its type, or the EventAdmin, confirms a pending report: it counts for its reporter, whom Badges learns
+   * from ReportConfirmed, published in the same transaction (spec US-50 D2 to D6). A reviewer's own report is confirmed
+   * but not published, so it earns them nothing (D11).
+   */
+  @Transactional
+  public CommunityReport confirm(UUID eventId, String userId, UUID reportId) {
+    var before = lockedReport(eventId, userId, reportId);
+    var confirmed = before.confirm(clock.instant().truncatedTo(ChronoUnit.MICROS));
+    if (saved(before, confirmed, userId) && !userId.equals(confirmed.reporterId())) {
+      outbox.add(OutgoingEvent.reportConfirmed(UUID.randomUUID(), confirmed, userId));
+    }
+    return confirmed;
+  }
+
+  /** As {@link #confirm}, but the report is rejected: no one else ever sees it, and nothing is published (D7). */
+  @Transactional
+  public CommunityReport reject(UUID eventId, String userId, UUID reportId) {
+    var before = lockedReport(eventId, userId, reportId);
+    var rejected = before.reject(clock.instant().truncatedTo(ChronoUnit.MICROS));
+    saved(before, rejected, userId);
+    return rejected;
+  }
+
+  /**
+   * The report, locked, for a member who reviews its type (D2, D5): 403 when they review no type, whatever the ID; 404
+   * for a report of another type, as for one that does not exist, and for a non-member.
+   */
+  private CommunityReport lockedReport(UUID eventId, String userId, UUID reportId) {
+    var types = Members.access(copies, audit, clock, eventId, userId).reviewedTypes();
+    if (types.isEmpty()) {
+      audit.refused(userId, eventId, clock.instant(), Refusal.MISSING_PERMISSION);
+      throw new ForbiddenException();
+    }
+    return reports.findReportForUpdate(eventId, reportId).filter(r -> types.contains(r.type()))
+        .orElseThrow(() -> {
+          audit.refused(userId, eventId, clock.instant(), Refusal.NOT_VISIBLE);
+          return new NotFoundException();
+        });
+  }
+
+  /** Records a decision and logs it without naming anyone; false when it was already taken, and nothing is written. */
+  private boolean saved(CommunityReport before, CommunityReport decided, String userId) {
+    if (decided == before) {
+      return false;
+    }
+    reports.saveReview(decided, before.status(), userId);
+    log.info("Report {} reviewed: {} -> {}", decided.id(), before.status(), decided.status());
+    return true;
   }
 }

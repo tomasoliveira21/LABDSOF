@@ -21,6 +21,22 @@ All notable changes to the repository documentation. Format based on [Keep a Cha
 - **No realm change, so no `down -v`.** `docker compose -f infra/compose.yaml up --build` is enough, and Flyway's `V4` and `V5` run at start-up. A builder whose local Keycloak database predates US-03 still needs the US-03 reset first; US-04 itself adds no realm change.
 - Not in it: changing the e-mail (it is the username and cannot be verified without SMTP), and a Farol log or stored event for a password change (D10).
 
+## [Unreleased] · 2026-12-17 · Confirm or reject a report (US-50, #108, Bruno de Abreu Lopes)
+
+**Why:** only a report the responsible team confirms is shown and rewarded (F13), and Badges needs the confirmations before it can count them (US-54). Spec: [`Docs/specs/US-50-confirm-or-reject-report.md`](Docs/specs/US-50-confirm-or-reject-report.md).
+
+### Added
+- Reports: `POST /api/v1/events/{eventId}/reports/{reportId}/confirm` and `…/reject`, for who reviews the report's type and for the EventAdmin. Only a pending report that has not expired can be decided (`409` otherwise); of two reviewers at once the first decision is kept, and the same decision again is `200` and changes nothing. No answer or log line names the reporter or the reviewer.
+- `ReportConfirmed` (`report.confirmed`, `contracts/events/report.confirmed.schema.json`), published through the outbox with the reporter's account, the type, the time and the report's version, without the map point; not for a reviewer's own report, which earns no badge credit. The outbox row drops the reporter once the message is sent. A rejection publishes nothing. The messages wait in `badges.reports-events` until Badges reads them.
+- Flyway `V10`: the report's `version` and `community_report_change`, which records each decision (who, when, old and new status).
+- `Docs/specs/US-50-confirm-or-reject-report.md`; four checks in `infra/tests/reports_smoke.py`.
+
+### Changed
+- The API outline (§4, a dated note), the security and privacy assessment (§3: audit entries, Badges' copy with the reviewer's `sub`; §7: the messages waiting in `badges.reports-events`, and Badges dropping one for an account already deleted), `local-delivery.md` and `openapi.yaml`.
+
+### Not in it
+- The confirmed reports on the map and the expiry (US-49), unconfirm (US-51), Badges' count (US-54), and the buttons on the backoffice page *Reports*, which the web app builds (what they need is on #108).
+
 ## [Unreleased] · 2026-12-18 · Report rate limit (US-48, #106, Bruno de Abreu Lopes)
 
 **Why:** more than 5 reports in 10 minutes looks like spam or badge farming (`features.md` §7, *Why these numbers*), and a participant who reaches the limit must know when they can report again. Spec: [`Docs/specs/US-48-report-rate-limit.md`](Docs/specs/US-48-report-rate-limit.md).

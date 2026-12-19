@@ -23,6 +23,7 @@ import pt.isep.labdsof.reports.adapters.in.web.HelpRequestController.ListView;
 import pt.isep.labdsof.reports.adapters.in.web.HelpRequestController.LocationBody;
 import pt.isep.labdsof.reports.application.ClientRequestConflictException;
 import pt.isep.labdsof.reports.application.EventNotOpenException;
+import pt.isep.labdsof.reports.application.ForbiddenException;
 import pt.isep.labdsof.reports.application.NotFoundException;
 import pt.isep.labdsof.reports.application.ReportService;
 import pt.isep.labdsof.reports.application.TooManyReportsException;
@@ -30,10 +31,11 @@ import pt.isep.labdsof.reports.domain.CommunityReport;
 import pt.isep.labdsof.reports.domain.Location;
 import pt.isep.labdsof.reports.domain.ReportStatus;
 import pt.isep.labdsof.reports.domain.ReportType;
+import pt.isep.labdsof.reports.domain.RequestConflictException;
 
 /**
- * Community reports (API outline §4, contracts/openapi.yaml; spec US-47): make one, and the live list. The caller is
- * always the token's sub; no answer names the reporter (D4).
+ * Community reports (API outline §4, contracts/openapi.yaml): make one and the live list (spec US-47), confirm or reject
+ * one (spec US-50). The caller is always the token's sub; no answer names the reporter (US-47 D4).
  */
 @RestController
 @RequestMapping("/api/v1/events/{eventId}/reports")
@@ -70,6 +72,18 @@ class ReportController {
     return new ListView<>(changes.items().stream().map(ReportController::view).toList(), changes.serverTime());
   }
 
+  /** A reviewer of the type confirms a pending report (US-50 AC-1, spec D1 to D6). */
+  @PostMapping(value = "/{reportId}/confirm", produces = "application/json")
+  ReportView confirm(@PathVariable UUID eventId, @PathVariable UUID reportId, @AuthenticationPrincipal Jwt jwt) {
+    return view(service.confirm(eventId, caller(jwt), reportId));
+  }
+
+  /** A reviewer of the type rejects a pending report (US-50 AC-2, spec D1 to D5, D7). */
+  @PostMapping(value = "/{reportId}/reject", produces = "application/json")
+  ReportView reject(@PathVariable UUID eventId, @PathVariable UUID reportId, @AuthenticationPrincipal Jwt jwt) {
+    return view(service.reject(eventId, caller(jwt), reportId));
+  }
+
   /** A valid token without a sub names nobody: the 404 of a non-member (as HelpRequestController#actor). */
   private static String caller(Jwt jwt) {
     var subject = jwt.getSubject();
@@ -97,9 +111,14 @@ class ReportController {
     return problem(HttpStatus.UNPROCESSABLE_CONTENT, e.getMessage());
   }
 
-  @ExceptionHandler(ClientRequestConflictException.class)
-  ResponseEntity<ProblemDetail> conflict(ClientRequestConflictException e) {
+  @ExceptionHandler({ClientRequestConflictException.class, RequestConflictException.class})
+  ResponseEntity<ProblemDetail> conflict(RuntimeException e) {
     return problem(HttpStatus.CONFLICT, e.getMessage());
+  }
+
+  @ExceptionHandler(ForbiddenException.class)
+  ResponseEntity<ProblemDetail> forbidden() {
+    return problem(HttpStatus.FORBIDDEN, "Forbidden");
   }
 
   @ExceptionHandler(NotFoundException.class)
