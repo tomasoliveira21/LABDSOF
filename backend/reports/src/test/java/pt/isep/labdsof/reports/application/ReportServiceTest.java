@@ -525,9 +525,14 @@ class ReportServiceTest {
     assertThat(ports.reviews).hasSize(2);
     assertThat(ports.outbox).hasSize(2);
 
-    // A reviewer of the type, also in a closed event; the EventAdmin, any type (D2, D9)
+    // A reviewer of the type, also their own report in a closed event; the EventAdmin, any type (D2, D9)
+    var own = service.confirm(EVENT, actor("admin"), report("sara", ReportType.QueueAtEntrance).id()).id();
     event(EventState.Status.Closed, 2);
+    assertThat(service.unconfirm(EVENT, actor("sara"), own).status()).isEqualTo(ReportStatus.Unconfirmed);
     assertThat(service.unconfirm(EVENT, actor("sara"), queue).status()).isEqualTo(ReportStatus.Unconfirmed);
     assertThat(service.unconfirm(EVENT, actor("admin"), hazard).status()).isEqualTo(ReportStatus.Unconfirmed);
+    // An unconfirm only takes credit away, so one's own is published too
+    assertThat(ports.outbox).filteredOn(event -> event.type().equals("ReportUnconfirmed"))
+        .extracting(event -> event.payload().get("reporterUserId")).containsExactly("sara", "rita", "rita");
   }
 }
