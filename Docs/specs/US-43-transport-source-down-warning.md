@@ -81,7 +81,7 @@ The gates of the [specs README](README.md) apply to `backend/transports`, as in 
 
 - The participant's warning, *Data from HH:MM*, `stale` on the page and the link to the operator's site (US-42).
 - Telling participants from Farol (announcements, US-44 and US-45); a notification outside the web app (e-mail, push).
-- Why the source is down (the last run's reason) in the warning: the contract carries only `available` and `lastValidImportAt`; the reason is in the logs and on the dashboard (US-40 D8, §9.2).
+- Why the source is down (the last run's reason) in the warning: the contract carries no reason; the reason is in the logs and on the dashboard (US-40 D8, §9.2).
 - Shuttles, which stay on the participant's screen when the source is down (US-37 to US-39).
 
 ## 7. Handoff and changelog
