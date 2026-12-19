@@ -15,6 +15,9 @@ import org.springframework.context.ConfigurableApplicationContext;
 import org.springframework.core.NestedExceptionUtils;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import pt.isep.labdsof.transports.application.SourceImportService;
+import pt.isep.labdsof.transports.application.SourceImports;
+import pt.isep.labdsof.transports.domain.ImportOutcome;
+import pt.isep.labdsof.transports.domain.SourceImport;
 
 /** The scheduled read through the simulator, recorded in source_import (spec AC-6, D5). */
 class SourceImportIT {
@@ -74,6 +77,33 @@ class SourceImportIT {
       assertThat(result.sourceImport().error()).isEqualTo("HTTP 503");
     } finally {
       WIREMOCK.remove(stub);
+    }
+  }
+
+  @Test
+  @DisplayName("US-43 D5 failedAfter sees only Invalid or Unavailable runs that finished strictly after the given time")
+  void failedAfterSeesOnlyLaterFailures() {
+    var imports = transports.getBean(SourceImports.class);
+    var t = Instant.parse("2030-01-01T00:00:00Z");
+    try {
+      imports.record(new SourceImport(t.minusSeconds(1), t, ImportOutcome.Succeeded, 5, null));
+      imports.record(new SourceImport(t.plusSeconds(29), t.plusSeconds(30), ImportOutcome.Invalid, null, "no vehicles"));
+      imports.record(new SourceImport(t.plusSeconds(59), t.plusSeconds(60), ImportOutcome.Succeeded, 5, null));
+      imports.record(new SourceImport(t.plusSeconds(89), t.plusSeconds(90), ImportOutcome.Unavailable, null, "HTTP 503"));
+
+      assertThat(imports.failedAfter(t)).isTrue();
+      assertThat(imports.failedAfter(t.plusSeconds(60))).isTrue();
+      assertThat(imports.failedAfter(t.plusSeconds(90))).isFalse();
+
+      imports.record(new SourceImport(t.plusSeconds(119), t.plusSeconds(120), ImportOutcome.Succeeded, 5, null));
+      assertThat(imports.failedAfter(t.plusSeconds(90))).isFalse();
+
+      // An Invalid run alone counts too: no Unavailable run finished after this time
+      imports.record(new SourceImport(t.plusSeconds(149), t.plusSeconds(150), ImportOutcome.Invalid, null, "no route"));
+      assertThat(imports.failedAfter(t.plusSeconds(149))).isTrue();
+    } finally {
+      jdbc().sql("DELETE FROM source_import WHERE finished_at >= :from")
+          .param("from", java.sql.Timestamp.from(t.minusSeconds(1))).update();
     }
   }
 

@@ -2,6 +2,26 @@
 
 All notable changes to the repository documentation. Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [Unreleased] · 2026-12-19 · Transport source down warning (US-43, #102, António Guerra)
+
+**Why:** when the Porto Digital source is down, the event's team must know before the participants do and tell them another way (US-43). Transports already records every import run, so it answers from that. Spec: [`Docs/specs/US-43-transport-source-down-warning.md`](Docs/specs/US-43-transport-source-down-warning.md).
+
+### Added
+- Transports: `GET /api/v1/events/{eventId}/transport-source-status` no longer answers `501`. An EventAdmin or a member with `Transport.Edit` gets `available`, `lastValidImportAt` (absent before the first valid import) and `busRouteCount`; `available` is `true` only when the last run succeeded and ended no more than 5 minutes ago. A member without the permission gets `403`; a non-member, an unknown event and a suspended event get the same `404`. Nothing is stored and an answered read writes no log line; refusals go through `AccessAudit`.
+- `SourceStatusService`, the domain record `SourceStatus`, `SourceImports.failedAfter` (served by the existing `source_import_latest` index) and `TransportEditAccess`, the access check now shared with adding a route (its behaviour is unchanged).
+- Web app: in an event's four team views (*Sala de controlo*, *Equipa no terreno*, *Equipas e membros*, *Configuração*), an EventAdmin or a member with `Transport.Edit` sees "Fonte de transportes indisponível." with the time of the last valid import ("Avisem os participantes por outro meio.") when the event has at least one bus route; it polls every 30 s and goes after the next valid import. Nothing shows on a refusal. Checked in the browser on the local stack (details in the spec's §7).
+- `SourceDownScenarioIT`: the D2 scenario end to end with WireMock (invalid body, `503`, timeout, circuit open, recovery), and `TransportSourceStatusIT`.
+- A check in `infra/tests/transports_smoke.py`: the source status with Rita's token answers `404` for an event she is not a member of.
+- `Docs/specs/US-43-transport-source-down-warning.md`.
+
+### Changed
+- `openapi.yaml`: `busRouteCount` is a required field of the status, and its descriptions state the rule; `NotYetImplementedException` is deleted, as no operation answers `501` any more (only a shuttle body does, until US-37).
+- The API outline (§5, the status row) and `local-delivery.md` (the Transports API row, the Transports' checks line and the D2 row of §8).
+
+### Notes
+- No migration and no realm change, so no `down -v`: `docker compose -f infra/compose.yaml up --build` is enough.
+- Not in it: why the source is down (the last run's reason stays in the logs and on the dashboard), and the participant's warning (US-42).
+
 ## [Unreleased] · 2026-12-18 · Edit name and password (US-04, #87, António Guerra)
 
 **Why:** a user edits their name and password (US-04). Keycloak already has the pages, so the web app opens them and Auth & Users follows the name in the token, instead of the `PATCH /me` the API outline planned. The owner decided this on 18 December 2026 ([record](Docs/Meetings/2026-12-18-where-the-name-is-edited.md)). Spec: [`Docs/specs/US-04-edit-name-and-password.md`](Docs/specs/US-04-edit-name-and-password.md).

@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Icon } from "../farol/icon";
 import { VenuePresentation } from "../farol/presentation";
 import BusSection from "../transport/BusSection";
+import TransportSourceWarning from "../transport/TransportSourceWarning";
 import ControlRoom from "../operations/ControlRoom";
 import EventSetup from "../operations/EventSetup";
 import FieldTeam from "../operations/FieldTeam";
@@ -15,7 +16,7 @@ import HelpRequests from "./HelpRequests";
 import { eventStatuses } from "./MembershipList";
 import type { Membership } from "./MembershipList";
 import type { EventView } from "./eventViews";
-import { participantViews } from "./eventViews";
+import { participantViews, staffViews } from "./eventViews";
 
 const headings: Record<EventView, { name: string; instruction: string }> = {
   map: { name: "Mapa do recinto", instruction: "Localiza entradas, serviços e pontos de apoio." },
@@ -60,6 +61,7 @@ export default function EventPage({ membership, view, userId, onView, onEventCha
       {canSubmit && Object.hasOwn(participantViews, view) && <button className="help-cta" type="button"
         onClick={() => {setSent(undefined); setHelpOpen(true);}}><Icon name="cross" size={21} /> Pedir ajuda</button>}
     </div>
+    {Object.hasOwn(staffViews, view) && <TransportSourceWarning eventId={eventId} />}
     {sent && view === "requests" && <div className="notification" role="status"><Icon name="check" size={19} />
       <span>Pedido enviado. Referência <code>{sent}</code>.</span>
       <button type="button" aria-label="Fechar confirmação" onClick={() => setSent(undefined)}><Icon name="x" size={18} /></button>
