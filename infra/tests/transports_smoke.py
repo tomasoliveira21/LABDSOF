@@ -155,6 +155,15 @@ def main(env_path: str, project: str | None = None) -> int:
               "DELETE /api/v1/events/{id}/transport-options/{optionId} reaches the access check: 404 (US-37)"
               + ("" if status == 404 else f" (got {status})"))
 
+    status, headers, body = post_json(gateway, one_option + "/delay", rita, {"delayMinutes": 15})
+    idp.check(smoke.is_problem(status, headers, body, 404) and smoke.problem(body).get("detail") == NOT_FOUND,
+              "POST /api/v1/events/{id}/transport-options/{optionId}/delay reaches the access check: 404 (US-38)"
+              + ("" if status == 404 else f" (got {status})"))
+    status, headers, body = post_json(gateway, one_option + "/cancel", rita, None)
+    idp.check(smoke.is_problem(status, headers, body, 404) and smoke.problem(body).get("detail") == NOT_FOUND,
+              "POST /api/v1/events/{id}/transport-options/{optionId}/cancel reaches the access check: 404 (US-38)"
+              + ("" if status == 404 else f" (got {status})"))
+
     status, headers, body = smoke.call(gateway, "/api/v1/events/not-a-uuid/bus-observations", rita)
     idp.check(smoke.is_problem(status, headers, body, 400),
               "GET /api/v1/events/not-a-uuid/bus-observations with a valid token gets 400 Problem Details"
@@ -168,6 +177,12 @@ def main(env_path: str, project: str | None = None) -> int:
     ok, out = psql(env_path, env, project, "SELECT count(*) FROM transport_stop_copy")
     idp.check(ok and out.isdigit(), "the transport stop copy of US-37 exists (Flyway V3)"
               + ("" if ok and out.isdigit() else f" (got {out})"))
+
+    ok, out = psql(env_path, env, project,
+                   "SELECT count(*) FROM information_schema.columns WHERE table_name = 'transport_option' "
+                   "AND column_name IN ('status', 'delay_minutes', 'status_changed_at', 'status_changed_by')")
+    idp.check(ok and out == "4", "a shuttle can be marked delayed or cancelled (Flyway V4, US-38)"
+              + ("" if ok and out == "4" else f" (got {out})"))
 
     ok, detail = wait_for(lambda: latest_import(env_path, env, project))
     idp.check(ok, "the scheduled job read the recorded buses through WireMock and recorded Succeeded"

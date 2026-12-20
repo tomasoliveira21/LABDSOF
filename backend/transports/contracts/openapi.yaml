@@ -190,6 +190,74 @@ paths:
           $ref: '#/components/responses/NotFound'
         '409':
           $ref: '#/components/responses/Conflict'
+  /api/v1/events/{eventId}/transport-options/{optionId}/delay:
+    parameters:
+      - $ref: '#/components/parameters/EventId'
+      - $ref: '#/components/parameters/OptionId'
+    post:
+      tags: [TransportOptions]
+      operationId: delayShuttle
+      summary: Mark a shuttle delayed, or clear it with 0 (US-38); EventAdmin or Transport.Edit
+      description: >-
+        delayMinutes 1 to 1440 marks the shuttle delayed and sets each departure's expectedAt to its
+        scheduled time plus the delay; 0 clears the delay and, with it, a cancellation, so the shuttle
+        is scheduled again (US-38 D4). The change is stored with the time it was made and the member
+        who made it. The optional note is for the team and is never logged. A delay on a cancelled
+        shuttle is 409: clear it with 0 first. Shuttles only: a bus route is 400. An option of another
+        event, an unknown one and one already removed get the same 404; a closed event is 409.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ShuttleDelay'
+      responses:
+        '200':
+          description: The shuttle, with its status and its departures
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TransportOption'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /api/v1/events/{eventId}/transport-options/{optionId}/cancel:
+    parameters:
+      - $ref: '#/components/parameters/EventId'
+      - $ref: '#/components/parameters/OptionId'
+    post:
+      tags: [TransportOptions]
+      operationId: cancelShuttle
+      summary: Mark a shuttle cancelled (US-38); EventAdmin or Transport.Edit
+      description: >-
+        Stored with the time it was made and the member who made it. Cancelling an already cancelled
+        shuttle is 200 and changes nothing but that record; a cancellation is undone with a delay of 0
+        (US-38 D4). Shuttles only: a bus route is 400. An option of another event, an unknown one and
+        one already removed get the same 404; a closed event is 409.
+      responses:
+        '200':
+          description: The shuttle, with its status
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TransportOption'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
 components:
   securitySchemes:
     bearerAuth:
@@ -410,6 +478,27 @@ components:
           description: Shuttles only
           items:
             $ref: '#/components/schemas/NewDeparture'
+    ShuttleStatus:
+      type: string
+      description: A shuttle runs as entered, is delayed by its minutes, or was cancelled (US-38 D1)
+      enum: [Scheduled, Delayed, Cancelled]
+    ShuttleDelay:
+      type: object
+      additionalProperties: false
+      required: [delayMinutes]
+      properties:
+        delayMinutes:
+          type: integer
+          minimum: 0
+          maximum: 1440
+          description: 0 clears the delay and a cancellation (US-38 D4)
+        note:
+          type: string
+          minLength: 1
+          maxLength: 200
+          description: >-
+            For the team, not the participant, and never logged. The length limits apply to the value
+            as sent; it is then trimmed, and a blank one is refused
     TransportOptionUpdate:
       type: object
       additionalProperties: false
@@ -445,7 +534,7 @@ components:
     TransportOption:
       type: object
       additionalProperties: false
-      required: [optionId, mode, version, stopPoiIds, departures]
+      required: [optionId, mode, version, status, stopPoiIds, departures]
       properties:
         optionId:
           type: string
@@ -455,6 +544,20 @@ components:
           format: int64
           minimum: 1
           description: What the PATCH must send back (US-37 D6)
+        status:
+          $ref: '#/components/schemas/ShuttleStatus'
+        delayMinutes:
+          type: integer
+          minimum: 1
+          maximum: 1440
+          description: Present only while the shuttle is delayed (US-38)
+        note:
+          type: string
+          description: The team's note on the last status change, if any (US-38 D3)
+        statusChangedAt:
+          type: string
+          format: date-time
+          description: When the status was last decided; absent while it has never been (US-38 AC-1)
         mode:
           $ref: '#/components/schemas/TransportMode'
         name:

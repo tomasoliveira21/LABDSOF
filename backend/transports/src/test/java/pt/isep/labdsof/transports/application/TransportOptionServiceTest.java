@@ -28,7 +28,11 @@ import pt.isep.labdsof.transports.domain.Membership.Status;
 import pt.isep.labdsof.transports.domain.NewBusRoute;
 import pt.isep.labdsof.transports.domain.NewShuttle;
 import pt.isep.labdsof.transports.domain.OptionChange;
+import pt.isep.labdsof.transports.domain.OptionStatus;
 import pt.isep.labdsof.transports.domain.Permission;
+import pt.isep.labdsof.transports.domain.ShuttleCancelledException;
+import pt.isep.labdsof.transports.domain.ShuttleDelay;
+import pt.isep.labdsof.transports.domain.ShuttleStatus;
 import pt.isep.labdsof.transports.domain.StoredOption;
 import pt.isep.labdsof.transports.domain.Team;
 import pt.isep.labdsof.transports.domain.TransportMode;
@@ -226,7 +230,7 @@ class TransportOptionServiceTest {
   void changed() {
     given(EventStatus.Published, Role.EventAdmin);
     options.stored = new StoredOption(OPTION, EVENT, TransportMode.Shuttle, "Shuttle Trindade", null, List.of(STOP),
-        List.of(new Departure("Trindade", NOW)), 1);
+        List.of(new Departure("Trindade", NOW)), 1, OptionStatus.scheduled());
 
     var changed = service.change(EVENT, USER, OPTION, CHANGE);
 
@@ -245,7 +249,7 @@ class TransportOptionServiceTest {
     assertThatThrownBy(() -> service.change(EVENT, USER, OPTION, CHANGE))
         .isInstanceOf(TransportOptionNotFoundException.class);
 
-    options.stored = new StoredOption(OPTION, EVENT, TransportMode.Shuttle, "Shuttle", null, List.of(), List.of(), 1);
+    options.stored = new StoredOption(OPTION, EVENT, TransportMode.Shuttle, "Shuttle", null, List.of(), List.of(), 1, OptionStatus.scheduled());
     options.write = Write.STALE;
     assertThatThrownBy(() -> service.change(EVENT, USER, OPTION, CHANGE)).isInstanceOf(OptionChangedException.class);
     options.write = Write.GONE;
@@ -261,7 +265,7 @@ class TransportOptionServiceTest {
   @DisplayName("US-37 D5 a change that names a stop the copy does not hold is refused")
   void changeToUnknownStop() {
     given(EventStatus.Published, Role.EventAdmin);
-    options.stored = new StoredOption(OPTION, EVENT, TransportMode.Shuttle, "Shuttle", null, List.of(), List.of(), 1);
+    options.stored = new StoredOption(OPTION, EVENT, TransportMode.Shuttle, "Shuttle", null, List.of(), List.of(), 1, OptionStatus.scheduled());
 
     assertThatThrownBy(() -> service.change(EVENT, USER, OPTION,
         new OptionChange(1, "Shuttle", List.of(STOP), List.of()))).isInstanceOf(UnknownStopException.class);
@@ -272,7 +276,7 @@ class TransportOptionServiceTest {
   @DisplayName("US-37 AC-3 a removal takes the option; an unknown one and a closed event are refused")
   void removed() {
     given(EventStatus.Published, Role.EventAdmin);
-    options.stored = new StoredOption(OPTION, EVENT, TransportMode.Shuttle, "Shuttle", null, List.of(), List.of(), 1);
+    options.stored = new StoredOption(OPTION, EVENT, TransportMode.Shuttle, "Shuttle", null, List.of(), List.of(), 1, OptionStatus.scheduled());
 
     service.remove(EVENT, USER, OPTION);
     assertThat(options.removed).containsExactly(OPTION);
@@ -294,16 +298,70 @@ class TransportOptionServiceTest {
   void modeRules() {
     given(EventStatus.Published, Role.EventAdmin);
     options.stored = new StoredOption(OPTION, EVENT, TransportMode.ExternalBus, "Hospital", "500", List.of(),
-        List.of(), 1);
+        List.of(), 1, OptionStatus.scheduled());
 
     assertThat(service.change(EVENT, USER, OPTION, new OptionChange(1, null, List.of(), List.of())).name()).isNull();
     assertThatThrownBy(() -> service.change(EVENT, USER, OPTION,
         new OptionChange(1, "Hospital", List.of(), List.of(new Departure("Trindade", NOW)))))
         .isInstanceOf(InvalidTransportOptionException.class);
 
-    options.stored = new StoredOption(OPTION, EVENT, TransportMode.Shuttle, "Shuttle", null, List.of(), List.of(), 1);
+    options.stored = new StoredOption(OPTION, EVENT, TransportMode.Shuttle, "Shuttle", null, List.of(), List.of(), 1, OptionStatus.scheduled());
     assertThatThrownBy(() -> service.change(EVENT, USER, OPTION, new OptionChange(1, null, List.of(), List.of())))
         .isInstanceOf(InvalidTransportOptionException.class);
+  }
+
+  @Test
+  @DisplayName("US-38 AC-1 a delay and a cancellation are stored with the clock's time and the caller")
+  void shuttleStatus() {
+    given(EventStatus.Published, Role.EventAdmin);
+    options.stored = new StoredOption(OPTION, EVENT, TransportMode.Shuttle, "Shuttle", null, List.of(),
+        List.of(new Departure("Trindade", NOW)), 1, OptionStatus.scheduled());
+
+    var delayed = service.delay(EVENT, USER, OPTION, ShuttleDelay.of(15, "driver on the way"));
+
+    assertThat(delayed.status().status()).isEqualTo(ShuttleStatus.Delayed);
+    assertThat(delayed.status().changedAt()).isEqualTo(NOW);
+    assertThat(delayed.departures()).containsExactly(new Departure("Trindade", NOW, NOW.plusSeconds(900)));
+    assertThat(options.statusWritten).containsExactly(delayed);
+    assertThat(options.by).isEqualTo(USER);
+
+    options.stored = delayed;
+    var cancelled = service.cancel(EVENT, USER, OPTION);
+    assertThat(cancelled.status().status()).isEqualTo(ShuttleStatus.Cancelled);
+  }
+
+  @Test
+  @DisplayName("US-38 D2, D4, D6 a bus route, a cancelled shuttle, an unknown option and a closed event are refused")
+  void shuttleStatusRefusals() {
+    given(EventStatus.Published, Role.EventAdmin);
+    var delay = ShuttleDelay.of(15, null);
+
+    assertThatThrownBy(() -> service.delay(EVENT, USER, OPTION, delay))
+        .isInstanceOf(TransportOptionNotFoundException.class);
+
+    options.stored = new StoredOption(OPTION, EVENT, TransportMode.ExternalBus, "Hospital", "500", List.of(),
+        List.of(), 1, OptionStatus.scheduled());
+    assertThatThrownBy(() -> service.delay(EVENT, USER, OPTION, delay))
+        .isInstanceOf(InvalidTransportOptionException.class);
+    assertThatThrownBy(() -> service.cancel(EVENT, USER, OPTION))
+        .isInstanceOf(InvalidTransportOptionException.class);
+
+    options.stored = new StoredOption(OPTION, EVENT, TransportMode.Shuttle, "Shuttle", null, List.of(), List.of(), 1,
+        new OptionStatus(ShuttleStatus.Cancelled, null, null, NOW));
+    assertThatThrownBy(() -> service.delay(EVENT, USER, OPTION, delay))
+        .isInstanceOf(ShuttleCancelledException.class);
+
+    options.write = Write.CLOSED;
+    assertThatThrownBy(() -> service.cancel(EVENT, USER, OPTION)).isInstanceOf(EventClosedException.class);
+    options.write = Write.EVENT_GONE;
+    assertThatThrownBy(() -> service.cancel(EVENT, USER, OPTION)).isInstanceOf(EventNotFoundException.class);
+    options.write = Write.GONE;
+    assertThatThrownBy(() -> service.cancel(EVENT, USER, OPTION))
+        .isInstanceOf(TransportOptionNotFoundException.class);
+    assertThat(options.statusWritten).isEmpty();
+
+    given(EventStatus.Closed, Role.EventAdmin);
+    assertThatThrownBy(() -> service.cancel(EVENT, USER, OPTION)).isInstanceOf(EventClosedException.class);
   }
 
   private static final class FakeOptions implements TransportOptions {
@@ -315,6 +373,7 @@ class TransportOptionServiceTest {
     final List<StoredOption> changed = new ArrayList<>();
     final List<UUID> removed = new ArrayList<>();
     final List<UUID> stops = new ArrayList<>();
+    final List<StoredOption> statusWritten = new ArrayList<>();
     int limit;
     UUID by;
     Instant at;
@@ -358,6 +417,16 @@ class TransportOptionServiceTest {
     public Write remove(UUID eventId, UUID optionId) {
       if (write == Write.DONE) {
         removed.add(optionId);
+      }
+      return write;
+    }
+
+    @Override
+    public Write setStatus(StoredOption shuttle, UUID by, Instant at) {
+      this.by = by;
+      this.at = at;
+      if (write == Write.DONE) {
+        statusWritten.add(shuttle);
       }
       return write;
     }

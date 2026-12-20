@@ -1,6 +1,7 @@
 package pt.isep.labdsof.transports.application;
 
 import java.time.Clock;
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -17,6 +18,8 @@ import pt.isep.labdsof.transports.domain.Membership;
 import pt.isep.labdsof.transports.domain.NewBusRoute;
 import pt.isep.labdsof.transports.domain.NewShuttle;
 import pt.isep.labdsof.transports.domain.OptionChange;
+import pt.isep.labdsof.transports.domain.OptionStatus;
+import pt.isep.labdsof.transports.domain.ShuttleDelay;
 import pt.isep.labdsof.transports.domain.StoredOption;
 import pt.isep.labdsof.transports.domain.Team;
 import pt.isep.labdsof.transports.domain.TransportMode;
@@ -72,7 +75,7 @@ public class TransportOptionService {
           .log("Bus route added to the event");
     }
     return new StoredOption(stored.optionId(), eventId, TransportMode.ExternalBus, stored.name(),
-        stored.externalRoute(), route.stopPoiIds(), List.of(), 1);
+        stored.externalRoute(), route.stopPoiIds(), List.of(), 1, OptionStatus.scheduled());
   }
 
   /**
@@ -138,6 +141,47 @@ public class TransportOptionService {
       case EVENT_GONE -> throw new EventNotFoundException();
       case DONE -> logged(live, userId, "removed");
     }
+  }
+
+  /**
+   * US-38 AC-1 and AC-2: the shuttle delayed by {@code delay}, or scheduled again when it clears it.
+   *
+   * @throws EventNotFoundException, ForbiddenException, TransportOptionNotFoundException, EventClosedException,
+   *     InvalidTransportOptionException or ShuttleCancelledException
+   */
+  @Transactional
+  public StoredOption delay(UUID eventId, UUID userId, UUID optionId, ShuttleDelay delay) {
+    var at = clock.instant();
+    return statusWritten(editable(eventId, userId, optionId).delayed(delay, at), userId, at);
+  }
+
+  /**
+   * US-38 AC-1: the shuttle cancelled, with the time it was decided.
+   *
+   * @throws EventNotFoundException, ForbiddenException, TransportOptionNotFoundException, EventClosedException or
+   *     InvalidTransportOptionException
+   */
+  @Transactional
+  public StoredOption cancel(UUID eventId, UUID userId, UUID optionId) {
+    var at = clock.instant();
+    return statusWritten(editable(eventId, userId, optionId).cancelled(at), userId, at);
+  }
+
+  /** The status of US-38, stored with its author and its time, and logged without the team's note (D7). */
+  private StoredOption statusWritten(StoredOption shuttle, UUID userId, Instant at) {
+    switch (options.setStatus(shuttle, userId, at)) {
+      case GONE, STALE -> throw new TransportOptionNotFoundException();
+      case CLOSED -> throw new EventClosedException();
+      case EVENT_GONE -> throw new EventNotFoundException();
+      case DONE -> log.atInfo()
+          .addKeyValue(EVENT_ID, shuttle.eventId().toString())
+          .addKeyValue(OPTION_ID, shuttle.optionId().toString())
+          .addKeyValue("status", shuttle.status().status().name())
+          .addKeyValue("delayMinutes", String.valueOf(shuttle.status().delayMinutes()))
+          .addKeyValue(USER_ID, userId.toString())
+          .log("Shuttle status written");
+    }
+    return shuttle;
   }
 
   /** The option this caller may change: their access, the event's status, and an option of this event (D7, D8). */

@@ -13,6 +13,8 @@ import pt.isep.labdsof.transports.application.TransportOptions;
 import pt.isep.labdsof.transports.domain.BusRoute;
 import pt.isep.labdsof.transports.domain.Departure;
 import pt.isep.labdsof.transports.domain.EventStatus;
+import pt.isep.labdsof.transports.domain.OptionStatus;
+import pt.isep.labdsof.transports.domain.ShuttleStatus;
 import pt.isep.labdsof.transports.domain.StoredOption;
 import pt.isep.labdsof.transports.domain.TransportMode;
 
@@ -84,7 +86,8 @@ class JdbcTransportOptions implements TransportOptions {
   @Override
   public Optional<StoredOption> find(UUID eventId, UUID optionId) {
     return jdbc.sql("""
-        SELECT option_id, event_id, mode, name, external_route, stop_poi_ids, version
+        SELECT option_id, event_id, mode, name, external_route, stop_poi_ids, version, status, delay_minutes,
+               status_note, status_changed_at
         FROM transport_option WHERE event_id = :eventId AND option_id = :optionId
         """)
         .param(EVENT_ID, eventId)
@@ -141,6 +144,49 @@ class JdbcTransportOptions implements TransportOptions {
   }
 
   @Override
+  public Write setStatus(StoredOption shuttle, UUID by, Instant at) {
+    var open = openForWriting(shuttle.eventId());
+    if (open != null) {
+      return open == Added.CLOSED ? Write.CLOSED : Write.EVENT_GONE;
+    }
+    var status = shuttle.status();
+    var changed = jdbc.sql("""
+        UPDATE transport_option
+           SET status = :status, delay_minutes = :delayMinutes, status_note = :note, status_changed_at = :at,
+               status_changed_by = :by
+         WHERE event_id = :eventId AND option_id = :optionId AND mode = 'Shuttle'
+        """)
+        .param("status", status.status().name())
+        .param("delayMinutes", status.delayMinutes())
+        .param("note", status.note())
+        .param("at", Timestamp.from(at))
+        .param("by", by)
+        .param(EVENT_ID, shuttle.eventId())
+        .param(OPTION_ID, shuttle.optionId())
+        .update();
+    if (changed == 0) {
+      return Write.GONE;
+    }
+    if (status.status() == ShuttleStatus.Cancelled) {
+      // A cancelled shuttle keeps the expected times it had: nobody waits for it (US-38 D4)
+      return Write.DONE;
+    }
+    // The expected times the delay moved, or cleared (US-38 D1): one statement, whatever the departures
+    // The parameter is cast, since PostgreSQL cannot infer the type of a NULL one (final review)
+    jdbc.sql("""
+        UPDATE transport_departure
+           SET expected_at = CASE WHEN CAST(:delayMinutes AS integer) IS NULL THEN NULL
+                                  ELSE scheduled_at + make_interval(mins => CAST(:delayMinutes AS integer)) END
+         WHERE event_id = :eventId AND option_id = :optionId
+        """)
+        .param("delayMinutes", status.delayMinutes())
+        .param(EVENT_ID, shuttle.eventId())
+        .param(OPTION_ID, shuttle.optionId())
+        .update();
+    return Write.DONE;
+  }
+
+  @Override
   public List<BusRoute> busRoutes(UUID eventId) {
     return jdbc.sql("""
         SELECT option_id, event_id, external_route, name, created_at, last_updated_by
@@ -191,9 +237,13 @@ class JdbcTransportOptions implements TransportOptions {
   private StoredOption option(ResultSet rs, int row) throws SQLException {
     var optionId = rs.getObject("option_id", UUID.class);
     var eventId = rs.getObject("event_id", UUID.class);
+    var delayMinutes = rs.getObject("delay_minutes", Integer.class);
+    var changedAt = Optional.ofNullable(rs.getTimestamp("status_changed_at")).map(Timestamp::toInstant).orElse(null);
+    var status = new OptionStatus(ShuttleStatus.valueOf(rs.getString("status")), delayMinutes,
+        rs.getString("status_note"), changedAt);
     return new StoredOption(optionId, eventId, TransportMode.valueOf(rs.getString("mode")), rs.getString("name"),
         rs.getString("external_route"), List.of((UUID[]) rs.getArray("stop_poi_ids").getArray()),
-        departures(eventId, optionId), rs.getLong(VERSION));
+        departures(eventId, optionId), rs.getLong(VERSION), status);
   }
 
   private List<Departure> departures(UUID eventId, UUID optionId) {

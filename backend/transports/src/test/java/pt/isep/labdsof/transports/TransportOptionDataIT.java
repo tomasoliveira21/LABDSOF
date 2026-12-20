@@ -26,6 +26,8 @@ import pt.isep.labdsof.transports.domain.EventCopy;
 import pt.isep.labdsof.transports.domain.EventStatus;
 import pt.isep.labdsof.transports.domain.NewShuttle;
 import pt.isep.labdsof.transports.domain.OptionChange;
+import pt.isep.labdsof.transports.domain.ShuttleDelay;
+import pt.isep.labdsof.transports.domain.ShuttleStatus;
 import pt.isep.labdsof.transports.domain.StoredOption;
 
 /**
@@ -69,6 +71,11 @@ class TransportOptionDataIT extends IntegrationTest {
 
   private Write remove(UUID eventId, UUID optionId) {
     return new TransactionTemplate(transactions).execute(status -> options.remove(eventId, optionId));
+  }
+
+  private Write setStatus(StoredOption shuttle, Instant at) {
+    return new TransactionTemplate(transactions)
+        .execute(status -> options.setStatus(shuttle, UUID.randomUUID(), at));
   }
 
   private int departures(UUID optionId) {
@@ -291,6 +298,52 @@ class TransportOptionDataIT extends IntegrationTest {
     assertThat(remove(eventId, shuttle.optionId())).isEqualTo(Write.EVENT_GONE);
     assertThat(remove(UUID.randomUUID(), shuttle.optionId())).isEqualTo(Write.EVENT_GONE);
     assertThat(rows(eventId)).isEqualTo(1);
+  }
+
+  @Test
+  @DisplayName("US-38 AC-1 the status is stored with its author, and the expected times follow the delay")
+  void shuttleStatus() {
+    var eventId = event();
+    var at = Instant.parse("2027-05-08T22:00:00Z");
+    var shuttle = StoredOption.newShuttle(UUID.randomUUID(), eventId,
+        new NewShuttle("Shuttle Trindade", List.of(), List.of(new Departure("Trindade", at))));
+    addShuttle(shuttle, at);
+    var by = UUID.randomUUID();
+
+    var delayed = shuttle.delayed(ShuttleDelay.of(15, "driver on the way"), at);
+    Write written = new TransactionTemplate(transactions).execute(tx -> options.setStatus(delayed, by, at));
+    assertThat(written).isEqualTo(Write.DONE);
+
+    var stored = new TransactionTemplate(transactions)
+        .execute(status -> options.find(eventId, shuttle.optionId())).orElseThrow();
+    assertThat(stored.status().status()).isEqualTo(ShuttleStatus.Delayed);
+    assertThat(stored.status().delayMinutes()).isEqualTo(15);
+    assertThat(stored.status().note()).isEqualTo("driver on the way");
+    assertThat(stored.status().changedAt()).isEqualTo(at);
+    assertThat(stored.departures()).containsExactly(new Departure("Trindade", at, at.plusSeconds(900)));
+    assertThat(stored.version()).isEqualTo(1); // D5: the status leaves the version alone
+    assertThat(jdbc.sql("SELECT status_changed_by FROM transport_option WHERE option_id = :o")
+        .param("o", shuttle.optionId()).query(UUID.class).single()).isEqualTo(by);
+  }
+
+  @Test
+  @DisplayName("US-38 D6 the status write reads the event's status under the lock and refuses an unknown option")
+  void shuttleStatusUnderTheLock() {
+    var eventId = event();
+    var at = Instant.parse("2027-05-08T22:00:00Z");
+    var shuttle = shuttle(eventId, "Shuttle Trindade");
+    addShuttle(shuttle, at);
+    var cancelled = shuttle.cancelled(at);
+
+    var unknown = StoredOption.newShuttle(UUID.randomUUID(), eventId, new NewShuttle("Gone", List.of(), List.of()));
+    assertThat(setStatus(unknown, at)).isEqualTo(Write.GONE);
+
+    copies.upsertIfNewer(new EventCopy(eventId, EventStatus.Closed, 2));
+    assertThat(setStatus(cancelled, at)).isEqualTo(Write.CLOSED);
+    copies.upsertIfNewer(new EventCopy(eventId, EventStatus.Suspended, 3));
+    assertThat(setStatus(cancelled, at)).isEqualTo(Write.EVENT_GONE);
+    assertThat(jdbc.sql("SELECT status FROM transport_option WHERE option_id = :o").param("o", shuttle.optionId())
+        .query(String.class).single()).isEqualTo("Scheduled");
   }
 
   @Test

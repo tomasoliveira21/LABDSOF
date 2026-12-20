@@ -106,6 +106,9 @@ classDiagram
             +DataOrigin origin
             +ExternalRouteReference externalRoute
             +string name
+            +ShuttleStatus status
+            +int delayMinutes
+            +datetime statusChangedAt
             +datetime lastUpdatedAt
         }
         class TransportDeparture {
@@ -205,7 +208,7 @@ classDiagram
 | Reports | **CommunityReport** | A report about a place or service, routed by type to the members with `Reports.Review` for that type. Visible to other participants only while confirmed and active. |
 | Reports | **FieldTask** | Work dispatched to a team to assist with a request (team with `HelpRequests.Respond`), or to verify or fix a report (team with `Reports.Respond`). Targets exactly one request or report; only one member of that team can accept it. |
 | Cross-cutting; shown in Reports | **AuditEntry** | Records the actor, time and previous/new values of a change. Each service owns its own audit history; the diagram shows request/report history as the operational example. |
-| Transports | **TransportOption** | A transport service relevant to an event: manual shuttle or an external service reference. Can serve several stops and match several observed buses. |
+| Transports | **TransportOption** | A transport service relevant to an event: manual shuttle or an external service reference. Can serve several stops and match several observed buses. A **shuttle** carries a status — `Scheduled`, `Delayed` (with its minutes) or `Cancelled` — stored with the time it was decided and the member who decided it, and a delay writes each departure's `expectedAt` (US-38, #99). A bus route is always `Scheduled`: the source gives positions, not a timetable to delay. |
 | Transports | **TransportDeparture** | A scheduled or expected departure associated with a transport option. Requires manual data or another validated source; the bus-vehicle endpoint does not supply departure times. |
 | Transports | **BusVehicle** | A bus identified by its external entity ID and provider. Shared external transport data, rather than an event-owned vehicle. |
 | Transports | **BusObservation** | The latest valid bus position, route reference and observation/retrieval timestamps. A fresh retrieval does not imply a fresh observation. |

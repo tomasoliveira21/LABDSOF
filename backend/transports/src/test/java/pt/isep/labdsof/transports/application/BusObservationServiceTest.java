@@ -71,6 +71,11 @@ class BusObservationServiceTest {
         public Write remove(UUID eventId, UUID optionId) {
           throw new UnsupportedOperationException();
         }
+
+        @Override
+        public Write setStatus(StoredOption shuttle, UUID by, Instant at) {
+          throw new UnsupportedOperationException();
+        }
       },
       new BusData() {
         @Override

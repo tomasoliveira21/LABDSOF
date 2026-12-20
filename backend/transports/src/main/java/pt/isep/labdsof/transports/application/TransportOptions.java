@@ -49,6 +49,13 @@ public interface TransportOptions {
   /** Removes the option and its departures, leaving the stops alone (D7). Under the same lock and status check. */
   Write remove(UUID eventId, UUID optionId);
 
+  /**
+   * Stores the shuttle's status, the member who decided it and when, and the expected times of its departures
+   * (US-38 D1, D5). The option's version is not touched, and no version is compared: the last write wins. Under the
+   * same lock and status check as the other writes.
+   */
+  Write setStatus(StoredOption shuttle, UUID by, Instant at);
+
   /** The event's external bus routes, in the order they were added. */
   List<BusRoute> busRoutes(UUID eventId);
 }

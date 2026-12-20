@@ -35,6 +35,20 @@ final class OptionFields {
     return name.strip();
   }
 
+  /** The team's note on a status change, trimmed, or null when there is none (US-38 D3). */
+  static String note(String note) {
+    if (note == null) {
+      return null;
+    }
+    if (note.isBlank()) {
+      throw new InvalidTransportOptionException("The note is blank.");
+    }
+    if (note.chars().anyMatch(Character::isISOControl)) {
+      throw new InvalidTransportOptionException("The note has a control character.");
+    }
+    return note.strip();
+  }
+
   /** The stops, in the order they were sent, with no repeats; the ids themselves are checked against the copy (D5). */
   static List<UUID> stops(List<UUID> stopPoiIds) {
     if (stopPoiIds == null || stopPoiIds.isEmpty()) {
