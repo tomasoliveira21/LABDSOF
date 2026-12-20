@@ -1,0 +1,94 @@
+package pt.isep.labdsof.transports.domain;
+
+import java.util.HashSet;
+import java.util.List;
+import java.util.Objects;
+import java.util.UUID;
+
+/**
+ * The checks a shuttle and a change of an option share (spec US-37 D4, D6): what the contract's lengths and bounds
+ * cannot say. Every message is a fixed text, so a Problem's detail never carries the request's content.
+ */
+final class OptionFields {
+
+  /** D4: the stops and departures one option may hold; the contract bounds them too, this holds if it changes. */
+  static final int MAX_STOPS = 20;
+  static final int MAX_DEPARTURES = 50;
+
+  private OptionFields() {}
+
+  /** The trimmed name, or null when there is none to keep (a bus route's name, D6). */
+  static String name(String name, boolean required) {
+    if (name == null) {
+      if (required) {
+        throw new InvalidTransportOptionException("The name is blank.");
+      }
+      return null;
+    }
+    if (name.isBlank()) {
+      throw new InvalidTransportOptionException("The name is blank.");
+    }
+    // PostgreSQL cannot store NUL (a 500 otherwise), and no name of a shuttle needs a control character
+    if (name.chars().anyMatch(Character::isISOControl)) {
+      throw new InvalidTransportOptionException("The name has a control character.");
+    }
+    return name.strip();
+  }
+
+  /** The stops, in the order they were sent, with no repeats; the ids themselves are checked against the copy (D5). */
+  static List<UUID> stops(List<UUID> stopPoiIds) {
+    if (stopPoiIds == null || stopPoiIds.isEmpty()) {
+      return List.of();
+    }
+    if (stopPoiIds.size() > MAX_STOPS) {
+      throw new InvalidTransportOptionException("The option has too many stops.");
+    }
+    // Not contains(null): an immutable list throws on it, and the contract's list may well be one
+    if (stopPoiIds.stream().anyMatch(Objects::isNull)) {
+      throw new InvalidTransportOptionException("A stop is missing its id.");
+    }
+    if (new HashSet<>(stopPoiIds).size() != stopPoiIds.size()) {
+      throw new InvalidTransportOptionException("A stop is repeated.");
+    }
+    return List.copyOf(stopPoiIds);
+  }
+
+  /** The departures, each with a trimmed destination and a time, with no two the same (destination and time). */
+  static List<Departure> departures(List<Departure> departures) {
+    if (departures == null || departures.isEmpty()) {
+      return List.of();
+    }
+    if (departures.size() > MAX_DEPARTURES) {
+      throw new InvalidTransportOptionException("The option has too many departures.");
+    }
+    var seen = new HashSet<String>();
+    var checked = departures.stream().map(departure -> checked(departure, seen)).toList();
+    return List.copyOf(checked);
+  }
+
+  private static Departure checked(Departure departure, HashSet<String> seen) {
+    if (departure == null) {
+      throw new InvalidTransportOptionException("A departure is empty.");
+    }
+    var destination = destination(departure.destination());
+    var scheduledAt = departure.scheduledAt();
+    if (scheduledAt == null) {
+      throw new InvalidTransportOptionException("A departure has no time.");
+    }
+    if (!seen.add(destination + "@" + scheduledAt)) {
+      throw new InvalidTransportOptionException("A departure is repeated.");
+    }
+    // Never expectedAt: a delay is US-38's own operation, not something a request can set here
+    return new Departure(destination, scheduledAt);
+  }
+
+  private static String destination(String destination) {
+    if (destination == null || destination.isBlank()) {
+      throw new InvalidTransportOptionException("A departure's destination is blank.");
+    }
+    if (destination.chars().anyMatch(Character::isISOControl)) {
+      throw new InvalidTransportOptionException("A departure's destination has a control character.");
+    }
+    return destination.strip();
+  }
+}

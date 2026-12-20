@@ -21,15 +21,17 @@ import pt.isep.labdsof.transports.domain.EventStatus;
 import pt.isep.labdsof.transports.domain.Membership;
 import pt.isep.labdsof.transports.domain.Permission;
 import pt.isep.labdsof.transports.domain.Team;
+import pt.isep.labdsof.transports.domain.TransportStop;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.DeserializationFeature;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
- * Consumes Transports' two queues into the local copies (spec D3): MembershipChanged, EventChanged and
- * TeamChanged are stored; the other types are acknowledged and logged until their stories. An invalid message
- * goes straight to the dead-letter queue; other failures are retried first.
+ * Consumes Transports' two queues into the local copies (spec #193 D3): MembershipChanged, EventChanged,
+ * TeamChanged and the transport stops of PointOfInterestChanged (US-37 D2) are stored; the other types are
+ * acknowledged and logged until their stories. An invalid message goes straight to the dead-letter queue; other
+ * failures are retried first.
  */
 @Component
 class LocalCopyListener {
@@ -39,6 +41,8 @@ class LocalCopyListener {
   static final String MEMBERSHIP_CHANGED = "MembershipChanged";
   static final String EVENT_CHANGED = "EventChanged";
   static final String TEAM_CHANGED = "TeamChanged";
+  static final String POINT_OF_INTEREST_CHANGED = "PointOfInterestChanged";
+  static final String TRANSPORT_STOP = "TransportStop";
 
   private static final Logger log = LoggerFactory.getLogger(LocalCopyListener.class);
   private static final String MESSAGE_ID = "messageId";
@@ -57,6 +61,12 @@ class LocalCopyListener {
   record TeamPayload(UUID teamId, List<TeamPermission> permissions, Boolean deleted, Long version) {}
 
   record TeamPermission(String permission) {}
+
+  /** PointOfInterestChanged (API outline 7.4); only {@code TransportStop} is kept (US-37 D2). */
+  record PointPayload(UUID poiId, Integer mapVersion, String type, String name, Position position, Boolean deleted,
+      Long version) {}
+
+  record Position(Double x, Double y) {}
 
   private final LocalCopyService copies;
   private final DeadLetters deadLetters;
@@ -116,6 +126,10 @@ class LocalCopyListener {
           var team = team(envelope);
           yield messageId -> copies.apply(messageId, team);
         }
+        case POINT_OF_INTEREST_CHANGED -> {
+          var stop = stop(envelope); // null: a point of another type, which Transports keeps nothing of (US-37 D2)
+          yield stop == null ? copies::ignorePoint : messageId -> copies.apply(messageId, stop);
+        }
         default -> null;
       };
     } catch (JacksonException | IllegalArgumentException | NullPointerException e) {
@@ -139,9 +153,13 @@ class LocalCopyListener {
         .addKeyValue(MESSAGE_ID, envelope.messageId().toString())
         .addKeyValue(TYPE, envelope.type())
         .addKeyValue("outcome", outcome.name())
-        .log(outcome == Outcome.OTHER_EVENT
-            ? "TeamChanged for a team stored under another event; ignored" // #214 D7: a producer bug
-            : "Event applied to the local copy");
+        .log(switch (outcome) {
+          // #214 D7: a producer bug
+          case OTHER_EVENT -> "TeamChanged for a team stored under another event; ignored";
+          // US-37 D2: only a transport stop is kept
+          case NOT_A_STOP -> "Point of interest of another type; nothing kept";
+          default -> "Event applied to the local copy";
+        });
   }
 
   private Membership membership(Envelope envelope) {
@@ -163,6 +181,22 @@ class LocalCopyListener {
         .collect(Collectors.toSet());
     return new Team(p.teamId(), required(envelope.eventId(), "eventId"), permissions,
         required(p.deleted(), "deleted"), required(p.version(), "version"));
+  }
+
+  /**
+   * The stop of a PointOfInterestChanged, or null when the point is of another type (US-37 D2). A payload that is
+   * missing a field, or carries a position outside the map, raises and is dead-lettered, like every other type:
+   * retrying it could not help, and the database's own constraint would otherwise fail on every redelivery.
+   */
+  private TransportStop stop(Envelope envelope) {
+    var p = json.treeToValue(required(envelope.payload(), "payload"), PointPayload.class);
+    if (!TRANSPORT_STOP.equals(required(p.type(), "type"))) {
+      return null;
+    }
+    var position = required(p.position(), "position");
+    return new TransportStop(p.poiId(), required(envelope.eventId(), "eventId"),
+        required(p.mapVersion(), "mapVersion"), p.name(), required(position.x(), "position.x"),
+        required(position.y(), "position.y"), required(p.deleted(), "deleted"), required(p.version(), "version"));
   }
 
   private static <T> T required(T value, String name) {

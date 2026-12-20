@@ -3,6 +3,7 @@ package pt.isep.labdsof.transports.adapters.out.persistence;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.util.Arrays;
+import java.util.Collection;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -16,8 +17,12 @@ import pt.isep.labdsof.transports.domain.EventStatus;
 import pt.isep.labdsof.transports.domain.Membership;
 import pt.isep.labdsof.transports.domain.Permission;
 import pt.isep.labdsof.transports.domain.Team;
+import pt.isep.labdsof.transports.domain.TransportStop;
 
-/** The copies of memberships, events and teams, each upserted only by a newer version (spec D3), and the processed messageIds. */
+/**
+ * The copies of memberships, events, teams and transport stops, each upserted only by a newer version (spec #193 D3,
+ * US-37 D2), and the processed messageIds.
+ */
 @Repository
 class JdbcLocalCopies implements LocalCopies, ProcessedMessages {
 
@@ -114,6 +119,43 @@ class JdbcLocalCopies implements LocalCopies, ProcessedMessages {
         .param("deleted", t.deleted())
         .param(VERSION, t.version())
         .update() == 1;
+  }
+
+  /** US-37 D2: a removed stop keeps its row, so it is read as gone instead of coming back with a late message. */
+  @Override
+  public boolean upsertIfNewer(TransportStop stop) {
+    return jdbc.sql("""
+        INSERT INTO transport_stop_copy (poi_id, event_id, map_version, name, x, y, deleted, version)
+        VALUES (:poiId, :eventId, :mapVersion, :name, :x, :y, :deleted, :version)
+        ON CONFLICT (poi_id) DO UPDATE
+          SET event_id = excluded.event_id, map_version = excluded.map_version, name = excluded.name,
+              x = excluded.x, y = excluded.y, deleted = excluded.deleted, version = excluded.version
+          WHERE transport_stop_copy.version < excluded.version
+        """)
+        .param("poiId", stop.poiId())
+        .param(EVENT_ID, stop.eventId())
+        .param("mapVersion", stop.mapVersion())
+        .param("name", stop.name())
+        .param("x", stop.x())
+        .param("y", stop.y())
+        .param("deleted", stop.deleted())
+        .param(VERSION, stop.version())
+        .update() == 1;
+  }
+
+  @Override
+  public Set<UUID> liveStopIds(UUID eventId, Collection<UUID> poiIds) {
+    if (poiIds.isEmpty()) {
+      return Set.of();
+    }
+    return Set.copyOf(jdbc.sql("""
+        SELECT poi_id FROM transport_stop_copy
+        WHERE event_id = :eventId AND deleted = false AND poi_id = ANY (:poiIds)
+        """)
+        .param(EVENT_ID, eventId)
+        .param("poiIds", poiIds.toArray(UUID[]::new))
+        .query(UUID.class)
+        .list());
   }
 
   private static Membership membership(ResultSet rs, int row) throws SQLException {

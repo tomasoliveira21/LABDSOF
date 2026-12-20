@@ -6,6 +6,7 @@ import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
@@ -18,11 +19,19 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 import pt.isep.labdsof.transports.application.TransportOptions;
 import pt.isep.labdsof.transports.application.TransportOptions.Added;
+import pt.isep.labdsof.transports.application.TransportOptions.Write;
 import pt.isep.labdsof.transports.domain.BusRoute;
+import pt.isep.labdsof.transports.domain.Departure;
 import pt.isep.labdsof.transports.domain.EventCopy;
 import pt.isep.labdsof.transports.domain.EventStatus;
+import pt.isep.labdsof.transports.domain.NewShuttle;
+import pt.isep.labdsof.transports.domain.OptionChange;
+import pt.isep.labdsof.transports.domain.StoredOption;
 
-/** Spec US-41 D4, D6: one route once per event, at most 20, also for requests at the same time. */
+/**
+ * Spec US-41 D4, D6 and US-37 D4, D6 to D8: one route once per event, at most 20 of each kind, the change under the
+ * version it read and the removal, all of them also for requests at the same time.
+ */
 class TransportOptionDataIT extends IntegrationTest {
 
   private static final int LIMIT = 20;
@@ -41,7 +50,30 @@ class TransportOptionDataIT extends IntegrationTest {
   }
 
   private Added add(BusRoute route) {
-    return new TransactionTemplate(transactions).execute(status -> options.addBusRoute(route, LIMIT));
+    return new TransactionTemplate(transactions).execute(status -> options.addBusRoute(route, List.of(), LIMIT));
+  }
+
+  private static StoredOption shuttle(UUID eventId, String name) {
+    return StoredOption.newShuttle(UUID.randomUUID(), eventId, new NewShuttle(name, List.of(), List.of()));
+  }
+
+  private Added addShuttle(StoredOption shuttle, Instant at) {
+    return new TransactionTemplate(transactions)
+        .execute(status -> options.addShuttle(shuttle, UUID.randomUUID(), at, LIMIT));
+  }
+
+  private Write change(StoredOption updated, Instant at) {
+    return new TransactionTemplate(transactions)
+        .execute(status -> options.change(updated, UUID.randomUUID(), at));
+  }
+
+  private Write remove(UUID eventId, UUID optionId) {
+    return new TransactionTemplate(transactions).execute(status -> options.remove(eventId, optionId));
+  }
+
+  private int departures(UUID optionId) {
+    return jdbc.sql("SELECT count(*) FROM transport_departure WHERE option_id = :o").param("o", optionId)
+        .query(Integer.class).single();
   }
 
   private int rows(UUID eventId) {
@@ -154,6 +186,111 @@ class TransportOptionDataIT extends IntegrationTest {
     assertThat(add(route(suspended, "500", now))).isEqualTo(Added.GONE);
     assertThat(add(route(UUID.randomUUID(), "500", now))).isEqualTo(Added.GONE);
     assertThat(rows(closed) + rows(suspended)).isZero();
+  }
+
+  @Test
+  @DisplayName("US-37 AC-1 a shuttle is stored with its stops and its departures")
+  void shuttleStored() {
+    var eventId = event();
+    var stop = UUID.randomUUID();
+    var at = Instant.parse("2027-05-08T22:00:00Z");
+    var shuttle = StoredOption.newShuttle(UUID.randomUUID(), eventId,
+        new NewShuttle("Shuttle Trindade", List.of(stop), List.of(new Departure("Trindade", at))));
+
+    assertThat(addShuttle(shuttle, at)).isEqualTo(Added.ADDED);
+
+    var stored = new TransactionTemplate(transactions)
+        .execute(status -> options.find(eventId, shuttle.optionId())).orElseThrow();
+    assertThat(stored).isEqualTo(shuttle);
+    assertThat(options.busRoutes(eventId)).isEmpty();
+  }
+
+  @Test
+  @DisplayName("US-37 D4 the 21st shuttle is refused, and the routes are counted apart")
+  void shuttleLimit() {
+    var eventId = event();
+    var at = Instant.parse("2027-05-08T22:00:00Z");
+    add(route(eventId, "500", at));
+    for (var i = 0; i < LIMIT; i++) {
+      assertThat(addShuttle(shuttle(eventId, "Shuttle " + i), at)).isEqualTo(Added.ADDED);
+    }
+
+    assertThat(addShuttle(shuttle(eventId, "One more"), at)).isEqualTo(Added.FULL);
+    assertThat(rows(eventId)).isEqualTo(LIMIT + 1);
+  }
+
+  @Test
+  @DisplayName("US-37 D6 a change replaces the name, the stops and the departures, once, under its version")
+  void changeUnderItsVersion() {
+    var eventId = event();
+    var at = Instant.parse("2027-05-08T22:00:00Z");
+    var first = shuttle(eventId, "Shuttle Trindade");
+    addShuttle(first, at);
+    var updated = first.changed(new OptionChange(1, "Shuttle Boavista", List.of(),
+        List.of(new Departure("Boavista", at))));
+
+    assertThat(change(updated, at)).isEqualTo(Write.DONE);
+    // The second change was built from the same read, so it is the one that loses
+    assertThat(change(first.changed(new OptionChange(1, "Shuttle Campanhã", List.of(), List.of())), at))
+        .isEqualTo(Write.STALE);
+
+    var stored = new TransactionTemplate(transactions)
+        .execute(status -> options.find(eventId, first.optionId())).orElseThrow();
+    assertThat(stored.name()).isEqualTo("Shuttle Boavista");
+    assertThat(stored.version()).isEqualTo(2);
+    assertThat(stored.departures()).containsExactly(new Departure("Boavista", at));
+    assertThat(departures(first.optionId())).isEqualTo(1);
+  }
+
+  @Test
+  @DisplayName("US-37 D7 a removal takes the option's departures and leaves the other options alone")
+  void removal() {
+    var eventId = event();
+    var at = Instant.parse("2027-05-08T22:00:00Z");
+    var shuttle = shuttle(eventId, "Shuttle Trindade");
+    addShuttle(shuttle, at);
+    add(route(eventId, "500", at));
+
+    assertThat(remove(eventId, shuttle.optionId())).isEqualTo(Write.DONE);
+    assertThat(remove(eventId, shuttle.optionId())).isEqualTo(Write.GONE);
+
+    assertThat(departures(shuttle.optionId())).isZero();
+    assertThat(rows(eventId)).isEqualTo(1);
+  }
+
+  @Test
+  @DisplayName("US-37 D7 an option of another event is not found, changed or removed")
+  void otherEvent() {
+    var eventId = event();
+    var other = event();
+    var at = Instant.parse("2027-05-08T22:00:00Z");
+    var shuttle = shuttle(eventId, "Shuttle Trindade");
+    addShuttle(shuttle, at);
+
+    Optional<StoredOption> elsewhere = new TransactionTemplate(transactions)
+        .execute(status -> options.find(other, shuttle.optionId()));
+    assertThat(elsewhere).isEmpty();
+    assertThat(remove(other, shuttle.optionId())).isEqualTo(Write.GONE);
+    assertThat(rows(eventId)).isEqualTo(1);
+  }
+
+  @Test
+  @DisplayName("US-37 D8 the event's status is read under the lock for a change and a removal too")
+  void writesUnderTheLock() {
+    var eventId = event();
+    var at = Instant.parse("2027-05-08T22:00:00Z");
+    var shuttle = shuttle(eventId, "Shuttle Trindade");
+    addShuttle(shuttle, at);
+    copies.upsertIfNewer(new EventCopy(eventId, EventStatus.Closed, 2));
+
+    assertThat(change(shuttle.changed(new OptionChange(1, "Other", List.of(), List.of())), at))
+        .isEqualTo(Write.CLOSED);
+    assertThat(remove(eventId, shuttle.optionId())).isEqualTo(Write.CLOSED);
+
+    copies.upsertIfNewer(new EventCopy(eventId, EventStatus.Suspended, 3));
+    assertThat(remove(eventId, shuttle.optionId())).isEqualTo(Write.EVENT_GONE);
+    assertThat(remove(UUID.randomUUID(), shuttle.optionId())).isEqualTo(Write.EVENT_GONE);
+    assertThat(rows(eventId)).isEqualTo(1);
   }
 
   @Test

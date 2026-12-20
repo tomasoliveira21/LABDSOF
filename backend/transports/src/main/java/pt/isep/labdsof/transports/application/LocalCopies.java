@@ -1,12 +1,18 @@
 package pt.isep.labdsof.transports.application;
 
+import java.util.Collection;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import pt.isep.labdsof.transports.domain.EventCopy;
 import pt.isep.labdsof.transports.domain.Membership;
 import pt.isep.labdsof.transports.domain.Team;
+import pt.isep.labdsof.transports.domain.TransportStop;
 
-/** Port: the local copies of memberships (Auth &amp; Users), events and teams (Events), ADR-004 and spec D3. */
+/**
+ * Port: the local copies of memberships (Auth &amp; Users), events, teams and transport stops (Events), ADR-004,
+ * spec #193 D3 and US-37 D2.
+ */
 public interface LocalCopies {
 
   /** Always both keys: event and user (ADR-003 decision 3). */
@@ -16,6 +22,12 @@ public interface LocalCopies {
 
   Optional<Team> team(UUID teamId);
 
+  /**
+   * Which of {@code poiIds} are stops of this event that are not deleted (US-37 D2, D5). The ids the copy does not
+   * hold are simply missing from the answer: the caller turns that into the {@code 409} of D5.
+   */
+  Set<UUID> liveStopIds(UUID eventId, Collection<UUID> poiIds);
+
   /** False when the copy already has this or a newer version. */
   boolean upsertIfNewer(Membership membership);
 
@@ -24,4 +36,7 @@ public interface LocalCopies {
 
   /** False when the copy already has this or a newer version, or belongs to another event. */
   boolean upsertIfNewer(Team team);
+
+  /** False when the copy already has this or a newer version of the stop (US-37 D2). */
+  boolean upsertIfNewer(TransportStop stop);
 }

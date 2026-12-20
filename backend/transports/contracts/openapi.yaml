@@ -85,6 +85,8 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
+        '501':
+          $ref: '#/components/responses/NotImplemented'
   /api/v1/events/{eventId}/transport-options:
     parameters:
       - $ref: '#/components/parameters/EventId'
@@ -95,11 +97,11 @@ paths:
       description: >-
         A shuttle has a name, its stops and departures; an external bus route has its route reference
         (the routeId of the Porto Digital vehicles), an optional name and its stops. Stops are
-        transport-stop points of interest of the event (API outline D8). Until US-37, only an external
-        bus route is accepted, without stops or departures (400); a shuttle answers 501. The route and
-        the name are trimmed; the same route twice in an event, a 21st route or a closed event answer
-        409. A user who is not a member, an unknown event and a suspended event get the same 404
-        (US-41 D2 to D4).
+        transport-stop points of interest of the event (API outline D8), which this service keeps a
+        copy of: a stop it does not know, or one that was removed, is 409, because the copy can lag
+        behind Events (US-37 D5). The route and the name are trimmed; the same route twice in an
+        event, a 21st route, a 21st shuttle or a closed event answer 409. A user who is not a member,
+        an unknown event and a suspended event get the same 404 (US-37 D4, D5, D8; US-41 D2 to D4).
       requestBody:
         required: true
         content:
@@ -128,8 +130,66 @@ paths:
           $ref: '#/components/responses/NotFound'
         '409':
           $ref: '#/components/responses/Conflict'
-        '501':
-          $ref: '#/components/responses/NotImplemented'
+  /api/v1/events/{eventId}/transport-options/{optionId}:
+    parameters:
+      - $ref: '#/components/parameters/EventId'
+      - $ref: '#/components/parameters/OptionId'
+    patch:
+      tags: [TransportOptions]
+      operationId: updateTransportOption
+      summary: Change a transport option's name, stops or departures (US-37); EventAdmin or Transport.Edit
+      description: >-
+        At least one of name, stopPoiIds and departures, and the version the caller read. A version
+        that is not the stored one is 409, so two members editing the same option from one read cannot
+        overwrite each other. departures belong to a shuttle only (400 for a bus route); the mode and
+        the external route never change (a route is removed and added again). An empty stopPoiIds or
+        departures clears them. An option of another event, an unknown one and one already removed
+        get the same 404; a closed event is 409 (US-37 D6, D8).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TransportOptionUpdate'
+      responses:
+        '200':
+          description: The option, with its new version
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TransportOption'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+    delete:
+      tags: [TransportOptions]
+      operationId: deleteTransportOption
+      summary: Remove a transport option and its departures (US-37); EventAdmin or Transport.Edit
+      description: >-
+        The option's departures go with it; the stops do not, since they are points of interest of
+        Events that other options may name. An option of another event, an unknown one and one already
+        removed get the same 404, so a second call is 404 and not 204; a closed event is 409
+        (US-37 D7, D8).
+      responses:
+        '204':
+          description: Removed
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
 components:
   securitySchemes:
     bearerAuth:
@@ -139,6 +199,13 @@ components:
   parameters:
     EventId:
       name: eventId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    OptionId:
+      name: optionId
       in: path
       required: true
       schema:
@@ -343,14 +410,51 @@ components:
           description: Shuttles only
           items:
             $ref: '#/components/schemas/NewDeparture'
+    TransportOptionUpdate:
+      type: object
+      additionalProperties: false
+      required: [version]
+      description: >-
+        The option's new editable state, not a set of changes: what is absent is cleared, since a
+        missing list and an empty one cannot be told apart (US-37 D6). The mode and the external
+        route never change. version is the one the caller read; another one answers 409.
+      properties:
+        version:
+          type: integer
+          format: int64
+          minimum: 1
+        name:
+          type: string
+          minLength: 1
+          maxLength: 100
+          description: >-
+            Required for a shuttle; for an external bus route, absent clears it. Trimmed, and a blank
+            one is refused, as on the POST
+        stopPoiIds:
+          type: array
+          maxItems: 20
+          items:
+            type: string
+            format: uuid
+        departures:
+          type: array
+          maxItems: 50
+          description: Shuttles only
+          items:
+            $ref: '#/components/schemas/NewDeparture'
     TransportOption:
       type: object
       additionalProperties: false
-      required: [optionId, mode, stopPoiIds, departures]
+      required: [optionId, mode, version, stopPoiIds, departures]
       properties:
         optionId:
           type: string
           format: uuid
+        version:
+          type: integer
+          format: int64
+          minimum: 1
+          description: What the PATCH must send back (US-37 D6)
         mode:
           $ref: '#/components/schemas/TransportMode'
         name:

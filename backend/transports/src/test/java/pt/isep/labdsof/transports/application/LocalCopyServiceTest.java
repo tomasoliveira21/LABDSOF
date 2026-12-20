@@ -17,6 +17,7 @@ import pt.isep.labdsof.transports.domain.Membership.Role;
 import pt.isep.labdsof.transports.domain.Membership.Status;
 import pt.isep.labdsof.transports.domain.Permission;
 import pt.isep.labdsof.transports.domain.Team;
+import pt.isep.labdsof.transports.domain.TransportStop;
 
 class LocalCopyServiceTest {
 
@@ -43,6 +44,53 @@ class LocalCopyServiceTest {
 
   private static Team team(UUID eventId, Set<Permission> permissions, long version) {
     return new Team(TEAM, eventId, permissions, false, version);
+  }
+
+  @Test
+  @DisplayName("US-37 AC-2 a transport stop is applied, and an older or equal version is stale")
+  void stopsAreApplied() {
+    var poiId = UUID.randomUUID();
+    var placed = new TransportStop(poiId, EVENT, 1, "Paragem Trindade", 0.25, 0.75, false, 1);
+    var removed = new TransportStop(poiId, EVENT, 1, "Paragem Trindade", 0.25, 0.75, true, 2);
+
+    assertThat(service.apply(UUID.randomUUID(), placed)).isEqualTo(Outcome.APPLIED);
+    assertThat(ports.liveStopIds(EVENT, Set.of(poiId))).containsExactly(poiId);
+    assertThat(service.apply(UUID.randomUUID(), removed)).isEqualTo(Outcome.APPLIED);
+    assertThat(ports.liveStopIds(EVENT, Set.of(poiId))).isEmpty();
+    assertThat(service.apply(UUID.randomUUID(), placed)).isEqualTo(Outcome.STALE);
+    assertThat(ports.stop(poiId)).contains(removed);
+  }
+
+  @Test
+  @DisplayName("US-37 D2 the same stop message twice is applied once")
+  void duplicateStop() {
+    var messageId = UUID.randomUUID();
+    var poiId = UUID.randomUUID();
+    var placed = new TransportStop(poiId, EVENT, 1, "Paragem Trindade", 0.25, 0.75, false, 1);
+
+    assertThat(service.apply(messageId, placed)).isEqualTo(Outcome.APPLIED);
+    assertThat(service.apply(messageId, new TransportStop(poiId, EVENT, 1, "Outra", 0.25, 0.75, false, 2)))
+        .isEqualTo(Outcome.DUPLICATE);
+    assertThat(ports.stop(poiId)).contains(placed);
+  }
+
+  @Test
+  @DisplayName("US-37 D2 a point of another type is marked processed and nothing is stored")
+  void ignoredPoint() {
+    var messageId = UUID.randomUUID();
+
+    assertThat(service.ignorePoint(messageId)).isEqualTo(Outcome.NOT_A_STOP);
+    assertThat(service.ignorePoint(messageId)).isEqualTo(Outcome.DUPLICATE);
+    assertThat(ports.liveStopIds(EVENT, Set.of(UUID.randomUUID()))).isEmpty();
+  }
+
+  @Test
+  @DisplayName("US-37 D5 a stop of another event is not one of this event's live stops")
+  void stopOfAnotherEvent() {
+    var poiId = UUID.randomUUID();
+    service.apply(UUID.randomUUID(), new TransportStop(poiId, UUID.randomUUID(), 1, "Paragem", 0.5, 0.5, false, 1));
+
+    assertThat(ports.liveStopIds(EVENT, Set.of(poiId))).isEmpty();
   }
 
   @Test

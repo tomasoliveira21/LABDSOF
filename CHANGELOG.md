@@ -2,6 +2,25 @@
 
 All notable changes to the repository documentation. Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [Unreleased] · 2026-12-20 · Add shuttles and temporary stops (US-37, #98, Tiago Teixeira)
+
+**Why:** the event team must be able to enter the shuttles that take participants home, with their stops and departure times, before the participant can see them (US-39) and before a shuttle can be marked delayed (US-38). Sprint C planning of 15 December 2026 puts US-37 and US-38 before US-39 and US-42. Spec: [`Docs/specs/US-37-shuttles-and-stops.md`](Docs/specs/US-37-shuttles-and-stops.md).
+
+### Added
+- Transports: `POST /api/v1/events/{eventId}/transport-options` now accepts a **shuttle** (`mode: Shuttle`, a name, its stops and its departures) and no longer answers `501`; at most 20 shuttles per event, counted under the event's lock, as the bus routes are.
+- `PATCH` and `DELETE /api/v1/events/{eventId}/transport-options/{optionId}`: the `PATCH` carries the option's **new editable state** and the `version` the caller read — what it leaves out is cleared, and another version is `409 This option changed meanwhile; read it again`. The `DELETE` takes the option and its departures and leaves the stops, which belong to Events. An option of another event, an unknown one and one already removed are the same `404`; a closed event is `409`; the access of US-41 D3 is unchanged (EventAdmin or `Transport.Edit`, `404` for anyone else).
+- Flyway `V3`: `transport_stop_copy`, filled from **`PointOfInterestChanged`**, which Transports acknowledged and dropped until now. Only points of type `TransportStop` are kept, only a strictly newer version is applied, and a removal keeps the row with `deleted = true`. A stop a shuttle names that the copy does not hold, or holds as removed, is **`409`** and not `400`, because the copy can lag behind Events.
+- A bus route may now carry stops too (US-41 D2 refused them for want of anything to check them against).
+- `Docs/specs/US-37-shuttles-and-stops.md`; `backend/transports/contracts/events/consumed/point-of-interest.changed.schema.json`; four checks in `infra/tests/transports_smoke.py`.
+
+### Changed
+- The API outline (§5, a dated note), `local-delivery.md` and `openapi.yaml` (`TransportOptionUpdate`, `version` on `TransportOption`, the two new operations; the `501` of the `POST` moved to the operation that still answers it, `transport-source-status`).
+
+### Notes
+- **The transport stops placed before this change are not in the copy**: those messages were acknowledged and are gone from the broker. They come back when the point is moved or renamed in Events (`PATCH …/points-of-interest/{poiId}`, US-20), which republishes it with a newer version. No `down -v` is needed; Flyway's `V3` runs at start-up.
+- Not in it: the backoffice form (the web app's, and **#98 has no mockup**, raised on the issue), the participant's and the team's reading of the shuttles (US-39) and marking one delayed or cancelled (US-38).
+- Gates: `mvn -f backend/transports/pom.xml verify` green — 279 unit and 329 integration tests, JaCoCo and PIT above their thresholds (244 mutations, 97 % killed).
+
 ## [Unreleased] · 2026-12-18 · Unconfirm a report (US-51, #109, Bruno de Abreu Lopes)
 
 **Why:** a report confirmed by mistake, or found to be false, must stop being shown and rewarded (F13, `features.md` §6.2 item 4), and Badges needs the unconfirmations to lower the count (US-54, US-55). Spec: [`Docs/specs/US-51-unconfirm-a-report.md`](Docs/specs/US-51-unconfirm-a-report.md).

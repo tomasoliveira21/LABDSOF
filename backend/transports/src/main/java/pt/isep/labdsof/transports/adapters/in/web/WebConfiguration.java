@@ -9,6 +9,7 @@ import org.springframework.context.annotation.Configuration;
 import pt.isep.labdsof.transports.adapters.in.web.generated.model.BusObservation;
 import pt.isep.labdsof.transports.adapters.in.web.generated.model.BusObservations;
 import pt.isep.labdsof.transports.adapters.in.web.generated.model.BusRouteSummary;
+import pt.isep.labdsof.transports.adapters.in.web.generated.model.Departure;
 import pt.isep.labdsof.transports.adapters.in.web.generated.model.TransportOption;
 
 @Configuration
@@ -31,7 +32,9 @@ class WebConfiguration {
     return builder -> builder.addMixIn(BusObservations.class, OmitNulls.class)
         .addMixIn(BusObservation.class, OmitNulls.class)
         .addMixIn(BusRouteSummary.class, OmitNulls.class)
-        .addMixIn(TransportOption.class, OmitNulls.class);
+        .addMixIn(TransportOption.class, OmitNulls.class)
+        // US-37: a departure has no expectedAt until the shuttle is marked delayed (US-38)
+        .addMixIn(Departure.class, OmitNulls.class);
   }
 
   @JsonInclude(JsonInclude.Include.NON_NULL)
