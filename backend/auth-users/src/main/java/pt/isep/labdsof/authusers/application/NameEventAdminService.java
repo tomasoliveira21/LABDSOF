@@ -12,6 +12,7 @@ import pt.isep.labdsof.authusers.domain.AccountStatus;
 import pt.isep.labdsof.authusers.domain.EventMembership;
 import pt.isep.labdsof.authusers.domain.EventRole;
 import pt.isep.labdsof.authusers.domain.GlobalRole;
+import pt.isep.labdsof.authusers.domain.MembershipChange;
 
 /**
  * Naming a user EventAdmin of an event (US-06): the step that follows {@code POST /events} in Events, and the
@@ -56,7 +57,7 @@ public class NameEventAdminService {
   @Transactional
   public Named name(UUID actorUserId, UUID eventId, UUID userId) {
     var at = now();
-    farolAdmin(actorUserId, eventId, at);
+    var actorName = farolAdmin(actorUserId, eventId, at);
     // An event with no copy yet and an unknown event are the same 404, on purpose (US-12 D2)
     events.find(eventId).orElseThrow(() -> {
       audit.refused(actorUserId, eventId, Refusal.NO_SUCH_EVENT_COPY, at);
@@ -67,7 +68,7 @@ public class NameEventAdminService {
     // The lock of US-18 D7: two name calls for one user queue instead of both writing the same version
     var existing = memberships.lockForUpdate(eventId, userId);
     if (existing.isEmpty()) {
-      return firstAdmin(actorUserId, eventId, userId, account.displayName(), at);
+      return firstAdmin(actorUserId, actorName, eventId, userId, account.displayName(), at);
     }
     if (existing.get().role() == EventRole.EventAdmin) {
       // Already an EventAdmin: nothing changes, nothing is published, and the answer is still a 201 (D6)
@@ -77,7 +78,7 @@ public class NameEventAdminService {
     var promoted = new EventMembership(eventId, userId, EventRole.EventAdmin, existing.get().teamIds(),
         existing.get().version() + 1);
     memberships.upsertRole(promoted, actorUserId, at);
-    return published(actorUserId, eventId, userId, promoted, account.displayName(), at);
+    return published(actorUserId, actorName, eventId, userId, promoted, account.displayName(), at);
   }
 
   /**
@@ -93,19 +94,24 @@ public class NameEventAdminService {
    * <p>The loser writes nothing and publishes nothing: it answers the row the winner left, which is already the
    * EventAdmin the caller asked for, so {@code changed} is false (D6).
    */
-  private Named firstAdmin(UUID actorUserId, UUID eventId, UUID userId, String displayName, Instant at) {
+  private Named firstAdmin(UUID actorUserId, String actorName, UUID eventId, UUID userId, String displayName,
+      Instant at) {
     var membership = new EventMembership(eventId, userId, EventRole.EventAdmin, List.of(), 1);
     if (!memberships.insertIfAbsent(membership, actorUserId, at)) {
       var held = memberships.find(eventId, userId).orElseThrow(EventNotFoundException::new);
       return new Named(held, displayName, false);
     }
-    return published(actorUserId, eventId, userId, membership, displayName, at);
+    return published(actorUserId, actorName, eventId, userId, membership, displayName, at);
   }
 
-  /** One {@code MembershipChanged} and one record for a write that happened, in the same transaction (D5). */
-  private Named published(UUID actorUserId, UUID eventId, UUID userId, EventMembership membership,
-      String displayName, Instant at) {
+  /**
+   * One {@code MembershipChanged}, one record of the change with the actor's name and the time (US-08 AC-2, D2 to
+   * D4) and one log line, for a write that happened, in the same transaction (US-06 D5).
+   */
+  private Named published(UUID actorUserId, String actorName, UUID eventId, UUID userId,
+      EventMembership membership, String displayName, Instant at) {
     outbox.add(OutgoingEvent.membershipChanged(UUID.randomUUID(), membership, at, actorUserId.toString()));
+    memberships.recordRoleChange(MembershipChange.of(membership, actorUserId, actorName, at));
     audit.namedEventAdmin(actorUserId, eventId, userId, at);
     return new Named(membership, displayName, true);
   }
@@ -113,12 +119,18 @@ public class NameEventAdminService {
   /**
    * The platform role, owned by this service so never stale (D1). Being the EventAdmin of some event is not it:
    * naming the <em>first</em> EventAdmin of a new event is the platform's job, not an event's.
+   *
+   * @return the caller's own display name, which the record of US-08 D3 copies, or null when their account has
+   *     none yet
    */
-  private void farolAdmin(UUID actorUserId, UUID eventId, Instant at) {
+  private String farolAdmin(UUID actorUserId, UUID eventId, Instant at) {
     if (!roles.rolesOf(actorUserId).contains(GlobalRole.FarolAdmin)) {
       audit.refused(actorUserId, eventId, Refusal.NOT_A_FAROL_ADMIN, at);
       throw new NotAFarolAdminException();
     }
+    return accounts.findById(actorUserId)
+        .map(pt.isep.labdsof.authusers.domain.UserAccount::displayName)
+        .orElse(null);
   }
 
   /**

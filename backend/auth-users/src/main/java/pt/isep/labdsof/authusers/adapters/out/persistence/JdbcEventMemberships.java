@@ -12,9 +12,10 @@ import org.springframework.stereotype.Repository;
 import pt.isep.labdsof.authusers.application.EventMemberships;
 import pt.isep.labdsof.authusers.domain.EventMembership;
 import pt.isep.labdsof.authusers.domain.EventRole;
+import pt.isep.labdsof.authusers.domain.MembershipChange;
 
 /**
- * {@code event_membership} and {@code team_assignment} (V1), with the team ids aggregated as
+ * {@code event_membership}, {@code event_membership_change} (V6) and {@code team_assignment} (V1), with the team ids aggregated as
  * {@code JdbcMyMemberships} does. The lock of US-18 D7 is on the membership's row, which no other write of this
  * service takes.
  */
@@ -101,6 +102,19 @@ class JdbcEventMemberships implements EventMemberships {
         .param("event", updated.eventId()).param("user", updated.userId())
         .param("role", updated.role().name()).param("version", updated.version())
         .param("at", Timestamp.from(at)).param("actor", actorUserId)
+        .update();
+  }
+
+  /** US-08 D2: append-only, so an event whose EventAdmin is replaced twice keeps both decisions. */
+  @Override
+  public void recordRoleChange(MembershipChange change) {
+    jdbc.sql("""
+        INSERT INTO event_membership_change (event_id, user_id, role, actor_user_id, actor_name, occurred_at)
+        VALUES (:event, :user, :role, :actor, :actorName, :at)
+        """)
+        .param("event", change.eventId()).param("user", change.userId())
+        .param("role", change.role().name()).param("actor", change.actorUserId())
+        .param("actorName", change.actorName()).param("at", Timestamp.from(change.occurredAt()))
         .update();
   }
 

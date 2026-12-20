@@ -71,6 +71,44 @@ class NameEventAdminServiceTest {
   }
 
   @Test
+  @DisplayName("US-08 AC-2 the change is recorded with the actor's name and the time, once per change")
+  void theChangeIsRecorded() {
+    farolAdmin();
+    ports.accounts.put(admin, new UserAccount(admin, "daniel@farol.test", true, "Daniel Platform",
+        AccountStatus.Active, 1, NOW, NOW));
+    account(sofia, AccountStatus.Active);
+    eventCopy();
+
+    service.name(admin, event, sofia);
+
+    assertThat(ports.roleChanges).singleElement().satisfies(change -> {
+      assertThat(change.eventId()).isEqualTo(event);
+      assertThat(change.userId()).isEqualTo(sofia);
+      assertThat(change.role()).isEqualTo(EventRole.EventAdmin);
+      assertThat(change.actorUserId()).isEqualTo(admin);
+      assertThat(change.actorName()).isEqualTo("Daniel Platform");
+      assertThat(change.occurredAt()).isEqualTo(NOW);
+    });
+
+    // D4: the same decision again changes nothing, so it records nothing
+    service.name(admin, event, sofia);
+    assertThat(ports.roleChanges).hasSize(1);
+  }
+
+  @Test
+  @DisplayName("US-08 D3 an actor whose account has no name yet is recorded by their id alone")
+  void anActorWithNoNameIsRecordedById() {
+    farolAdmin();
+    account(sofia, AccountStatus.Active);
+    eventCopy();
+
+    service.name(admin, event, sofia);
+
+    assertThat(ports.roleChanges).singleElement()
+        .satisfies(change -> assertThat(change.actorName()).isNull());
+  }
+
+  @Test
   @DisplayName("US-06 AC-1 naming the same user again changes nothing, publishes nothing, and still answers")
   void namingTheSameUserAgainChangesNothing() {
     farolAdmin();

@@ -20,6 +20,7 @@ import pt.isep.labdsof.authusers.application.EventCopies.Copy;
 import pt.isep.labdsof.authusers.application.MyMemberships.Status;
 import pt.isep.labdsof.authusers.domain.EventMembership;
 import pt.isep.labdsof.authusers.domain.GlobalRole;
+import pt.isep.labdsof.authusers.domain.MembershipChange;
 import pt.isep.labdsof.authusers.domain.TermsAcceptance;
 import pt.isep.labdsof.authusers.domain.UserAccount;
 
@@ -253,6 +254,14 @@ final class InMemoryPorts implements UserAccounts, Tombstones, GlobalRoleGrants,
   public void upsertRole(EventMembership updated, UUID actorUserId, Instant at) {
     member(updated);
     roleWrites.add(new Assignment(updated.eventId(), updated.userId(), null, actorUserId, at, true));
+  }
+
+  /** US-08 D2: the records of the role changes that happened, in order. */
+  final List<MembershipChange> roleChanges = new ArrayList<>();
+
+  @Override
+  public void recordRoleChange(MembershipChange change) {
+    roleChanges.add(change);
   }
 
   @Override

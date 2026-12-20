@@ -248,6 +248,10 @@ def main(env_path: str, project: str | None = None) -> int:
     idp.check(ok and out == "1", "the auth_users schema comes from Flyway (V1 applied)"
               + ("" if ok and out == "1" else f" (got {out})"))
 
+    ok, out = psql(env_path, env, project, "SELECT count(*) FROM event_membership_change")
+    idp.check(ok and out.isdigit(), "the record of who named an EventAdmin exists (Flyway V6, US-08)"
+              + ("" if ok and out.isdigit() else f" (got {out})"))
+
     row = wait_published(env_path, env, project, RITA_ID, "UserProfileChanged")
     idp.check(row[:2] == (1, 1), "Rita's UserProfileChanged is published once (published_at set within 30 s)"
               + ("" if row[:2] == (1, 1) else f" (rows, published = {row[:2]}; last_error: {row[2]})"))

@@ -2,6 +2,23 @@
 
 All notable changes to the repository documentation. Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [Unreleased] · 2026-12-20 · Name a new EventAdmin (US-08, #90, Tiago Teixeira)
+
+**Why:** an event must never be left without someone in charge, and the story asks that the naming be *recorded with my name and the time*. The role change itself has worked since US-06 (#61); what was missing is the record. Spec: [`Docs/specs/US-08-name-a-new-eventadmin.md`](Docs/specs/US-08-name-a-new-eventadmin.md).
+
+### Added
+- Auth & Users: Flyway `V6` `event_membership_change`, one **append-only** row per change of a membership's role that happened — the event, the user, the new role, the member who decided it, **their display name copied at the time** and the time. Written in the same transaction as the membership and the `MembershipChanged`.
+- `Docs/specs/US-08-name-a-new-eventadmin.md`; the acceptance-criteria tests of US-08 on `POST /api/v1/events/{eventId}/members` (naming on an event that already has members, the record itself, nothing recorded for a repeat or a refusal, one record for two calls at once); one check in `infra/tests/auth_users_smoke.py`.
+
+### Changed
+- The API outline (§2, a dated note) and `local-delivery.md`.
+
+### Notes
+- **Nothing reads the record through the API**: the back office acts on `GET /events`, whose `eventAdmins` US-07 already serves, and showing the history is US-15's (#94). The record exists because the criterion asks for it.
+- The name lives in the row, never in the logs (assessment M-7 and M-10, as Reports did in US-50).
+- Clearing the copied name when an account is deleted belongs to US-05 (#88), noted on that issue.
+- Gates: `mvn -f backend/auth-users/pom.xml verify` green — JaCoCo and PIT above their thresholds (183 mutations, 98 % killed). No `down -v` needed; `V6` runs at start-up.
+
 ## [Unreleased] · 2026-12-18 · Unconfirm a report (US-51, #109, Bruno de Abreu Lopes)
 
 **Why:** a report confirmed by mistake, or found to be false, must stop being shown and rewarded (F13, `features.md` §6.2 item 4), and Badges needs the unconfirmations to lower the count (US-54, US-55). Spec: [`Docs/specs/US-51-unconfirm-a-report.md`](Docs/specs/US-51-unconfirm-a-report.md).

@@ -36,7 +36,8 @@ class MigrationIT extends IntegrationTest {
         WHERE table_schema = 'public' AND table_type = 'BASE TABLE'
         """).query(String.class).list())
         .containsExactlyInAnyOrder("user_account", "user_tombstone", "global_role_grant", "event_membership",
-            "team_assignment", "outbox", "flyway_schema_history", "event_copy", "event_team_copy");
+            "event_membership_change", "team_assignment", "outbox", "flyway_schema_history", "event_copy",
+            "event_team_copy");
     assertThat(jdbc.sql("SELECT success FROM flyway_schema_history WHERE version = '2'")
         .query(Boolean.class).single()).isTrue();
     assertThat(columnType("user_account", "user_id")).isEqualTo("uuid");
@@ -80,6 +81,39 @@ class MigrationIT extends IntegrationTest {
         .isInstanceOf(DataIntegrityViolationException.class);
     assertThatThrownBy(() -> insertAccount(UUID.randomUUID(), "a".repeat(101), "Active"))
         .isInstanceOf(DataIntegrityViolationException.class);
+  }
+
+  @Test
+  @DisplayName("US-08 AC-2 the record of a role change keeps the ids, the role, the name and the time, and "
+      + "refuses a role or a name outside what is agreed")
+  void refusesAnInvalidRoleChangeRecord() {
+    var event = UUID.randomUUID();
+    var user = UUID.randomUUID();
+    var actor = UUID.randomUUID();
+    assertThat(columns("event_membership_change")).containsExactlyInAnyOrder("change_id", "event_id", "user_id",
+        "role", "actor_user_id", "actor_name", "occurred_at");
+
+    roleChange(event, user, "EventAdmin", actor, "Daniel Platform");
+    roleChange(event, user, "RegularUser", actor, null); // an actor with no display name yet (D3)
+    roleChange(event, user, "EventAdmin", actor, "a".repeat(100));
+    assertThatThrownBy(() -> roleChange(event, user, "FarolAdmin", actor, "Daniel Platform"))
+        .isInstanceOf(DataIntegrityViolationException.class);
+    assertThatThrownBy(() -> roleChange(event, user, "EventAdmin", actor, "   "))
+        .isInstanceOf(DataIntegrityViolationException.class);
+    assertThatThrownBy(() -> roleChange(event, user, "EventAdmin", actor, "a".repeat(101)))
+        .isInstanceOf(DataIntegrityViolationException.class);
+
+    // Append-only: the three accepted decisions are all there, newest last
+    assertThat(jdbc.sql("SELECT count(*) FROM event_membership_change WHERE event_id = :e").param("e", event)
+        .query(Long.class).single()).isEqualTo(3);
+  }
+
+  private void roleChange(UUID eventId, UUID userId, String role, UUID actor, String actorName) {
+    jdbc.sql("""
+        INSERT INTO event_membership_change (event_id, user_id, role, actor_user_id, actor_name, occurred_at)
+        VALUES (:e, :u, :role, :actor, :name, now())
+        """).param("e", eventId).param("u", userId).param("role", role).param("actor", actor)
+        .param("name", actorName).update();
   }
 
   @Test

@@ -105,6 +105,102 @@ class NameEventAdminIT extends IntegrationTest {
     });
   }
 
+  /** The records of US-08: one row per change that happened, newest first. */
+  private List<String> changesOf(UUID eventId, UUID userId) {
+    return jdbc.sql("""
+        SELECT role || '|' || actor_user_id || '|' || coalesce(actor_name, '') || '|' || occurred_at
+        FROM event_membership_change WHERE event_id = :e AND user_id = :u ORDER BY occurred_at DESC, change_id DESC
+        """).param("e", eventId).param("u", userId).query(String.class).list();
+  }
+
+  @Test
+  @DisplayName("US-08 AC-1 the FarolAdmin names an EventAdmin of an event that already has members, and AC-2 the "
+      + "change is recorded with their name and the time")
+  void theChangeIsRecordedWithTheActorsNameAndTime() {
+    var admin = farolAdmin();
+    var event = eventCopy("Published");
+    var rita = UUID.randomUUID();
+    seedAccount(rita, "Rita Participante");
+    seedMembership(event, rita, "RegularUser");
+
+    var response = name(event, admin, rita);
+
+    assertThat(response.statusCode()).isEqualTo(201);
+    assertThat(roleOf(event, rita)).isEqualTo("EventAdmin");
+    assertThat(changesOf(event, rita)).singleElement().satisfies(change -> {
+      var parts = change.split("\\|");
+      assertThat(parts[0]).isEqualTo("EventAdmin");
+      assertThat(parts[1]).isEqualTo(admin.toString());
+      assertThat(parts[2]).isEqualTo("Daniel Platform");
+    });
+    // The time recorded is the time of the change itself, the one the membership row carries
+    assertThat(jdbc.sql("""
+        SELECT count(*) FROM event_membership_change c JOIN event_membership m
+          ON m.event_id = c.event_id AND m.user_id = c.user_id AND m.updated_at = c.occurred_at
+        WHERE c.event_id = :e AND c.user_id = :u
+        """).param("e", event).param("u", rita).query(Long.class).single()).isOne();
+  }
+
+  @Test
+  @DisplayName("US-08 AC-2 a naming that changes nothing records nothing, and a second decision is its own row")
+  void onlyAChangeIsRecorded() {
+    var admin = farolAdmin();
+    var other = farolAdmin();
+    var event = eventCopy("Published");
+    var rita = UUID.randomUUID();
+    seedAccount(rita, "Rita Participante");
+    seedMembership(event, rita, "RegularUser");
+    name(event, admin, rita);
+
+    // The same decision again: nothing changed, so nothing is recorded (D4)
+    assertThat(name(event, admin, rita).statusCode()).isEqualTo(201);
+    assertThat(changesOf(event, rita)).hasSize(1);
+
+    // A different member of the platform demotes nobody here, but naming another user is its own record
+    var sofia = UUID.randomUUID();
+    seedAccount(sofia, "Sofia Organiser");
+    assertThat(name(event, other, sofia).statusCode()).isEqualTo(201);
+    assertThat(changesOf(event, sofia)).singleElement().asString().contains(other.toString());
+  }
+
+  @Test
+  @DisplayName("US-08 AC-3 a refused naming records no change at all")
+  void aRefusedNamingRecordsNothing() {
+    var admin = farolAdmin();
+    var event = eventCopy("Published");
+    var sofia = UUID.randomUUID();
+    seedAccount(sofia, "Sofia Organiser");
+    var stranger = UUID.randomUUID();
+    seedAccount(stranger, "Not The FarolAdmin");
+
+    assertThat(name(event, stranger, sofia).statusCode()).isEqualTo(403);
+    assertThat(name(UUID.randomUUID(), admin, sofia).statusCode()).isEqualTo(404);
+    assertThat(name(event, admin, UUID.randomUUID()).statusCode()).isEqualTo(404);
+
+    assertThat(changesOf(event, sofia)).isEmpty();
+    assertThat(jdbc.sql("SELECT count(*) FROM event_membership_change WHERE actor_user_id = :a")
+        .param("a", stranger).query(Long.class).single()).isZero();
+  }
+
+  @Test
+  @DisplayName("US-08 AC-2 two name calls for one user at once record one change")
+  void twoNameCallsAtOnceRecordOneChange() throws Exception {
+    var admin = farolAdmin();
+    var event = eventCopy("Draft");
+    var sofia = UUID.randomUUID();
+    seedAccount(sofia, "Sofia Organiser");
+
+    try (var pool = java.util.concurrent.Executors.newFixedThreadPool(2)) {
+      var first = pool.submit(() -> name(event, admin, sofia));
+      var second = pool.submit(() -> name(event, admin, sofia));
+      assertThat(first.get(30, java.util.concurrent.TimeUnit.SECONDS).statusCode()).isEqualTo(201);
+      assertThat(second.get(30, java.util.concurrent.TimeUnit.SECONDS).statusCode()).isEqualTo(201);
+    }
+
+    assertThat(changesOf(event, sofia)).hasSize(1);
+    assertThat(published(sofia)).isEqualTo(1);
+  }
+
   @Test
   @DisplayName("US-06 AC-1 naming the same user again is 201, changes no version and publishes nothing new")
   void namingTheSameUserAgainChangesNothing() {
