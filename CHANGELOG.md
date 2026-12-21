@@ -2,6 +2,15 @@
 
 All notable changes to the repository documentation. Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [Unreleased] · 2026-12-21 · Report history badge (US-54, #112)
+
+### Added
+- Badges consumes confirmed and withdrawn reports across events. Flyway V3 stores the latest decision per report and deduplicates messages. The private Report history badge moves up or down through six tiers and disappears at zero. [Spec and tests](Docs/specs/US-54-report-history-badge.md).
+- Integration tests exercise the production RabbitMQ bindings, PostgreSQL transactions, ordering, retries and account isolation through the authenticated endpoint.
+
+### Changed
+- The *Distintivos* page refreshes while visible and explains which reports count. No new endpoint, queue or configuration is needed.
+
 ## [Unreleased] · 2026-12-19 · Transport source down warning (US-43, #102, António Guerra)
 
 **Why:** when the Porto Digital source is down, the event's team must know before the participants do and tell them another way (US-43). Transports already records every import run, so it answers from that. Spec: [`Docs/specs/US-43-transport-source-down-warning.md`](Docs/specs/US-43-transport-source-down-warning.md).

@@ -13,7 +13,10 @@ paths:
       summary: List the authenticated account's earned badges
       responses:
         '200':
-          description: The account's badges. A new account has an empty list.
+          description: >-
+            The account's badges. ReportHistory counts confirmed reports across events.
+            The tier starts at Wood (1), Bronze (3), Silver (10), Gold (50), Platinum (100)
+            or Diamond (500). Withdrawals lower the count. At zero this badge is absent.
           content:
             application/json:
               schema:

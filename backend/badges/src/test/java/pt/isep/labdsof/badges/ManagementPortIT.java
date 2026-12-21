@@ -22,6 +22,7 @@ import org.testcontainers.utility.DockerImageName;
  * infra/compose.yaml runs it; nothing else opens. No token is ever checked here, so the issuer and keys are dummies.
  */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = {
+    "spring.rabbitmq.listener.simple.auto-startup=false", // No application traffic in this management-only test.
     "management.server.port=0",
     "management.endpoints.web.exposure.include=health,prometheus"})
 class ManagementPortIT {
