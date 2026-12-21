@@ -670,6 +670,99 @@ paths:
         '404':
           $ref: '#/components/responses/NotFound'
 
+  /api/v1/events/{eventId}/reports/{reportId}/confirm:
+    parameters:
+      - $ref: '#/components/parameters/EventId'
+      - $ref: '#/components/parameters/ReportId'
+    post:
+      tags: [Community reports]
+      operationId: confirmReport
+      summary: Confirm a pending report (US-50)
+      description: >-
+        For a member with Reports.Review for the report's type, through a team that is not deleted, and the
+        EventAdmin (every type). 403 when the caller reviews no type at all; 404 for a report of a type they do
+        not review, as for one that does not exist (spec US-50 D2). No body. Pending becomes Confirmed, recorded
+        with who and when, and ReportConfirmed is published for the reporter's badges
+        (contracts/events/report.confirmed.schema.json, D6), unless the caller is the reporter: their own report is
+        confirmed but earns them nothing (D11). Confirming a Confirmed report again answers 200 and
+        changes nothing, whoever sends it, so a retry is safe (D4). 409 when the report has another status (The
+        report is already Rejected) or is past its expiresAt (The report has expired) (D3): read the list again.
+        The answer names neither the reporter nor the reviewer. The confirmed reports on everyone's map are US-49.
+      x-farol-status: implemented
+      responses:
+        '200':
+          $ref: '#/components/responses/Report'
+        '400':
+          $ref: '#/components/responses/Invalid'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+
+  /api/v1/events/{eventId}/reports/{reportId}/reject:
+    parameters:
+      - $ref: '#/components/parameters/EventId'
+      - $ref: '#/components/parameters/ReportId'
+    post:
+      tags: [Community reports]
+      operationId: rejectReport
+      summary: Reject a pending report (US-50)
+      description: >-
+        Same access, 403, 404 and 409 as confirm (spec US-50 D2 to D4). No body. Pending becomes Rejected, recorded
+        with who and when; nothing is published (D7). No other participant ever gets it; its reporter still sees it
+        in their own list, Rejected (spec US-47 D3). Rejecting a Rejected report again answers 200 and changes
+        nothing.
+      x-farol-status: implemented
+      responses:
+        '200':
+          $ref: '#/components/responses/Report'
+        '400':
+          $ref: '#/components/responses/Invalid'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+
+  /api/v1/events/{eventId}/reports/{reportId}/unconfirm:
+    parameters:
+      - $ref: '#/components/parameters/EventId'
+      - $ref: '#/components/parameters/ReportId'
+    post:
+      tags: [Community reports]
+      operationId: unconfirmReport
+      summary: Unconfirm a confirmed report (US-51)
+      description: >-
+        Same access, 403 and 404 as confirm (spec US-51 D2). No body. Confirmed becomes Unconfirmed, recorded with
+        who, their name (the token's name claim) and when, and ReportUnconfirmed is published so the report stops
+        counting for the reporter's badges (contracts/events/report.unconfirmed.schema.json, D7). It leaves the
+        participants' map (US-49 shows only confirmed reports); its reporter still sees it in their own list,
+        Unconfirmed. Unconfirming an Unconfirmed report again answers 200 and changes nothing (D4). 409 when the
+        report is Pending (The report is not confirmed) or has another status (The report is already Rejected) (D3); a
+        confirmed report past its expiresAt is still unconfirmed. An Unconfirmed report cannot be confirmed again (D5). The
+        answer names neither the reporter nor the reviewer.
+      x-farol-status: implemented
+      responses:
+        '200':
+          $ref: '#/components/responses/Report'
+        '400':
+          $ref: '#/components/responses/Invalid'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+
 components:
   securitySchemes:
     bearer:
@@ -700,6 +793,13 @@ components:
       schema:
         type: string
         format: uuid
+    ReportId:
+      name: reportId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
     UpdatedSince:
       name: updatedSince
       in: query
@@ -712,6 +812,12 @@ components:
         format: date-time
 
   responses:
+    Report:
+      description: The report after the decision, without the reporter.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Report'
     ControlRoomView:
       description: The request after the change.
       content:
@@ -971,7 +1077,7 @@ components:
       enum: [QueueAtEntrance, CrowdedArea, WcProblem, NoWater, Hazard, TransportProblem, WrongInformation]
     ReportStatus:
       type: string
-      description: The domain model's ReportStatus. US-47 makes Pending reports only.
+      description: The domain model's ReportStatus. Pending (US-47), Confirmed and Rejected (US-50), and Unconfirmed (US-51) are the ones served so far.
       enum: [Pending, Confirmed, Rejected, Expired, Resolved, Unconfirmed]
     SubmitReport:
       type: object

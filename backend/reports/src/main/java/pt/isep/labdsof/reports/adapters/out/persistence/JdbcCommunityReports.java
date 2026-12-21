@@ -11,6 +11,7 @@ import java.util.UUID;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
 import pt.isep.labdsof.reports.application.CommunityReports;
+import pt.isep.labdsof.reports.domain.Actor;
 import pt.isep.labdsof.reports.domain.CommunityReport;
 import pt.isep.labdsof.reports.domain.Location;
 import pt.isep.labdsof.reports.domain.ReportStatus;
@@ -20,6 +21,8 @@ import pt.isep.labdsof.reports.domain.ReportType;
 class JdbcCommunityReports implements CommunityReports {
 
   private static final String EVENT_ID = "eventId";
+  private static final String STATUS = "status";
+  private static final String VERSION = "version";
   private static final String REPORTER_ID = "reporterId";
 
   private final JdbcClient jdbc;
@@ -33,9 +36,9 @@ class JdbcCommunityReports implements CommunityReports {
     // ON CONFLICT waits for a concurrent insert of the same clientRequestId to commit, then does nothing (D7)
     return jdbc.sql("""
         INSERT INTO community_report (id, event_id, reporter_id, client_request_id, type, map_version, x, y, status,
-            submitted_at, updated_at, expires_at)
+            submitted_at, updated_at, expires_at, version)
         VALUES (:id, :eventId, :reporterId, :clientRequestId, :type, :mapVersion, :x, :y, :status, :submittedAt,
-            :updatedAt, :expiresAt)
+            :updatedAt, :expiresAt, :version)
         ON CONFLICT ON CONSTRAINT community_report_client_request DO NOTHING
         """)
         .param("id", r.id())
@@ -46,10 +49,11 @@ class JdbcCommunityReports implements CommunityReports {
         .param("mapVersion", r.location().mapVersion())
         .param("x", r.location().x())
         .param("y", r.location().y())
-        .param("status", r.status().name())
+        .param(STATUS, r.status().name())
         .param("submittedAt", Timestamp.from(r.submittedAt()))
         .param("updatedAt", Timestamp.from(r.updatedAt()))
         .param("expiresAt", r.expiresAt() == null ? null : Timestamp.from(r.expiresAt()))
+        .param(VERSION, r.version())
         .update() == 1;
   }
 
@@ -64,6 +68,47 @@ class JdbcCommunityReports implements CommunityReports {
         .param("clientRequestId", clientRequestId)
         .query(JdbcCommunityReports::map)
         .optional();
+  }
+
+  @Override
+  public Optional<CommunityReport> findReportForUpdate(UUID eventId, UUID reportId) {
+    return jdbc.sql("SELECT * FROM community_report WHERE event_id = :eventId AND id = :id FOR UPDATE")
+        .param(EVENT_ID, eventId)
+        .param("id", reportId)
+        .query(JdbcCommunityReports::map)
+        .optional();
+  }
+
+  @Override
+  public void saveReview(CommunityReport decided, ReportStatus from, Actor reviewer) {
+    var at = Timestamp.from(decided.updatedAt());
+    int updated = jdbc.sql("""
+        UPDATE community_report SET status = :status, updated_at = :updatedAt, version = :version
+        WHERE id = :id AND event_id = :eventId AND version = :version - 1
+        """)
+        .param("id", decided.id())
+        .param(EVENT_ID, decided.eventId())
+        .param(STATUS, decided.status().name())
+        .param("updatedAt", at)
+        .param(VERSION, decided.version())
+        .update();
+    if (updated != 1) {
+      // The row is locked by findReportForUpdate, so this is a caller that skipped it
+      throw new IllegalStateException("report changed without its lock");
+    }
+    jdbc.sql("""
+        INSERT INTO community_report_change (report_id, event_id, actor_user_id, actor_name, changed_at, old_status,
+            new_status)
+        VALUES (:id, :eventId, :actor, :actorName, :changedAt, :oldStatus, :newStatus)
+        """)
+        .param("id", decided.id())
+        .param(EVENT_ID, decided.eventId())
+        .param("actor", reviewer.userId())
+        .param("actorName", reviewer.name())
+        .param("changedAt", at)
+        .param("oldStatus", from.name())
+        .param("newStatus", decided.status().name())
+        .update();
   }
 
   @Override
@@ -117,9 +162,10 @@ class JdbcCommunityReports implements CommunityReports {
         rs.getObject("client_request_id", UUID.class),
         ReportType.valueOf(rs.getString("type")),
         new Location(rs.getInt("map_version"), rs.getDouble("x"), rs.getDouble("y")),
-        ReportStatus.valueOf(rs.getString("status")),
+        ReportStatus.valueOf(rs.getString(STATUS)),
         rs.getTimestamp("submitted_at").toInstant(),
         rs.getTimestamp("updated_at").toInstant(),
-        expiresAt == null ? null : expiresAt.toInstant());
+        expiresAt == null ? null : expiresAt.toInstant(),
+        rs.getLong(VERSION));
   }
 }
