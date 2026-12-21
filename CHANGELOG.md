@@ -74,6 +74,14 @@ All notable changes to the repository documentation. Format based on [Keep a Cha
 - The comments in the applied migrations `V5` and `V11` that say removal *is not built* stay: Flyway checksums them.
 - The account-wide statements of the deletion are the one exception to ADR-003's per-event filter, run only by the `UserDeleted` handler. The known limits (a deadlock with a concurrent team deletion, which the retry heals, and no index on the per-account columns) are in the spec's §10.
 
+## [Unreleased] · 2026-12-21 · Individual badge preferences (US-56, #114)
+
+### Added
+- Participants can start or pause earning and hide or show their private list in **Distintivos**. The authenticated preferences endpoints now read and save these choices. [Behaviour and checks](Docs/specs/US-56-badge-preferences.md).
+
+### Changed
+- Flyway V4 adds account preferences. The US-54 demo flag is retired. New credits require individual opt-in. Existing badges remain private and withdrawals still correct them during a pause.
+
 ## [Unreleased] · 2026-12-21 · Live event announcements (US-44, #103)
 
 ### Added

@@ -33,3 +33,17 @@
 .member-ops-invitation { max-width: 28rem; margin-top: 1.3rem; }
 .app .member-ops-danger { min-height: 42px; padding: .5rem .75rem; border-radius: 8px; color: var(--urgent);
   border: 1px solid #78505b; background: #2a2634; }
+
+.badge-page { max-width: 760px; }
+.badge-page h2, .badge-settings legend { font-weight: 700; font-size: 1.15rem; }
+.badge-settings { margin-top: 1.5rem; gap: 1rem; }
+.badge-settings fieldset { margin: 0; padding: 0; min-width: 0; border: 0; }
+.badge-settings legend { padding: 0; margin-bottom: .7rem; }
+.badge-settings label {
+  grid-template-columns: auto minmax(0, 1fr); align-items: start; gap: .8rem; cursor: pointer;
+  padding: 1rem; background: var(--soft); border-radius: .65rem; font-weight: 600;
+}
+.badge-settings label + label { margin-top: .65rem; }
+.badge-settings input { width: 1.2rem; height: 1.2rem; margin: .1rem 0 0; accent-color: var(--accent); }
+.badge-settings small { display: block; font-size: .88rem; font-weight: 400; line-height: 1.5; color: var(--muted); margin-top: .35rem; }
+.badge-link { display: inline-flex; align-items: center; border-radius: 8px; }

@@ -15,10 +15,6 @@ classDiagram
             +string termsVersion
             +datetime termsAcceptedAt
         }
-        class EngagementPreferences {
-            +bool earningEnabled
-            +BadgeVisibility visibility
-        }
         class GlobalRoleGrant {
             +GlobalRole role
         }
@@ -126,6 +122,10 @@ classDiagram
         }
     }
     namespace Badges {
+        class EngagementPreferences {
+            +datetime earningSince
+            +BadgeVisibility visibility
+        }
         class BadgeProgress {
             +BadgeTrack track
             +int qualifyingCount
@@ -138,7 +138,7 @@ classDiagram
         }
     }
 
-    UserAccount "1" *-- "1" EngagementPreferences
+    UserAccount "1" -- "0..1" EngagementPreferences
     UserAccount "1" -- "0..*" GlobalRoleGrant
     UserAccount "1" -- "0..*" EventMembership
     Event "1" -- "0..*" EventMembership
@@ -189,7 +189,6 @@ classDiagram
 | Service / area | Entity or concept | Purpose and main rule |
 |---|---|---|
 | Auth & Users | **UserAccount** | One account across events for participants and event teams. Holds the e-mail (login name, also kept by Keycloak; assessment §3) and the display name only (NFR-19, assessment M-6). The display name follows Keycloak's name, with the time of the token it came from (`displayNameAt`; US-04). The version and time of the accepted terms (`termsVersion`, `termsAcceptedAt`; assessment §8.4, US-03), both empty for an account that never saw the sign-up form, such as a seeded one. What a user can do in an event comes from their membership of that event and the teams they are in, not from simply having an account. |
-| Auth & Users | **EngagementPreferences** | The account's badge earning and visibility preferences. Badges are private by default; earning is optional. |
 | Auth & Users | **GlobalRoleGrant** | Grants the only platform-wide role, `FarolAdmin` (persona P4): creates events for verified organisations, names EventAdmins, suspends and reactivates events. It does not grant access to any event's help requests, reports or participants. |
 | Auth & Users | **EventMembership** | Links an account to one event with a role (`EventAdmin` or `RegularUser`) and a membership status. Created as `RegularUser` when the user joins the event (US-12), or as `EventAdmin` when the FarolAdmin names them (US-06, US-08). The same account can be EventAdmin in one event and RegularUser in another. Once the first EventAdmin is named, the event keeps at least one active EventAdmin: the last one cannot be removed or demoted. A new event has no membership until then (API outline D3 = B). **[PROPOSED]** (assessment §8.3): the version and time of the help-request consent given when joining. |
 | Auth & Users | **TeamAssignment** | Puts a member of an event in one of that event's teams. Only members of the event can be assigned (US-18). A member can be in several teams and gets the permissions of all of them. |
@@ -209,6 +208,7 @@ classDiagram
 | Transports | **TransportDeparture** | A scheduled or expected departure associated with a transport option. Requires manual data or another validated source; the bus-vehicle endpoint does not supply departure times. |
 | Transports | **BusVehicle** | A bus identified by its external entity ID and provider. Shared external transport data, rather than an event-owned vehicle. |
 | Transports | **BusObservation** | The latest valid bus position, route reference and observation/retrieval timestamps. A fresh retrieval does not imply a fresh observation. |
+| Badges | **EngagementPreferences** | US-56 uses the Badges option of API outline O5. An absent row means private and paused. An active start time allows new decisions to earn credit. Hidden suppresses the account's own list too. |
 | Badges | **BadgeProgress** | Derived account progress for ReportHistory, EventReporter or EventAttendance. Confirmed reports count after expiry/resolution; withdrawing confirmation removes their credit. |
 | External system | **PortoDigitalAPI** | [Porto Digital FIWARE bus API](https://broker.fiware.urbanplatform.portodigital.pt/v2/entities?q=vehicleType==bus&limit=1000), supplying NGSI v2 vehicle observations. Provides bus context, not timetables or predicted arrivals. |
 
