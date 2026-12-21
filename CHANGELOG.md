@@ -2,6 +2,15 @@
 
 All notable changes to the repository documentation. Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [Unreleased] · 2026-12-21 · Delete my account: badge preferences (US-05, part of #88, António Guerra)
+
+**Why:** the badge preferences of US-56 (#309) reached `main` while US-05 was on its own branches, so a deletion left them behind. This closes that gap on the integration branch `feature/88-delete-my-account`. Spec: [`Docs/specs/US-05-delete-my-account.md`](Docs/specs/US-05-delete-my-account.md) §10.
+
+### Changed
+- Badges: `UserDeleted` also deletes the account's `badge_preferences` row, in the same transaction, and its log line gains the count `preferences`.
+- `PUT /api/v1/me/badges/preferences` answers `401` when the account was deleted while the request waited, and stores nothing.
+- `api-outline.md` §6, the security and privacy assessment §7, specs US-54 and US-56.
+
 ## [Unreleased] · 2026-12-21 · Delete my account, part D: Auth & Users and the web app (US-05, part of #88, António Guerra)
 
 **Why:** a user can now delete their account, and their login and personal data leave Farol (US-05). This is part D of #88, the last one, on the integration branch `feature/88-delete-my-account`. Spec: [`Docs/specs/US-05-delete-my-account.md`](Docs/specs/US-05-delete-my-account.md) §8.
