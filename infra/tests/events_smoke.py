@@ -244,6 +244,14 @@ def main(env_path: str, project: str | None = None) -> int:
               "GET /api/v1/events/{id}/teams of an event Rita is not a member of gets the same 404 (US-16)"
               + ("" if status == 404 else f" (got {status})"))
 
+    announcements = f"/api/v1/events/{uuid.uuid4()}/announcements"
+    status, headers, body = call(gateway, announcements, rita)
+    idp.check(is_problem(status, headers, body, 404) and problem(body).get("detail") == NOT_FOUND,
+              "GET announcements of an unrelated event gets the same 404 (US-44)")
+    status, headers, body = send_json(gateway, "POST", announcements, rita, '{"message":"Gate 1"}')
+    idp.check(is_problem(status, headers, body, 404) and problem(body).get("detail") == NOT_FOUND,
+              "POST announcements of an unrelated event gets the same 404 (US-44)")
+
     # US-11 publishes a draft, so this path now hides an event Rita is not a member of too; no event can be
     # created yet (US-06), so a publish that goes through is only reachable in the integration tests
     publish = f"/api/v1/events/{uuid.uuid4()}/publish"

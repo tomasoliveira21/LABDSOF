@@ -29,6 +29,8 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerMapping;
 import org.yaml.snakeyaml.Yaml;
+import pt.isep.labdsof.events.adapters.in.web.generated.model.Announcement;
+import pt.isep.labdsof.events.adapters.in.web.generated.model.AnnouncementFeed;
 import pt.isep.labdsof.events.adapters.in.web.generated.model.DateRange;
 import pt.isep.labdsof.events.adapters.in.web.generated.model.Event;
 import pt.isep.labdsof.events.adapters.in.web.generated.model.EventStatus;
@@ -36,6 +38,7 @@ import pt.isep.labdsof.events.adapters.in.web.generated.model.EventSummary;
 import pt.isep.labdsof.events.adapters.in.web.generated.model.HelpCategory;
 import pt.isep.labdsof.events.adapters.in.web.generated.model.MapPosition;
 import pt.isep.labdsof.events.adapters.in.web.generated.model.MapVersion;
+import pt.isep.labdsof.events.adapters.in.web.generated.model.NewAnnouncement;
 import pt.isep.labdsof.events.adapters.in.web.generated.model.NewEvent;
 import pt.isep.labdsof.events.adapters.in.web.generated.model.NewPointOfInterest;
 import pt.isep.labdsof.events.adapters.in.web.generated.model.NewTeam;
@@ -140,6 +143,10 @@ class ContractIT extends IntegrationTest {
   private static Stream<Arguments> models() {
     return Stream.of(
         model(new ServiceStatus(ServiceStatus.ServiceEnum.EVENTS, ServiceStatus.StatusEnum.OK), "service", "status"),
+        model(new Announcement(ID, "Gate 1", UPLOADED, UPLOADED.plusHours(1)),
+            "announcementId", "message", "publishedAt", "expiresAt"),
+        model(new NewAnnouncement("Gate 1", UPLOADED), "message", "expiresAt"),
+        model(new AnnouncementFeed(UPLOADED, true, List.of()), "serverTime", "canPublish", "items"),
         model(DATES, "start", "end"),
         model(new NewEvent("Queima das Fitas", "FAP", DATES, "Semana academica"),
             "name", "organiserName", "dates", "description"),
@@ -277,14 +284,16 @@ class ContractIT extends IntegrationTest {
   }
 
   @Test
-  @DisplayName("192 AC-4 openapi.yaml holds the Sprint B endpoints of API outline 3")
-  void contractHoldsTheSprintBEndpoints() {
+  @DisplayName("192 AC-4 openapi.yaml holds the implemented and reserved endpoints of API outline 3")
+  void contractHoldsTheEventEndpoints() {
     assertThat(contractOperations()).containsExactlyInAnyOrder(
         "GET /api/v1/status",
         "GET /api/v1/events",
         "POST /api/v1/events",
         "GET /api/v1/events/{eventId}",
         "POST /api/v1/events/{eventId}/publish",
+        "GET /api/v1/events/{eventId}/announcements",
+        "POST /api/v1/events/{eventId}/announcements",
         "GET /api/v1/events/{eventId}/teams",
         "POST /api/v1/events/{eventId}/teams",
         "PATCH /api/v1/events/{eventId}/teams/{teamId}",
@@ -312,6 +321,7 @@ class ContractIT extends IntegrationTest {
       Map.entry("GET /api/v1/events/{eventId}/map-versions/{version}", "US-27"));
 
   private static final Map<String, String> BODIES = Map.of(
+      "POST /api/v1/events/{eventId}/announcements", "{\"message\":\"Gate 1\"}",
       "POST /api/v1/events", "{\"name\":\"Queima das Fitas 2027\",\"organiserName\":\"FAP\","
           + "\"dates\":{\"start\":\"2027-05-02\",\"end\":\"2027-05-09\"}}",
       "POST /api/v1/events/{eventId}/teams", "{\"name\":\"Medical\"}",

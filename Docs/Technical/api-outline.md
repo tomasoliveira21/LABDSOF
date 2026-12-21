@@ -143,6 +143,7 @@ See [EventStatus](domain-model.md#eventstatus) for transition guards and who can
 | `DELETE` | `/events/{eventId}/announcements/{announcementId}` | Remove it | `Announcements.Publish` | US-45 |
 | `POST` | `/events/{eventId}/check-ins/me` | Check in with the venue QR code (`{ venueCode }`); a second check-in changes nothing; `422` if the event is not running | Member | US-58 |
 
+- [US-44](../specs/US-44-publish-an-announcement.md) serves GET and POST. The first read returns all active announcements, newest first. Further reads use the preceding `serverTime` as `updatedSince`. Each answer includes `items`, `serverTime` and the caller's current `canPublish`. POST requires a published event and checks permission again. It accepts a nonblank message of up to 500 characters and an optional future expiry. Edits and removal markers belong to US-45.
 - The venue QR code is not the join link: it carries a code shown only at the venue, so nobody checks in from home.
 - Publishes `EventChanged`, `TeamChanged`, `VenueMapVersionPublished`, `PointOfInterestChanged` and `CheckInRecorded` (§7).
 

@@ -74,3 +74,17 @@ button.live-map-pin { pointer-events: auto; }
   .live-operation-dialog .request-heading { padding-right: 2rem; }
   .dialog-actions .help-cta { width: auto; padding: 0 .7rem; }
 }
+
+.announcements { display: grid; gap: 1rem; max-width: 780px; }
+.announcements h2 { font-size: 1.15rem; }
+.announcements .member-ops-form, .announcements .member-ops-form label { grid-template-columns: minmax(0, 1fr); }
+.announcements .information-list p { color: var(--text); margin-bottom: 0; }
+.announcements .member-ops-description { min-width: 0; }
+.announcement-banner {
+  display: flex; align-items: center; gap: .75rem; width: 100%; padding: .8rem 1rem; margin-bottom: 1rem;
+  background: #302b2b; color: var(--accent); border: 1px solid #6c5a3a; border-radius: 10px; text-align: left;
+}
+.announcement-banner .member-ops-description { min-width: 0; color: var(--text); font-weight: 600; }
+.announcement-banner small { display: block; color: var(--muted); font-weight: 400; margin-bottom: .2rem; }
+.announcement-banner > span:last-child { margin-left: auto; font-size: .82rem; font-weight: 600; }
+.announcement-banner:hover { border-color: var(--accent); }
