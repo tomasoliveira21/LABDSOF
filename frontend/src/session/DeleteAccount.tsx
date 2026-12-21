@@ -21,7 +21,8 @@ export default function DeleteAccount({ again, onCancel, onDeleted, onConfirmIde
       const response = await apiFetch("/api/v1/me", { method: "DELETE" });
       const step = deletionStep(response.status, await response.json().catch(() => undefined));
       if (step.kind === "deleted") await onDeleted(step);
-      else if (step.kind === "confirm-identity") await onConfirmIdentity();
+      // Not awaited: it leaves for Keycloak and never ends, and coming back with Back must not find this page busy
+      else if (step.kind === "confirm-identity") onConfirmIdentity().catch(() => setError(failedMessage));
       else setError(step.text);
     } catch {
       setError(failedMessage);

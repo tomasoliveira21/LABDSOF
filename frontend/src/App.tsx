@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { MouseEvent } from "react";
 import { Icon } from "./farol/icon";
 import { VenuePresentation } from "./farol/presentation";
@@ -46,6 +46,7 @@ export default function App() {
   const [notice, setNotice] = useState("");
   const [leaving, setLeaving] = useState(false);
   const [deleting, setDeleting] = useState<"asked" | "again">();
+  const deleteButton = useRef<HTMLButtonElement>(null);
   const [location, setLocation] = useState(() => new URL(window.location.href));
   const { pathname, search } = location;
   const view = viewFromSearch(search);
@@ -314,13 +315,15 @@ export default function App() {
               <div className="account-actions">
                 <button type="button" onClick={() => void changeAccountPage("UPDATE_PROFILE")}>Editar perfil</button>
                 <button type="button" onClick={() => void changeAccountPage("UPDATE_PASSWORD")}>Alterar palavra-passe</button>
-                <button type="button" aria-expanded={Boolean(deleting)} onClick={() => {
+                <button type="button" ref={deleteButton} aria-expanded={Boolean(deleting)} onClick={() => {
                   setNotice("");
                   setDeleting(current => current ?? "asked");
                 }}>Eliminar conta</button>
               </div>
-              {deleting && <DeleteAccount again={deleting === "again"} onCancel={() => setDeleting(undefined)}
-                onDeleted={leaveDeletedAccount} onConfirmIdentity={confirmDeletion} />}
+              {deleting && <DeleteAccount again={deleting === "again"} onCancel={() => {
+                setDeleting(undefined);
+                deleteButton.current?.focus();
+              }} onDeleted={leaveDeletedAccount} onConfirmIdentity={confirmDeletion} />}
               {memberships.loading && <Loading>A carregar os teus eventos…</Loading>}
               <Feedback error={memberships.error} retry={memberships.refresh} />
               {memberships.data && <MembershipList events={memberships.data} staff={pathname === "/staff"} />}
