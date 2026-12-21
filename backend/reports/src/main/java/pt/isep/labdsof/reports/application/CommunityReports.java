@@ -10,7 +10,10 @@ import pt.isep.labdsof.reports.domain.CommunityReport;
 import pt.isep.labdsof.reports.domain.ReportStatus;
 import pt.isep.labdsof.reports.domain.ReportType;
 
-/** Port: the community reports of Reports' own database. Every read is filtered by event (ADR-003 decision 3). */
+/**
+ * Port: the community reports of Reports' own database. Every read is filtered by event (ADR-003 decision 3), but for
+ * the account-wide statements of a deleted account (spec US-05 D14), which only the {@code UserDeleted} handler runs.
+ */
 public interface CommunityReports {
 
   /** Saves a new report; false when the same reporter already sent this clientRequestId to the event. */
@@ -46,12 +49,16 @@ public interface CommunityReports {
    * no longer be drawn, becomes Expired at {@code now}, when Reports applies the deletion, one version later, so the
    * reviewers' list drops it at their next poll however late the deletion arrives (D16); the others keep their status
    * and times. The number of reports anonymised.
+   * Account-wide: the one deliberate exception to ADR-003's per-event filter (decision 3), run only by the
+   * {@code UserDeleted} handler (decision 5), never from a member's request.
    */
   int anonymiseReporter(String reporterId, Instant deletedAt, Instant now);
 
   /**
    * The member's name leaves the decisions on reports they recorded, which keep their user ID (spec US-05 D10, D14
    * step 6). The number of rows changed.
+   * Account-wide: the one deliberate exception to ADR-003's per-event filter (decision 3), run only by the
+   * {@code UserDeleted} handler (decision 5), never from a member's request.
    */
   int forgetActorName(String userId);
 }
