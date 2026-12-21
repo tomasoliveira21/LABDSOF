@@ -66,13 +66,6 @@ class LocalCopiesIT extends IntegrationTest {
         """.formatted(teamId, name, version);
   }
 
-  void publish(String exchange, String routingKey, UUID messageId, String body) {
-    var properties = new MessageProperties();
-    properties.setMessageId(messageId.toString());
-    properties.setContentType(MessageProperties.CONTENT_TYPE_JSON);
-    admin.send(exchange, routingKey, new Message(body.getBytes(UTF_8), properties));
-  }
-
   void membershipChanged(UUID messageId, String payload) {
     publish("farol.auth-users", "membership.changed", messageId,
         envelope(messageId, "MembershipChanged", event, payload));
@@ -80,11 +73,6 @@ class LocalCopiesIT extends IntegrationTest {
 
   Optional<Membership> copy() {
     return copies.membership(event, user);
-  }
-
-  long processed(UUID messageId) {
-    return jdbc.sql("SELECT count(*) FROM processed_message WHERE message_id = :id").param("id", messageId)
-        .query(Long.class).single();
   }
 
   @Test

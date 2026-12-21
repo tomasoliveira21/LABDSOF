@@ -13,6 +13,7 @@ import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
 import pt.isep.labdsof.reports.application.HelpRequests;
 import pt.isep.labdsof.reports.domain.Actor;
+import pt.isep.labdsof.reports.domain.ActorKind;
 import pt.isep.labdsof.reports.domain.Category;
 import pt.isep.labdsof.reports.domain.HelpRequest;
 import pt.isep.labdsof.reports.domain.HelpRequestChange;
@@ -352,14 +353,18 @@ class JdbcHelpRequests implements HelpRequests {
   @Override
   public List<HistoryEntry> history(UUID eventId, UUID requestId) {
     return jdbc.sql("""
-        SELECT field, old_value, new_value, actor_user_id, actor_name, changed_at FROM help_request_change
-        WHERE event_id = :eventId AND request_id = :id ORDER BY id
+        SELECT c.field, c.old_value, c.new_value, c.actor_user_id, c.actor_name, c.changed_at,
+               CASE WHEN c.actor_user_id = '' THEN 'System'
+                    WHEN s.status = 'Deleted' THEN 'DeletedMember'
+                    ELSE 'Member' END AS actor_kind
+        FROM help_request_change c LEFT JOIN account_status_copy s ON s.user_id = c.actor_user_id
+        WHERE c.event_id = :eventId AND c.request_id = :id ORDER BY c.id
         """)
         .param(EVENT_ID, eventId)
         .param("id", requestId)
         .query((rs, row) -> new HistoryEntry(rs.getString("field"), rs.getString("old_value"),
             rs.getString("new_value"), rs.getString("actor_user_id"), rs.getString("actor_name"),
-            rs.getTimestamp("changed_at").toInstant()))
+            ActorKind.valueOf(rs.getString("actor_kind")), rs.getTimestamp("changed_at").toInstant()))
         .list();
   }
 

@@ -33,6 +33,7 @@ import pt.isep.labdsof.reports.application.LocalCopyService.Outcome;
 import pt.isep.labdsof.reports.domain.AccountDeletion;
 import pt.isep.labdsof.reports.domain.AccountStatus;
 import pt.isep.labdsof.reports.domain.Actor;
+import pt.isep.labdsof.reports.domain.ActorKind;
 import pt.isep.labdsof.reports.domain.Category;
 import pt.isep.labdsof.reports.domain.CommunityReport;
 import pt.isep.labdsof.reports.domain.FieldTask;
@@ -153,7 +154,7 @@ class AccountDeletionServiceTest {
       assertThat(after.version()).isEqualTo(4);
       // Closed by no one: one history entry with an empty actor and no name (D14 step 2)
       assertThat(ports.history(EVENT, before.id())).containsExactly(
-          new HistoryEntry("status", before.status().name(), "Closed", "", null, NOW));
+          new HistoryEntry("status", before.status().name(), "Closed", "", null, ActorKind.System, NOW));
     }
     assertAnonymised(closed, ports.requests.get(closed.id()));
     assertThat(ports.requests.get(closed.id()).updatedAt()).isEqualTo(closed.updatedAt());

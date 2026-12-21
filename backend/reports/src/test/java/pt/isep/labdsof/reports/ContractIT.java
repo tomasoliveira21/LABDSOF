@@ -116,6 +116,33 @@ class ContractIT extends IntegrationTest {
     assertThat(paths().keySet()).noneMatch(path -> path.contains("/demo/"));
   }
 
+  @SuppressWarnings("unchecked")
+  static Map<String, Object> child(Map<String, Object> parent, String key) {
+    return (Map<String, Object>) parent.get(key);
+  }
+
+  @Test
+  @DisplayName("US-05 D13 the contract declares the nullable text and point, and the history's actorKind")
+  @SuppressWarnings("unchecked")
+  void anonymisedViews() throws Exception {
+    Map<String, Object> contract = new Yaml().load(Files.readString(Path.of("contracts/openapi.yaml")));
+    var schemas = (Map<String, Map<String, Object>>) ((Map<String, Object>) contract.get("components")).get("schemas");
+    for (var name : List.of("HelpRequestForControlRoom", "Report")) {
+      var properties = (Map<String, Map<String, Object>>) schemas.get(name).get("properties");
+      assertThat(properties.get("location")).as(name + ".location").containsEntry("nullable", true);
+    }
+    var control = (Map<String, Map<String, Object>>) schemas.get("HelpRequestForControlRoom").get("properties");
+    assertThat(control.get("description")).containsEntry("nullable", true);
+
+    var response = (Map<String, Object>) ((Map<String, Object>) ((Map<String, Object>) paths()
+        .get("/api/v1/events/{eventId}/help-requests/{requestId}/history").get("get")).get("responses")).get("200");
+    var history = child(child(child(child(response, "content"), "application/json"), "schema"), "properties");
+    var entry = child(child(history, "items"), "items");
+    assertThat((List<String>) entry.get("required")).contains("actorKind");
+    var kind = ((Map<String, Map<String, Object>>) entry.get("properties")).get("actorKind");
+    assertThat((List<String>) kind.get("enum")).containsExactly("Member", "DeletedMember", "System");
+  }
+
   static JsonSchema schema(String file) {
     var config = SchemaValidatorsConfig.builder().formatAssertionsEnabled(true).build();
     return JsonSchemaFactory.getInstance(SpecVersion.VersionFlag.V202012)

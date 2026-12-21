@@ -47,9 +47,6 @@ import pt.isep.labdsof.reports.domain.Team;
  */
 class AccountDeletionIT extends IntegrationTest {
 
-  static final Duration WAIT = Duration.ofSeconds(15);
-
-  final RabbitTemplate broker = Infrastructure.adminTemplate();
   final UUID event = UUID.randomUUID();
   final UUID controlRoom = UUID.randomUUID();
   final UUID nursing = UUID.randomUUID();
@@ -127,41 +124,13 @@ class AccountDeletionIT extends IntegrationTest {
 
   // ---- The broker, as Auth & Users and Reports' own outbox use it
 
-  void publish(String exchange, String routingKey, UUID messageId, String body) {
-    var properties = new MessageProperties();
-    properties.setMessageId(messageId.toString());
-    properties.setCorrelationId("corr-" + messageId);
-    properties.setContentType(MessageProperties.CONTENT_TYPE_JSON);
-    broker.send(exchange, routingKey, new Message(body.getBytes(UTF_8), properties));
-  }
-
   /** A UserDeleted as Auth & Users sends it (spec US-05 D9): the user is the actor. */
   void publishDeletion(UUID messageId, String user) {
     publishDeletion(messageId, user, deletedAt);
   }
 
-  void publishDeletion(UUID messageId, String user, Instant at) {
-    publish("farol.auth-users", "user.deleted", messageId, """
-        {"messageId":"%s","type":"UserDeleted","schemaVersion":1,"occurredAt":"%s","producer":"auth-users",
-         "eventId":null,"actorUserId":"%s","payload":{"userId":"%s","deletedAt":"%s","version":4}}
-        """.formatted(messageId, at, user, user, at));
-  }
-
-  /** Auth & Users deletes the account; returns once Reports has processed the message. */
   UUID deleteAccount(String user) {
     return deleteAccount(user, deletedAt);
-  }
-
-  UUID deleteAccount(String user, Instant at) {
-    var messageId = UUID.randomUUID();
-    publishDeletion(messageId, user, at);
-    await().atMost(WAIT).until(() -> processed(messageId) == 1);
-    return messageId;
-  }
-
-  long processed(UUID messageId) {
-    return jdbc.sql("SELECT count(*) FROM processed_message WHERE message_id = :id").param("id", messageId)
-        .query(Long.class).single();
   }
 
   /** The dead letter with this messageId, skipping (and dropping) any other one left by earlier tests. */

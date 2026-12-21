@@ -24,6 +24,7 @@ import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import pt.isep.labdsof.reports.application.AccessAudit.Refusal;
 import pt.isep.labdsof.reports.domain.Actor;
+import pt.isep.labdsof.reports.domain.ActorKind;
 import pt.isep.labdsof.reports.domain.Category;
 import pt.isep.labdsof.reports.domain.FieldTask;
 import pt.isep.labdsof.reports.domain.HelpRequest;
@@ -860,9 +861,9 @@ class HelpRequestServiceTest {
     service.acknowledge(EVENT, actor("miguel"), other.id());
 
     assertThat(service.history(EVENT, "miguel", request.id())).containsExactly(
-        new HistoryEntry("priority", null, "Critical", "miguel", "Name of miguel", DECIDED),
-        new HistoryEntry("triage", "Suggested", "Changed", "miguel", "Name of miguel", DECIDED),
-        new HistoryEntry("status", "Submitted", "Seen", "miguel", null, DECIDED));
+        new HistoryEntry("priority", null, "Critical", "miguel", "Name of miguel", ActorKind.Member, DECIDED),
+        new HistoryEntry("triage", "Suggested", "Changed", "miguel", "Name of miguel", ActorKind.Member, DECIDED),
+        new HistoryEntry("status", "Submitted", "Seen", "miguel", null, ActorKind.Member, DECIDED));
     var elsewhere = UUID.randomUUID();
     ports.upsertIfNewer(new Membership(elsewhere, "miguel", Role.EventAdmin, Status.Active, Set.of(), 1));
     var id = request.id();
@@ -913,7 +914,7 @@ class HelpRequestServiceTest {
       assertThat(d.changes()).containsExactly(new HelpRequestChange("status", "Seen", "Closed"));
     });
     assertThat(service.history(EVENT, "miguel", request.id())).last()
-        .isEqualTo(new HistoryEntry("status", "Seen", "Closed", "miguel", "Name of miguel", DECIDED));
+        .isEqualTo(new HistoryEntry("status", "Seen", "Closed", "miguel", "Name of miguel", ActorKind.Member, DECIDED));
     // Not a triage decision, and final: a second close and a later change write nothing
     assertThat(metrics.counted).isEmpty();
     var id = request.id();

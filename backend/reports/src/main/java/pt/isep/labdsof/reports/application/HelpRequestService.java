@@ -124,7 +124,7 @@ public class HelpRequestService {
     if (access.has(Permission.HELP_REQUESTS_TRIAGE)) {
       return new Read(request.withDefaultTeam(copies.teams(eventId)), true);
     }
-    if (request.requesterId().equals(userId)) {
+    if (userId.equals(request.requesterId())) {
       return new Read(request, false);
     }
     audit.refused(userId, eventId, clock.instant(), Refusal.NOT_VISIBLE);
