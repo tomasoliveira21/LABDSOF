@@ -4,6 +4,7 @@ import java.util.UUID;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import pt.isep.labdsof.badges.domain.AccountStatus;
 import pt.isep.labdsof.badges.domain.BadgeProgress.Tier;
 import pt.isep.labdsof.badges.domain.ReportCredit;
 
@@ -19,12 +20,16 @@ public class ReportHistory {
     void removeHistory(UUID userId);
   }
 
-  public enum Outcome { DUPLICATE, DISABLED, STALE, UPDATED }
+  /** {@code DELETED_ACCOUNT}: the reporter's account is deleted, so the decision earns nothing (spec US-05 D21). */
+  public enum Outcome { DUPLICATE, DISABLED, DELETED_ACCOUNT, STALE, UPDATED }
 
   private final Store store;
+  private final AccountStatuses accounts;
   private final boolean earningEnabled;
 
-  public ReportHistory(Store store, @Value("${farol.badges.earning-enabled:false}") boolean earningEnabled) {
+  public ReportHistory(Store store, AccountStatuses accounts,
+      @Value("${farol.badges.earning-enabled:false}") boolean earningEnabled) {
+    this.accounts = accounts;
     this.earningEnabled = earningEnabled;
     this.store = store;
   }
@@ -41,6 +46,10 @@ public class ReportHistory {
     // Different reports for the same account can arrive concurrently on different consumers.
     var userId = credit.userId();
     store.lockAccount(userId);
+    // A decision can wait in badges.reports-events while UserDeleted arrives on another queue.
+    if (accounts.find(userId).filter(AccountStatus.Deleted::equals).isPresent()) {
+      return Outcome.DELETED_ACCOUNT;
+    }
     if (!store.applyIfNewer(credit)) {
       return Outcome.STALE;
     }

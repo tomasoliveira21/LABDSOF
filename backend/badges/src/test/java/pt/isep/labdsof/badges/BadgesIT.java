@@ -23,7 +23,9 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.Date;
 import java.util.UUID;
+import java.util.concurrent.Callable;
 import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 import java.util.stream.IntStream;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
@@ -40,10 +42,14 @@ import org.springframework.dao.DuplicateKeyException;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 import org.testcontainers.utility.DockerImageName;
+import pt.isep.labdsof.badges.application.AccountService;
 import pt.isep.labdsof.badges.application.AccountStatuses;
 import pt.isep.labdsof.badges.application.ReportHistory;
+import pt.isep.labdsof.badges.domain.AccountDeletion;
 import pt.isep.labdsof.badges.domain.AccountStatus;
 import pt.isep.labdsof.badges.domain.AccountStatusChange;
 import pt.isep.labdsof.badges.domain.ReportCredit;
@@ -69,6 +75,8 @@ class BadgesIT {
   @Autowired private RabbitTemplate rabbit;
   @Autowired private ReportHistory history;
   @Autowired private AccountStatuses statuses;
+  @Autowired private AccountService accounts;
+  @Autowired private PlatformTransactionManager transactions;
   @Autowired private JsonMapper json;
 
   @BeforeAll
@@ -292,7 +300,7 @@ class BadgesIT {
     var message = UUID.randomUUID();
     var user = UUID.randomUUID();
     var credit = new ReportCredit(UUID.randomUUID(), user, UUID.randomUUID(), 2, true);
-    assertThat(new ReportHistory(store, false).apply(message, credit)).isEqualTo(ReportHistory.Outcome.DISABLED);
+    assertThat(new ReportHistory(store, statuses, false).apply(message, credit)).isEqualTo(ReportHistory.Outcome.DISABLED);
     assertThat(history.apply(message, credit)).isEqualTo(ReportHistory.Outcome.DUPLICATE);
     assertThat(jdbc.sql("SELECT count(*) FROM report_credit WHERE user_id = ?").param(user)
         .query(Integer.class).single()).isZero();
@@ -365,6 +373,141 @@ class BadgesIT {
           + "VALUES (gen_random_uuid(), " + refused + ", now())").update())
           .as(refused).isInstanceOf(DataIntegrityViolationException.class);
     }
+  }
+
+  @Test
+  @DisplayName("US-05 AC-1 a deleted reporter loses every badge and report credit; AC-iso other reporters keep theirs")
+  void deletionTakesOnlyTheUsersBadges() {
+    var user = UUID.randomUUID();
+    var other = UUID.randomUUID();
+    var event = UUID.randomUUID();
+    for (int i = 0; i < 3; i++) history.apply(UUID.randomUUID(), confirmed(user, event));
+    history.apply(UUID.randomUUID(), confirmed(other, event));
+    insertBadge(user, "EventReporter", event, 3, "Bronze");
+    insertBadge(other, "EventReporter", event, 1, "Wood");
+
+    assertThat(accounts.apply(UUID.randomUUID(), new AccountDeletion(user, DELETED_AT, 4)))
+        .isEqualTo(new AccountService.Result(AccountService.Outcome.APPLIED, 2, 3));
+
+    assertThat(rows("badge_progress", user)).isZero();
+    assertThat(rows("report_credit", user)).isZero();
+    assertThat(statuses.find(user)).contains(AccountStatus.Deleted);
+    assertThat(rows("badge_progress", other)).isEqualTo(2);
+    assertThat(rows("report_credit", other)).isEqualTo(1);
+    assertThat(statuses.find(other)).isEmpty();
+  }
+
+  @Test
+  @DisplayName("US-05 AC-5 a report decision that arrives after the deletion earns nothing, and is consumed once")
+  void decisionAfterDeletion() {
+    var user = UUID.randomUUID();
+    accounts.apply(UUID.randomUUID(), new AccountDeletion(user, DELETED_AT, 4));
+    var message = UUID.randomUUID();
+    var late = confirmed(user, UUID.randomUUID());
+
+    assertThat(history.apply(message, late)).isEqualTo(ReportHistory.Outcome.DELETED_ACCOUNT);
+
+    assertThat(rows("report_credit", user)).isZero();
+    assertThat(rows("badge_progress", user)).isZero();
+    assertThat(history.apply(message, late)).isEqualTo(ReportHistory.Outcome.DUPLICATE);
+  }
+
+  @Test
+  @DisplayName("US-05 D6 a second UserDeleted changes nothing")
+  void secondDeletion() {
+    var user = UUID.randomUUID();
+    var message = UUID.randomUUID();
+    accounts.apply(message, new AccountDeletion(user, DELETED_AT, 4));
+
+    assertThat(accounts.apply(message, new AccountDeletion(user, DELETED_AT.plusSeconds(60), 9)))
+        .isEqualTo(new AccountService.Result(AccountService.Outcome.DUPLICATE, 0, 0));
+
+    assertThat(jdbc.sql("SELECT version FROM account_status_copy WHERE user_id = ?").param(user)
+        .query(Long.class).single()).isEqualTo(4);
+  }
+
+  @Test
+  @DisplayName("US-05 D3 a UserStatusChanged is applied by version, and dropped once the account is deleted")
+  void statusChanges() {
+    var user = UUID.randomUUID();
+    var message = UUID.randomUUID();
+    assertThat(accounts.apply(message, new AccountStatusChange(user, AccountStatus.Disabled, 2)))
+        .isEqualTo(AccountService.Outcome.APPLIED);
+    assertThat(accounts.apply(message, new AccountStatusChange(user, AccountStatus.Active, 3)))
+        .isEqualTo(AccountService.Outcome.DUPLICATE);
+    assertThat(accounts.apply(UUID.randomUUID(), new AccountStatusChange(user, AccountStatus.Active, 1)))
+        .isEqualTo(AccountService.Outcome.STALE);
+    assertThat(statuses.find(user)).contains(AccountStatus.Disabled);
+
+    accounts.apply(UUID.randomUUID(), new AccountDeletion(user, DELETED_AT, 3));
+
+    assertThat(accounts.apply(UUID.randomUUID(), new AccountStatusChange(user, AccountStatus.Active, 9)))
+        .isEqualTo(AccountService.Outcome.DELETED_ACCOUNT);
+    assertThat(statuses.find(user)).contains(AccountStatus.Deleted);
+  }
+
+  @Test
+  @DisplayName("US-05 D20 with earning disabled, a deletion still takes the earlier credits and writes the tombstone")
+  void deletionWithEarningDisabled(@Autowired ReportHistory.Store store) {
+    var user = UUID.randomUUID();
+    history.apply(UUID.randomUUID(), confirmed(user, UUID.randomUUID()));
+    var disabled = new ReportHistory(store, statuses, false);
+    assertThat(disabled.apply(UUID.randomUUID(), confirmed(user, UUID.randomUUID())))
+        .isEqualTo(ReportHistory.Outcome.DISABLED);
+
+    assertThat(accounts.apply(UUID.randomUUID(), new AccountDeletion(user, DELETED_AT, 4)))
+        .isEqualTo(new AccountService.Result(AccountService.Outcome.APPLIED, 1, 1));
+
+    assertThat(statuses.find(user)).contains(AccountStatus.Deleted);
+  }
+
+  @Test
+  @DisplayName("US-05 D20 a deletion waits for a report decision in progress, then takes its credit")
+  void deletionAfterDecisionInProgress() throws Exception {
+    var user = UUID.randomUUID();
+
+    var result = whileFirstIsInProgress(() -> history.apply(UUID.randomUUID(), confirmed(user, UUID.randomUUID())),
+        () -> accounts.apply(UUID.randomUUID(), new AccountDeletion(user, DELETED_AT, 4)));
+
+    assertThat(result).isEqualTo(new AccountService.Result(AccountService.Outcome.APPLIED, 1, 1));
+    assertThat(rows("report_credit", user)).isZero();
+    assertThat(rows("badge_progress", user)).isZero();
+  }
+
+  @Test
+  @DisplayName("US-05 D21 a report decision waits for a deletion in progress, then is dropped")
+  void decisionAfterDeletionInProgress() throws Exception {
+    var user = UUID.randomUUID();
+
+    var outcome = whileFirstIsInProgress(
+        () -> accounts.apply(UUID.randomUUID(), new AccountDeletion(user, DELETED_AT, 4)),
+        () -> history.apply(UUID.randomUUID(), confirmed(user, UUID.randomUUID())));
+
+    assertThat(outcome).isEqualTo(ReportHistory.Outcome.DELETED_ACCOUNT);
+    assertThat(rows("report_credit", user)).isZero();
+    assertThat(rows("badge_progress", user)).isZero();
+  }
+
+  /** Commits {@code first} only once {@code second}, on another connection, is waiting for the account's lock. */
+  private <T> T whileFirstIsInProgress(Runnable first, Callable<T> second) throws Exception {
+    try (var pool = Executors.newSingleThreadExecutor()) {
+      var waiting = new TransactionTemplate(transactions).execute(status -> {
+        first.run();
+        var started = pool.submit(second);
+        await().atMost(Duration.ofSeconds(10)).until(() -> jdbc.sql(
+            "SELECT count(*) FROM pg_locks WHERE locktype = 'advisory' AND NOT granted").query(Integer.class).single() == 1);
+        return started;
+      });
+      return waiting.get(10, TimeUnit.SECONDS);
+    }
+  }
+
+  private static ReportCredit confirmed(UUID user, UUID event) {
+    return new ReportCredit(UUID.randomUUID(), user, event, 2, true);
+  }
+
+  private int rows(String table, UUID user) {
+    return jdbc.sql("SELECT count(*) FROM " + table + " WHERE user_id = ?").param(user).query(Integer.class).single();
   }
 
   private void expectHistory(String owner, int count, String tier) throws Exception {
