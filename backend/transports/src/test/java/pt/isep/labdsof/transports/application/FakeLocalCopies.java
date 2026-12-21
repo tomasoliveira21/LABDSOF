@@ -44,4 +44,9 @@ final class FakeLocalCopies implements LocalCopies {
   public boolean upsertIfNewer(Team t) {
     throw new UnsupportedOperationException();
   }
+
+  @Override
+  public int deleteMemberships(UUID userId) {
+    throw new UnsupportedOperationException();
+  }
 }
