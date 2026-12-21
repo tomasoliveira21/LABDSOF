@@ -2,6 +2,14 @@
 
 All notable changes to the repository documentation. Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [Unreleased] · 2026-12-21 · Individual badge preferences (US-56, #114)
+
+### Added
+- Participants can start or pause earning and hide or show their private list in **Distintivos**. The authenticated preferences endpoints now read and save these choices. [Behaviour and checks](Docs/specs/US-56-badge-preferences.md).
+
+### Changed
+- Flyway V4 adds account preferences. The US-54 demo flag is retired. New credits require individual opt-in. Existing badges remain private and withdrawals still correct them during a pause.
+
 ## [Unreleased] · 2026-12-21 · Live event announcements (US-44, #103)
 
 ### Added

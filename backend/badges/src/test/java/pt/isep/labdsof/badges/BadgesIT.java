@@ -42,16 +42,21 @@ import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 import org.testcontainers.utility.DockerImageName;
+import pt.isep.labdsof.badges.application.BadgePreferencesService;
 import pt.isep.labdsof.badges.application.ReportHistory;
+import pt.isep.labdsof.badges.domain.BadgeSettings.Visibility;
 import pt.isep.labdsof.badges.domain.ReportCredit;
 import tools.jackson.databind.json.JsonMapper;
 
-@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
-    properties = "farol.badges.earning-enabled=true")
+@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 class BadgesIT {
 
   private static final String ISSUER = "https://keycloak.example/realms/farol";
   private static final String BADGES = "/api/v1/me/badges";
+  private static final String PREFERENCES = BADGES + "/preferences";
+  private static final String DEFAULT = "{\"earningEnabled\":false,\"visibility\":\"Private\"}";
+  private static final String ENABLED = "{\"earningEnabled\":true,\"visibility\":\"Private\"}";
+  private static final String HIDDEN = "{\"earningEnabled\":true,\"visibility\":\"Hidden\"}";
   private static final PostgreSQLContainer POSTGRES = new PostgreSQLContainer(DockerImageName.parse(
       "postgres:18.7-alpine3.24@sha256:b6972e1115a4ff8eba5d7f7d19184926d1e16d7d1136ae1e1a7ebf286da0f015")
       .asCompatibleSubstituteFor("postgres"))
@@ -64,6 +69,7 @@ class BadgesIT {
   @Autowired private JdbcClient jdbc;
   @Autowired private RabbitTemplate rabbit;
   @Autowired private ReportHistory history;
+  @Autowired private BadgePreferencesService preferences;
   @Autowired private JsonMapper json;
 
   @BeforeAll
@@ -162,25 +168,87 @@ class BadgesIT {
     assertThat(contract.body()).contains("/api/v1/me/badges/preferences:", "operationId: putMyBadgePreferences");
     assertThat(jdbc.sql("SELECT current_database()").query(String.class).single()).isEqualTo("badges");
     assertThat(jdbc.sql("SELECT installed_rank FROM flyway_schema_history WHERE success ORDER BY installed_rank")
-        .query(Integer.class).list()).containsExactly(1, 2, 3);
+        .query(Integer.class).list()).containsExactly(1, 2, 3, 4);
     assertThat(jdbc.sql("SELECT count(*) FROM outbox").query(Long.class).single()).isZero();
   }
 
   @Test
-  void bothPreferenceOperationsRequireAValidTokenAndAreReservedForUs56() throws Exception {
-    String path = BADGES + "/preferences";
-    String body = "{\"earningEnabled\":false,\"visibility\":\"Private\"}";
-    String token = token(UUID.randomUUID().toString(), "farol-api", signingKey);
-    assertThat(get(path, null).statusCode()).isEqualTo(401);
-    assertThat(send(path, null, body).statusCode()).isEqualTo(401);
-    assertThat(get(path, token).statusCode()).isEqualTo(501);
-    assertThat(send(path, token, body).statusCode()).isEqualTo(501);
+  @DisplayName("US-56 AC-1 preferences are private, off by default and scoped to the signed subject")
+  void privateByDefault() throws Exception {
+    var user = UUID.randomUUID();
+    var owner = token(user.toString(), "farol-api", signingKey);
+    var other = token(UUID.randomUUID().toString(), "farol-api", signingKey);
+    assertThat(get(PREFERENCES, null).statusCode()).isEqualTo(401);
+    assertThat(send(PREFERENCES, null, ENABLED).statusCode()).isEqualTo(401);
+    assertThat(json.readTree(get(PREFERENCES, owner).body())).isEqualTo(json.readTree(DEFAULT));
+    assertThat(jdbc.sql("SELECT count(*) FROM badge_preferences WHERE user_id = ?").param(user)
+        .query(Integer.class).single()).isZero();
+
+    insertBadge(user, "ReportHistory", null, 3, "Bronze");
+    assertThat(send(PREFERENCES, owner, HIDDEN).statusCode()).isEqualTo(200);
+    assertThat(json.readTree(get(PREFERENCES, owner).body())).isEqualTo(json.readTree(HIDDEN));
+    assertThat(get(BADGES, owner).body()).isEqualTo("[]");
+    assertThat(json.readTree(get(PREFERENCES + "?userId=" + user, other).body())).isEqualTo(json.readTree(DEFAULT));
+    assertThat(send(PREFERENCES, other, ENABLED).statusCode()).isEqualTo(200);
+    assertThat(get(BADGES + "?userId=" + user, other).body()).isEqualTo("[]");
+    assertThat(get(BADGES, owner).body()).isEqualTo("[]");
+    var since = preferences.get(user).earningSince();
+    assertThat(json.readTree(send(PREFERENCES, owner, ENABLED).body())).isEqualTo(json.readTree(ENABLED));
+    assertThat(preferences.get(user).earningSince()).isEqualTo(since);
+    assertThat(get(BADGES, owner).body()).contains("Bronze");
+    assertThat(get(BADGES, other).body()).isEqualTo("[]");
+  }
+
+  @Test
+  void invalidPreferencesCannotOptIn() throws Exception {
+    var owner = token(UUID.randomUUID().toString(), "farol-api", signingKey);
+    for (var body : new String[] {"{}", ENABLED.replace("true", "1"), ENABLED.replace("true", "\"true\""),
+        ENABLED.replace("Private", "Public"), ENABLED.replace("true", "null"),
+        ENABLED.replace("}", ",\"userId\":\"" + UUID.randomUUID() + "\"}")}) {
+      assertThat(send(PREFERENCES, owner, body).statusCode()).as(body).isEqualTo(400);
+    }
+    assertThat(json.readTree(get(PREFERENCES, owner).body())).isEqualTo(json.readTree(DEFAULT));
+  }
+
+  @Test
+  @DisplayName("US-56 AC-2 paused confirmations stay out, withdrawals correct existing progress and resuming is prospective")
+  void pauseAndResume() throws Exception {
+    var user = UUID.randomUUID();
+    var owner = token(user.toString(), "farol-api", signingKey);
+    var event = UUID.randomUUID();
+    var report = UUID.randomUUID();
+    assertThat(send(PREFERENCES, owner, ENABLED).statusCode()).isEqualTo(200);
+    ReportBroker.publish(UUID.randomUUID(), report, user.toString(), event, 2, true);
+    expectHistory(user.toString(), 1, "Wood");
+    assertThat(send(PREFERENCES, owner, DEFAULT).statusCode()).isEqualTo(200);
+    var missed = UUID.randomUUID();
+    var pausedAt = Instant.now();
+    ReportBroker.publish(missed, UUID.randomUUID(), user.toString(), event, 2, true);
+    await().atMost(Duration.ofSeconds(10)).until(() -> jdbc.sql(
+        "SELECT count(*) FROM processed_message WHERE message_id = ?").param(missed).query(Integer.class).single() == 1);
+    expectHistory(user.toString(), 1, "Wood");
+    ReportBroker.publish(UUID.randomUUID(), report, user.toString(), event, 3, false);
+    expectHistory(user.toString(), 0, null);
+    assertThat(send(PREFERENCES, owner, HIDDEN).statusCode()).isEqualTo(200);
+    var delayed = new ReportCredit(UUID.randomUUID(), user, event, 2, true);
+    assertThat(history.apply(UUID.randomUUID(), delayed, pausedAt)).isEqualTo(ReportHistory.Outcome.DISABLED);
+    var fresh = new ReportCredit(UUID.randomUUID(), user, event, 2, true);
+    assertThat(history.apply(UUID.randomUUID(), fresh, Instant.now())).isEqualTo(ReportHistory.Outcome.UPDATED);
+    assertThat(get(BADGES, owner).body()).isEqualTo("[]");
+    assertThat(send(PREFERENCES, owner, ENABLED).statusCode()).isEqualTo(200);
+    expectHistory(user.toString(), 1, "Wood");
+  }
+
+  private UUID optedIn() {
+    var user = UUID.randomUUID();
+    preferences.replace(user, true, Visibility.Private);
+    return user;
   }
 
   @Test
   @DisplayName("US-54 AC-1 confirmations across events belong to the reporter only and replays count once")
   void confirmations() throws Exception {
-    var owner = UUID.randomUUID().toString();
+    var owner = optedIn().toString();
     var event = UUID.randomUUID();
     var report = UUID.randomUUID();
     var message = UUID.randomUUID();
@@ -197,7 +265,7 @@ class BadgesIT {
   @Test
   @DisplayName("US-54 AC-2 withdrawing a report lowers the tier, then removes the last badge")
   void withdrawals() throws Exception {
-    var owner = UUID.randomUUID().toString();
+    var owner = optedIn().toString();
     var event = UUID.randomUUID();
     var reports = new UUID[] {UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID()};
     for (var report : reports) ReportBroker.publish(UUID.randomUUID(), report, owner, event, 2, true);
@@ -213,16 +281,16 @@ class BadgesIT {
   @Test
   @DisplayName("US-54 AC-2 an early withdrawal survives a late confirmation and a duplicate message id")
   void outOfOrder() {
-    var user = UUID.randomUUID();
+    var user = optedIn();
     var event = UUID.randomUUID();
     var report = UUID.randomUUID();
     var message = UUID.randomUUID();
     var first = new ReportCredit(report, user, event, 3, false);
     var old = new ReportCredit(report, user, event, 2, true);
-    assertThat(history.apply(message, first)).isEqualTo(ReportHistory.Outcome.UPDATED);
-    assertThat(history.apply(UUID.randomUUID(), old)).isEqualTo(ReportHistory.Outcome.STALE);
+    assertThat(history.apply(message, first, Instant.now())).isEqualTo(ReportHistory.Outcome.UPDATED);
+    assertThat(history.apply(UUID.randomUUID(), old, Instant.now())).isEqualTo(ReportHistory.Outcome.STALE);
     var next = new ReportCredit(UUID.randomUUID(), user, event, 2, true);
-    assertThat(history.apply(message, next)).isEqualTo(ReportHistory.Outcome.DUPLICATE);
+    assertThat(history.apply(message, next, Instant.now())).isEqualTo(ReportHistory.Outcome.DUPLICATE);
     assertThat(jdbc.sql("SELECT count(*) FROM badge_progress WHERE user_id = ?").param(user)
         .query(Integer.class).single()).isZero();
   }
@@ -230,10 +298,10 @@ class BadgesIT {
   @Test
   @DisplayName("US-54 AC-1 concurrent reports for one account preserve every credit")
   void concurrent() throws Exception {
-    var user = UUID.randomUUID();
+    var user = optedIn();
     try (var pool = Executors.newFixedThreadPool(4)) {
       var updates = IntStream.range(0, 10).mapToObj(i -> pool.submit(() -> history.apply(UUID.randomUUID(),
-          new ReportCredit(UUID.randomUUID(), user, UUID.randomUUID(), 2, true)))).toList();
+          new ReportCredit(UUID.randomUUID(), user, UUID.randomUUID(), 2, true), Instant.now()))).toList();
       for (var update : updates) assertThat(update.get()).isEqualTo(ReportHistory.Outcome.UPDATED);
     }
     expectHistory(user.toString(), 10, "Silver");
@@ -260,7 +328,7 @@ class BadgesIT {
   @Test
   @DisplayName("US-54 a new report type earns credit after a failed write and a manual DLQ replay")
   void replayAfterRecovery() throws Exception {
-    var owner = UUID.randomUUID().toString();
+    var owner = optedIn().toString();
     var message = UUID.randomUUID();
     // Force a real transaction failure on all four attempts for just this version.
     jdbc.sql("ALTER TABLE report_credit ADD CONSTRAINT simulate_failure CHECK (version <> 999)").update();
@@ -283,12 +351,15 @@ class BadgesIT {
 
   @Test
   @DisplayName("US-54 disabled earning consumes the decision once without storing account data")
-  void disabledEarning(@Autowired ReportHistory.Store store) {
+  void disabledEarning() {
     var message = UUID.randomUUID();
     var user = UUID.randomUUID();
     var credit = new ReportCredit(UUID.randomUUID(), user, UUID.randomUUID(), 2, true);
-    assertThat(new ReportHistory(store, false).apply(message, credit)).isEqualTo(ReportHistory.Outcome.DISABLED);
-    assertThat(history.apply(message, credit)).isEqualTo(ReportHistory.Outcome.DUPLICATE);
+    assertThat(history.apply(message, credit, Instant.now())).isEqualTo(ReportHistory.Outcome.DISABLED);
+    var withdrawal = new ReportCredit(credit.reportId(), user, credit.eventId(), 3, false);
+    assertThat(history.apply(UUID.randomUUID(), withdrawal, Instant.now())).isEqualTo(ReportHistory.Outcome.DISABLED);
+    preferences.replace(user, true, Visibility.Private);
+    assertThat(history.apply(message, credit, Instant.now())).isEqualTo(ReportHistory.Outcome.DUPLICATE);
     assertThat(jdbc.sql("SELECT count(*) FROM report_credit WHERE user_id = ?").param(user)
         .query(Integer.class).single()).isZero();
     assertThat(jdbc.sql("SELECT count(*) FROM badge_progress WHERE user_id = ?").param(user)
@@ -298,7 +369,7 @@ class BadgesIT {
   @Test
   @DisplayName("US-54 AC-1 and AC-2 earning and losing Diamond across events")
   void diamond() throws Exception {
-    var user = UUID.randomUUID();
+    var user = optedIn();
     jdbc.sql("""
         INSERT INTO report_credit (report_id, user_id, event_id, version, confirmed)
         SELECT gen_random_uuid(), ?, gen_random_uuid(), 2, true FROM generate_series(1, 499)
@@ -315,12 +386,12 @@ class BadgesIT {
   @DisplayName("US-54 a failed credit write rolls back the message id so a retry can apply it")
   void rollback() {
     var message = UUID.randomUUID();
-    var user = UUID.randomUUID();
+    var user = optedIn();
     var report = UUID.randomUUID();
     var event = UUID.randomUUID();
     var invalid = new ReportCredit(report, user, event, 0, true);
-    assertThatThrownBy(() -> history.apply(message, invalid)).isInstanceOf(DataIntegrityViolationException.class);
-    assertThat(history.apply(message, new ReportCredit(report, user, event, 2, true)))
+    assertThatThrownBy(() -> history.apply(message, invalid, Instant.now())).isInstanceOf(DataIntegrityViolationException.class);
+    assertThat(history.apply(message, new ReportCredit(report, user, event, 2, true), Instant.now()))
         .isEqualTo(ReportHistory.Outcome.UPDATED);
   }
 

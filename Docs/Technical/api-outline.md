@@ -316,8 +316,8 @@ Owns each account's badge progress and its badge preferences. Keeps what it need
 | `PUT` | `/me/badges/preferences` | Change them (`{ earningEnabled, visibility }`); while earning is off, no new badges are earned | Authenticated | US-56 |
 
 - The counts and tiers are computed from the events above; there is no endpoint to change them. Unconfirming a report lowers the count and recalculates the tier (US-54, US-55).
-- [US-54](../specs/US-54-report-history-badge.md) implements *Report history*. Until US-56, earning defaults to off and can be enabled for synthetic accounts with `FAROL_BADGES_EARNING_ENABLED=true`. With earning enabled, the authenticated account gets a single account-wide badge once it has at least one confirmed report. Withdrawing the last confirmation removes that badge from the list. The event tracks belong to US-55 and US-57.
-- The preferences move from Auth & Users (`EngagementPreferences` in the domain model) to Badges, so that Badges decides on its own. **[WAITS: O5]** If they stay in Auth & Users, Auth & Users publishes `EngagementPreferencesChanged` and the two `/me/badges/preferences` endpoints move to `/me/engagement-preferences`.
+- [US-54](../specs/US-54-report-history-badge.md) implements *Report history*. With earning enabled, the authenticated account gets a single account-wide badge once it has at least one qualifying report. Withdrawing the last confirmation removes the badge. The event tracks belong to US-55 and US-57.
+- [US-56](../specs/US-56-badge-preferences.md) implements the Badges option of O5. GET returns `{ earningEnabled: false, visibility: "Private" }` until saved. PUT replaces both fields. `Private` is owner-only. `Hidden` additionally suppresses the owner's list without erasing progress or changing the earning choice. Only decisions from the current opt-in period can add credit. Withdrawals still correct prior credit.
 - There is no endpoint for another user's badges: no Must or Should story shows them (D9). It comes with the story that needs it, e.g. friends (F18), and then respects `visibility`.
 - Publishes nothing.
 
@@ -374,7 +374,6 @@ Every payload except `HelpRequestSubmitted` also carries `version` (§7.3). `eve
 
 - Transports and Badges publish nothing. The status of a help request reaches the participant by polling (§1.6), not by an event.
 - `ReportConfirmed` and `ReportUnconfirmed` carry the same full state. Badges upserts one row per report, so repeat confirmation events count once. An `Unconfirmed` report cannot be confirmed again: no transition leaves `Unconfirmed` ([spec US-51](../specs/US-51-unconfirm-a-report.md) D5; #198 closed without adding one). After its reporter deletes the account, a report is published with an empty `reporterUserId`, and Badges ignores it.
-- If the badge preferences stay in Auth & Users (§6), Auth & Users also publishes `EngagementPreferencesChanged` to Badges.
 
 ### 7.5 Queues
 
@@ -502,6 +501,6 @@ The outline follows the current proposal and marks it **[WAITS: On]**. When it i
 | O2 | Sign-up and login (guide E1) | ✅ **Closed** (22 October 2026, [ADR-006](adr/0006-identity-and-access.md)): sign-up, login and logout in Keycloak; `POST /accounts` removed, the account is created at the first `GET /me` | §1.4, §2 |
 | O3 | What the token carries (guide E2) | ✅ **Closed** (22 October 2026, ADR-006): only the identity; roles and teams come from local copies (`MembershipChanged`, `TeamChanged`) | §1.5 |
 | O4 | Account lookup by e-mail (privacy) | ✅ **Closed** (26 October 2026): `GET /accounts?email=` for the FarolAdmin, with the rules of the assessment's AC-9 | §2 |
-| O5 | Where the badge preferences live (domain model) | In Badges (`/me/badges/preferences`); if they stay in Auth & Users, it publishes `EngagementPreferencesChanged` | §6 |
+| O5 | Where the badge preferences live (domain model) | US-56 implements the proposed Badges owner (`/me/badges/preferences`) | §6 |
 | O6 | US-41 and the Porto Digital data (backlog) | ✅ **Closed** (15 November 2026, [record](../Meetings/2026-11-15-sprint-a-review-and-sprint-b-planning.md) decision 9): US-41 shows the buses on the event's routes and how fresh their positions are, not timetables, and no longer names STCP | §5 |
 | O7 | Priority scale (`features.md` §5, AI-3) | ✅ **Closed** (15 November 2026, [record](../Meetings/2026-11-15-sprint-a-review-and-sprint-b-planning.md) decision 2): `Low`, `Medium`, `High`, `Critical`, with the meanings and examples of the record | §4.1 |
