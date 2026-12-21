@@ -23,6 +23,9 @@ import org.springframework.amqp.core.MessageProperties;
 import org.springframework.amqp.rabbit.core.RabbitTemplate;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
+import pt.isep.labdsof.reports.application.AccountStatuses;
+import pt.isep.labdsof.reports.domain.AccountStatus;
+import pt.isep.labdsof.reports.domain.AccountStatusChange;
 import pt.isep.labdsof.reports.domain.Category;
 import pt.isep.labdsof.reports.domain.EventState;
 import pt.isep.labdsof.reports.domain.Membership;
@@ -33,6 +36,8 @@ import pt.isep.labdsof.reports.domain.Team;
 class LocalCopiesIT extends IntegrationTest {
 
   static final Duration WAIT = Duration.ofSeconds(15);
+
+  @org.springframework.beans.factory.annotation.Autowired AccountStatuses accounts;
 
   final RabbitTemplate admin = Infrastructure.adminTemplate();
   final UUID event = UUID.randomUUID();
@@ -388,5 +393,44 @@ class LocalCopiesIT extends IntegrationTest {
     assertThat(await().atMost(WAIT).until(() -> receive("reports.auth-users-events.dlq", messageId),
         Optional::isPresent)).isPresent();
     assertThat(accountStatus(account)).isEmpty();
+  }
+
+  long accountVersion(String userId) {
+    return jdbc.sql("SELECT version FROM account_status_copy WHERE user_id = :id").param("id", userId)
+        .query(Long.class).single();
+  }
+
+  @Test
+  @DisplayName("US-05 D3 Deleted never goes back in the database")
+  void deletedNeverGoesBackInTheDatabase() {
+    var account = UUID.randomUUID().toString();
+    accounts.markDeleted(account, 3, java.time.Instant.parse("2027-05-08T23:14:05Z"));
+    var message = UUID.randomUUID();
+    publish("farol.auth-users", "user-status.changed", message, authUsersEnvelope(message, "UserStatusChanged",
+        "{\"userId\":\"%s\",\"status\":\"Active\",\"version\":9}".formatted(account)));
+    await().atMost(WAIT).until(() -> processed(message) == 1);
+
+    assertThat(accountStatus(account)).contains("Deleted");
+    assertThat(accountVersion(account)).isEqualTo(3);
+    assertThat(accounts.upsertIfNewer(new AccountStatusChange(account, AccountStatus.Active, 10),
+        java.time.Instant.now())).isFalse();
+    assertThat(accounts.find(account)).contains(AccountStatus.Deleted);
+  }
+
+  @Test
+  @DisplayName("US-05 D3 markDeleted over an existing row keeps the larger version")
+  void markDeletedKeepsTheLargerVersion() {
+    var at = java.time.Instant.parse("2027-05-08T23:14:05Z");
+    var higherStored = UUID.randomUUID().toString();
+    assertThat(accounts.upsertIfNewer(new AccountStatusChange(higherStored, AccountStatus.Disabled, 5), at)).isTrue();
+    accounts.markDeleted(higherStored, 2, at);
+    assertThat(accounts.find(higherStored)).contains(AccountStatus.Deleted);
+    assertThat(accountVersion(higherStored)).isEqualTo(5);
+
+    var higherMessage = UUID.randomUUID().toString();
+    assertThat(accounts.upsertIfNewer(new AccountStatusChange(higherMessage, AccountStatus.Active, 2), at)).isTrue();
+    accounts.markDeleted(higherMessage, 7, at);
+    assertThat(accounts.find(higherMessage)).contains(AccountStatus.Deleted);
+    assertThat(accountVersion(higherMessage)).isEqualTo(7);
   }
 }

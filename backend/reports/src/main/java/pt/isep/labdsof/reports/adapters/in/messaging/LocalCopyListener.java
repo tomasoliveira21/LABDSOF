@@ -25,8 +25,8 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
- * Consumes MembershipChanged and UserStatusChanged (Auth & Users), TeamChanged and EventChanged (Events) into the local copies (spec D7,
- * spec US-47 D6).
+ * Consumes MembershipChanged and UserStatusChanged (Auth & Users), TeamChanged and EventChanged (Events) into the
+ * local copies (spec D7, spec US-05 D7, spec US-47 D6).
  * An invalid message goes straight to the dead-letter queue (spec D8); other failures are retried first.
  */
 @Component

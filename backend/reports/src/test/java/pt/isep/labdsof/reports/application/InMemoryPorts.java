@@ -36,7 +36,7 @@ class InMemoryPorts implements HelpRequests, FieldTasks, LocalCopies, Outbox, Pr
   final Map<String, Membership> memberships = new HashMap<>();
   final Map<UUID, Team> teams = new HashMap<>();
   final Map<String, AccountStatusChange> accountStatuses = new HashMap<>();
-  final Set<String> deletedAccounts = new HashSet<>();
+  final Map<String, Long> deletedAccounts = new HashMap<>();
   final List<OutgoingEvent> outbox = new ArrayList<>();
   final Set<UUID> processed = new HashSet<>();
   final List<Decision> decisions = new ArrayList<>();
@@ -269,7 +269,7 @@ class InMemoryPorts implements HelpRequests, FieldTasks, LocalCopies, Outbox, Pr
 
   @Override
   public Optional<AccountStatus> find(String userId) {
-    if (deletedAccounts.contains(userId)) {
+    if (deletedAccounts.containsKey(userId)) {
       return Optional.of(AccountStatus.Deleted);
     }
     return Optional.ofNullable(accountStatuses.get(userId)).map(AccountStatusChange::status);
@@ -278,7 +278,7 @@ class InMemoryPorts implements HelpRequests, FieldTasks, LocalCopies, Outbox, Pr
   @Override
   public boolean upsertIfNewer(AccountStatusChange change, Instant at) {
     var current = accountStatuses.get(change.userId());
-    if (deletedAccounts.contains(change.userId()) || current != null && current.version() >= change.version()) {
+    if (deletedAccounts.containsKey(change.userId()) || current != null && current.version() >= change.version()) {
       return false;
     }
     accountStatuses.put(change.userId(), change);
@@ -287,7 +287,9 @@ class InMemoryPorts implements HelpRequests, FieldTasks, LocalCopies, Outbox, Pr
 
   @Override
   public void markDeleted(String userId, long version, Instant deletedAt) {
-    deletedAccounts.add(userId);
+    var stored = accountStatuses.get(userId);
+    var kept = stored == null ? version : Math.max(stored.version(), version);
+    deletedAccounts.merge(userId, kept, Math::max);
   }
 
   @Override

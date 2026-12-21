@@ -13,8 +13,8 @@ import pt.isep.labdsof.reports.domain.Permission;
 import pt.isep.labdsof.reports.domain.Team;
 
 /**
- * Applies MembershipChanged, TeamChanged and EventChanged (spec US-47 D6) to the local copies: idempotent and by version (ADR-004). A team that is
- * deleted, or no longer has HelpRequests.Respond, sends the requests routed to it back to the control room's queue and
+ * Applies MembershipChanged, UserStatusChanged (spec US-05 D3), TeamChanged and EventChanged (spec US-47 D6) to the
+ * local copies: idempotent and by version (ADR-004). A team that is deleted, or no longer has HelpRequests.Respond, sends the requests routed to it back to the control room's queue and
  * cancels their tasks (US-29 D6, US-16; US-31 G8 review: no phone would list them).
  */
 @Service
