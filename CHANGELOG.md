@@ -2,6 +2,25 @@
 
 All notable changes to the repository documentation. Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [Unreleased] · 2026-12-21 · Delete my account, part A: Reports (US-05, part of #88, António Guerra)
+
+**Why:** a user who deletes the account must leave no personal data in Reports, only the statistics of their requests and reports (US-05). This is part A of #88, for Reports; Events, Transports, Badges and Auth & Users are parts B, C and D, on the integration branch `feature/88-delete-my-account`. Spec: [`Docs/specs/US-05-delete-my-account.md`](Docs/specs/US-05-delete-my-account.md).
+
+### Added
+- Reports: Flyway `V12__account_deletion.sql` with `account_status_copy` (the status copy and the tombstone of a deleted account); the description, point and requester of a help request, and the point and reporter of a report, become nullable with `requester_deleted_at` and `reporter_deleted_at` and a check that a row is whole or anonymised.
+- Reports consumes `UserStatusChanged` and `UserDeleted` (schemas in `backend/auth-users/contracts/events/`, copied to `backend/reports/contracts/events/consumed/`); an invalid message is dead-lettered. A late `MembershipChanged` for a deleted user is dropped.
+- `AccountDeletionService`: in one transaction, the user's open help requests are closed by the system, their accepted field tasks are cancelled and their requests go back to `Seen`, their requests and reports are anonymised, their `Pending` and `Confirmed` reports are stored as `Expired`, their name leaves both history tables, their membership copies are deleted and unpublished outbox rows lose `reporterUserId`. One `INFO` line gives the counts.
+- `AccountStatusFilter` on the `api` chain: a deleted account gets `401` and a disabled one `403`, with Auth & Users' problem texts; the status, OpenAPI, Swagger and `/error` paths are not filtered.
+
+### Changed
+- The control room's list and read, the reports list and a field task's target answer `null` for the description and the location of an anonymised row; a member without triage who reads an anonymised request gets `404`.
+- Each entry of a request's history gains `actorKind` (`Member`, `DeletedMember`, `System`). `ReportConfirmed` and `ReportUnconfirmed` carry an empty `reporterUserId` for an anonymised report; their schemas no longer say *not built yet*.
+- `api-outline.md` §4 and §7.4.
+
+### Notes
+- Open for Bruno de Abreu Lopes's review: D16 (an anonymised report stored as `Expired`) and the overlap with #278 (D15).
+- The comments in the applied migrations `V5` and `V11` that say removal *is not built* stay: Flyway checksums them.
+
 ## [Unreleased] · 2026-12-21 · Secrets, Keycloak keys and role changes checked (#306, part of #283, António Guerra)
 
 **Why:** three NFR checks had no test: the secret scan (NFR-18), the Keycloak key-fetch timeouts (NFR-11) and a role or permission change applying in ≤ 5 s (NFR-15). They are the identity and security part of #283, tracked in its sub-issue #306. Spec: [`Docs/specs/283-remaining-nfr-checks.md`](Docs/specs/283-remaining-nfr-checks.md).
