@@ -42,7 +42,10 @@ import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 import org.testcontainers.utility.DockerImageName;
+import pt.isep.labdsof.badges.application.AccountStatuses;
 import pt.isep.labdsof.badges.application.ReportHistory;
+import pt.isep.labdsof.badges.domain.AccountStatus;
+import pt.isep.labdsof.badges.domain.AccountStatusChange;
 import pt.isep.labdsof.badges.domain.ReportCredit;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -52,6 +55,7 @@ class BadgesIT {
 
   private static final String ISSUER = "https://keycloak.example/realms/farol";
   private static final String BADGES = "/api/v1/me/badges";
+  private static final Instant DELETED_AT = Instant.parse("2027-05-08T23:14:05Z");
   private static final PostgreSQLContainer POSTGRES = new PostgreSQLContainer(DockerImageName.parse(
       "postgres:18.7-alpine3.24@sha256:b6972e1115a4ff8eba5d7f7d19184926d1e16d7d1136ae1e1a7ebf286da0f015")
       .asCompatibleSubstituteFor("postgres"))
@@ -64,6 +68,7 @@ class BadgesIT {
   @Autowired private JdbcClient jdbc;
   @Autowired private RabbitTemplate rabbit;
   @Autowired private ReportHistory history;
+  @Autowired private AccountStatuses statuses;
   @Autowired private JsonMapper json;
 
   @BeforeAll
@@ -162,7 +167,7 @@ class BadgesIT {
     assertThat(contract.body()).contains("/api/v1/me/badges/preferences:", "operationId: putMyBadgePreferences");
     assertThat(jdbc.sql("SELECT current_database()").query(String.class).single()).isEqualTo("badges");
     assertThat(jdbc.sql("SELECT installed_rank FROM flyway_schema_history WHERE success ORDER BY installed_rank")
-        .query(Integer.class).list()).containsExactly(1, 2, 3);
+        .query(Integer.class).list()).containsExactly(1, 2, 3, 4);
     assertThat(jdbc.sql("SELECT count(*) FROM outbox").query(Long.class).single()).isZero();
   }
 
@@ -322,6 +327,44 @@ class BadgesIT {
     assertThatThrownBy(() -> history.apply(message, invalid)).isInstanceOf(DataIntegrityViolationException.class);
     assertThat(history.apply(message, new ReportCredit(report, user, event, 2, true)))
         .isEqualTo(ReportHistory.Outcome.UPDATED);
+  }
+
+  @Test
+  @DisplayName("US-05 D3 an account's status is copied by version, and an account with no row has no status")
+  void statusIsCopiedByVersion() {
+    var user = UUID.randomUUID();
+    assertThat(statuses.find(user)).isEmpty();
+    assertThat(statuses.upsertIfNewer(new AccountStatusChange(user, AccountStatus.Disabled, 2), DELETED_AT)).isTrue();
+    assertThat(statuses.upsertIfNewer(new AccountStatusChange(user, AccountStatus.Active, 2), DELETED_AT)).isFalse();
+    assertThat(statuses.upsertIfNewer(new AccountStatusChange(user, AccountStatus.Active, 1), DELETED_AT)).isFalse();
+    assertThat(statuses.find(user)).contains(AccountStatus.Disabled);
+    assertThat(statuses.upsertIfNewer(new AccountStatusChange(user, AccountStatus.Active, 3), DELETED_AT)).isTrue();
+    assertThat(statuses.find(user)).contains(AccountStatus.Active);
+  }
+
+  @Test
+  @DisplayName("US-05 D3 Deleted never goes back, and the tombstone keeps the larger version and the time")
+  void deletedNeverGoesBack() {
+    var user = UUID.randomUUID();
+    statuses.upsertIfNewer(new AccountStatusChange(user, AccountStatus.Disabled, 5), DELETED_AT.minusSeconds(60));
+    statuses.markDeleted(user, 2, DELETED_AT);
+    assertThat(statuses.upsertIfNewer(new AccountStatusChange(user, AccountStatus.Active, 9), DELETED_AT)).isFalse();
+    assertThat(statuses.find(user)).contains(AccountStatus.Deleted);
+    assertThat(jdbc.sql("SELECT version || ' ' || (changed_at = ?::timestamptz) FROM account_status_copy WHERE user_id = ?")
+        .params(DELETED_AT.toString(), user).query(String.class).single()).isEqualTo("5 true");
+    statuses.markDeleted(user, 7, DELETED_AT);
+    assertThat(jdbc.sql("SELECT version FROM account_status_copy WHERE user_id = ?").param(user)
+        .query(Long.class).single()).isEqualTo(7);
+  }
+
+  @Test
+  @DisplayName("US-05 D3 the database refuses an unknown status and a version below 1")
+  void statusCopyIsChecked() {
+    for (var refused : new String[] {"'DeletionPending', 1", "'Active', 0"}) {
+      assertThatThrownBy(() -> jdbc.sql("INSERT INTO account_status_copy (user_id, status, version, changed_at) "
+          + "VALUES (gen_random_uuid(), " + refused + ", now())").update())
+          .as(refused).isInstanceOf(DataIntegrityViolationException.class);
+    }
   }
 
   private void expectHistory(String owner, int count, String tier) throws Exception {
