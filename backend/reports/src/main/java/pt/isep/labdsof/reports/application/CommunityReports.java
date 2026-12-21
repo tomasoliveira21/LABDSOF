@@ -42,11 +42,12 @@ public interface CommunityReports {
 
   /**
    * Anonymises every report of the reporter, in every event (spec US-05 D12, D14 step 5): the reporter, the point and
-   * the retry key go, and {@code at} is when the account was deleted. A Pending or Confirmed report, which can no longer
-   * be drawn, becomes Expired at {@code at}, one version later, so the reviewers' list drops it (D16); the others keep
-   * their status and times. The number of reports anonymised.
+   * the retry key go, and {@code deletedAt} is when the account was deleted. A Pending or Confirmed report, which can
+   * no longer be drawn, becomes Expired at {@code now}, when Reports applies the deletion, one version later, so the
+   * reviewers' list drops it at their next poll however late the deletion arrives (D16); the others keep their status
+   * and times. The number of reports anonymised.
    */
-  int anonymiseReporter(String reporterId, Instant at);
+  int anonymiseReporter(String reporterId, Instant deletedAt, Instant now);
 
   /**
    * The member's name leaves the decisions on reports they recorded, which keep their user ID (spec US-05 D10, D14

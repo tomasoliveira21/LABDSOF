@@ -154,20 +154,21 @@ class JdbcCommunityReports implements CommunityReports {
   }
 
   @Override
-  public int anonymiseReporter(String reporterId, Instant at) {
+  public int anonymiseReporter(String reporterId, Instant deletedAt, Instant now) {
     // One statement, so the whole-or-anonymised check (V12) sees every content column go at once; each CASE reads the
     // status as it was (D16)
     return jdbc.sql("""
         UPDATE community_report SET
             status = CASE WHEN status IN ('Pending', 'Confirmed') THEN 'Expired' ELSE status END,
-            updated_at = CASE WHEN status IN ('Pending', 'Confirmed') THEN :at ELSE updated_at END,
+            updated_at = CASE WHEN status IN ('Pending', 'Confirmed') THEN :now ELSE updated_at END,
             version = CASE WHEN status IN ('Pending', 'Confirmed') THEN version + 1 ELSE version END,
             reporter_id = NULL, client_request_id = NULL, map_version = NULL, x = NULL, y = NULL,
-            reporter_deleted_at = :at
+            reporter_deleted_at = :deletedAt
         WHERE reporter_id = :reporterId
         """)
         .param(REPORTER_ID, reporterId)
-        .param("at", Timestamp.from(at))
+        .param("deletedAt", Timestamp.from(deletedAt))
+        .param("now", Timestamp.from(now))
         .update();
   }
 

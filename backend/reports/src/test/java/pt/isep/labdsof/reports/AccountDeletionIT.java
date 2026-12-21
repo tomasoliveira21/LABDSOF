@@ -137,16 +137,24 @@ class AccountDeletionIT extends IntegrationTest {
 
   /** A UserDeleted as Auth & Users sends it (spec US-05 D9): the user is the actor. */
   void publishDeletion(UUID messageId, String user) {
+    publishDeletion(messageId, user, deletedAt);
+  }
+
+  void publishDeletion(UUID messageId, String user, Instant at) {
     publish("farol.auth-users", "user.deleted", messageId, """
         {"messageId":"%s","type":"UserDeleted","schemaVersion":1,"occurredAt":"%s","producer":"auth-users",
          "eventId":null,"actorUserId":"%s","payload":{"userId":"%s","deletedAt":"%s","version":4}}
-        """.formatted(messageId, deletedAt, user, user, deletedAt));
+        """.formatted(messageId, at, user, user, at));
   }
 
   /** Auth & Users deletes the account; returns once Reports has processed the message. */
   UUID deleteAccount(String user) {
+    return deleteAccount(user, deletedAt);
+  }
+
+  UUID deleteAccount(String user, Instant at) {
     var messageId = UUID.randomUUID();
-    publishDeletion(messageId, user);
+    publishDeletion(messageId, user, at);
     await().atMost(WAIT).until(() -> processed(messageId) == 1);
     return messageId;
   }
@@ -290,6 +298,7 @@ class AccountDeletionIT extends IntegrationTest {
     var rejected = report(deleted, "QueueAtEntrance");
     review(reviewer, "Rita Costa", rejected, "reject");
     var before = List.of(communityReport(pending), communityReport(confirmed), communityReport(rejected));
+    var applying = Instant.now().truncatedTo(ChronoUnit.MICROS);
 
     deleteAccount(deleted);
 
@@ -303,13 +312,31 @@ class AccountDeletionIT extends IntegrationTest {
           .containsEntry("expires_at", before.get(i).get("expires_at"));
       assertThat(at(after.get(i).get("reporter_deleted_at"))).isEqualTo(deletedAt);
     }
-    // D16: a Pending or Confirmed report leaves the reviewers' list as an expired one does
+    // D16: a Pending or Confirmed report leaves the reviewers' list as an expired one does, changed when Reports
+    // applied the deletion (R10)
     for (var i = 0; i < 2; i++) {
-      assertThat(at(after.get(i).get("updated_at"))).isEqualTo(deletedAt);
+      assertThat(at(after.get(i).get("updated_at"))).isAfterOrEqualTo(applying);
       assertThat((Long) after.get(i).get("version")).isEqualTo((Long) before.get(i).get("version") + 1);
     }
     assertThat(after.get(2)).containsEntry("updated_at", before.get(2).get("updated_at"))
         .containsEntry("version", before.get(2).get("version"));
+  }
+
+  @Test
+  @DisplayName("US-05 D16 a late UserDeleted still reaches the reviewers' next poll")
+  void lateDeletion() throws Exception {
+    var pending = report(deleted, "QueueAtEntrance");
+    var anHourAgo = Instant.now().minus(1, ChronoUnit.HOURS).truncatedTo(ChronoUnit.MICROS);
+    // A reviewer who polled by now asks next with a since before this instant, and gets every report that left
+    // Pending and changed after it (ReportService.list)
+    var before = Instant.now().truncatedTo(ChronoUnit.MICROS);
+
+    deleteAccount(deleted, anHourAgo); // a backlog, or Reports down for an hour
+
+    var after = communityReport(pending);
+    assertThat(after).containsEntry("status", "Expired").containsEntry("reporter_id", null);
+    assertThat(at(after.get("updated_at"))).isAfterOrEqualTo(before).isAfter(anHourAgo);
+    assertThat(at(after.get("reporter_deleted_at"))).isEqualTo(anHourAgo);
   }
 
   @Test

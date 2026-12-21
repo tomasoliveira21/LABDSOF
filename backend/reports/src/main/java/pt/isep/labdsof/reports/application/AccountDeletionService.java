@@ -54,9 +54,10 @@ public class AccountDeletionService {
     var now = clock.instant();
     var closed = closeOpenRequests(userId, now);
     var returned = returnAcceptedTasks(userId, now);
-    // (4), (5) At the account's deletion time; every request of the user is Closed by now, as an anonymised one must be
+    // (4), (5) Marked with the account's deletion time; every request of the user is Closed by now, as an anonymised
+    // one must be. A report that expires changes now, so the reviewers' next poll gets it however late this runs (D16)
     var anonymisedRequests = helpRequests.anonymiseRequester(userId, deletion.deletedAt());
-    var anonymisedReports = reports.anonymiseReporter(userId, deletion.deletedAt());
+    var anonymisedReports = reports.anonymiseReporter(userId, deletion.deletedAt(), now);
     // (6) to (8) The name in the history, the copies, and the reporter of the events still to send (D10 keeps the sub)
     helpRequests.forgetActorName(userId);
     reports.forgetActorName(userId);

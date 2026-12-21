@@ -241,7 +241,7 @@ class AccountDeletionServiceTest {
 
     assertThat(List.of(pending, confirmed, rejected, unconfirmed)).map(this::stored)
         .extracting(CommunityReport::status, CommunityReport::version, CommunityReport::updatedAt)
-        .containsExactly(tuple(ReportStatus.Expired, 2L, DELETED_AT), tuple(ReportStatus.Expired, 3L, DELETED_AT),
+        .containsExactly(tuple(ReportStatus.Expired, 2L, NOW), tuple(ReportStatus.Expired, 3L, NOW),
             tuple(ReportStatus.Rejected, 2L, rejected.updatedAt()),
             tuple(ReportStatus.Unconfirmed, 3L, unconfirmed.updatedAt()));
     for (var before : List.of(pending, confirmed, rejected, unconfirmed)) {
@@ -423,12 +423,12 @@ class AccountDeletionServiceTest {
       boolean failed;
 
       @Override
-      public int anonymiseReporter(String reporterId, Instant at) {
+      public int anonymiseReporter(String reporterId, Instant deletedAt, Instant now) {
         if (!failed) {
           failed = true;
           throw new IllegalStateException("step 5 fails");
         }
-        return super.anonymiseReporter(reporterId, at);
+        return super.anonymiseReporter(reporterId, deletedAt, now);
       }
     };
     anasData(failing);

@@ -462,18 +462,18 @@ class InMemoryPorts implements HelpRequests, FieldTasks, LocalCopies, Outbox, Pr
         .sorted(Comparator.comparing(CommunityReport::submittedAt).thenComparing(r -> r.id().toString())).toList();
   }
 
-  /** As the adapter: a Pending or Confirmed report becomes Expired at {@code at}, one version later (spec US-05 D16). */
+  /** As the adapter: a Pending or Confirmed report becomes Expired {@code now}, one version later (spec US-05 D16). */
   @Override
-  public int anonymiseReporter(String reporterId, Instant at) {
+  public int anonymiseReporter(String reporterId, Instant deletedAt, Instant now) {
     var anonymised = 0;
     for (var i = 0; i < reports.size(); i++) {
       var r = reports.get(i);
       if (reporterId.equals(r.reporterId())) {
         var drawn = r.status() == ReportStatus.Pending || r.status() == ReportStatus.Confirmed;
         reports.set(i, new CommunityReport(r.id(), r.eventId(), null, null, r.type(), null,
-            drawn ? ReportStatus.Expired : r.status(), r.submittedAt(), drawn ? at : r.updatedAt(), r.expiresAt(),
+            drawn ? ReportStatus.Expired : r.status(), r.submittedAt(), drawn ? now : r.updatedAt(), r.expiresAt(),
             drawn ? r.version() + 1 : r.version()));
-        anonymisedAt.put(r.id(), at);
+        anonymisedAt.put(r.id(), deletedAt);
         anonymised++;
       }
     }
