@@ -20,8 +20,10 @@ import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Date;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.DisplayName;
@@ -49,10 +51,12 @@ class KeycloakKeysTest {
       .withUserConfiguration(KeycloakKeys.class);
   private final AtomicInteger requests = new AtomicInteger();
   private final ExecutorService handlers = Executors.newCachedThreadPool();
+  private final CountDownLatch finished = new CountDownLatch(1);
   private HttpServer server;
 
   @AfterEach
   void stop() {
+    finished.countDown();
     if (server != null) {
       server.stop(0);
     }
@@ -64,13 +68,15 @@ class KeycloakKeysTest {
   void slowResponseIsGivenUpAfterThreeSeconds() {
     var uri = serve(exchange -> {
       requests.incrementAndGet();
-      sleep(Duration.ofSeconds(6));
-      sendKeys(exchange);
+      if (waitedFor(Duration.ofSeconds(6))) {
+        sendKeys(exchange);
+      }
     });
+    var token = token();
 
     decoder(uri, decoder -> {
       var start = System.nanoTime();
-      assertThatThrownBy(() -> decoder.decode(token())).isInstanceOf(JwtException.class);
+      assertThatThrownBy(() -> decoder.decode(token)).isInstanceOf(JwtException.class);
       var waited = Duration.ofNanos(System.nanoTime() - start);
 
       assertThat(waited).isBetween(Duration.ofMillis(2_900), Duration.ofMillis(4_500));
@@ -92,9 +98,10 @@ class KeycloakKeysTest {
       exchange.sendResponseHeaders(503, -1);
       exchange.close();
     });
+    var token = token();
 
     decoder(uri, decoder -> {
-      assertThatThrownBy(() -> decoder.decode(token())).isInstanceOf(JwtException.class);
+      assertThatThrownBy(() -> decoder.decode(token)).isInstanceOf(JwtException.class);
       assertThat(requests).hasValue(1);
     });
   }
@@ -105,13 +112,15 @@ class KeycloakKeysTest {
   void droppedConnectionStaysInsideTheResponseTimeout() {
     var uri = serve(exchange -> {
       requests.incrementAndGet();
-      sleep(Duration.ofMillis(2_500));
-      exchange.close();
+      if (waitedFor(Duration.ofMillis(2_500))) {
+        exchange.close();
+      }
     });
+    var token = token();
 
     decoder(uri, decoder -> {
       var start = System.nanoTime();
-      assertThatThrownBy(() -> decoder.decode(token())).isInstanceOf(JwtException.class);
+      assertThatThrownBy(() -> decoder.decode(token)).isInstanceOf(JwtException.class);
       var waited = Duration.ofNanos(System.nanoTime() - start);
 
       assertThat(waited).isLessThan(Duration.ofMillis(3_500));
@@ -180,11 +189,13 @@ class KeycloakKeysTest {
     }
   }
 
-  private static void sleep(Duration duration) {
+  /** Keycloak taking its time: true once the duration has passed, false if the test finished first. */
+  private boolean waitedFor(Duration duration) {
     try {
-      Thread.sleep(duration);
+      return !finished.await(duration.toMillis(), TimeUnit.MILLISECONDS);
     } catch (InterruptedException e) {
       Thread.currentThread().interrupt();
+      return false;
     }
   }
 
