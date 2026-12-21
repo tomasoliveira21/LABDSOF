@@ -59,6 +59,11 @@ class JdbcLocalCopies implements LocalCopies, ProcessedMessages {
         .update() == 1;
   }
 
+  @Override
+  public int deleteMemberships(UUID userId) {
+    return jdbc.sql("DELETE FROM membership_copy WHERE user_id = :userId").param("userId", userId).update();
+  }
+
   private static Membership membership(ResultSet rs, int row) throws SQLException {
     return new Membership(
         rs.getObject("event_id", UUID.class),
