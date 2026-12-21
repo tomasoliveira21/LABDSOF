@@ -8,8 +8,8 @@ All notable changes to the repository documentation. Format based on [Keep a Cha
 
 ### Added
 - Reports: Flyway `V12__account_deletion.sql` with `account_status_copy` (the status copy and the tombstone of a deleted account); the description, point and requester of a help request, and the point and reporter of a report, become nullable with `requester_deleted_at` and `reporter_deleted_at` and a check that a row is whole or anonymised.
-- Reports consumes `UserStatusChanged` and `UserDeleted` (schemas in `backend/auth-users/contracts/events/`, copied to `backend/reports/contracts/events/consumed/`); an invalid message is dead-lettered. A late `MembershipChanged` for a deleted user is dropped.
-- `AccountDeletionService`: in one transaction, the user's open help requests are closed by the system, their accepted field tasks are cancelled and their requests go back to `Seen`, their requests and reports are anonymised, their `Pending` and `Confirmed` reports are stored as `Expired`, their name leaves both history tables, their membership copies are deleted and unpublished outbox rows lose `reporterUserId`. One `INFO` line gives the counts.
+- Reports consumes `UserStatusChanged` and `UserDeleted` (schemas in `backend/auth-users/contracts/events/`, copied to `backend/reports/contracts/events/consumed/`); an invalid message is dead-lettered. A late `MembershipChanged` or `UserStatusChanged` for a deleted user is dropped with one `INFO` line, and an applied `UserStatusChanged` writes one too. `reports.auth-users-events` has one consumer (`concurrency = "1"`), so `UserDeleted` keeps its order against them.
+- `AccountDeletionService`: in one transaction, the user's open help requests are closed by the system, their accepted field tasks are cancelled and their requests go back to `Seen`, their requests and reports are anonymised, their `Pending` and `Confirmed` reports are stored as `Expired`, their name leaves both history tables, their membership copies are deleted and unpublished outbox rows lose `reporterUserId`. One `INFO` line gives the counts of each step.
 - `AccountStatusFilter` on the `api` chain: a deleted account gets `401` and a disabled one `403`, with Auth & Users' problem texts; the status, OpenAPI, Swagger and `/error` paths are not filtered.
 
 ### Changed
@@ -20,6 +20,7 @@ All notable changes to the repository documentation. Format based on [Keep a Cha
 ### Notes
 - Open for Bruno de Abreu Lopes's review: D16 (an anonymised report stored as `Expired`) and the overlap with #278 (D15).
 - The comments in the applied migrations `V5` and `V11` that say removal *is not built* stay: Flyway checksums them.
+- The account-wide statements of the deletion are the one exception to ADR-003's per-event filter, run only by the `UserDeleted` handler. The known limits (a deadlock with a concurrent team deletion, which the retry heals, and no index on the per-account columns) are in the spec's §10.
 
 ## [Unreleased] · 2026-12-21 · Secrets, Keycloak keys and role changes checked (#306, part of #283, António Guerra)
 
