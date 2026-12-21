@@ -2,6 +2,23 @@
 
 All notable changes to the repository documentation. Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [Unreleased] · 2026-12-21 · Delete my account, part B: Events and Transports (US-05, part of #88, António Guerra)
+
+**Why:** a deleted account must leave no copy in Events and Transports, and a disabled or deleted account must be refused there at once (US-05). This is part B of #88, on the integration branch `feature/88-delete-my-account`; Badges and Auth & Users are parts C and D. Spec: [`Docs/specs/US-05-delete-my-account.md`](Docs/specs/US-05-delete-my-account.md) §6.
+
+### Added
+- Events and Transports: Flyway `V5__account_deletion.sql` with `account_status_copy`, the status copy and the tombstone of a deleted account, with Reports' rules (upserted by a newer version, `Deleted` never goes back).
+- Both consume `UserStatusChanged` and `UserDeleted` (consumed schemas in each `contracts/events/consumed/`); an invalid message, or one from another producer, is dead-lettered. `UserDeleted` deletes the user's membership copies in every event and, in Events, the copy of the `FarolAdmin` grant, with one `INFO` line of counts. A late `MembershipChanged`, `GlobalRoleChanged` (Events) or `UserStatusChanged` for a deleted user is dropped with one `INFO` line. `events.auth-users-events` and `transports.auth-users-events` have one consumer each (`concurrency = "1"`).
+- `AccountStatusFilter` on each `api` chain: a deleted account gets `401` and a disabled one `403`, with Auth & Users' problem texts; `GET /api/v1/status` and `GET /openapi.yaml` are not filtered.
+
+### Changed
+- `otherTypesAreAcknowledged` in both `LocalCopiesIT` no longer lists the two types; specs #192, #193 and US-41 say they are handled (rule R8). The descriptions of the producer schemas name the Events and Transports queues.
+- `api-outline.md` §3, §5 and §7.4.
+
+### Notes
+- Transports' migration is `V5` because the open #303 and #304 take `V3` and `V4`; a local Transports database that applied this `V5` is recreated once either of them is merged. The open #303 also changes Transports' `LocalCopyListener` and `LocalCopiesIT`.
+- A transport option keeps the opaque `sub` of a deleted user in `last_updated_by` (D10).
+
 ## [Unreleased] · 2026-12-21 · Delete my account, part A: Reports (US-05, part of #88, António Guerra)
 
 **Why:** a user who deletes the account must leave no personal data in Reports, only the statistics of their requests and reports (US-05). This is part A of #88, for Reports; Events, Transports, Badges and Auth & Users are parts B, C and D, on the integration branch `feature/88-delete-my-account`. Spec: [`Docs/specs/US-05-delete-my-account.md`](Docs/specs/US-05-delete-my-account.md).
