@@ -33,7 +33,7 @@ public interface LocalCopies {
 
   /**
    * Deletes the account's membership copies, in every event (spec US-05 D14 step 7); the number deleted.
-   * Account-wide: the one deliberate exception to ADR-003's per-event filter (decision 3), run only by the
+   * Account-wide: a deliberate exception to ADR-003's per-event filter (decision 3), run only by the
    * {@code UserDeleted} handler (decision 5), never from a member's request.
    */
   int deleteMemberships(String userId);

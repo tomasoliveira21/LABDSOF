@@ -10,8 +10,9 @@ import pt.isep.labdsof.reports.domain.HelpRequestChange;
 import pt.isep.labdsof.reports.domain.HistoryEntry;
 
 /**
- * Port: the help requests of Reports' own database. Every read is filtered by event (ADR-003 decision 3), but for the
- * account-wide statements of a deleted account (spec US-05 D14), which only the {@code UserDeleted} handler runs.
+ * Port: the help requests of Reports' own database. Every read is filtered by event (ADR-003 decision 3), but for
+ * {@link #submittedSince}, which counts one account's own submissions (spec US-23 D2), and the account-wide statements
+ * of a deleted account (spec US-05 D14), which only the {@code UserDeleted} handler runs.
  */
 public interface HelpRequests {
 
@@ -66,7 +67,7 @@ public interface HelpRequests {
   /**
    * The requester's requests that are not Closed, in every event, in order of id, each locked as {@link #findForUpdate}
    * locks one (spec US-05 D14 step 2).
-   * Account-wide: the one deliberate exception to ADR-003's per-event filter (decision 3), run only by the
+   * Account-wide: a deliberate exception to ADR-003's per-event filter (decision 3), run only by the
    * {@code UserDeleted} handler (decision 5), never from a member's request.
    */
   List<HelpRequest> openOfRequesterForUpdate(String requesterId);
@@ -82,7 +83,7 @@ public interface HelpRequests {
    * requester, the description, the point and the retry key go, with the triage's reason, which the AI wrote from the
    * description; the statistics and the times stay, and {@code at} is when the account was deleted. The number of
    * requests anonymised.
-   * Account-wide: the one deliberate exception to ADR-003's per-event filter (decision 3), run only by the
+   * Account-wide: a deliberate exception to ADR-003's per-event filter (decision 3), run only by the
    * {@code UserDeleted} handler (decision 5), never from a member's request.
    */
   int anonymiseRequester(String requesterId, Instant at);
@@ -90,7 +91,7 @@ public interface HelpRequests {
   /**
    * The member's name leaves the history rows they wrote, which keep their user ID (spec US-05 D10, D14 step 6). The
    * number of rows changed.
-   * Account-wide: the one deliberate exception to ADR-003's per-event filter (decision 3), run only by the
+   * Account-wide: a deliberate exception to ADR-003's per-event filter (decision 3), run only by the
    * {@code UserDeleted} handler (decision 5), never from a member's request.
    */
   int forgetActorName(String userId);
