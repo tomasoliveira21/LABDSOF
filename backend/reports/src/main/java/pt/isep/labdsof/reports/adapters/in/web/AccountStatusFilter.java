@@ -1,0 +1,72 @@
+package pt.isep.labdsof.reports.adapters.in.web;
+
+import jakarta.servlet.FilterChain;
+import jakarta.servlet.ServletException;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
+import java.io.IOException;
+import java.net.URI;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.http.ProblemDetail;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
+import org.springframework.web.filter.OncePerRequestFilter;
+import pt.isep.labdsof.reports.application.AccountStatuses;
+import pt.isep.labdsof.reports.domain.AccountStatus;
+import tools.jackson.databind.json.JsonMapper;
+
+/**
+ * Spec D5: a Deleted account is answered 401 and a Disabled one 403, on every request that carries a valid token, one
+ * lookup of the status copy by the token's subject. A user with no row passes. Added to the API chain only, after the
+ * bearer authentication; not a bean of its own, so the servlet container does not also register it for every path.
+ */
+final class AccountStatusFilter extends OncePerRequestFilter {
+
+  private static final Logger log = LoggerFactory.getLogger(AccountStatusFilter.class);
+
+  private final AccountStatuses statuses;
+  private final JsonMapper json;
+
+  AccountStatusFilter(AccountStatuses statuses, JsonMapper json) {
+    this.statuses = statuses;
+    this.json = json;
+  }
+
+  @Override
+  protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain chain)
+      throws ServletException, IOException {
+    Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
+    if (authentication instanceof JwtAuthenticationToken token) {
+      String userId = token.getToken().getSubject();
+      AccountStatus status = userId == null ? null : statuses.find(userId).orElse(null);
+      if (status == AccountStatus.Deleted) {
+        refuse(request, response, userId, status, HttpStatus.UNAUTHORIZED,
+            "The token does not identify an available account.");
+        return;
+      }
+      if (status == AccountStatus.Disabled) {
+        refuse(request, response, userId, status, HttpStatus.FORBIDDEN, "The account is disabled.");
+        return;
+      }
+    }
+    chain.doFilter(request, response);
+  }
+
+  private void refuse(HttpServletRequest request, HttpServletResponse response, String userId, AccountStatus status,
+      HttpStatus code, String detail) throws IOException {
+    log.info("Request refused with {}: user {} is {}", code.value(), userId, status);
+    ProblemDetail problem = ProblemDetail.forStatusAndDetail(code, detail);
+    problem.setInstance(URI.create(request.getRequestURI()));
+    response.setStatus(code.value());
+    if (code == HttpStatus.UNAUTHORIZED) {
+      response.setHeader(HttpHeaders.WWW_AUTHENTICATE, "Bearer error=\"invalid_token\"");
+    }
+    response.setContentType(MediaType.APPLICATION_PROBLEM_JSON_VALUE);
+    response.getOutputStream().write(json.writeValueAsBytes(problem));
+  }
+}

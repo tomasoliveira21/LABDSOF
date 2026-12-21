@@ -10,7 +10,10 @@ import org.springframework.http.HttpMethod;
 import org.springframework.security.config.Customizer;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.http.SessionCreationPolicy;
+import org.springframework.security.oauth2.server.resource.web.authentication.BearerTokenAuthenticationFilter;
 import org.springframework.security.web.SecurityFilterChain;
+import pt.isep.labdsof.reports.application.AccountStatuses;
+import tools.jackson.databind.json.JsonMapper;
 
 /**
  * Resource server (ADR-006 decision 3, spec D10): signature, issuer, audience and expiry are checked by
@@ -38,8 +41,9 @@ class SecurityConfiguration {
 
   @Bean
   @Order(2)
-  SecurityFilterChain api(HttpSecurity http) {
+  SecurityFilterChain api(HttpSecurity http, AccountStatuses statuses, JsonMapper json) {
     return http
+        .addFilterAfter(new AccountStatusFilter(statuses, json), BearerTokenAuthenticationFilter.class)
         .authorizeHttpRequests(auth -> auth
             .requestMatchers(HttpMethod.GET, "/api/v1/status", "/openapi.yaml", "/swagger-ui.html",
                 "/swagger-ui/**", "/v3/api-docs/swagger-config").permitAll()
