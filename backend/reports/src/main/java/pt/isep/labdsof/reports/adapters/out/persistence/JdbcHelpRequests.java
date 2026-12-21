@@ -312,7 +312,7 @@ class JdbcHelpRequests implements HelpRequests {
         rs.getString("requester_id"),
         rs.getObject("client_request_id", UUID.class),
         rs.getString("description"),
-        new Location(rs.getInt("map_version"), rs.getDouble("x"), rs.getDouble("y")),
+        location(rs),
         value(Category.class, rs.getString(CATEGORY)),
         value(Priority.class, rs.getString(PRIORITY)),
         HelpRequestStatus.valueOf(rs.getString(STATUS)),
@@ -330,5 +330,11 @@ class JdbcHelpRequests implements HelpRequests {
 
   private static <E extends Enum<E>> E value(Class<E> type, String name) {
     return name == null ? null : Enum.valueOf(type, name);
+  }
+
+  /** Null when the account was deleted: the point went with it (spec US-05 D12). */
+  private static Location location(ResultSet rs) throws SQLException {
+    var mapVersion = rs.getObject("map_version", Integer.class);
+    return mapVersion == null ? null : new Location(mapVersion, rs.getDouble("x"), rs.getDouble("y"));
   }
 }

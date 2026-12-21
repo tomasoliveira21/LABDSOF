@@ -161,11 +161,17 @@ class JdbcCommunityReports implements CommunityReports {
         rs.getString("reporter_id"),
         rs.getObject("client_request_id", UUID.class),
         ReportType.valueOf(rs.getString("type")),
-        new Location(rs.getInt("map_version"), rs.getDouble("x"), rs.getDouble("y")),
+        location(rs),
         ReportStatus.valueOf(rs.getString(STATUS)),
         rs.getTimestamp("submitted_at").toInstant(),
         rs.getTimestamp("updated_at").toInstant(),
         expiresAt == null ? null : expiresAt.toInstant(),
         rs.getLong(VERSION));
+  }
+
+  /** Null when the account was deleted: the point went with it (spec US-05 D12). */
+  private static Location location(ResultSet rs) throws SQLException {
+    var mapVersion = rs.getObject("map_version", Integer.class);
+    return mapVersion == null ? null : new Location(mapVersion, rs.getDouble("x"), rs.getDouble("y"));
   }
 }
