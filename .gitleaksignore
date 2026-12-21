@@ -1,0 +1,7 @@
+# False positives of gitleaks' generic-api-key rule in the history (NFR-18, spec Docs/specs/283-remaining-nfr-checks.md D1).
+# Each line is a finding's fingerprint (commit:file:rule:line). None is a secret: two are the release plan's words
+# naming Keycloak and the outbox (row R0), one is the actuator address of Auth & Users in an evidence note.
+# Quoting them here would be found again by the same rule.
+b298b1e7631312afb1cf3f4fcb0712b738a63823:Docs/Product/features.md:generic-api-key:710
+8b60a37847ce6b6ade7b5b0fd591aa9e4b9767dd:Docs/Product/features.md:generic-api-key:714
+8dd1bc2ce007050c5557dcc178a055398104d6b4:Docs/Technical/evidence/148/README.md:generic-api-key:44
