@@ -76,15 +76,16 @@ class EventReader {
    */
   Reader withAny(UUID userId, UUID eventId, Permission... permissions) {
     var reader = of(userId, eventId);
-    if (!reader.membership().isEventAdmin()
-        && Arrays.stream(permissions).noneMatch(permission -> granted(reader.membership(), permission))) {
+    if (Arrays.stream(permissions).noneMatch(permission -> hasPermission(reader.membership(), permission))) {
       throw new ForbiddenException();
     }
     return reader;
   }
 
   /** Read from this service's own copies — the member's teams and the teams' rows — never from the token. */
-  private boolean granted(Membership membership, Permission permission) {
+  boolean hasPermission(Membership membership, Permission permission) {
+    if (membership.isEventAdmin()) return true;
+    if (membership.teamIds().isEmpty()) return false;
     return teams.liveOfEvent(membership.eventId()).stream()
         .filter(team -> membership.teamIds().contains(team.teamId()))
         .anyMatch(team -> team.grants(permission));

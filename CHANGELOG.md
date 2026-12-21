@@ -2,6 +2,12 @@
 
 All notable changes to the repository documentation. Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [Unreleased] · 2026-12-21 · Live event announcements (US-44, #103)
+
+### Added
+- EventAdmins and team members with `Announcements.Publish` can publish a timed notice in **Avisos**. Members see it on the open event page and can read all active notices with their publication times.
+- Events serves the authenticated feed and publication endpoints. Flyway V3 adds announcement storage and V4 assigns a publication order independent of the database clock. [Spec and checks](Docs/specs/US-44-publish-an-announcement.md).
+
 ## [Unreleased] · 2026-12-21 · Secrets, Keycloak keys and role changes checked (#306, part of #283, António Guerra)
 
 **Why:** three NFR checks had no test: the secret scan (NFR-18), the Keycloak key-fetch timeouts (NFR-11) and a role or permission change applying in ≤ 5 s (NFR-15). They are the identity and security part of #283, tracked in its sub-issue #306. Spec: [`Docs/specs/283-remaining-nfr-checks.md`](Docs/specs/283-remaining-nfr-checks.md).
