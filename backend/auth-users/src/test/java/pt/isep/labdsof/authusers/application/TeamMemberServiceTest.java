@@ -175,6 +175,7 @@ class TeamMemberServiceTest {
   @DisplayName("US-18 AC-2 a user who is not a member of the event cannot be put in a team")
   void aUserWhoIsNotAMemberCannotBePutInATeam() {
     admin(sofia);
+    account(rita, AccountStatus.Active);
     ports.liveTeam(event, nursing);
 
     assertThatThrownBy(() -> service.add(sofia, event, rita, nursing))

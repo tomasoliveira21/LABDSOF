@@ -8,7 +8,6 @@ import java.util.Set;
 import java.util.UUID;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import pt.isep.labdsof.authusers.domain.AccountStatus;
 import pt.isep.labdsof.authusers.domain.BootstrapAdmin;
 import pt.isep.labdsof.authusers.domain.GlobalRole;
 import pt.isep.labdsof.authusers.domain.TermsAcceptance;
@@ -82,7 +81,7 @@ public class MeService {
   }
 
   private MyAccount existing(UserAccount account, String email, boolean verified, Identity identity) {
-    requireActive(account);
+    ActiveAccount.require(account);
     var current = followName(recordTerms(refreshEmail(account, email, verified), identity.terms()), identity);
     var roles = grants.rolesOf(account.userId());
     if (roles.contains(GlobalRole.FarolAdmin) || !bootstrap.grants(email, verified)) {
@@ -96,22 +95,13 @@ public class MeService {
     return new MyAccount(current, granted);
   }
 
-  private static void requireActive(UserAccount account) {
-    if (account.status() == AccountStatus.Disabled) {
-      throw new AccountDisabledException();
-    }
-    if (account.status() == AccountStatus.DeletionPending) {
-      throw new AccountUnavailableException();
-    }
-  }
-
   /**
    * The account as another call left it, after a write of this one stored nothing. Its deletion may have begun, or
    * even ended, since the first read (US-05 D24): the call is then refused like any other.
    */
   private UserAccount readAgain(UUID userId) {
     var current = accounts.findById(userId).orElseThrow(AccountUnavailableException::new);
-    requireActive(current);
+    ActiveAccount.require(current);
     return current;
   }
 

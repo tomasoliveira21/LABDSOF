@@ -11,6 +11,11 @@ spring:
     # Problem Details for every MVC error (API outline 1.7); ProblemDetailsAdvice backs it
     problemdetails:
       enabled: true
+  task:
+    scheduling:
+      pool:
+        # One thread for each job of AuthUsersConfiguration: the default is one for both
+        size: 2
   datasource:
     url: ${SPRING_DATASOURCE_URL:}
     username: ${SPRING_DATASOURCE_USERNAME:}
@@ -61,6 +66,15 @@ farol:
     poll-interval: 500ms
     batch-size: 50
     confirm-timeout: 5s
+  # Spec US-05 D25: Keycloak's internal address and the secret of the client farol-auth-users, for the Admin API
+  keycloak:
+    uri: ${FAROL_KEYCLOAK_URI}
+    client-secret: ${FAROL_AUTH_USERS_CLIENT_SECRET}
+  account-deletion:
+    # Spec US-05 D27: a pending deletion is tried again after 2 s, then 4 s, up to 60 s, at the next poll
+    retry-enabled: true
+    poll-interval: 10s
+    batch-size: 10
   # Spec D6 (#179): empty grants nobody
   bootstrap-farol-admin-email: ${FAROL_BOOTSTRAP_FAROL_ADMIN_EMAIL:}
 

@@ -8,7 +8,6 @@ import java.util.UUID;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import pt.isep.labdsof.authusers.application.MemberAudit.Refusal;
-import pt.isep.labdsof.authusers.domain.AccountStatus;
 import pt.isep.labdsof.authusers.domain.EventMembership;
 import pt.isep.labdsof.authusers.domain.EventRole;
 
@@ -85,13 +84,7 @@ public class JoinEventService {
     if (tombstones.exists(userId)) {
       throw new AccountUnavailableException();
     }
-    var account = accounts.lockShared(userId).orElseThrow(AccountUnavailableException::new);
-    if (account.status() == AccountStatus.Disabled) {
-      throw new AccountDisabledException();
-    }
-    if (account.status() == AccountStatus.DeletionPending) {
-      throw new AccountUnavailableException();
-    }
+    ActiveAccount.require(accounts.lockShared(userId).orElseThrow(AccountUnavailableException::new));
   }
 
   /** To the microsecond, as the database stores it and the events carry it. */
