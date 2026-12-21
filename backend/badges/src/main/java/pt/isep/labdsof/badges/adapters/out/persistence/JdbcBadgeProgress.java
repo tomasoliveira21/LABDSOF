@@ -4,12 +4,14 @@ import java.util.List;
 import java.util.UUID;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
+import pt.isep.labdsof.badges.application.ReportHistory;
 import pt.isep.labdsof.badges.domain.BadgeProgress;
 import pt.isep.labdsof.badges.domain.BadgeProgress.Tier;
 import pt.isep.labdsof.badges.domain.BadgeProgress.Track;
+import pt.isep.labdsof.badges.domain.ReportCredit;
 
 @Repository
-public class JdbcBadgeProgress {
+public class JdbcBadgeProgress implements ReportHistory.Store {
 
   private final JdbcClient jdbc;
 
@@ -29,5 +31,50 @@ public class JdbcBadgeProgress {
             Track.valueOf(row.getString("track")), row.getObject("event_id", UUID.class),
             row.getInt("qualifying_count"), Tier.valueOf(row.getString("tier"))))
         .list();
+  }
+
+  @Override
+  public boolean recordMessage(UUID messageId) {
+    return jdbc.sql("INSERT INTO processed_message (message_id) VALUES (?) ON CONFLICT DO NOTHING")
+        .param(messageId).update() == 1;
+  }
+
+  @Override
+  public void lockAccount(UUID userId) {
+    jdbc.sql("SELECT pg_advisory_xact_lock(hashtextextended(?, 0))")
+        .param(userId.toString()).query().singleRow();
+  }
+
+  @Override
+  public boolean applyIfNewer(ReportCredit credit) {
+    return jdbc.sql("""
+        INSERT INTO report_credit (report_id, user_id, event_id, version, confirmed)
+        VALUES (?, ?, ?, ?, ?)
+        ON CONFLICT (report_id) DO UPDATE SET version = excluded.version, confirmed = excluded.confirmed
+        WHERE report_credit.version < excluded.version
+          AND report_credit.user_id = excluded.user_id AND report_credit.event_id = excluded.event_id
+        """).params(credit.reportId(), credit.userId(), credit.eventId(), credit.version(), credit.confirmed())
+        .update() == 1;
+  }
+
+  @Override
+  public int confirmedCount(UUID userId) {
+    return jdbc.sql("SELECT count(*) FROM report_credit WHERE user_id = ? AND confirmed")
+        .param(userId).query(Integer.class).single();
+  }
+
+  @Override
+  public void saveHistory(UUID userId, int count, Tier tier) {
+    jdbc.sql("""
+        INSERT INTO badge_progress (user_id, track, qualifying_count, tier)
+        VALUES (?, 'ReportHistory', ?, ?)
+        ON CONFLICT ON CONSTRAINT badge_progress_key DO UPDATE
+        SET qualifying_count = excluded.qualifying_count, tier = excluded.tier
+        """).params(userId, count, tier.name()).update();
+  }
+
+  @Override
+  public void removeHistory(UUID userId) {
+    jdbc.sql("DELETE FROM badge_progress WHERE user_id = ? AND track = 'ReportHistory'").param(userId).update();
   }
 }
