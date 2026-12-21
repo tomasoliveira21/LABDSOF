@@ -294,7 +294,7 @@ Owns the event's transport options (shuttles and external bus routes), their dep
 | `POST` | `/events/{eventId}/transport-options/{optionId}/delay` | Mark a shuttle delayed (`{ delayMinutes, note }`); `0` clears it; stored with the time of the change | `Transport.Edit` | US-38 |
 | `POST` | `/events/{eventId}/transport-options/{optionId}/cancel` | Mark a shuttle cancelled | `Transport.Edit` | US-38 |
 | `GET` | `/events/{eventId}/bus-observations` | Latest bus positions on the event's external routes, with `dataAsOf` (time of the data) and `stale: true` when the source is down or the data is older than the freshness limit | Member | US-40, US-41, US-42 |
-| `GET` | `/events/{eventId}/transport-source-status` | Whether the Porto Digital source is available, and the time of the last valid import, for the backoffice warning | EventAdmin, `Transport.Edit` | US-40, US-43 |
+| `GET` | `/events/{eventId}/transport-source-status` | Whether the Porto Digital source is available, the time of the last valid import and how many bus routes the event has, for the backoffice warning | EventAdmin, `Transport.Edit` | US-40, US-43 |
 
 - The import from Porto Digital (US-40) is a scheduled job inside Transports, with a timeout and validation; it is never called inside a user's request, and there is no endpoint for it. An invalid import is rejected as a whole and the previous data stays.
 - Shuttles are internal data: they are shown even when the source is down (scenario D2).
