@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "user-status.changed.schema.json",
   "title": "UserStatusChanged",
-  "description": "Published by Auth & Users to farol.auth-users with routing key user-status.changed, through the outbox (ADR-004), when an account is disabled or enabled again (spec US-05 D7). Consumed from reports.auth-users-events, events.auth-users-events and transports.auth-users-events: each of those services keeps a copy of each account's status and refuses a Disabled account on every request. Full state with a version (API outline 7.3): a consumer ignores a version that is not newer than the one it has. The status is never Deleted here: a deleted account is announced by UserDeleted. eventId is null. AMQP properties as GlobalRoleChanged, with type = UserStatusChanged.",
+  "description": "Published by Auth & Users to farol.auth-users with routing key user-status.changed, through the outbox (ADR-004), when an account is disabled or enabled again (spec US-05 D7). Consumed from reports.auth-users-events, events.auth-users-events, transports.auth-users-events and badges.auth-users-events: each of those services keeps a copy of each account's status and refuses a Disabled account on every request. Full state with a version (API outline 7.3): a consumer ignores a version that is not newer than the one it has. The status is never Deleted here: a deleted account is announced by UserDeleted. eventId is null. AMQP properties as GlobalRoleChanged, with type = UserStatusChanged.",
   "allOf": [{ "$ref": "envelope.schema.json" }],
   "properties": {
     "type": { "const": "UserStatusChanged" },

@@ -2,6 +2,23 @@
 
 All notable changes to the repository documentation. Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [Unreleased] · 2026-12-21 · Delete my account, part C: Badges (US-05, part of #88, António Guerra)
+
+**Why:** a deleted account must leave no badge or report credit in Badges, and a report decision that was still waiting must not bring one back (US-05). This is part C of #88, on the integration branch `feature/88-delete-my-account`; Auth & Users and the web app are part D. Spec: [`Docs/specs/US-05-delete-my-account.md`](Docs/specs/US-05-delete-my-account.md) §7.
+
+### Added
+- Badges: Flyway `V5__account_deletion.sql` with `account_status_copy`, the status copy and the tombstone of a deleted account, with the rules of Reports, Events and Transports.
+- `AccountListener` consumes `UserStatusChanged` and `UserDeleted` from `badges.auth-users-events` (schemas in `backend/badges/contracts/events/`, checked by `ConsumedContractIT`). `UserDeleted` deletes the account's badges and report credits, whether earning is enabled or not, under the account lock of the report decisions, with one `INFO` line of counts. An invalid message is dead-lettered as `Invalid account event`.
+- `AccountStatusFilter` on the `api` chain: a deleted account gets `401` and a disabled one `403`, with Auth & Users' problem texts; the status, the contract and the health probes are not filtered. The Badges contract lists the `403`.
+
+### Changed
+- `ReportHistory` drops a `ReportConfirmed` or `ReportUnconfirmed` whose reporter deleted the account.
+- `api-outline.md` §6 and §7.4, spec US-54 (rule R8) and the descriptions of the producer schemas.
+
+### Notes
+- The migration is `V5` because the open #309 (US-56) takes `V4`; a local Badges database that applied this `V5` is recreated once #309 is merged.
+- #309 adds `badge_preferences`, which a deletion must also take. Whichever of the two lands second adds it (spec §10, part C, note 2).
+
 ## [Unreleased] · 2026-12-21 · Delete my account, part B: Events and Transports (US-05, part of #88, António Guerra)
 
 **Why:** a deleted account must leave no copy in Events and Transports, and a disabled or deleted account must be refused there at once (US-05). This is part B of #88, on the integration branch `feature/88-delete-my-account`; Badges and Auth & Users are parts C and D. Spec: [`Docs/specs/US-05-delete-my-account.md`](Docs/specs/US-05-delete-my-account.md) §6.
