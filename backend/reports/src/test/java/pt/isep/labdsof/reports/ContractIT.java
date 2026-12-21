@@ -134,6 +134,10 @@ class ContractIT extends IntegrationTest {
     var control = (Map<String, Map<String, Object>>) schemas.get("HelpRequestForControlRoom").get("properties");
     assertThat(control.get("description")).containsEntry("nullable", true);
 
+    var task = child(child(child(schemas.get("FieldTask"), "properties"), "target"), "properties");
+    assertThat(child(task, "location")).containsEntry("nullable", true);
+    assertThat(child(task, "description")).containsEntry("nullable", true);
+
     var response = (Map<String, Object>) ((Map<String, Object>) ((Map<String, Object>) paths()
         .get("/api/v1/events/{eventId}/help-requests/{requestId}/history").get("get")).get("responses")).get("200");
     var history = child(child(child(child(response, "content"), "application/json"), "schema"), "properties");

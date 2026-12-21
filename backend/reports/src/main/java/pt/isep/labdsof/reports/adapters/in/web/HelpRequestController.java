@@ -244,7 +244,7 @@ class HelpRequestController {
     // Assist is the only purpose until community reports bring Verify and Fix (US-52)
     return new FieldTaskView(task.id(), "Assist", task.status(), task.teamId(),
         new TargetView("HelpRequest", r.id(), r.effectiveCategory(),
-            new LocationBody(r.location().mapVersion(), r.location().x(), r.location().y()), r.description()),
+            LocationBody.of(r.location()), r.description()),
         task.acceptedBy(), task.dispatchedAt(), task.updatedAt());
   }
 

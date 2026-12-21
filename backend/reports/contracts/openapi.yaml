@@ -1068,10 +1068,15 @@ components:
               nullable: true
               description: A member's category, else the AI's suggestion; null when neither (spec US-31 D3).
             location:
-              $ref: '#/components/schemas/Location'
+              allOf: [{$ref: '#/components/schemas/Location'}]
+              nullable: true
+              description: Null once the requester deleted the account (US-05).
             description:
               type: string
-              description: The participant's description, so the responder knows what is wrong (spec US-31 D3).
+              nullable: true
+              description: >-
+                The participant's description, so the responder knows what is wrong (spec US-31 D3). Null once the
+                requester deleted the account (US-05).
         acceptedBy:
           type: string
           nullable: true
