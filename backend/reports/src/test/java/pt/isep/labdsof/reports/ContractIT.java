@@ -232,4 +232,33 @@ class ContractIT extends IntegrationTest {
       assertThat(schema.validate(invalid, InputFormat.JSON)).as(invalid).isNotEmpty();
     }
   }
+
+  @Test
+  @DisplayName("US-05 D9 the consumed UserStatusChanged and UserDeleted match their JSON Schemas")
+  void consumedUserEvents() {
+    var envelope = """
+        {"messageId":"%s","type":"%s","schemaVersion":1,"occurredAt":"2027-05-08T23:14:05Z",
+         "producer":"auth-users","eventId":null,"actorUserId":"","payload":%s}""";
+    var user = UUID.randomUUID();
+    var status = envelope.formatted(UUID.randomUUID(), "UserStatusChanged",
+        "{\"userId\":\"%s\",\"status\":\"Disabled\",\"version\":2}".formatted(user));
+    var deleted = envelope.formatted(UUID.randomUUID(), "UserDeleted",
+        "{\"userId\":\"%s\",\"deletedAt\":\"2027-05-08T23:14:05Z\",\"version\":3}".formatted(user));
+    var statusSchema = schema("consumed/user-status.changed.schema.json");
+    var deletedSchema = schema("consumed/user.deleted.schema.json");
+    assertThat(statusSchema.validate(status, InputFormat.JSON)).isEmpty();
+    assertThat(deletedSchema.validate(deleted, InputFormat.JSON)).isEmpty();
+
+    for (var invalid : List.of(status.replace(user.toString(), "not-a-uuid"), status.replace("Disabled", "Deleted"),
+        status.replace("\"version\":2", "\"version\":0"), status.replace("auth-users", "events"),
+        status.replace(",\"version\":2", ""))) {
+      assertThat(statusSchema.validate(invalid, InputFormat.JSON)).as(invalid).isNotEmpty();
+    }
+    for (var invalid : List.of(deleted.replace(user.toString(), "not-a-uuid"),
+        deleted.replace("2027-05-08T23:14:05Z\",\"version", "yesterday\",\"version"),
+        deleted.replace("\"version\":3", "\"version\":0"), deleted.replace("auth-users", "events"),
+        deleted.replace(",\"deletedAt\":\"2027-05-08T23:14:05Z\"", ""))) {
+      assertThat(deletedSchema.validate(invalid, InputFormat.JSON)).as(invalid).isNotEmpty();
+    }
+  }
 }

@@ -320,4 +320,73 @@ class LocalCopiesIT extends IntegrationTest {
       logger.detachAppender(appender);
     }
   }
+
+  static String authUsersEnvelope(UUID messageId, String type, String payload) {
+    return """
+        {"messageId":"%s","type":"%s","schemaVersion":1,"occurredAt":"2027-05-08T23:14:05Z",
+         "producer":"auth-users","eventId":null,"actorUserId":"","payload":%s}
+        """.formatted(messageId, type, payload);
+  }
+
+  Optional<String> accountStatus(String userId) {
+    return jdbc.sql("SELECT status FROM account_status_copy WHERE user_id = :id").param("id", userId)
+        .query(String.class).optional();
+  }
+
+  @Test
+  @DisplayName("US-05 AC-7 a UserStatusChanged reaches the copy")
+  void userStatusChanged() {
+    var account = UUID.randomUUID().toString();
+    var disabled = UUID.randomUUID();
+    publish("farol.auth-users", "user-status.changed", disabled, authUsersEnvelope(disabled, "UserStatusChanged",
+        "{\"userId\":\"%s\",\"status\":\"Disabled\",\"version\":2}".formatted(account)));
+    await().atMost(WAIT).until(() -> accountStatus(account).isPresent());
+    assertThat(accountStatus(account)).contains("Disabled");
+
+    var older = UUID.randomUUID();
+    publish("farol.auth-users", "user-status.changed", older, authUsersEnvelope(older, "UserStatusChanged",
+        "{\"userId\":\"%s\",\"status\":\"Active\",\"version\":1}".formatted(account)));
+    await().atMost(WAIT).until(() -> processed(older) == 1);
+    assertThat(accountStatus(account)).contains("Disabled");
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = {
+      "{\"userId\":\"not-a-uuid\",\"status\":\"Disabled\",\"version\":2}",
+      "{\"userId\":\"%1$s\",\"status\":\"Deleted\",\"version\":2}",
+      "{\"userId\":\"%1$s\",\"status\":null,\"version\":2}",
+      "{\"userId\":\"%1$s\",\"status\":\"Disabled\",\"version\":0}",
+      "{\"userId\":\"%1$s\",\"status\":\"Disabled\"}",
+      "{\"status\":\"Disabled\",\"version\":2}",
+      "{\"userId\":\"%2$s\",\"status\":\"Disabled\",\"version\":2}"
+  })
+  @DisplayName("US-05 D7 an invalid UserStatusChanged is dead-lettered")
+  void invalidUserStatusChanged(String payload) {
+    var account = UUID.randomUUID().toString();
+    var messageId = UUID.randomUUID();
+    // %2$s is a UUID in upper case: valid, but not canonical
+    var body = authUsersEnvelope(messageId, "UserStatusChanged", payload.formatted(account, account.toUpperCase()));
+    publish("farol.auth-users", "user-status.changed", messageId, body);
+
+    var deadLetter = await().atMost(WAIT).until(() -> receive("reports.auth-users-events.dlq", messageId),
+        Optional::isPresent).orElseThrow();
+    assertThat(new String(deadLetter.getBody(), UTF_8)).isEqualTo(body);
+    assertThat(processed(messageId)).isZero();
+    assertThat(accountStatus(account)).isEmpty();
+  }
+
+  @Test
+  @DisplayName("US-05 D7 a UserStatusChanged from another producer is dead-lettered")
+  void userStatusChangedOfAnotherProducer() {
+    var account = UUID.randomUUID().toString();
+    var messageId = UUID.randomUUID();
+    var body = authUsersEnvelope(messageId, "UserStatusChanged",
+        "{\"userId\":\"%s\",\"status\":\"Disabled\",\"version\":2}".formatted(account))
+        .replace("\"auth-users\"", "\"events\"");
+    publish("farol.auth-users", "user-status.changed", messageId, body);
+
+    assertThat(await().atMost(WAIT).until(() -> receive("reports.auth-users-events.dlq", messageId),
+        Optional::isPresent)).isPresent();
+    assertThat(accountStatus(account)).isEmpty();
+  }
 }

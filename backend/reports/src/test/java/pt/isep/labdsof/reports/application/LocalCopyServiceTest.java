@@ -13,6 +13,9 @@ import java.util.UUID;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import pt.isep.labdsof.reports.application.LocalCopyService.Outcome;
+import pt.isep.labdsof.reports.domain.AccountDeletion;
+import pt.isep.labdsof.reports.domain.AccountStatus;
+import pt.isep.labdsof.reports.domain.AccountStatusChange;
 import pt.isep.labdsof.reports.domain.EventState;
 import pt.isep.labdsof.reports.domain.Membership;
 import pt.isep.labdsof.reports.domain.Membership.Role;
@@ -30,7 +33,7 @@ class LocalCopyServiceTest {
   static final Instant NOW = Instant.parse("2027-05-08T23:14:05Z");
 
   final InMemoryPorts ports = new InMemoryPorts();
-  final LocalCopyService service = new LocalCopyService(ports, ports, ports, ports, Clock.fixed(NOW, ZoneOffset.UTC));
+  final LocalCopyService service = new LocalCopyService(ports, ports, ports, ports, ports, Clock.fixed(NOW, ZoneOffset.UTC));
 
   static Membership membership(Role role, long version) {
     return new Membership(EVENT, "ana", role, Status.Active, Set.of(), version);
@@ -96,7 +99,7 @@ class LocalCopyServiceTest {
       }
     };
     var racing = new LocalCopyService(listsEveryRequest, listsEveryRequest, listsEveryRequest, listsEveryRequest,
-        Clock.fixed(NOW, ZoneOffset.UTC));
+        listsEveryRequest, Clock.fixed(NOW, ZoneOffset.UTC));
     var other = UUID.randomUUID();
     var r = HelpRequest.submit(UUID.randomUUID(), EVENT, "ana", UUID.randomUUID(), "help", new Location(1, 0.5, 0.5),
         NOW.minusSeconds(60));
@@ -218,5 +221,65 @@ class LocalCopyServiceTest {
     assertThat(ports.event(UUID.randomUUID())).isEmpty();
     assertThatThrownBy(() -> new EventState(EVENT, EventState.Status.Draft, 0))
         .isInstanceOf(IllegalArgumentException.class);
+  }
+
+  @Test
+  @DisplayName("US-05 D3 a UserStatusChanged is applied by version")
+  void accountStatusByVersion() {
+    var message = UUID.randomUUID();
+    assertThat(service.apply(message, new AccountStatusChange("ana", AccountStatus.Disabled, 2)))
+        .isEqualTo(Outcome.APPLIED);
+    assertThat(service.apply(UUID.randomUUID(), new AccountStatusChange("ana", AccountStatus.Active, 1)))
+        .isEqualTo(Outcome.STALE);
+    assertThat(service.apply(UUID.randomUUID(), new AccountStatusChange("ana", AccountStatus.Active, 2)))
+        .isEqualTo(Outcome.STALE);
+    assertThat(service.apply(message, new AccountStatusChange("ana", AccountStatus.Active, 3)))
+        .isEqualTo(Outcome.DUPLICATE);
+    assertThat(ports.find("ana")).contains(AccountStatus.Disabled);
+    assertThat(ports.find("rui")).isEmpty();
+  }
+
+  @Test
+  @DisplayName("US-05 D3 Deleted never goes back")
+  void deletedNeverGoesBack() {
+    ports.markDeleted("ana", 4, NOW);
+
+    assertThat(service.apply(UUID.randomUUID(), new AccountStatusChange("ana", AccountStatus.Active, 9)))
+        .isEqualTo(Outcome.DELETED_ACCOUNT);
+    assertThat(ports.find("ana")).contains(AccountStatus.Deleted);
+  }
+
+  @Test
+  @DisplayName("US-05 AC-5 a MembershipChanged for a deleted user is dropped")
+  void membershipOfDeletedUser() {
+    ports.markDeleted("ana", 4, NOW);
+    var message = UUID.randomUUID();
+
+    assertThat(service.apply(message, membership(Role.RegularUser, 1))).isEqualTo(Outcome.DELETED_ACCOUNT);
+
+    assertThat(ports.membership(EVENT, "ana")).isEmpty();
+    assertThat(ports.processed).contains(message);
+    // Another user's membership is not affected
+    assertThat(service.apply(UUID.randomUUID(),
+        new Membership(EVENT, "rui", Role.RegularUser, Status.Active, Set.of(), 1))).isEqualTo(Outcome.APPLIED);
+  }
+
+  @Test
+  @DisplayName("US-05 D7 an account status change needs a user, a status of Active or Disabled and a version")
+  void accountStatusChangeIsChecked() {
+    assertThatThrownBy(() -> new AccountStatusChange(null, AccountStatus.Active, 1))
+        .isInstanceOf(IllegalArgumentException.class);
+    assertThatThrownBy(() -> new AccountStatusChange(" ", AccountStatus.Active, 1))
+        .isInstanceOf(IllegalArgumentException.class);
+    assertThatThrownBy(() -> new AccountStatusChange("ana", AccountStatus.Deleted, 1))
+        .isInstanceOf(IllegalArgumentException.class);
+    assertThatThrownBy(() -> new AccountStatusChange("ana", null, 1)).isInstanceOf(IllegalArgumentException.class);
+    assertThatThrownBy(() -> new AccountStatusChange("ana", AccountStatus.Active, 0))
+        .isInstanceOf(IllegalArgumentException.class);
+    assertThatThrownBy(() -> new AccountDeletion(null, NOW, 1)).isInstanceOf(IllegalArgumentException.class);
+    assertThatThrownBy(() -> new AccountDeletion(" ", NOW, 1)).isInstanceOf(IllegalArgumentException.class);
+    assertThatThrownBy(() -> new AccountDeletion("ana", null, 1)).isInstanceOf(IllegalArgumentException.class);
+    assertThatThrownBy(() -> new AccountDeletion("ana", NOW, 0)).isInstanceOf(IllegalArgumentException.class);
+    assertThat(new AccountDeletion("ana", NOW, 1).userId()).isEqualTo("ana");
   }
 }

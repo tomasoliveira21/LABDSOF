@@ -5,6 +5,8 @@ import java.util.List;
 import java.util.UUID;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import pt.isep.labdsof.reports.domain.AccountStatus;
+import pt.isep.labdsof.reports.domain.AccountStatusChange;
 import pt.isep.labdsof.reports.domain.EventState;
 import pt.isep.labdsof.reports.domain.Membership;
 import pt.isep.labdsof.reports.domain.Permission;
@@ -18,20 +20,22 @@ import pt.isep.labdsof.reports.domain.Team;
 @Service
 public class LocalCopyService {
 
-  public enum Outcome { APPLIED, STALE, DUPLICATE }
+  public enum Outcome { APPLIED, STALE, DUPLICATE, DELETED_ACCOUNT }
 
   private final ProcessedMessages processed;
   private final LocalCopies copies;
   private final HelpRequests helpRequests;
   private final FieldTasks fieldTasks;
+  private final AccountStatuses accounts;
   private final Clock clock;
 
   public LocalCopyService(ProcessedMessages processed, LocalCopies copies, HelpRequests helpRequests,
-      FieldTasks fieldTasks, Clock clock) {
+      FieldTasks fieldTasks, AccountStatuses accounts, Clock clock) {
     this.processed = processed;
     this.copies = copies;
     this.helpRequests = helpRequests;
     this.fieldTasks = fieldTasks;
+    this.accounts = accounts;
     this.clock = clock;
   }
 
@@ -40,7 +44,24 @@ public class LocalCopyService {
     if (!processed.markProcessed(messageId)) {
       return Outcome.DUPLICATE;
     }
+    // A deleted account never gets a membership back (spec US-05 D4): the message is marked processed and dropped
+    if (accounts.find(membership.userId()).filter(AccountStatus.Deleted::equals).isPresent()) {
+      return Outcome.DELETED_ACCOUNT;
+    }
     return copies.upsertIfNewer(membership) ? Outcome.APPLIED : Outcome.STALE;
+  }
+
+  /** A UserStatusChanged (spec US-05 D3): by version, and never for an account already Deleted. */
+  @Transactional
+  public Outcome apply(UUID messageId, AccountStatusChange change) {
+    if (!processed.markProcessed(messageId)) {
+      return Outcome.DUPLICATE;
+    }
+    if (accounts.upsertIfNewer(change, clock.instant())) {
+      return Outcome.APPLIED;
+    }
+    return accounts.find(change.userId()).filter(AccountStatus.Deleted::equals).isPresent()
+        ? Outcome.DELETED_ACCOUNT : Outcome.STALE;
   }
 
   @Transactional

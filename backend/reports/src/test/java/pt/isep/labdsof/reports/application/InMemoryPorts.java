@@ -12,6 +12,8 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.function.Predicate;
+import pt.isep.labdsof.reports.domain.AccountStatus;
+import pt.isep.labdsof.reports.domain.AccountStatusChange;
 import pt.isep.labdsof.reports.domain.Actor;
 import pt.isep.labdsof.reports.domain.FieldTask;
 import pt.isep.labdsof.reports.domain.HelpRequest;
@@ -27,11 +29,14 @@ import pt.isep.labdsof.reports.domain.Team;
 import pt.isep.labdsof.reports.domain.TriageSuggestion;
 
 /** Test doubles of the ports, with the same rules as the JDBC adapters (checked by the *IT tests). */
-class InMemoryPorts implements HelpRequests, FieldTasks, LocalCopies, Outbox, ProcessedMessages, CommunityReports {
+class InMemoryPorts implements HelpRequests, FieldTasks, LocalCopies, Outbox, ProcessedMessages, CommunityReports,
+    AccountStatuses {
 
   final Map<UUID, HelpRequest> requests = new HashMap<>();
   final Map<String, Membership> memberships = new HashMap<>();
   final Map<UUID, Team> teams = new HashMap<>();
+  final Map<String, AccountStatusChange> accountStatuses = new HashMap<>();
+  final Set<String> deletedAccounts = new HashSet<>();
   final List<OutgoingEvent> outbox = new ArrayList<>();
   final Set<UUID> processed = new HashSet<>();
   final List<Decision> decisions = new ArrayList<>();
@@ -260,6 +265,29 @@ class InMemoryPorts implements HelpRequests, FieldTasks, LocalCopies, Outbox, Pr
   @Override
   public void add(OutgoingEvent event) {
     outbox.add(event);
+  }
+
+  @Override
+  public Optional<AccountStatus> find(String userId) {
+    if (deletedAccounts.contains(userId)) {
+      return Optional.of(AccountStatus.Deleted);
+    }
+    return Optional.ofNullable(accountStatuses.get(userId)).map(AccountStatusChange::status);
+  }
+
+  @Override
+  public boolean upsertIfNewer(AccountStatusChange change, Instant at) {
+    var current = accountStatuses.get(change.userId());
+    if (deletedAccounts.contains(change.userId()) || current != null && current.version() >= change.version()) {
+      return false;
+    }
+    accountStatuses.put(change.userId(), change);
+    return true;
+  }
+
+  @Override
+  public void markDeleted(String userId, long version, Instant deletedAt) {
+    deletedAccounts.add(userId);
   }
 
   @Override
