@@ -41,6 +41,16 @@ export function changeAccount(action: AccountAction) {
   return keycloak.login({ action, redirectUri: callback() });
 }
 
+/** Back to the login form unless the login is at most 5 minutes old, the age DELETE /me accepts (US-05 D29). */
+export function confirmIdentity() {
+  return keycloak.login({ maxAge: 300, redirectUri: callback() });
+}
+
+/** Forgets the tokens here; for a session Keycloak has already ended. */
+export function clearSession() {
+  return keycloak.clearToken();
+}
+
 export function takeAccountAction() {
   const result = accountAction;
   accountAction = undefined;

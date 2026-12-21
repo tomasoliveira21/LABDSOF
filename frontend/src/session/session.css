@@ -10,6 +10,10 @@
 .member-card { background: var(--panel); border: 1px solid var(--stroke); border-radius: var(--radius); padding: clamp(1rem, 3vw, 2rem); }
 .member-card h1 { margin: 0 0 .75rem; font-size: clamp(1.65rem, 4vw, 2.5rem); letter-spacing: -.05em; }
 .account-actions { display: flex; flex-wrap: wrap; gap: .5rem; margin-block: .75rem; }
+.delete-account { margin-block: 1rem; padding: 1rem; border: 1px solid #78505b; border-radius: .6rem; background: var(--soft); }
+.delete-account h2 { margin: 0 0 .6rem; font-size: 1.15rem; }
+.delete-account ul { margin: 0 0 .75rem; padding-left: 1.2rem; line-height: 1.5; }
+.member-card .delete-account-confirm:not(.member-primary) { color: var(--urgent); border-color: #78505b; background: #2a2634; }
 .member-events { margin-top: 1.5rem; padding-top: 1rem; border-top: 1px solid var(--stroke); }
 .member-events h2 { font-size: 1.25rem; }
 .member-event-list { list-style: none; margin: .75rem 0 0; padding: 0; display: grid; gap: .55rem; }

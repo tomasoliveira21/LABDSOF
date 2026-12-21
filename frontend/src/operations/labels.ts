@@ -33,7 +33,20 @@ export const fallbackReasons: Record<string, string> = {
   Timeout: "Tempo de resposta excedido", ProviderError: "Falha do fornecedor", InvalidOutput: "Resposta inválida",
   Abstained: "A IA não fez uma sugestão", Unavailable: "IA indisponível",
 };
+export type ActorKind = "Member" | "DeletedMember" | "System";
 export const formatTime = new Intl.DateTimeFormat("pt-PT", { dateStyle: "short", timeStyle: "short" });
+
+/** The text of a request, which is gone once its author deleted the account (US-05 D13). */
+export function descriptionOf(description: string | null) {
+  return description ?? "Conteúdo eliminado";
+}
+
+/** Who made a change of a request's history (US-05 D17a). */
+export function actorOf(change: { actorUserId: string; actorName: string | null; actorKind: ActorKind }) {
+  if (change.actorKind === "System") return "Sistema";
+  if (change.actorKind === "DeletedMember") return "Utilizador eliminado";
+  return change.actorName ?? change.actorUserId;
+}
 
 export function labelOf<T extends string>(labels: Record<T, string>, value: T | null | undefined) {
   return value == null ? "—" : labels[value] ?? value;
