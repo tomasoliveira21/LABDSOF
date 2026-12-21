@@ -64,6 +64,17 @@ class TokenIdentityTest {
     assertThat(TokenIdentity.of(token().claims(claims -> claims.remove("iat")).build()).issuedAt()).isNull();
   }
 
+  @Test
+  @DisplayName("US-05 AC-6 auth_time says when the user logged in, and anything but a number is a login of unknown age")
+  void theAuthTimeReachesTheIdentity() {
+    var at = Instant.parse("2026-12-18T09:30:00Z");
+
+    assertThat(TokenIdentity.of(token().claim("auth_time", at.getEpochSecond()).build()).authenticatedAt())
+        .isEqualTo(at);
+    assertThat(TokenIdentity.of(token().claim("auth_time", at.toString()).build()).authenticatedAt()).isNull();
+    assertThat(TokenIdentity.of(token().build()).authenticatedAt()).isNull();
+  }
+
   @ParameterizedTest(name = "[{index}] {0}")
   @MethodSource("verifiedValues")
   @DisplayName("191 AC-6 only a JSON boolean true or false counts as email_verified")
