@@ -15,6 +15,7 @@ import org.springframework.http.ProblemDetail;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
+import org.springframework.security.web.util.matcher.RequestMatcher;
 import org.springframework.web.filter.OncePerRequestFilter;
 import pt.isep.labdsof.reports.application.AccountStatuses;
 import pt.isep.labdsof.reports.domain.AccountStatus;
@@ -31,10 +32,18 @@ final class AccountStatusFilter extends OncePerRequestFilter {
 
   private final AccountStatuses statuses;
   private final JsonMapper json;
+  private final RequestMatcher publicPaths;
 
-  AccountStatusFilter(AccountStatuses statuses, JsonMapper json) {
+  AccountStatusFilter(AccountStatuses statuses, JsonMapper json, RequestMatcher publicPaths) {
     this.statuses = statuses;
     this.json = json;
+    this.publicPaths = publicPaths;
+  }
+
+  /** Spec D5: the paths that need no token are not filtered, whoever holds a token for them. */
+  @Override
+  protected boolean shouldNotFilter(HttpServletRequest request) {
+    return publicPaths.matches(request);
   }
 
   @Override

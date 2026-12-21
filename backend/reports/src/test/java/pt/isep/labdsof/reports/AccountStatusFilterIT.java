@@ -73,6 +73,19 @@ class AccountStatusFilterIT extends IntegrationTest {
   @Test
   @DisplayName("US-05 D5 the status endpoint is not filtered")
   void statusEndpoint() throws Exception {
+    var disabled = UUID.randomUUID().toString();
+    status(disabled, "Disabled");
+    deleteAccount(user, Instant.now());
+
     assertThat(get("/api/v1/status", null).statusCode()).isEqualTo(200);
+    assertThat(get("/api/v1/status", JWKS.valid(user)).statusCode()).isEqualTo(200);
+    assertThat(get("/api/v1/status", JWKS.valid(disabled)).statusCode()).isEqualTo(200);
+    assertThat(get("/openapi.yaml", JWKS.valid(user)).statusCode()).isEqualTo(200);
+  }
+
+  @Test
+  @DisplayName("US-05 D5 a token with no sub passes the filter")
+  void noSubject() throws Exception {
+    assertThat(get(path() + "/" + UUID.randomUUID(), JWKS.withoutSubject()).statusCode()).isEqualTo(404);
   }
 }
