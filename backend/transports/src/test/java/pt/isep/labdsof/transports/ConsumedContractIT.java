@@ -7,6 +7,10 @@ import static pt.isep.labdsof.transports.Fixtures.membershipChanged;
 import static pt.isep.labdsof.transports.Fixtures.membershipPayload;
 import static pt.isep.labdsof.transports.Fixtures.teamChanged;
 import static pt.isep.labdsof.transports.Fixtures.teamPayload;
+import static pt.isep.labdsof.transports.Fixtures.userDeleted;
+import static pt.isep.labdsof.transports.Fixtures.userDeletedPayload;
+import static pt.isep.labdsof.transports.Fixtures.userStatusChanged;
+import static pt.isep.labdsof.transports.Fixtures.userStatusPayload;
 
 import com.networknt.schema.InputFormat;
 import com.networknt.schema.JsonSchema;
@@ -33,6 +37,8 @@ class ConsumedContractIT {
   private static final String MEMBERSHIP = "membership.changed.schema.json";
   private static final String EVENT = "event.changed.schema.json";
   private static final String TEAM = "team.changed.schema.json";
+  private static final String USER_STATUS = "user-status.changed.schema.json";
+  private static final String USER_DELETED = "user.deleted.schema.json";
   private static final UUID EVENT_ID = UUID.randomUUID();
 
   static JsonSchema schema(String file) {
@@ -61,7 +67,13 @@ class ConsumedContractIT {
             teamPayload(team, false, 1))),
         Arguments.of("team, Transport.Edit and Map.Edit", TEAM, teamChanged(UUID.randomUUID(), EVENT_ID,
             teamPayload(team, false, 2, "Transport.Edit", "Map.Edit"))),
-        Arguments.of("team, deleted", TEAM, teamChanged(UUID.randomUUID(), EVENT_ID, teamPayload(team, true, 3))));
+        Arguments.of("team, deleted", TEAM, teamChanged(UUID.randomUUID(), EVENT_ID, teamPayload(team, true, 3))),
+        Arguments.of("user status, Disabled", USER_STATUS, userStatusChanged(UUID.randomUUID(),
+            userStatusPayload(user, "Disabled", 2))),
+        Arguments.of("user status, Active", USER_STATUS, userStatusChanged(UUID.randomUUID(),
+            userStatusPayload(user, "Active", 3))),
+        Arguments.of("user deleted", USER_DELETED, userDeleted(UUID.randomUUID(),
+            userDeletedPayload(user, "2027-05-08T23:14:05Z", 4))));
   }
 
   @ParameterizedTest(name = "{0}")
@@ -80,5 +92,28 @@ class ConsumedContractIT {
         InputFormat.JSON)).isNotEmpty();
     assertThat(schema(TEAM).validate(teamChanged(UUID.randomUUID(), EVENT_ID,
         teamPayload(UUID.randomUUID(), false, 1, "Bus.Drive")), InputFormat.JSON)).isNotEmpty();
+  }
+
+  @Test
+  @DisplayName("US-05 D9 the consumed UserStatusChanged and UserDeleted schemas refuse what the listener "
+      + "dead-letters (negative control)")
+  void accountSchemasRefuseInvalidMessages() {
+    var user = UUID.randomUUID();
+    for (var refused : new String[] {
+        userStatusChanged(UUID.randomUUID(), userStatusPayload(user, "Deleted", 2)),
+        userStatusChanged(UUID.randomUUID(), userStatusPayload(user, "Disabled", 0)),
+        userStatusChanged(UUID.randomUUID(), "{\"userId\":\"not-a-uuid\",\"status\":\"Disabled\",\"version\":2}"),
+        userStatusChanged(UUID.randomUUID(), userStatusPayload(user, "Disabled", 2))
+            .replace("\"auth-users\"", "\"events\"")}) {
+      assertThat(schema(USER_STATUS).validate(refused, InputFormat.JSON)).as(refused).isNotEmpty();
+    }
+    for (var refused : new String[] {
+        userDeleted(UUID.randomUUID(), userDeletedPayload(user, "yesterday", 4)),
+        userDeleted(UUID.randomUUID(), userDeletedPayload(user, "2027-05-08T23:14:05Z", 0)),
+        userDeleted(UUID.randomUUID(), "{\"userId\":\"%s\",\"version\":4}".formatted(user)),
+        userDeleted(UUID.randomUUID(), userDeletedPayload(user, "2027-05-08T23:14:05Z", 4))
+            .replace("\"auth-users\"", "\"events\"")}) {
+      assertThat(schema(USER_DELETED).validate(refused, InputFormat.JSON)).as(refused).isNotEmpty();
+    }
   }
 }
