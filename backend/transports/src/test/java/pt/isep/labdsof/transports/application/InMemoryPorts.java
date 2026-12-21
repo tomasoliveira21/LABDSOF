@@ -21,7 +21,7 @@ final class InMemoryPorts implements LocalCopies, ProcessedMessages, AccountStat
 
   final Map<UUID, StoredStatus> statuses = new HashMap<>();
 
-  private final Set<UUID> processed = new HashSet<>();
+  final Set<UUID> processed = new HashSet<>();
   private final Map<List<UUID>, Membership> memberships = new HashMap<>();
   private final Map<UUID, EventCopy> events = new HashMap<>();
   private final Map<UUID, Team> teams = new HashMap<>();
