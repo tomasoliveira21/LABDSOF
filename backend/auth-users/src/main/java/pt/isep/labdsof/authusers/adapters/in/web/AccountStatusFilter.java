@@ -10,8 +10,6 @@ import org.springframework.security.oauth2.server.resource.authentication.JwtAut
 import org.springframework.security.web.util.matcher.RequestMatcher;
 import org.springframework.web.filter.OncePerRequestFilter;
 import org.springframework.web.servlet.HandlerExceptionResolver;
-import pt.isep.labdsof.authusers.application.AccountDisabledException;
-import pt.isep.labdsof.authusers.application.AccountUnavailableException;
 import pt.isep.labdsof.authusers.application.CallerService;
 
 /**
@@ -43,8 +41,11 @@ final class AccountStatusFilter extends OncePerRequestFilter {
     if (SecurityContextHolder.getContext().getAuthentication() instanceof JwtAuthenticationToken token) {
       try {
         callers.requireUsable(TokenIdentity.of(token.getToken()).userId());
-      } catch (AccountUnavailableException | AccountDisabledException e) {
-        problems.resolveException(request, response, null, e);
+      } catch (RuntimeException e) {
+        // A refusal, or an error such as a database that is down: both are answered as in a controller
+        if (problems.resolveException(request, response, null, e) == null) {
+          throw e;
+        }
         return;
       }
     }

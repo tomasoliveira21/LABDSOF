@@ -16,6 +16,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.transaction.support.TransactionTemplate;
 import pt.isep.labdsof.authusers.application.AccountDeletions;
 import pt.isep.labdsof.authusers.application.EventMemberships;
 import pt.isep.labdsof.authusers.application.Outbox;
@@ -389,5 +390,42 @@ class DeleteAccountIT extends IntegrationTest {
 
     assertThat(response.statusCode()).isEqualTo(204);
     assertThat(outboxAbout(rita)).extracting(row -> row.get("type")).containsExactly("UserDeleted");
+  }
+
+  @Test
+  @DisplayName("US-05 D26 the last step locks the memberships in the order of the checks, so no two deletions deadlock")
+  void theLastStepLocksInTheOrderOfTheChecks() throws Exception {
+    var first = UUID.fromString("00000000" + rita.toString().substring(8));
+    var second = UUID.fromString("ffffffff" + rita.toString().substring(8));
+    seedAccount(rita, "Rita Participante");
+    seedMembership(second, rita, "RegularUser"); // the older row: the cascade alone would take it first
+    seedMembership(first, rita, "RegularUser");
+    var lock = "SELECT 1 FROM event_membership WHERE event_id = :e AND user_id = :u FOR UPDATE NOWAIT";
+
+    try (var executor = Executors.newSingleThreadExecutor()) {
+      var response = new TransactionTemplate(transactions).execute(status -> {
+        // As the checks of another EventAdmin's deletion, which go from the first event to the second
+        jdbc.sql(lock).param("e", first).param("u", rita).query(Integer.class).single();
+        var started = executor.submit(() -> delete(rita));
+        awaitLockWaiter(started);
+        assertThat(jdbc.sql(lock).param("e", second).param("u", rita).query(Integer.class).single()).isEqualTo(1);
+        return started;
+      });
+      assertThat(response.get(30, TimeUnit.SECONDS).statusCode()).isEqualTo(204);
+    }
+    assertThat(statusOf(rita)).isEqualTo("-");
+  }
+
+  @Test
+  @DisplayName("US-05 D28 a database error while the caller is checked is still Problem Details, with nothing of it")
+  void aDatabaseErrorInTheFilterIsProblemDetails() {
+    jdbc.sql("ALTER TABLE user_tombstone RENAME TO user_tombstone_away").update();
+    try {
+      var response = new ApiClient(port).get(PATH + "/memberships", loggedIn(rita, 5));
+
+      ApiClient.assertProblem(response, 500, "user_tombstone", "SQL");
+    } finally {
+      jdbc.sql("ALTER TABLE user_tombstone_away RENAME TO user_tombstone").update();
+    }
   }
 }

@@ -84,7 +84,7 @@ public abstract class IntegrationTest {
     }
   }
 
-  private void awaitLockWaiter(Future<?> call) {
+  protected void awaitLockWaiter(Future<?> call) {
     long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(20);
     while (jdbc.sql("SELECT count(*) FROM pg_locks WHERE NOT granted").query(Long.class).single() == 0) {
       if (call.isDone() || System.nanoTime() > deadline) {
