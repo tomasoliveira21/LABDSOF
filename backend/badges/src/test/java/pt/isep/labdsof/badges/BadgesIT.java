@@ -22,6 +22,7 @@ import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Date;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.Callable;
 import java.util.concurrent.Executors;
@@ -32,10 +33,13 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.amqp.core.Message;
 import org.springframework.amqp.rabbit.core.RabbitTemplate;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.dao.DuplicateKeyException;
@@ -57,6 +61,7 @@ import tools.jackson.databind.json.JsonMapper;
 
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
     properties = "farol.badges.earning-enabled=true")
+@ExtendWith(OutputCaptureExtension.class)
 class BadgesIT {
 
   private static final String ISSUER = "https://keycloak.example/realms/farol";
@@ -486,6 +491,82 @@ class BadgesIT {
     assertThat(outcome).isEqualTo(ReportHistory.Outcome.DELETED_ACCOUNT);
     assertThat(rows("report_credit", user)).isZero();
     assertThat(rows("badge_progress", user)).isZero();
+  }
+
+  @Test
+  @DisplayName("US-05 AC-5 after UserDeleted the token is refused with 401 and a waiting confirmation earns nothing; "
+      + "AC-8 one log line has the userId, the counts and the correlation id")
+  void deletedAccountThroughTheBroker(CapturedOutput output) throws Exception {
+    var user = UUID.randomUUID();
+    ReportBroker.publish(UUID.randomUUID(), UUID.randomUUID(), user.toString(), UUID.randomUUID(), 2, true);
+    expectHistory(user.toString(), 1, "Wood");
+
+    var deletion = UUID.randomUUID();
+    ReportBroker.publishAccount("user.deleted", deletion, AccountMessages.deleted(deletion, user, 4));
+    await().atMost(Duration.ofSeconds(10)).until(() -> statuses.find(user).equals(Optional.of(AccountStatus.Deleted)));
+
+    var token = token(user.toString(), "farol-api", signingKey);
+    for (var path : new String[] {BADGES, BADGES + "/preferences"}) {
+      var refused = get(path, token);
+      assertThat(refused.statusCode()).as(path).isEqualTo(401);
+      assertThat(refused.headers().firstValue("WWW-Authenticate")).contains("Bearer error=\"invalid_token\"");
+      assertThat(refused.headers().firstValue("Content-Type")).contains("application/problem+json");
+      assertThat(refused.headers().firstValue("X-Correlation-Id")).isPresent();
+      var problem = json.readTree(refused.body());
+      assertThat(problem.get("detail").asString()).isEqualTo("The token does not identify an available account.");
+      assertThat(problem.get("instance").asString()).isEqualTo(path);
+    }
+
+    var late = UUID.randomUUID();
+    ReportBroker.publish(late, UUID.randomUUID(), user.toString(), UUID.randomUUID(), 2, true);
+    await().atMost(Duration.ofSeconds(10)).until(() -> jdbc.sql(
+        "SELECT count(*) FROM processed_message WHERE message_id = ?").param(late).query(Integer.class).single() == 1);
+    assertThat(rows("report_credit", user)).isZero();
+    assertThat(rows("badge_progress", user)).isZero();
+
+    await().atMost(Duration.ofSeconds(5)).untilAsserted(() -> assertThat(output.getAll().lines()
+        .filter(line -> line.contains("UserDeleted applied to the account's badges") && line.contains(user.toString())))
+        .singleElement().asString()
+        .contains("\"badges\":1", "\"reportCredits\":1", "\"correlationId\":\"account-" + deletion + "\""));
+  }
+
+  @Test
+  @DisplayName("US-05 AC-7 a disabled account is refused with 403 until it is enabled again; public paths stay open")
+  void disabledAccountThroughTheBroker() throws Exception {
+    var user = UUID.randomUUID();
+    var token = token(user.toString(), "farol-api", signingKey);
+    assertThat(get(BADGES, token).statusCode()).isEqualTo(200);
+
+    var disabled = UUID.randomUUID();
+    ReportBroker.publishAccount("user-status.changed", disabled, AccountMessages.status(disabled, user, "Disabled", 2));
+    await().atMost(Duration.ofSeconds(10)).until(() -> get(BADGES, token).statusCode() == 403);
+    var refused = get(BADGES, token);
+    assertThat(json.readTree(refused.body()).get("detail").asString()).isEqualTo("The account is disabled.");
+    assertThat(refused.headers().firstValue("WWW-Authenticate")).isEmpty();
+    for (var open : new String[] {"/api/v1/status", "/openapi.yaml", "/actuator/health/liveness",
+        "/actuator/health/readiness"}) {
+      assertThat(get(open, token).statusCode()).as(open).isEqualTo(200);
+    }
+
+    var enabled = UUID.randomUUID();
+    ReportBroker.publishAccount("user-status.changed", enabled, AccountMessages.status(enabled, user, "Active", 3));
+    await().atMost(Duration.ofSeconds(10)).until(() -> get(BADGES, token).statusCode() == 200);
+  }
+
+  @Test
+  @DisplayName("US-05 D7 an invalid account event goes to the dead-letter queue without retries")
+  void invalidAccountEvent() {
+    var user = UUID.randomUUID();
+    var bad = UUID.randomUUID();
+    ReportBroker.publishAccount("user.deleted", bad, AccountMessages.deleted(bad, user, 0));
+    var letter = rabbit.receive("badges.auth-users-events.dlq", 10_000);
+    assertThat(letter).isNotNull();
+    assertThat(letter.getMessageProperties().getMessageId()).isEqualTo(bad.toString());
+    assertThat(letter.getMessageProperties().getHeaders())
+        .containsEntry("x-farol-error", "Invalid account event")
+        .containsEntry("x-farol-exception", "IllegalArgumentException")
+        .containsEntry("x-original-routingKey", "user.deleted");
+    assertThat(statuses.find(user)).isEmpty();
   }
 
   /** Commits {@code first} only once {@code second}, on another connection, is waiting for the account's lock. */
