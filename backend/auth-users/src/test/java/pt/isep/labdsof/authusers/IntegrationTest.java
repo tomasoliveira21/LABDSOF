@@ -4,6 +4,10 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.Callable;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -11,6 +15,8 @@ import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.json.JsonMapper;
 
 /** One Spring context on the shared containers, reused by every *IT that extends this class. */
@@ -24,6 +30,7 @@ public abstract class IntegrationTest {
 
   @LocalServerPort protected int port;
   @Autowired protected JdbcClient jdbc;
+  @Autowired protected PlatformTransactionManager transactions;
 
   protected static final Jwks JWKS = Infrastructure.JWKS;
 
@@ -59,6 +66,32 @@ public abstract class IntegrationTest {
         .param("payload", "{\"teamId\":\"%s\",\"name\":\"Nursing\",\"deleted\":%s,\"version\":1}"
             .formatted(teamId, deleted))
         .update();
+  }
+
+  /**
+   * Runs {@code change} in a transaction, starts {@code call} on another thread and commits only once PostgreSQL
+   * reports that the call waits for a lock (US-05 D23, D24). Fails when the call ends without having waited.
+   */
+  protected <T> T waitingFor(Runnable change, Callable<T> call) throws Exception {
+    try (var executor = Executors.newSingleThreadExecutor()) {
+      var pending = new TransactionTemplate(transactions).execute(status -> {
+        change.run();
+        var started = executor.submit(call);
+        awaitLockWaiter(started);
+        return started;
+      });
+      return pending.get(30, TimeUnit.SECONDS);
+    }
+  }
+
+  private void awaitLockWaiter(Future<?> call) {
+    long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(20);
+    while (jdbc.sql("SELECT count(*) FROM pg_locks WHERE NOT granted").query(Long.class).single() == 0) {
+      if (call.isDone() || System.nanoTime() > deadline) {
+        throw new AssertionError("the call did not wait for the lock");
+      }
+      Thread.onSpinWait();
+    }
   }
 
   private static final JsonMapper LOG_JSON = JsonMapper.builder().build();

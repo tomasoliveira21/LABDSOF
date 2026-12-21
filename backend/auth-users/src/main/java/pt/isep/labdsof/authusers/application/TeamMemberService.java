@@ -7,6 +7,7 @@ import java.util.UUID;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import pt.isep.labdsof.authusers.application.MemberAudit.Refusal;
+import pt.isep.labdsof.authusers.domain.AccountStatus;
 import pt.isep.labdsof.authusers.domain.EventMembership;
 
 /**
@@ -19,15 +20,17 @@ import pt.isep.labdsof.authusers.domain.EventMembership;
 public class TeamMemberService {
 
   private final EventAdmins admins;
+  private final UserAccounts accounts;
   private final EventMemberships memberships;
   private final TeamCopies teams;
   private final Outbox outbox;
   private final MemberAudit audit;
   private final Clock clock;
 
-  TeamMemberService(EventAdmins admins, EventMemberships memberships, TeamCopies teams, Outbox outbox,
-      MemberAudit audit, Clock clock) {
+  TeamMemberService(EventAdmins admins, UserAccounts accounts, EventMemberships memberships, TeamCopies teams,
+      Outbox outbox, MemberAudit audit, Clock clock) {
     this.admins = admins;
+    this.accounts = accounts;
     this.memberships = memberships;
     this.teams = teams;
     this.outbox = outbox;
@@ -45,6 +48,11 @@ public class TeamMemberService {
     if (!teams.isLiveTeamOf(eventId, teamId)) {
       audit.refused(actorUserId, eventId, Refusal.NO_SUCH_TEAM, now());
       throw new EventNotFoundException();
+    }
+    // A member whose account is being deleted takes nothing new, and the deletion cannot begin until this commits
+    // (US-05 D24). The account before the membership, in the order the deletion locks them
+    if (accounts.lockShared(userId).filter(account -> account.status() == AccountStatus.Active).isEmpty()) {
+      throw noSuchMember(actorUserId, eventId);
     }
     var membership = locked(actorUserId, eventId, userId);
     var updated = membership.withTeam(teamId);
@@ -80,10 +88,12 @@ public class TeamMemberService {
    * the {@code 404} of AC-2 — the same one an unknown event gives.
    */
   private EventMembership locked(UUID actorUserId, UUID eventId, UUID userId) {
-    return memberships.lockForUpdate(eventId, userId).orElseThrow(() -> {
-      audit.refused(actorUserId, eventId, Refusal.NO_SUCH_MEMBER, now());
-      return new EventNotFoundException();
-    });
+    return memberships.lockForUpdate(eventId, userId).orElseThrow(() -> noSuchMember(actorUserId, eventId));
+  }
+
+  private EventNotFoundException noSuchMember(UUID actorUserId, UUID eventId) {
+    audit.refused(actorUserId, eventId, Refusal.NO_SUCH_MEMBER, now());
+    return new EventNotFoundException();
   }
 
   /** The full state of the membership, in the same transaction as the write (ADR-004, D6). */

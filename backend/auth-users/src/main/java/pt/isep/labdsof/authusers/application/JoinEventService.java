@@ -77,12 +77,15 @@ public class JoinEventService {
     return new Joined(membership, event.name(), event.status(), true);
   }
 
-  /** The same account rules as every other operation of this service (#191 D5 to D7, spec D6). */
+  /**
+   * The same account rules as every other operation of this service (#191 D5 to D7, spec D6), on an account that
+   * cannot begin to be deleted until this join commits (US-05 D24).
+   */
   private void available(UUID userId) {
     if (tombstones.exists(userId)) {
       throw new AccountUnavailableException();
     }
-    var account = accounts.findById(userId).orElseThrow(AccountUnavailableException::new);
+    var account = accounts.lockShared(userId).orElseThrow(AccountUnavailableException::new);
     if (account.status() == AccountStatus.Disabled) {
       throw new AccountDisabledException();
     }

@@ -64,6 +64,12 @@ final class InMemoryPorts implements UserAccounts, Tombstones, GlobalRoleGrants,
   /** An e-mail lookup as US-06 D7 records it: the hash, never the address. */
   record Lookup(UUID actorUserId, String emailHash, boolean found, Instant at) {}
   final List<UUID> locked = new ArrayList<>();
+  /** The accounts read under a shared lock before they are given something new (US-05 D24). */
+  final List<UUID> lockedAccounts = new ArrayList<>();
+  /** When set, runs just before the next guarded write of GET /me, which then stores nothing (US-05 D24). */
+  Runnable deletionBeforeTheWrite;
+  /** When set, runs just after the next read of an account or a tombstone, as a deletion that ends there (US-05). */
+  Runnable deletionAfterTheRead;
   int emailUpdates;
   /** US-03 D8: every recordTerms attempted, and the terms the audit logged. */
   int termsWrites;
@@ -89,7 +95,16 @@ final class InMemoryPorts implements UserAccounts, Tombstones, GlobalRoleGrants,
 
   @Override
   public Optional<UserAccount> findById(UUID userId) {
-    return Optional.ofNullable(accounts.get(userId));
+    var account = Optional.ofNullable(accounts.get(userId));
+    deletedAfterTheRead();
+    return account;
+  }
+
+  private void deletedAfterTheRead() {
+    if (deletionAfterTheRead != null) {
+      deletionAfterTheRead.run();
+      deletionAfterTheRead = null;
+    }
   }
 
   @Override
@@ -113,15 +128,38 @@ final class InMemoryPorts implements UserAccounts, Tombstones, GlobalRoleGrants,
     return accounts.putIfAbsent(account.userId(), account) == null;
   }
 
+  /** As a deletion that committed between the use case's read and this write: the guard refuses it (US-05 D24). */
+  private boolean deletedMeanwhile() {
+    if (deletionBeforeTheWrite == null) {
+      return false;
+    }
+    deletionBeforeTheWrite.run();
+    deletionBeforeTheWrite = null;
+    return true;
+  }
+
   @Override
-  public void updateEmail(UserAccount account) {
+  public Optional<UserAccount> lockShared(UUID userId) {
+    lockedAccounts.add(userId);
+    return findById(userId);
+  }
+
+  @Override
+  public boolean updateEmail(UserAccount account) {
+    if (deletedMeanwhile()) {
+      return false;
+    }
     emailUpdates++;
     accounts.put(account.userId(), account);
+    return true;
   }
 
   @Override
   public boolean recordTerms(UUID userId, TermsAcceptance terms, Instant updatedAt) {
     termsWrites++;
+    if (deletedMeanwhile()) {
+      return false;
+    }
     var account = accounts.get(userId);
     if (account == null || account.terms() != null) {
       return false;
@@ -132,6 +170,9 @@ final class InMemoryPorts implements UserAccounts, Tombstones, GlobalRoleGrants,
 
   @Override
   public OptionalLong rename(UUID userId, String displayName, Instant issuedAt, Instant updatedAt) {
+    if (deletedMeanwhile()) {
+      return OptionalLong.empty();
+    }
     if (renameWinner != null) {
       accounts.put(renameWinner.userId(), renameWinner);
       renameWinner = null;
@@ -168,7 +209,9 @@ final class InMemoryPorts implements UserAccounts, Tombstones, GlobalRoleGrants,
 
   @Override
   public boolean exists(UUID userId) {
-    return tombstones.contains(userId);
+    boolean exists = tombstones.contains(userId);
+    deletedAfterTheRead();
+    return exists;
   }
 
   @Override

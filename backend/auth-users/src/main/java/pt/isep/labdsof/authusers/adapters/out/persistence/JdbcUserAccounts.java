@@ -50,6 +50,19 @@ class JdbcUserAccounts implements UserAccounts {
         .optional();
   }
 
+  @Override
+  public Optional<UserAccount> lockShared(UUID userId) {
+    return jdbc.sql("""
+        SELECT user_id, email, email_verified, display_name, status, version, created_at, updated_at,
+            terms_version, terms_accepted_at, display_name_at
+        FROM user_account WHERE user_id = :userId
+        FOR SHARE
+        """)
+        .param("userId", userId)
+        .query(JdbcUserAccounts::account)
+        .optional();
+  }
+
   private static UserAccount account(ResultSet rs, int row) throws SQLException {
     return new UserAccount(rs.getObject("user_id", UUID.class), rs.getString("email"),
         rs.getBoolean("email_verified"), rs.getString("display_name"),
@@ -93,7 +106,7 @@ class JdbcUserAccounts implements UserAccounts {
     return jdbc.sql("""
         UPDATE user_account
         SET display_name = :displayName, display_name_at = :issuedAt, version = version + 1, updated_at = :updatedAt
-        WHERE user_id = :userId AND display_name_at < :issuedAt
+        WHERE user_id = :userId AND display_name_at < :issuedAt AND status = 'Active'
         RETURNING version
         """)
         .param("displayName", displayName)
@@ -110,7 +123,7 @@ class JdbcUserAccounts implements UserAccounts {
   public boolean recordTerms(UUID userId, TermsAcceptance terms, Instant updatedAt) {
     return jdbc.sql("""
         UPDATE user_account SET terms_version = :version, terms_accepted_at = :acceptedAt, updated_at = :updatedAt
-        WHERE user_id = :userId AND terms_version IS NULL
+        WHERE user_id = :userId AND terms_version IS NULL AND status = 'Active'
         """)
         .param("version", terms.version())
         .param("acceptedAt", Timestamp.from(terms.acceptedAt()))
@@ -120,16 +133,16 @@ class JdbcUserAccounts implements UserAccounts {
   }
 
   @Override
-  public void updateEmail(UserAccount account) {
-    jdbc.sql("""
+  public boolean updateEmail(UserAccount account) {
+    return jdbc.sql("""
         UPDATE user_account SET email = :email, email_verified = :emailVerified, updated_at = :updatedAt
-        WHERE user_id = :userId
+        WHERE user_id = :userId AND status = 'Active'
         """)
         .param("email", account.email())
         .param("emailVerified", account.emailVerified())
         .param("updatedAt", Timestamp.from(account.updatedAt()))
         .param("userId", account.userId())
-        .update();
+        .update() == 1;
   }
 
   @Override
