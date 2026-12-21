@@ -4,10 +4,12 @@ import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
 
+import ch.qos.logback.classic.Level;
 import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -24,6 +26,7 @@ import org.springframework.amqp.rabbit.core.RabbitTemplate;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
 import pt.isep.labdsof.reports.application.AccountStatuses;
+import pt.isep.labdsof.reports.application.LocalCopyService;
 import pt.isep.labdsof.reports.domain.AccountStatus;
 import pt.isep.labdsof.reports.domain.AccountStatusChange;
 import pt.isep.labdsof.reports.domain.Category;
@@ -326,21 +329,49 @@ class LocalCopiesIT extends IntegrationTest {
         .query(String.class).optional();
   }
 
+  /**
+   * The INFO lines of {@link LocalCopyService} for the message while {@code action} runs, found by the message's
+   * correlation id (US-05 AC-8).
+   */
+  static List<String> infoLines(UUID messageId, Runnable action) {
+    var logger = (Logger) LoggerFactory.getLogger(LocalCopyService.class);
+    var appender = new ListAppender<ILoggingEvent>();
+    appender.start();
+    logger.addAppender(appender);
+    try {
+      action.run();
+      return List.copyOf(appender.list).stream().filter(e -> e.getLevel() == Level.INFO)
+          .filter(e -> ("corr-" + messageId).equals(e.getMDCPropertyMap().get("correlationId")))
+          .map(ILoggingEvent::getFormattedMessage).toList();
+    } finally {
+      logger.detachAppender(appender);
+      appender.stop();
+    }
+  }
+
   @Test
   @DisplayName("US-05 AC-7 a UserStatusChanged reaches the copy")
   void userStatusChanged() {
     var account = UUID.randomUUID().toString();
     var disabled = UUID.randomUUID();
-    publish("farol.auth-users", "user-status.changed", disabled, authUsersEnvelope(disabled, "UserStatusChanged",
-        "{\"userId\":\"%s\",\"status\":\"Disabled\",\"version\":2}".formatted(account)));
-    await().atMost(WAIT).until(() -> accountStatus(account).isPresent());
+    var applied = infoLines(disabled, () -> {
+      publish("farol.auth-users", "user-status.changed", disabled, authUsersEnvelope(disabled, "UserStatusChanged",
+          "{\"userId\":\"%s\",\"status\":\"Disabled\",\"version\":2}".formatted(account)));
+      await().atMost(WAIT).until(() -> processed(disabled) == 1);
+    });
     assertThat(accountStatus(account)).contains("Disabled");
+    // AC-8: the message, the userId and the status, with the message's correlation id (the filter of infoLines)
+    assertThat(applied).containsExactly(
+        "Applied UserStatusChanged " + disabled + ": account " + account + " is Disabled, version 2");
 
     var older = UUID.randomUUID();
-    publish("farol.auth-users", "user-status.changed", older, authUsersEnvelope(older, "UserStatusChanged",
-        "{\"userId\":\"%s\",\"status\":\"Active\",\"version\":1}".formatted(account)));
-    await().atMost(WAIT).until(() -> processed(older) == 1);
+    var stale = infoLines(older, () -> {
+      publish("farol.auth-users", "user-status.changed", older, authUsersEnvelope(older, "UserStatusChanged",
+          "{\"userId\":\"%s\",\"status\":\"Active\",\"version\":1}".formatted(account)));
+      await().atMost(WAIT).until(() -> processed(older) == 1);
+    });
     assertThat(accountStatus(account)).contains("Disabled");
+    assertThat(stale).isEmpty();
   }
 
   @ParameterizedTest
@@ -427,6 +458,29 @@ class LocalCopiesIT extends IntegrationTest {
     assertThat(accountStatus(account)).isEmpty();
   }
 
+  @Test
+  @DisplayName("US-05 AC-5 a MembershipChanged after the deletion is dropped")
+  void membershipAfterDeletion() {
+    var account = UUID.randomUUID().toString();
+    copies.upsertIfNewer(new Membership(event, account, Membership.Role.RegularUser, Membership.Status.Active,
+        Set.of(), 1));
+    deleteAccount(account, Instant.parse("2027-05-08T23:14:05Z"));
+
+    var late = UUID.randomUUID(); // a retried or delayed one, with a later version
+    var lines = infoLines(late, () -> {
+      membershipChanged(late, """
+          {"userId":"%s","role":"EventAdmin","status":"Active","teamIds":[],"version":2}
+          """.formatted(account));
+      await().atMost(WAIT).until(() -> processed(late) == 1);
+    });
+
+    assertThat(jdbc.sql("SELECT count(*) FROM membership_copy WHERE user_id = :id").param("id", account)
+        .query(Long.class).single()).isZero();
+    // D4: dropped with one INFO line, with the message's correlation id (the filter of infoLines)
+    assertThat(lines).containsExactly(
+        "Dropped MembershipChanged " + late + " of deleted account " + account + ", version 2");
+  }
+
   long accountVersion(String userId) {
     return jdbc.sql("SELECT version FROM account_status_copy WHERE user_id = :id").param("id", userId)
         .query(Long.class).single();
@@ -438,10 +492,15 @@ class LocalCopiesIT extends IntegrationTest {
     var account = UUID.randomUUID().toString();
     accounts.markDeleted(account, 3, java.time.Instant.parse("2027-05-08T23:14:05Z"));
     var message = UUID.randomUUID();
-    publish("farol.auth-users", "user-status.changed", message, authUsersEnvelope(message, "UserStatusChanged",
-        "{\"userId\":\"%s\",\"status\":\"Active\",\"version\":9}".formatted(account)));
-    await().atMost(WAIT).until(() -> processed(message) == 1);
+    var lines = infoLines(message, () -> {
+      publish("farol.auth-users", "user-status.changed", message, authUsersEnvelope(message, "UserStatusChanged",
+          "{\"userId\":\"%s\",\"status\":\"Active\",\"version\":9}".formatted(account)));
+      await().atMost(WAIT).until(() -> processed(message) == 1);
+    });
 
+    // D4: dropped with one INFO line
+    assertThat(lines).containsExactly(
+        "Dropped UserStatusChanged " + message + " of deleted account " + account + ", version 9");
     assertThat(accountStatus(account)).contains("Deleted");
     assertThat(accountVersion(account)).isEqualTo(3);
     assertThat(accounts.upsertIfNewer(new AccountStatusChange(account, AccountStatus.Active, 10),

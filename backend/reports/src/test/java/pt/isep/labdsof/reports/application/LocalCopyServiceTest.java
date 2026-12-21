@@ -3,6 +3,10 @@ package pt.isep.labdsof.reports.application;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import ch.qos.logback.classic.Level;
+import ch.qos.logback.classic.Logger;
+import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.core.read.ListAppender;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
@@ -12,6 +16,7 @@ import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.slf4j.LoggerFactory;
 import pt.isep.labdsof.reports.application.LocalCopyService.Outcome;
 import pt.isep.labdsof.reports.domain.AccountDeletion;
 import pt.isep.labdsof.reports.domain.AccountStatus;
@@ -262,6 +267,49 @@ class LocalCopyServiceTest {
     // Another user's membership is not affected
     assertThat(service.apply(UUID.randomUUID(),
         new Membership(EVENT, "rui", Role.RegularUser, Status.Active, Set.of(), 1))).isEqualTo(Outcome.APPLIED);
+  }
+
+  /** The INFO lines of the service while {@code action} runs. */
+  static List<String> logged(Runnable action) {
+    var logger = (Logger) LoggerFactory.getLogger(LocalCopyService.class);
+    var appender = new ListAppender<ILoggingEvent>();
+    appender.start();
+    logger.addAppender(appender);
+    try {
+      action.run();
+      return appender.list.stream().filter(e -> e.getLevel() == Level.INFO).map(ILoggingEvent::getFormattedMessage)
+          .toList();
+    } finally {
+      logger.detachAppender(appender);
+      appender.stop();
+    }
+  }
+
+  @Test
+  @DisplayName("US-05 AC-8 a dropped late message and an applied status change write one INFO line, a stale one none")
+  void infoLines() {
+    var active = UUID.randomUUID();
+    var disabled = UUID.randomUUID();
+    var droppedStatus = UUID.randomUUID();
+    var droppedMembership = UUID.randomUUID();
+
+    var lines = logged(() -> {
+      service.apply(active, new AccountStatusChange("rui", AccountStatus.Active, 2));
+      service.apply(disabled, new AccountStatusChange("rui", AccountStatus.Disabled, 3));
+      service.apply(UUID.randomUUID(), new AccountStatusChange("rui", AccountStatus.Active, 1)); // stale
+      service.apply(active, new AccountStatusChange("rui", AccountStatus.Active, 4)); // duplicate
+      service.apply(UUID.randomUUID(), new Membership(EVENT, "rui", Role.RegularUser, Status.Active, Set.of(), 1));
+      ports.markDeleted("ana", 4, NOW);
+      service.apply(droppedStatus, new AccountStatusChange("ana", AccountStatus.Active, 9));
+      service.apply(droppedMembership, membership(Role.EventAdmin, 5));
+    });
+
+    // The message, the userId and the status or version, nothing personal (M-10); the listener adds the correlation id
+    assertThat(lines).containsExactly(
+        "Applied UserStatusChanged " + active + ": account rui is Active, version 2",
+        "Applied UserStatusChanged " + disabled + ": account rui is Disabled, version 3",
+        "Dropped UserStatusChanged " + droppedStatus + " of deleted account ana, version 9",
+        "Dropped MembershipChanged " + droppedMembership + " of deleted account ana, version 5");
   }
 
   @Test
