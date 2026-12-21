@@ -81,6 +81,8 @@ class EventContractIT extends IntegrationTest {
   static final String MAP_VERSION = "venue-map-version.published.schema.json";
   static final String POINT = "point-of-interest.changed.schema.json";
   static final String MEMBERSHIP = "consumed/membership.changed.schema.json";
+  static final String USER_STATUS = "consumed/user-status.changed.schema.json";
+  static final String USER_DELETED = "consumed/user.deleted.schema.json";
   static final List<String> QUEUES = List.of("auth-users.events-events", "reports.events-events",
       "transports.events-events", "badges.events-events");
   static final RabbitTemplate ADMIN = Infrastructure.adminTemplate();
@@ -424,6 +426,31 @@ class EventContractIT extends IntegrationTest {
     var copy = copies.membership(event, user).orElseThrow();
     assertThat(copy.status()).isEqualTo(expected);
     assertThat(copy.role()).isEqualTo(Membership.Role.valueOf(role));
+  }
+
+  @Test
+  @DisplayName("US-05 D9 the UserStatusChanged and UserDeleted the tests publish match the consumed schemas, which "
+      + "refuse what the listener dead-letters")
+  void consumedAccountEventsMatchTheirSchemas() {
+    var user = UUID.randomUUID();
+    var status = authUsersEnvelope(UUID.randomUUID(), "UserStatusChanged", user,
+        "{\"userId\":\"%s\",\"status\":\"Disabled\",\"version\":2}".formatted(user));
+    var deleted = authUsersEnvelope(UUID.randomUUID(), "UserDeleted", user,
+        "{\"userId\":\"%s\",\"deletedAt\":\"2027-05-08T23:14:05Z\",\"version\":3}".formatted(user));
+    assertThat(schema(USER_STATUS).validate(status, InputFormat.JSON)).isEmpty();
+    assertThat(schema(USER_DELETED).validate(deleted, InputFormat.JSON)).isEmpty();
+
+    for (var invalid : List.of(status.replace(user + "\",\"status", "not-a-uuid\",\"status"),
+        status.replace("Disabled", "Deleted"), status.replace("\"version\":2", "\"version\":0"),
+        status.replace("\"auth-users\"", "\"events\""), status.replace(",\"version\":2", ""))) {
+      assertThat(schema(USER_STATUS).validate(invalid, InputFormat.JSON)).as(invalid).isNotEmpty();
+    }
+    for (var invalid : List.of(deleted.replace(user + "\",\"deletedAt", "not-a-uuid\",\"deletedAt"),
+        deleted.replace("2027-05-08T23:14:05Z\",\"version", "yesterday\",\"version"),
+        deleted.replace("\"version\":3", "\"version\":0"), deleted.replace("\"auth-users\"", "\"events\""),
+        deleted.replace(",\"deletedAt\":\"2027-05-08T23:14:05Z\"", ""))) {
+      assertThat(schema(USER_DELETED).validate(invalid, InputFormat.JSON)).as(invalid).isNotEmpty();
+    }
   }
 
   static Arguments broken(String label, String base, String schemaFile, Consumer<ObjectNode> breakIt) {
