@@ -74,7 +74,8 @@ class LocalCopyListener {
     this.json = json.rebuild().disable(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES).build();
   }
 
-  @RabbitListener(queues = "reports.auth-users-events")
+  // One consumer: UserDeleted is ordered against MembershipChanged and UserStatusChanged on this queue (spec US-05 D4)
+  @RabbitListener(queues = "reports.auth-users-events", concurrency = "1")
   void onAuthUsersEvent(Message message) {
     handle(message);
   }
