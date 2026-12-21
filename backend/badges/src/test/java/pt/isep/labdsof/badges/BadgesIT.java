@@ -27,8 +27,10 @@ import java.util.concurrent.Executors;
 import java.util.stream.IntStream;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.springframework.amqp.core.Message;
 import org.springframework.amqp.rabbit.core.RabbitTemplate;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -44,7 +46,8 @@ import pt.isep.labdsof.badges.application.ReportHistory;
 import pt.isep.labdsof.badges.domain.ReportCredit;
 import tools.jackson.databind.json.JsonMapper;
 
-@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
+@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
+    properties = "farol.badges.earning-enabled=true")
 class BadgesIT {
 
   private static final String ISSUER = "https://keycloak.example/realms/farol";
@@ -66,7 +69,7 @@ class BadgesIT {
   @BeforeAll
   static void startInfrastructure() throws Exception {
     POSTGRES.start();
-    ReportBroker.start();
+    ReportBroker.BROKER.start();
     signingKey = new RSAKeyGenerator(2048).keyID("badges-test").generate();
     jwks = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
     jwks.createContext("/jwks", exchange -> {
@@ -78,6 +81,13 @@ class BadgesIT {
       }
     });
     jwks.start();
+  }
+
+  // Boot against a real broker before the Badges user exists. The same listener must
+  // recover and consume the test decisions once Compose's setup script has run.
+  @BeforeEach
+  void provisionAfterStartup() throws Exception {
+    ReportBroker.setUpOnce();
   }
 
   @AfterAll
@@ -239,8 +249,49 @@ class BadgesIT {
     var letter = rabbit.receive("badges.reports-events.dlq", 10_000);
     assertThat(letter).isNotNull();
     assertThat(letter.getMessageProperties().getMessageId()).isEqualTo(bad.toString());
-    assertThat(letter.getMessageProperties().getHeaders()).containsEntry("x-farol-error", "Invalid report decision");
+    assertThat(letter.getMessageProperties().getHeaders())
+        .containsEntry("x-farol-error", "Invalid report decision")
+        .containsEntry("x-farol-exception", "IllegalArgumentException")
+        .containsEntry("x-original-routingKey", "report.confirmed");
     assertThat(jdbc.sql("SELECT count(*) FROM report_credit WHERE event_id = ?").param(event)
+        .query(Integer.class).single()).isZero();
+  }
+
+  @Test
+  @DisplayName("US-54 a new report type earns credit after a failed write and a manual DLQ replay")
+  void replayAfterRecovery() throws Exception {
+    var owner = UUID.randomUUID().toString();
+    var message = UUID.randomUUID();
+    // Force a real transaction failure on all four attempts for just this version.
+    jdbc.sql("ALTER TABLE report_credit ADD CONSTRAINT simulate_failure CHECK (version <> 999)").update();
+    Message letter;
+    try {
+      ReportBroker.publish(message, UUID.randomUUID(), owner, UUID.randomUUID(), 999, true, "NewReportType");
+      letter = rabbit.receive("badges.reports-events.dlq", 30_000);
+    } finally {
+      jdbc.sql("ALTER TABLE report_credit DROP CONSTRAINT simulate_failure").update();
+    }
+    assertThat(letter).isNotNull();
+    assertThat(letter.getMessageProperties().getMessageId()).isEqualTo(message.toString());
+    assertThat(letter.getMessageProperties().getHeaders())
+        .containsEntry("x-farol-error", "Report processing failed after retries")
+        .containsEntry("x-farol-exception", "PSQLException")
+        .containsEntry("x-original-routingKey", "report.confirmed");
+    ReportBroker.replay(letter);
+    expectHistory(owner, 1, "Wood");
+  }
+
+  @Test
+  @DisplayName("US-54 disabled earning consumes the decision once without storing account data")
+  void disabledEarning(@Autowired ReportHistory.Store store) {
+    var message = UUID.randomUUID();
+    var user = UUID.randomUUID();
+    var credit = new ReportCredit(UUID.randomUUID(), user, UUID.randomUUID(), 2, true);
+    assertThat(new ReportHistory(store, false).apply(message, credit)).isEqualTo(ReportHistory.Outcome.DISABLED);
+    assertThat(history.apply(message, credit)).isEqualTo(ReportHistory.Outcome.DUPLICATE);
+    assertThat(jdbc.sql("SELECT count(*) FROM report_credit WHERE user_id = ?").param(user)
+        .query(Integer.class).single()).isZero();
+    assertThat(jdbc.sql("SELECT count(*) FROM badge_progress WHERE user_id = ?").param(user)
         .query(Integer.class).single()).isZero();
   }
 

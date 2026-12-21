@@ -10,30 +10,45 @@ import org.springframework.amqp.core.MessageDeliveryMode;
 import org.springframework.amqp.rabbit.connection.CorrelationData;
 import org.springframework.amqp.rabbit.core.RabbitTemplate;
 import org.springframework.amqp.rabbit.retry.MessageRecoverer;
+import org.springframework.amqp.rabbit.retry.RepublishMessageRecoverer;
+import org.springframework.core.NestedExceptionUtils;
 import org.springframework.stereotype.Component;
 
 /** ADR-004: confirm a persistent dead letter before acknowledging the original delivery. */
 @Component
 class DeadLetters implements MessageRecoverer {
 
+  private static final String ERROR = "x-farol-error";
+  private static final String EXCEPTION = "x-farol-exception";
+  private static final String INVALID = "Invalid report decision";
   private final RabbitTemplate rabbit;
 
   DeadLetters(RabbitTemplate rabbit) {
     this.rabbit = rabbit;
   }
 
-  void invalid(Message message) {
-    send(message, "Invalid report decision");
+  void invalid(Message message, Throwable cause) {
+    var properties = message.getMessageProperties();
+    properties.setHeader(ERROR, INVALID);
+    properties.setHeader(EXCEPTION, cause.getClass().getSimpleName());
+    send(message);
   }
 
   @Override
   public void recover(Message message, Throwable cause) {
-    send(message, "Report processing failed after retries");
+    var properties = message.getMessageProperties();
+    // Publishing an invalid decision can itself exhaust the listener's retries.
+    if (!INVALID.equals(properties.getHeader(ERROR))) {
+      properties.setHeader(ERROR, "Report processing failed after retries");
+      properties.setHeader(EXCEPTION, NestedExceptionUtils.getMostSpecificCause(cause).getClass().getSimpleName());
+    }
+    send(message);
   }
 
-  private void send(Message message, String reason) {
+  private void send(Message message) {
     var properties = message.getMessageProperties();
-    properties.setHeader("x-farol-error", reason);
+    properties.getHeaders().putIfAbsent(RepublishMessageRecoverer.X_ORIGINAL_ROUTING_KEY,
+        properties.getReceivedRoutingKey());
     properties.setDeliveryMode(MessageDeliveryMode.PERSISTENT);
     var correlation = new CorrelationData(UUID.randomUUID().toString());
     rabbit.send("farol.dead-letters", properties.getConsumerQueue() + ".dlq", message, correlation);

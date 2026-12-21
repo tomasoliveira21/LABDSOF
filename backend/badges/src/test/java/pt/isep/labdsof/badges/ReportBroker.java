@@ -26,8 +26,8 @@ final class ReportBroker {
 
   private ReportBroker() {}
 
-  static void start() throws Exception {
-    BROKER.start();
+  static void setUpOnce() throws Exception {
+    if (factory != null) return;
     var setup = BROKER.execInContainer("env", "RABBITMQADMIN_TARGET_HOST=localhost",
         "RABBITMQADMIN_USERNAME=" + BROKER.getAdminUsername(), "RABBITMQADMIN_PASSWORD=" + BROKER.getAdminPassword(),
         "RABBITMQ_AUTH_USERS_PASSWORD=test-only-auth-users", "RABBITMQ_EVENTS_PASSWORD=test-only-events",
@@ -44,9 +44,14 @@ final class ReportBroker {
   }
 
   static void publish(UUID messageId, UUID report, String owner, UUID event, long version, boolean confirmed) {
+    publish(messageId, report, owner, event, version, confirmed, "Hazard");
+  }
+
+  static void publish(UUID messageId, UUID report, String owner, UUID event, long version, boolean confirmed,
+      String reportType) {
     String type = confirmed ? "ReportConfirmed" : "ReportUnconfirmed";
     var now = Instant.now().toString();
-    var payload = Map.of("reportId", report.toString(), "reporterUserId", owner, "type", "Hazard",
+    var payload = Map.of("reportId", report.toString(), "reporterUserId", owner, "type", reportType,
         "confirmed", confirmed, confirmed ? "confirmedAt" : "revokedAt", now, "version", version);
     var envelope = Map.of("messageId", messageId.toString(), "schemaVersion", 1, "type", type, "producer", "reports",
         "occurredAt", now, "eventId", event.toString(), "actorUserId", UUID.randomUUID().toString(), "payload", payload);
@@ -57,5 +62,16 @@ final class ReportBroker {
     properties.setContentType(MessageProperties.CONTENT_TYPE_JSON);
     new RabbitTemplate(factory).send("farol.reports", confirmed ? "report.confirmed" : "report.unconfirmed",
         new Message(JSON.writeValueAsBytes(envelope), properties));
+  }
+
+  static void replay(Message letter) {
+    var admin = new CachingConnectionFactory(BROKER.getHost(), BROKER.getAmqpPort());
+    admin.setUsername(BROKER.getAdminUsername());
+    admin.setPassword(BROKER.getAdminPassword());
+    try {
+      new RabbitTemplate(admin).send("", "badges.reports-events", letter);
+    } finally {
+      admin.destroy();
+    }
   }
 }

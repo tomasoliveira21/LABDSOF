@@ -11,7 +11,7 @@ export default function Badges() {
     <h1>Os meus distintivos</h1>
     {badges.loading && <Loading />}
     <Feedback error={badges.error} retry={badges.refresh} />
-    {badges.data?.length === 0 && <p>Ainda não ganhaste distintivos. A primeira ocorrência confirmada pela equipa vale o nível Madeira.</p>}
+    {badges.data?.length === 0 && <p>Ainda não ganhaste distintivos. Quando a atribuição está ativa, a primeira ocorrência confirmada pela equipa vale o nível Madeira.</p>}
     <ul className="member-ops-list">{badges.data?.map(badge => <li key={`${badge.track}/${badge.eventId ?? ""}`}>
       <strong>{badgeNames[badge.track]}</strong> · {tiers[badge.tier]}
       {badge.track === "ReportHistory" ? <>

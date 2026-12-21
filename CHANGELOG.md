@@ -6,10 +6,10 @@ All notable changes to the repository documentation. Format based on [Keep a Cha
 
 ### Added
 - Badges consumes confirmed and withdrawn reports across events. Flyway V3 stores the latest decision per report and deduplicates messages. The private Report history badge moves up or down through six tiers and disappears at zero. [Spec and tests](Docs/specs/US-54-report-history-badge.md).
-- Integration tests exercise the production RabbitMQ bindings, PostgreSQL transactions, ordering, retries and account isolation through the authenticated endpoint.
+- Integration tests exercise the production RabbitMQ bindings, PostgreSQL transactions, ordering, delayed broker setup, manual replay and account isolation through the authenticated endpoint.
 
 ### Changed
-- The *Distintivos* page refreshes while visible and explains which reports count. No new endpoint, queue or configuration is needed.
+- The *Distintivos* page refreshes while visible and explains which reports count. Earning defaults to off until US-56 adds individual preferences. Set `FAROL_BADGES_EARNING_ENABLED=true` only for synthetic test accounts.
 
 ## [Unreleased] · 2026-12-19 · Transport source down warning (US-43, #102, António Guerra)
 

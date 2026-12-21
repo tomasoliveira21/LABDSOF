@@ -1,7 +1,6 @@
 package pt.isep.labdsof.badges.adapters.in.messaging;
 
 import java.time.Instant;
-import java.util.Set;
 import java.util.UUID;
 import java.util.regex.Pattern;
 import org.slf4j.Logger;
@@ -22,8 +21,6 @@ class ReportListener {
 
   private static final Logger log = LoggerFactory.getLogger(ReportListener.class);
   private static final Pattern CORRELATION = Pattern.compile("[A-Za-z0-9-]{8,64}");
-  private static final Set<String> REPORT_TYPES = Set.of("QueueAtEntrance", "CrowdedArea", "WcProblem",
-      "NoWater", "Hazard", "TransportProblem", "WrongInformation");
   private final ReportHistory history;
   private final DeadLetters deadLetters;
   private final JsonMapper json;
@@ -51,10 +48,10 @@ class ReportListener {
       ReportCredit credit;
       try {
         event = json.readValue(message.getBody(), Envelope.class);
-        credit = readCredit(event, message.getMessageProperties().getReceivedRoutingKey());
+        credit = readCredit(event);
       } catch (JacksonException | IllegalArgumentException invalid) {
         // Parser exceptions may contain the reporter's identity. Never log or forward their text.
-        deadLetters.invalid(message);
+        deadLetters.invalid(message, invalid);
         return;
       }
       if (credit == null) {
@@ -66,20 +63,21 @@ class ReportListener {
     }
   }
 
-  private static ReportCredit readCredit(Envelope event, String key) {
+  private static ReportCredit readCredit(Envelope event) {
     if (event == null || event.messageId() == null || event.eventId() == null || event.occurredAt() == null
         || event.actorUserId() == null || !"reports".equals(event.producer())
         || !Integer.valueOf(1).equals(event.schemaVersion())) {
       throw new IllegalArgumentException("Invalid report envelope");
     }
     var p = event.payload();
-    if (p == null || p.reportId() == null || p.reporterUserId() == null || p.type() == null || !REPORT_TYPES.contains(p.type())
+    if (p == null || p.reportId() == null || p.reporterUserId() == null || p.type() == null || p.type().isBlank()
         || p.version() == null || p.version() < 1 || p.confirmed() == null) {
       throw new IllegalArgumentException("Incomplete report state");
     }
+    // A manual replay through the default exchange uses the queue name as the routing key.
     boolean valid = p.confirmed()
-        ? "report.confirmed".equals(key) && "ReportConfirmed".equals(event.type()) && p.confirmedAt() != null
-        : "report.unconfirmed".equals(key) && "ReportUnconfirmed".equals(event.type()) && p.revokedAt() != null;
+        ? "ReportConfirmed".equals(event.type()) && p.confirmedAt() != null
+        : "ReportUnconfirmed".equals(event.type()) && p.revokedAt() != null;
     if (!valid) {
       throw new IllegalArgumentException("Inconsistent report decision");
     }
