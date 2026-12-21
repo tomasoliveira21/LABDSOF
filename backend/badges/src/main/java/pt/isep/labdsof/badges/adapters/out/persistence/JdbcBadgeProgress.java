@@ -121,4 +121,9 @@ public class JdbcBadgeProgress implements ReportHistory.Store, AccountService.St
   public int deleteCredits(UUID userId) {
     return jdbc.sql("DELETE FROM report_credit WHERE user_id = ?").param(userId).update();
   }
+
+  @Override
+  public int deletePreferences(UUID userId) {
+    return jdbc.sql("DELETE FROM badge_preferences WHERE user_id = ?").param(userId).update();
+  }
 }

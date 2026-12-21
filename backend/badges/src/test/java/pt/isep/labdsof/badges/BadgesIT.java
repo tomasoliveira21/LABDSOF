@@ -34,6 +34,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.amqp.core.Message;
 import org.springframework.amqp.rabbit.core.RabbitTemplate;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -236,6 +238,7 @@ class BadgesIT {
     var event = UUID.randomUUID();
     var report = UUID.randomUUID();
     assertThat(send(PREFERENCES, owner, ENABLED).statusCode()).isEqualTo(200);
+    awaitOptIn(user);
     ReportBroker.publish(UUID.randomUUID(), report, user.toString(), event, 2, true);
     expectHistory(user.toString(), 1, "Wood");
     assertThat(send(PREFERENCES, owner, DEFAULT).statusCode()).isEqualTo(200);
@@ -248,6 +251,7 @@ class BadgesIT {
     ReportBroker.publish(UUID.randomUUID(), report, user.toString(), event, 3, false);
     expectHistory(user.toString(), 0, null);
     assertThat(send(PREFERENCES, owner, HIDDEN).statusCode()).isEqualTo(200);
+    awaitOptIn(user);
     var delayed = new ReportCredit(UUID.randomUUID(), user, event, 2, true);
     assertThat(history.apply(UUID.randomUUID(), delayed, pausedAt)).isEqualTo(ReportHistory.Outcome.DISABLED);
     var fresh = new ReportCredit(UUID.randomUUID(), user, event, 2, true);
@@ -260,10 +264,14 @@ class BadgesIT {
   private UUID optedIn() {
     var user = UUID.randomUUID();
     preferences.replace(user, true, Visibility.Private);
-    // PostgreSQL's clock sets the start and this JVM's clock dates the decisions: the container's can run ahead
-    jdbc.sql("UPDATE badge_preferences SET earning_since = earning_since - interval '1 minute' WHERE user_id = ?")
-        .param(user).update();
+    awaitOptIn(user);
     return user;
+  }
+
+  /** PostgreSQL's clock sets the start and this JVM's dates the decisions: the container's can run a little ahead. */
+  private void awaitOptIn(UUID user) {
+    var since = preferences.get(user).earningSince();
+    await().atMost(Duration.ofSeconds(10)).until(() -> !Instant.now().isBefore(since));
   }
 
   @Test
@@ -466,7 +474,7 @@ class BadgesIT {
     insertBadge(other, "EventReporter", event, 1, "Wood");
 
     assertThat(accounts.apply(UUID.randomUUID(), new AccountDeletion(user, DELETED_AT, 4)))
-        .isEqualTo(new AccountService.Result(AccountService.Outcome.APPLIED, 2, 3));
+        .isEqualTo(new AccountService.Result(AccountService.Outcome.APPLIED, 2, 3, 1));
 
     assertThat(rows("badge_progress", user)).isZero();
     assertThat(rows("report_credit", user)).isZero();
@@ -499,7 +507,7 @@ class BadgesIT {
     accounts.apply(message, new AccountDeletion(user, DELETED_AT, 4));
 
     assertThat(accounts.apply(message, new AccountDeletion(user, DELETED_AT.plusSeconds(60), 9)))
-        .isEqualTo(new AccountService.Result(AccountService.Outcome.DUPLICATE, 0, 0));
+        .isEqualTo(new AccountService.Result(AccountService.Outcome.DUPLICATE, 0, 0, 0));
 
     assertThat(jdbc.sql("SELECT version FROM account_status_copy WHERE user_id = ?").param(user)
         .query(Long.class).single()).isEqualTo(4);
@@ -535,7 +543,7 @@ class BadgesIT {
         .isEqualTo(ReportHistory.Outcome.DISABLED);
 
     assertThat(accounts.apply(UUID.randomUUID(), new AccountDeletion(user, DELETED_AT, 4)))
-        .isEqualTo(new AccountService.Result(AccountService.Outcome.APPLIED, 1, 1));
+        .isEqualTo(new AccountService.Result(AccountService.Outcome.APPLIED, 1, 1, 1));
 
     assertThat(statuses.find(user)).contains(AccountStatus.Deleted);
   }
@@ -549,7 +557,7 @@ class BadgesIT {
         () -> history.apply(UUID.randomUUID(), confirmed(user, UUID.randomUUID()), Instant.now()),
         () -> accounts.apply(UUID.randomUUID(), new AccountDeletion(user, DELETED_AT, 4)));
 
-    assertThat(result).isEqualTo(new AccountService.Result(AccountService.Outcome.APPLIED, 1, 1));
+    assertThat(result).isEqualTo(new AccountService.Result(AccountService.Outcome.APPLIED, 1, 1, 1));
     assertThat(rows("report_credit", user)).isZero();
     assertThat(rows("badge_progress", user)).isZero();
   }
@@ -566,6 +574,58 @@ class BadgesIT {
     assertThat(outcome).isEqualTo(ReportHistory.Outcome.DELETED_ACCOUNT);
     assertThat(rows("report_credit", user)).isZero();
     assertThat(rows("badge_progress", user)).isZero();
+  }
+
+  @ParameterizedTest(name = "earning {0}")
+  @ValueSource(booleans = {true, false})
+  @DisplayName("US-05 AC-1 a deletion takes the account's badge preferences, earning or paused; others keep theirs")
+  void deletionTakesThePreferences(boolean earning) {
+    var user = optedIn();
+    var other = optedIn();
+    preferences.replace(user, earning, Visibility.Hidden);
+    var message = UUID.randomUUID();
+    var deletion = new AccountDeletion(user, DELETED_AT, 4);
+
+    assertThat(accounts.apply(message, deletion))
+        .isEqualTo(new AccountService.Result(AccountService.Outcome.APPLIED, 0, 0, 1));
+
+    assertThat(rows("badge_preferences", user)).isZero();
+    assertThat(rows("badge_preferences", other)).isEqualTo(1);
+    assertThat(accounts.apply(message, deletion))
+        .isEqualTo(new AccountService.Result(AccountService.Outcome.DUPLICATE, 0, 0, 0));
+    assertThat(accounts.apply(UUID.randomUUID(), deletion))
+        .isEqualTo(new AccountService.Result(AccountService.Outcome.APPLIED, 0, 0, 0));
+  }
+
+  @Test
+  @DisplayName("US-05 D22 a preference change that passed the filter waits for a deletion in progress, then gets 401")
+  void preferencesAfterDeletionInProgress() throws Exception {
+    var user = optedIn();
+    var token = token(user.toString(), "farol-api", signingKey);
+
+    var refused = whileFirstIsInProgress(
+        () -> accounts.apply(UUID.randomUUID(), new AccountDeletion(user, DELETED_AT, 4)),
+        () -> send(PREFERENCES, token, HIDDEN));
+
+    assertThat(refused.statusCode()).isEqualTo(401);
+    assertThat(refused.headers().firstValue("WWW-Authenticate")).contains("Bearer error=\"invalid_token\"");
+    assertThat(refused.headers().firstValue("Content-Type")).contains("application/problem+json");
+    var problem = json.readTree(refused.body());
+    assertThat(problem.get("detail").asString()).isEqualTo("The token does not identify an available account.");
+    assertThat(problem.get("instance").asString()).isEqualTo(PREFERENCES);
+    assertThat(rows("badge_preferences", user)).isZero();
+  }
+
+  @Test
+  @DisplayName("US-05 D22 a deletion waits for a preference change in progress, then takes it")
+  void deletionAfterPreferencesInProgress() throws Exception {
+    var user = UUID.randomUUID();
+
+    var result = whileFirstIsInProgress(() -> preferences.replace(user, true, Visibility.Hidden),
+        () -> accounts.apply(UUID.randomUUID(), new AccountDeletion(user, DELETED_AT, 4)));
+
+    assertThat(result).isEqualTo(new AccountService.Result(AccountService.Outcome.APPLIED, 0, 0, 1));
+    assertThat(rows("badge_preferences", user)).isZero();
   }
 
   @Test
@@ -602,7 +662,8 @@ class BadgesIT {
     await().atMost(Duration.ofSeconds(5)).untilAsserted(() -> assertThat(output.getAll().lines()
         .filter(line -> line.contains("UserDeleted applied to the account's badges") && line.contains(user.toString())))
         .singleElement().asString()
-        .contains("\"badges\":1", "\"reportCredits\":1", "\"correlationId\":\"account-" + deletion + "\""));
+        .contains("\"badges\":1", "\"reportCredits\":1", "\"preferences\":1",
+            "\"correlationId\":\"account-" + deletion + "\""));
   }
 
   @Test

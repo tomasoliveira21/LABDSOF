@@ -22,8 +22,9 @@ import tools.jackson.databind.json.JsonMapper;
 
 /**
  * Consumes what Auth &amp; Users says about an account (spec US-05 D20): UserStatusChanged keeps its status and
- * UserDeleted deletes its badges and report credits and keeps the tombstone. Other types are acknowledged and logged.
- * Each message handled writes one INFO line with the userId, the opaque sub, and nothing else about the user (AC-8).
+ * UserDeleted deletes its badges, report credits and preferences and keeps the tombstone. Other types are
+ * acknowledged and logged. Each message handled writes one INFO line with the userId, the opaque sub, and nothing else
+ * about the user (AC-8).
  */
 @Component
 class AccountListener {
@@ -109,6 +110,7 @@ class AccountListener {
     line(event, result.outcome(), deletion.userId())
         .addKeyValue("badges", result.badges())
         .addKeyValue("reportCredits", result.credits())
+        .addKeyValue("preferences", result.preferences())
         .log("UserDeleted applied to the account's badges");
   }
 
