@@ -39,15 +39,15 @@ class AnnouncementServiceTest {
     var posted = service.publish(user, event, "Entry 1", NOW.plusSeconds(60));
     assertThat(posted.publishedAt()).isEqualTo(NOW);
     assertThat(posted.expiresAt()).isEqualTo(NOW.plusSeconds(60));
-    assertThat(service.list(user, event, NOW.minusSeconds(1)))
-        .isEqualTo(new AnnouncementService.Feed(NOW.plusSeconds(1), true, List.of(posted)));
+    assertThat(service.list(user, event, 0L))
+        .isEqualTo(new AnnouncementService.Feed(NOW.plusSeconds(1), 1, true, List.of(posted)));
   }
 
   @Test
   void participantCannotPublish() {
     join(Role.RegularUser, true);
     assertThatThrownBy(() -> service.publish(user, event, "Entry 1", null)).isInstanceOf(ForbiddenException.class);
-    assertThat(service.list(user, event, NOW.minusSeconds(1)).canPublish()).isFalse();
+    assertThat(service.list(user, event, 0L).canPublish()).isFalse();
     assertThat(store.saved).isNull();
   }
 
@@ -55,16 +55,16 @@ class AnnouncementServiceTest {
   void aDraftDoesNotAcceptPublicationEvenByItsAdmin() {
     join(Role.EventAdmin, false);
     assertThatThrownBy(() -> service.publish(user, event, "Entry 1", null)).isInstanceOf(EventNotOpenException.class);
-    assertThat(service.list(user, event, NOW.minusSeconds(1)).canPublish()).isFalse();
+    assertThat(service.list(user, event, 0L).canPublish()).isFalse();
     assertThat(store.saved).isNull();
   }
 
   private class Store implements Announcements {
     private Announcement saved;
 
-    @Override public Instant readBoundary(UUID id) {
+    @Override public Boundary readBoundary(UUID id) {
       assertThat(id).isEqualTo(event);
-      return NOW.plusSeconds(1);
+      return new Boundary(NOW.plusSeconds(1), 1);
     }
 
     @Override public Instant publicationTime(UUID id) {
@@ -77,10 +77,10 @@ class AnnouncementServiceTest {
       saved = item;
     }
 
-    @Override public List<Announcement> active(UUID id, Instant since, Instant before) {
+    @Override public List<Announcement> active(UUID id, long since, Boundary before) {
       assertThat(id).isEqualTo(event);
-      assertThat(since).isEqualTo(NOW.minusSeconds(1));
-      assertThat(before).isEqualTo(NOW.plusSeconds(1));
+      assertThat(since).isEqualTo(0L);
+      assertThat(before).isEqualTo(new Boundary(NOW.plusSeconds(1), 1));
       return saved == null ? List.of() : List.of(saved);
     }
   }

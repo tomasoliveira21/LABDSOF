@@ -19,44 +19,43 @@ class JdbcAnnouncements implements Announcements {
     this.jdbc = jdbc;
   }
 
-  // Readers can poll together. A publisher holds the exclusive lock from timestamp allocation
-  // through commit. Sample the database clock AFTER waiting, never the transaction start time.
+  // The committed high-water mark bounds the next SELECT, including when a publication
+  // commits between the two statements. Polls never need to lock one another or a writer.
   @Override
-  public Instant readBoundary(UUID eventId) {
-    jdbc.sql("SELECT pg_advisory_xact_lock_shared(hashtextextended(?, 44))")
-        .param(eventId.toString()).query().singleRow();
-    return now();
+  public Boundary readBoundary(UUID eventId) {
+    return jdbc.sql("""
+        SELECT clock_timestamp(), coalesce(max(feed_position), 0) FROM announcement WHERE event_id = ?
+        """).param(eventId).query((rs, n) -> new Boundary(rs.getTimestamp(1).toInstant(), rs.getLong(2))).single();
   }
 
+  // Serialise position assignment through commit for this event only. A later position
+  // cannot become visible before an earlier one, even across service instances.
   @Override
   public Instant publicationTime(UUID eventId) {
     jdbc.sql("SELECT pg_advisory_xact_lock(hashtextextended(?, 44))")
         .param(eventId.toString()).query().singleRow();
-    return now();
-  }
-
-  private Instant now() {
     return jdbc.sql("SELECT clock_timestamp()").query(OffsetDateTime.class).single().toInstant();
   }
 
   @Override
   public void insert(UUID eventId, Announcement notice) {
     jdbc.sql("""
-        INSERT INTO announcement (announcement_id, event_id, message, published_at, expires_at)
-        VALUES (?, ?, ?, ?, ?)
-        """).params(notice.announcementId(), eventId, notice.message(), utc(notice.publishedAt()),
-            utc(notice.expiresAt())).update();
+        INSERT INTO announcement (announcement_id, event_id, message, published_at, expires_at, feed_position)
+        SELECT :id, :event, :message, :published, :expiry, coalesce(max(feed_position), 0) + 1
+        FROM announcement WHERE event_id = :event
+        """).param("id", notice.announcementId()).param("event", eventId).param("message", notice.message())
+        .param("published", utc(notice.publishedAt())).param("expiry", utc(notice.expiresAt())).update();
   }
 
   @Override
-  public List<Announcement> active(UUID eventId, Instant since, Instant before) {
-    // Half-open intervals also cover a publication at exactly the previous poll's boundary.
+  public List<Announcement> active(UUID eventId, long after, Boundary boundary) {
     return jdbc.sql("""
         SELECT announcement_id, message, published_at, expires_at FROM announcement
-        WHERE event_id = :event AND published_at >= coalesce(:since, '-infinity'::timestamptz)
-          AND published_at < :before AND (expires_at IS NULL OR expires_at > :before)
-        ORDER BY published_at DESC, announcement_id
-        """).param("event", eventId).param("since", utc(since)).param("before", utc(before))
+        WHERE event_id = :event AND feed_position > :after AND feed_position <= :cursor
+          AND (expires_at IS NULL OR expires_at > :now)
+        ORDER BY feed_position DESC
+        """).param("event", eventId).param("after", after).param("cursor", boundary.position())
+        .param("now", utc(boundary.serverTime()))
         .query((rs, n) -> {
           var expiry = rs.getObject("expires_at", OffsetDateTime.class);
           return new Announcement(rs.getObject("announcement_id", UUID.class), rs.getString("message"),

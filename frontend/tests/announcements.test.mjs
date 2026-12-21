@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { announcementBody, bannerItems, mergeFeed } from "../src/session/announcementFeed.ts";
+import { accessDenied, announcementBody, bannerItems, feedPath, mergeFeed } from "../src/session/announcementFeed.ts";
 
 const first = { announcementId: "a", message: "Entrada 3 fechada", publishedAt: "2026-12-21T18:00:00Z" };
 const second = { ...first, announcementId: "b", message: "Usa a entrada 1", publishedAt: "2026-12-21T18:00:15Z" };
@@ -32,4 +32,16 @@ test("US-44 participants on the map see all notices published between two polls"
   assert.deepEqual(bannerItems(items, 2, false), items);
   assert.deepEqual(bannerItems(items, 0, false), [second]);
   assert.deepEqual(bannerItems([], 0, false), []);
+});
+
+test("US-44 only access refusals stop polling until an explicit retry", () => {
+  for (const status of [401, 403, 404]) assert.equal(accessDenied(status), true);
+  for (const status of [429, 500, 503]) assert.equal(accessDenied(status), false);
+});
+
+test("US-44 a cursor survives an empty feed and full 64-bit precision", () => {
+  const path = "/api/v1/events/e1/announcements";
+  assert.equal(feedPath(path), path);
+  assert.equal(feedPath(path, "0"), path + "?after=0");
+  assert.equal(feedPath(path, "9007199254740993"), path + "?after=9007199254740993");
 });

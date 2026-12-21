@@ -13,7 +13,7 @@ import pt.isep.labdsof.events.domain.Permission;
 @Service
 public class AnnouncementService {
 
-  public record Feed(Instant serverTime, boolean canPublish, List<Announcement> items) {}
+  public record Feed(Instant serverTime, long cursor, boolean canPublish, List<Announcement> items) {}
 
   private final EventReader reader;
   private final Announcements announcements;
@@ -24,12 +24,12 @@ public class AnnouncementService {
   }
 
   @Transactional(readOnly = true)
-  public Feed list(UUID user, UUID event, Instant since) {
+  public Feed list(UUID user, UUID event, long after) {
     var member = reader.of(user, event);
     boolean canPublish = member.event().status() == EventStatus.Published
         && reader.hasPermission(member.membership(), Permission.ANNOUNCEMENTS_PUBLISH);
     var boundary = announcements.readBoundary(event);
-    return new Feed(boundary, canPublish, announcements.active(event, since, boundary));
+    return new Feed(boundary.serverTime(), boundary.position(), canPublish, announcements.active(event, after, boundary));
   }
 
   @Transactional

@@ -26,9 +26,9 @@ class AnnouncementsController implements AnnouncementsApi {
   }
 
   @Override
-  public ResponseEntity<AnnouncementFeed> listAnnouncements(UUID eventId, OffsetDateTime updatedSince) {
-    var feed = service.list(TokenIdentity.currentUserId(), eventId, instant(updatedSince));
-    return ResponseEntity.ok(new AnnouncementFeed(utc(feed.serverTime()), feed.canPublish(),
+  public ResponseEntity<AnnouncementFeed> listAnnouncements(UUID eventId, Long after) {
+    var feed = service.list(TokenIdentity.currentUserId(), eventId, after == null ? 0 : after);
+    return ResponseEntity.ok(new AnnouncementFeed(utc(feed.serverTime()), Long.toString(feed.cursor()), feed.canPublish(),
         feed.items().stream().map(AnnouncementsController::response).toList()));
   }
 

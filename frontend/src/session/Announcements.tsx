@@ -5,7 +5,7 @@ import type { ApiPath } from "../operations/api";
 import { formatTime } from "../operations/labels";
 import { Feedback, Loading } from "../operations/ui";
 import { useAction } from "../operations/useApi";
-import { announcementBody, bannerItems, mergeFeed } from "./announcementFeed";
+import { accessDenied, announcementBody, bannerItems, feedPath, mergeFeed } from "./announcementFeed";
 import type { Announcement, AnnouncementFeed } from "./announcementFeed";
 import { startVisiblePolling } from "./polling";
 
@@ -17,28 +17,27 @@ function useAnnouncements(path: ApiPath) {
   useEffect(() => {
     let cursor: string | undefined;
     let items: Announcement[] = [];
-    return startVisiblePolling(async signal => {
+    const stop = startVisiblePolling(async signal => {
       try {
-        const update = await jsonApi<AnnouncementFeed>(
-          cursor ? `${path}?updatedSince=${encodeURIComponent(cursor)}` : path, { signal, cache: "no-store" });
+        const update = await jsonApi<AnnouncementFeed>(feedPath(path, cursor), { signal, cache: "no-store" });
         if (signal.aborted) return;
         items = mergeFeed(items, update);
         const banners = bannerItems(items, update.items.length, cursor === undefined);
-        cursor = update.serverTime;
+        cursor = update.cursor;
         setFeed({ ...update, items, banners, received: performance.now() });
         setError("");
       } catch (failure) {
         if (signal.aborted) return;
         const response = failure instanceof ApiError ? failure.response : undefined;
-        if (response && [401, 403, 404].includes(response.status)) {
-          cursor = undefined;
-          items = [];
+        if (response && accessDenied(response.status)) {
+          stop();
           setFeed(undefined);
         }
         setError(errorMessage(failure));
         return response;
       }
     });
+    return stop;
   }, [path, revision]);
 
   // Hide a notice at its deadline even if the next poll is delayed. Use elapsed time so a
@@ -64,12 +63,19 @@ function useAnnouncements(path: ApiPath) {
   return { feed, error, refresh: () => setRevision(n => n + 1) };
 }
 
-function PublishAnnouncement({ path, refresh }: { path: ApiPath; refresh: () => void }) {
+function PublishAnnouncement({ path, refresh, canPublish }: {
+  path: ApiPath; refresh: () => void; canPublish: boolean;
+}) {
   const [message, setMessage] = useState("");
   const [expiry, setExpiry] = useState("");
   const action = useAction();
 
+  // A background poll can revoke the grant while a request is in flight. Preserve the
+  // local draft and result until the user can tell what happened to the publication.
+  if (!canPublish && !message && !action.error && !action.notice) return null;
+
   async function publish() {
+    if (!canPublish) return;
     const sent = await action.run(async () => {
       try {
         await writeApi(path, "POST", announcementBody(message, expiry));
@@ -77,18 +83,23 @@ function PublishAnnouncement({ path, refresh }: { path: ApiPath; refresh: () => 
         if (failure instanceof ApiError && failure.response.status === 400) {
           throw new ApiError(failure.response, "Verifica a mensagem e usa uma data futura para o fim do aviso.");
         }
+        if (failure instanceof ApiError && failure.response.status === 409) {
+          throw new ApiError(failure.response, "O evento já não aceita novos avisos.");
+        }
         throw failure;
       }
     }, "Aviso publicado.");
     if (sent) {
       setMessage("");
       setExpiry("");
+      refresh();
     }
-    refresh();
   }
 
   return <section className="member-card">
     <h2>Novo aviso</h2>
+    {!canPublish && message && !action.error && !action.busy &&
+      <p role="status">Já não podes publicar neste evento. Podes copiar a mensagem abaixo.</p>}
     <form className="member-ops-form" onSubmit={event => { event.preventDefault(); void publish(); }}>
       <label>Mensagem para os participantes
         <textarea required maxLength={500} rows={3} value={message} disabled={action.busy}
@@ -99,11 +110,11 @@ function PublishAnnouncement({ path, refresh }: { path: ApiPath; refresh: () => 
         <input type="datetime-local" value={expiry} disabled={action.busy}
           onChange={event => setExpiry(event.target.value)} />
       </label>
-      <button className="member-primary" type="submit" disabled={action.busy || !message.trim()}>
+      <button className="member-primary" type="submit" disabled={!canPublish || action.busy || !message.trim()}>
         {action.busy ? "A publicar…" : "Publicar aviso"}
       </button>
     </form>
-    <Feedback error={action.error} notice={action.notice} />
+    <Feedback error={action.error ? `Aviso não publicado. ${action.error}` : undefined} notice={action.notice} />
   </section>;
 }
 
@@ -130,7 +141,7 @@ export default function Announcements({ eventId, expanded, open }: {
   </div>;
 
   return <div className="announcements">
-    {feed?.canPublish && <PublishAnnouncement path={path} refresh={refresh} />}
+    <PublishAnnouncement path={path} refresh={refresh} canPublish={Boolean(feed?.canPublish)} />
     {!feed && !error && <Loading>A carregar avisos…</Loading>}
     <Feedback error={error} retry={refresh} />
     <div aria-live="polite" className="information-list">

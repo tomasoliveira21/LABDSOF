@@ -483,10 +483,10 @@ paths:
       operationId: listAnnouncements
       summary: Active announcements for a member, newest first (US-44)
       parameters:
-        - name: updatedSince
+        - name: after
           in: query
-          description: Pass the previous serverTime unchanged for new publications only.
-          schema: { type: string, format: date-time }
+          description: Pass the previous cursor for this event. Omit for all active notices.
+          schema: { type: integer, format: int64, minimum: 0 }
       responses:
         '200':
           description: Remove expired items from the local list using serverTime.
@@ -870,9 +870,12 @@ components:
         expiresAt: { type: string, format: date-time }
     AnnouncementFeed:
       type: object
-      required: [serverTime, canPublish, items]
+      required: [serverTime, cursor, canPublish, items]
       properties:
         serverTime: { type: string, format: date-time }
+        cursor:
+          type: string
+          description: Last publication position in this event, as decimal digits to preserve precision.
         canPublish:
           type: boolean
           description: Whether this member may publish in this event now. POST checks again.

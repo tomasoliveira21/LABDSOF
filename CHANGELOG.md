@@ -6,7 +6,7 @@ All notable changes to the repository documentation. Format based on [Keep a Cha
 
 ### Added
 - EventAdmins and team members with `Announcements.Publish` can publish a timed notice in **Avisos**. Members see it on the open event page and can read all active notices with their publication times.
-- Events serves the authenticated feed and publication endpoints. Flyway V3 adds announcement storage. [Spec and checks](Docs/specs/US-44-publish-an-announcement.md).
+- Events serves the authenticated feed and publication endpoints. Flyway V3 adds announcement storage and V4 assigns a publication order independent of the database clock. [Spec and checks](Docs/specs/US-44-publish-an-announcement.md).
 
 ## [Unreleased] · 2026-12-21 · Secrets, Keycloak keys and role changes checked (#306, part of #283, António Guerra)
 

@@ -44,7 +44,7 @@
 
 ### 1.6 Live lists and pagination
 
-- Live lists (backoffice, request status, announcements, reports on the map) are polled. They take **`updatedSince`** (ISO-8601 timestamp) and return only what changed, plus the `serverTime` to send next time.
+- Live lists are polled. Announcements use an event-specific position (§3). The other lists (backoffice, request status, reports on the map) use timestamps. They take **`updatedSince`** (ISO-8601 timestamp) and return only what changed, plus the `serverTime` to send next time.
 - Other lists take `limit` (default 50, max 200) and `cursor`.
 
 ### 1.7 Errors
@@ -137,13 +137,13 @@ See [EventStatus](domain-model.md#eventstatus) for transition guards and who can
 
 | Method | Path | Purpose | Requires | Story |
 |---|---|---|---|---|
-| `GET` | `/events/{eventId}/announcements?updatedSince=` | Live list of announcements; removed ones come back once as `removed: true`, so the web app drops them (polling every 10 s; SC6 ≤ 15 s) | Member | US-44, US-45 |
+| `GET` | `/events/{eventId}/announcements?after=` | Live list of announcements; removed ones come back once as `removed: true`, so the web app drops them (polling every 10 s; SC6 ≤ 15 s) | Member | US-44, US-45 |
 | `POST` | `/events/{eventId}/announcements` | Publish an announcement (`{ message, expiresAt }`) | `Announcements.Publish` | US-44 |
 | `PATCH` | `/events/{eventId}/announcements/{announcementId}` | Edit it; it shows the time of the edit | `Announcements.Publish` | US-45 |
 | `DELETE` | `/events/{eventId}/announcements/{announcementId}` | Remove it | `Announcements.Publish` | US-45 |
 | `POST` | `/events/{eventId}/check-ins/me` | Check in with the venue QR code (`{ venueCode }`); a second check-in changes nothing; `422` if the event is not running | Member | US-58 |
 
-- [US-44](../specs/US-44-publish-an-announcement.md) serves GET and POST. The first read returns all active announcements, newest first. Further reads use the preceding `serverTime` as `updatedSince`. Each answer includes `items`, `serverTime` and the caller's current `canPublish`. POST requires a published event and checks permission again. It accepts a nonblank message of up to 500 characters and an optional future expiry. Edits and removal markers belong to US-45.
+- [US-44](../specs/US-44-publish-an-announcement.md) serves GET and POST. The first read returns all active announcements, newest first. Further reads pass the preceding `cursor` unchanged as `after`. The cursor is an event-specific publication position encoded as decimal digits. Each answer includes `items`, `cursor`, `serverTime` for expiry and the caller's current `canPublish`. POST requires a published event and checks permission again. It accepts a nonblank message of up to 500 characters and an optional future expiry. Edits and removal markers belong to US-45.
 - The venue QR code is not the join link: it carries a code shown only at the venue, so nobody checks in from home.
 - Publishes `EventChanged`, `TeamChanged`, `VenueMapVersionPublished`, `PointOfInterestChanged` and `CheckInRecorded` (§7).
 

@@ -3,8 +3,6 @@ package pt.isep.labdsof.events;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.net.http.HttpResponse;
-import java.net.URLEncoder;
-import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.List;
 import java.util.Set;
@@ -62,11 +60,11 @@ class AnnouncementsIT extends IntegrationTest {
     assertThat(response.statusCode()).isEqualTo(201);
     var item = ApiClient.json(response);
     assertThat(item).containsOnlyKeys("announcementId", "message", "publishedAt").containsEntry("message", "Use Gate 1");
-    var next = ApiClient.json(api.get(since(event, first.get("serverTime")), participant));
+    var next = ApiClient.json(api.get(after(event, first.get("cursor")), participant));
     assertThat(next).containsEntry("items", List.of(item));
     assertThat(Instant.parse(item.get("publishedAt").toString())).isBetween(
         Instant.parse(first.get("serverTime").toString()), Instant.parse(next.get("serverTime").toString()));
-    assertThat(ApiClient.json(api.get(since(event, next.get("serverTime")), participant)))
+    assertThat(ApiClient.json(api.get(after(event, next.get("cursor")), participant)))
         .containsEntry("items", List.of());
     assertThat(logLines(output)).anySatisfy(line -> assertThat(line)
         .containsEntry("announcementId", item.get("announcementId")).containsEntry("correlationId", correlation)
@@ -74,8 +72,30 @@ class AnnouncementsIT extends IntegrationTest {
     assertThat(output.getOut()).doesNotContain("Use Gate 1");
   }
 
-  private String since(UUID event, Object time) {
-    return path(event) + "?updatedSince=" + URLEncoder.encode(time.toString(), StandardCharsets.UTF_8);
+  private String after(UUID event, Object cursor) {
+    return path(event) + "?after=" + cursor;
+  }
+
+  @Test
+  @DisplayName("US-44 a clock rollback cannot hide or reorder a new publication")
+  void clockRollback() {
+    var api = new ApiClient(port);
+    var event = published();
+    var admin = active(event, Role.EventAdmin);
+    var first = ApiClient.json(publish(event, admin, NOTICE));
+    var cursor = ApiClient.json(api.get(path(event), admin)).get("cursor");
+    assertThat(cursor).isEqualTo("1");
+    var second = ApiClient.json(publish(event, admin, "{\"message\":\"Second\"}"));
+    // Simulate the second publication having a wall time earlier than the first poll.
+    jdbc.sql("UPDATE announcement SET published_at = now() - interval '1 day' WHERE event_id = ? AND feed_position = 2")
+        .param(event).update();
+    var delta = ApiClient.json(api.get(after(event, cursor), admin));
+    assertThat(delta).containsEntry("cursor", "2");
+    assertThat(delta.get("items").toString()).contains(second.get("announcementId").toString())
+        .doesNotContain(first.get("announcementId").toString());
+    var all = api.get(path(event), admin);
+    assertThat(all.body()).containsSubsequence(second.get("announcementId").toString(), first.get("announcementId").toString());
+    ApiClient.assertProblem(api.get(after(event, -1), admin), 400);
   }
 
   @Test

@@ -146,7 +146,7 @@ class ContractIT extends IntegrationTest {
         model(new Announcement(ID, "Gate 1", UPLOADED, UPLOADED.plusHours(1)),
             "announcementId", "message", "publishedAt", "expiresAt"),
         model(new NewAnnouncement("Gate 1", UPLOADED), "message", "expiresAt"),
-        model(new AnnouncementFeed(UPLOADED, true, List.of()), "serverTime", "canPublish", "items"),
+        model(new AnnouncementFeed(UPLOADED, "0", true, List.of()), "serverTime", "cursor", "canPublish", "items"),
         model(DATES, "start", "end"),
         model(new NewEvent("Queima das Fitas", "FAP", DATES, "Semana academica"),
             "name", "organiserName", "dates", "description"),
