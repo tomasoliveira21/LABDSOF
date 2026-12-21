@@ -13,7 +13,8 @@ US-19 is writable by the service's user, and that Events consumes its queue as t
 The smoke writes nothing of its own (the map probe's file is removed again): no use case creates an event before
 US-06, so every event id is unknown, the team
 operations of US-16 and US-17, the publish of US-11, the map upload of US-19 and the points of US-20 cannot be
-reached past that 404, and a rerun gives the same result. Both `event` and `point_of_interest` are checked empty.
+reached past that 404, and a rerun gives the same result. The rows of `event` and `point_of_interest` are counted
+before and after, and must not change (the NFR-15 smoke of #283 creates an event of its own, so they need not be 0).
 
 Standard library only; reuses the PKCE login of identity_smoke.py and `docker compose exec` for psql and
 rabbitmqctl. Values come from the Compose env file; the compose project is optional:
@@ -208,6 +209,8 @@ def main(env_path: str, project: str | None = None) -> int:
         for failure in idp.failures:
             print(f"::error::{failure}")
         return 1
+    events_before = psql(env_path, env, project, "SELECT count(*) FROM event")
+    points_before = psql(env_path, env, project, "SELECT count(*) FROM point_of_interest")
 
     unknown = f"/api/v1/events/{uuid.uuid4()}"
     status, headers, body = call(gateway, unknown)
@@ -342,12 +345,14 @@ def main(env_path: str, project: str | None = None) -> int:
               + ("" if status == 400 else f" (got {status})"))
 
     ok, out = psql(env_path, env, project, "SELECT count(*) FROM event")
-    idp.check(ok and out == "0", "no event was created: the smoke still writes nothing (US-06)"
-              + ("" if ok and out == "0" else f" (got {out})"))
+    idp.check(events_before[0] and ok and out == events_before[1],
+              "no event was created: the smoke still writes nothing (US-06)"
+              + ("" if events_before[0] and ok and out == events_before[1] else f" ({events_before[1]}, then {out})"))
 
     ok, out = psql(env_path, env, project, "SELECT count(*) FROM point_of_interest")
-    idp.check(ok and out == "0", "no point of interest was placed: the smoke still writes nothing (US-20)"
-              + ("" if ok and out == "0" else f" (got {out})"))
+    idp.check(points_before[0] and ok and out == points_before[1],
+              "no point of interest was placed: the smoke still writes nothing (US-20)"
+              + ("" if points_before[0] and ok and out == points_before[1] else f" ({points_before[1]}, then {out})"))
 
     # The upload writes on the events-maps volume as user 10001, and no story reaches that write before US-06, so
     # the only check the smoke can make is that the directory is there and writable (review of #253)
