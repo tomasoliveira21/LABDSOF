@@ -63,7 +63,7 @@
 - The smoke test runs on a clean runner every time something reaches `main`, so `local-delivery.md` stays executable. The manual smoke test on the demo laptop is still needed: CI does not cover the phones, the LAN or the laptop's resources.
 - Nothing is published, so a release is only as reproducible as its build. Base images are pinned in the Dockerfiles and Compose file (ADR-011); a rebuilt tag can still pick up newer OS packages.
 - The documentation-only rule is narrow on purpose (`Docs/` and `*.md` only): a change to a workflow, a Dockerfile, the Compose file or any code runs the code jobs. Tags and manual runs never skip anything.
-- No paid GitHub feature is required by this implementation. SonarQube Cloud adds Java static analysis and measured coverage (#168); Checkstyle/ESLint remain planned style checks, and gitleaks/Trivy/Dependabot remain separate planned security checks.
+- No paid GitHub feature is required by this implementation. SonarQube Cloud adds Java static analysis and measured coverage (#168); Checkstyle/ESLint remain planned style checks, and Trivy/Dependabot remain separate planned security checks. *21 December 2026 (#283, NFR-18):* gitleaks runs in the `Secrets` job of `ci.yml` on every run: a PR's commits, a push's commits, or the whole history on a tag or a manual run; the official image is pinned by digest and the known false positives are in `.gitleaksignore` ([spec](../../specs/283-remaining-nfr-checks.md) D1).
 
 ## Alternatives considered
 

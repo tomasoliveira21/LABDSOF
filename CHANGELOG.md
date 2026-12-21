@@ -2,6 +2,23 @@
 
 All notable changes to the repository documentation. Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [Unreleased] · 2026-12-21 · Secrets, Keycloak keys and role changes checked (#306, part of #283, António Guerra)
+
+**Why:** three NFR checks had no test: the secret scan (NFR-18), the Keycloak key-fetch timeouts (NFR-11) and a role or permission change applying in ≤ 5 s (NFR-15). They are the identity and security part of #283, tracked in its sub-issue #306. Spec: [`Docs/specs/283-remaining-nfr-checks.md`](Docs/specs/283-remaining-nfr-checks.md).
+
+### Added
+- CI: a `Secrets` job runs gitleaks (the official image, pinned by digest, values redacted) over a PR's commits, a push's commits, or the whole history on a tag or a manual run (NFR-18, ADR-010 point 9). `.gitleaksignore` holds the three false positives of the history, by fingerprint, each with its reason.
+- Every service (Auth & Users, Events, Reports, Transports, Badges and the gateway): `KeycloakKeys` fetches the Keycloak keys with a 2 s connect timeout, a 3 s response timeout and no retry (NFR-11, J1), where Spring Security waited 30 s for each. Boot's decoder and Spring Security's 5-minute cache of the keys are unchanged. `KeycloakKeysTest` checks it in each service against a local stand-in for Keycloak: a late answer, a `503`, a dropped connection and the cache.
+- `infra/tests/permission_change_smoke.py`, a CI step: on an event of its own, five role and permission changes (a permission given and taken away, the member taken out of the team and put back, the member named EventAdmin), each seen by another service within 5 s (NFR-15). It signs up two users and deletes them at the end. Measured on the local stack: 0.1 to 0.6 s.
+
+### Changed
+- `non-functional-requirements.md` §7 (NFR-11, NFR-15, NFR-18) and §8 (a secret-scan row), `architecture.md` §9.1 and the guide's J1 row (the Keycloak keys: the JDK's one resend inside the 3 s, and the cached keys kept only for their 5 minutes), ADR-010 (gitleaks runs) and `local-delivery.md` (the new smoke and job).
+- `infra/tests/events_smoke.py` counts the events and points of interest before and after its run, instead of expecting none, since the NFR-15 smoke creates an event of its own.
+
+### Notes
+- No migration and no realm change: `docker compose -f infra/compose.yaml up --build` is enough.
+- Not in it: NFR-21, NFR-19, NFR-29, NFR-34 and the frontend `node --test` step, which stay on #283 for their owners. Open points for the owner are in the spec's §6 (the JDK's resend, expired keys while Keycloak is down, a fetch of the keys for every unknown key id).
+
 ## [Unreleased] · 2026-12-19 · Transport source down warning (US-43, #102, António Guerra)
 
 **Why:** when the Porto Digital source is down, the event's team must know before the participants do and tell them another way (US-43). Transports already records every import run, so it answers from that. Spec: [`Docs/specs/US-43-transport-source-down-warning.md`](Docs/specs/US-43-transport-source-down-warning.md).
