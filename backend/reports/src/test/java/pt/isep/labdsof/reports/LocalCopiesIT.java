@@ -395,6 +395,50 @@ class LocalCopiesIT extends IntegrationTest {
     assertThat(accountStatus(account)).isEmpty();
   }
 
+  @ParameterizedTest
+  @ValueSource(strings = {
+      "{\"userId\":\"not-a-uuid\",\"deletedAt\":\"2027-05-08T23:14:05Z\",\"version\":3}",
+      "{\"userId\":\"%2$s\",\"deletedAt\":\"2027-05-08T23:14:05Z\",\"version\":3}",
+      "{\"deletedAt\":\"2027-05-08T23:14:05Z\",\"version\":3}",
+      "{\"userId\":\"%1$s\",\"deletedAt\":\"yesterday\",\"version\":3}",
+      "{\"userId\":\"%1$s\",\"version\":3}",
+      "{\"userId\":\"%1$s\",\"deletedAt\":\"2027-05-08T23:14:05Z\",\"version\":0}",
+      "{\"userId\":\"%1$s\",\"deletedAt\":\"2027-05-08T23:14:05Z\"}",
+      "null"
+  })
+  @DisplayName("US-05 D7 an invalid UserDeleted is dead-lettered and changes nothing")
+  void invalidUserDeleted(String payload) {
+    var account = UUID.randomUUID().toString();
+    copies.upsertIfNewer(new Membership(event, account, Membership.Role.RegularUser, Membership.Status.Active,
+        Set.of(), 1));
+    var messageId = UUID.randomUUID();
+    // %2$s is a UUID in upper case: valid, but not canonical
+    var body = authUsersEnvelope(messageId, "UserDeleted", payload.formatted(account, account.toUpperCase()));
+    publish("farol.auth-users", "user.deleted", messageId, body);
+
+    var deadLetter = await().atMost(WAIT).until(() -> receive("reports.auth-users-events.dlq", messageId),
+        Optional::isPresent).orElseThrow();
+    assertThat(new String(deadLetter.getBody(), UTF_8)).isEqualTo(body);
+    assertThat(processed(messageId)).isZero();
+    assertThat(accountStatus(account)).isEmpty();
+    assertThat(copies.membership(event, account)).isPresent();
+  }
+
+  @Test
+  @DisplayName("US-05 D7 a UserDeleted from another producer is dead-lettered")
+  void userDeletedOfAnotherProducer() {
+    var account = UUID.randomUUID().toString();
+    var messageId = UUID.randomUUID();
+    var body = authUsersEnvelope(messageId, "UserDeleted",
+        "{\"userId\":\"%s\",\"deletedAt\":\"2027-05-08T23:14:05Z\",\"version\":3}".formatted(account))
+        .replace("\"auth-users\"", "\"events\"");
+    publish("farol.auth-users", "user.deleted", messageId, body);
+
+    assertThat(await().atMost(WAIT).until(() -> receive("reports.auth-users-events.dlq", messageId),
+        Optional::isPresent)).isPresent();
+    assertThat(accountStatus(account)).isEmpty();
+  }
+
   long accountVersion(String userId) {
     return jdbc.sql("SELECT version FROM account_status_copy WHERE user_id = :id").param("id", userId)
         .query(Long.class).single();

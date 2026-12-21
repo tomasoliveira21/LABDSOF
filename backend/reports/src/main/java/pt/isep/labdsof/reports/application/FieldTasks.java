@@ -33,4 +33,7 @@ public interface FieldTasks {
    * Accepted by that member is never overwritten (D4).
    */
   void resolve(UUID eventId, UUID taskId, String userId, Instant at);
+
+  /** The tasks the member Accepted and has not ended, in every event, with their requests (spec US-05 D14 step 3). */
+  List<FieldTask> acceptedBy(String userId);
 }

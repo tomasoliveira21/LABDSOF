@@ -39,4 +39,18 @@ public interface CommunityReports {
    * expiry at {@code now}, and, when {@code since} is not null, also those that left Pending and changed after it.
    */
   List<CommunityReport> visible(UUID eventId, String userId, Set<ReportType> types, Instant since, Instant now);
+
+  /**
+   * Anonymises every report of the reporter, in every event (spec US-05 D12, D14 step 5): the reporter, the point and
+   * the retry key go, and {@code at} is when the account was deleted. A Pending or Confirmed report, which can no longer
+   * be drawn, becomes Expired at {@code at}, one version later, so the reviewers' list drops it (D16); the others keep
+   * their status and times. The number of reports anonymised.
+   */
+  int anonymiseReporter(String reporterId, Instant at);
+
+  /**
+   * The member's name leaves the decisions on reports they recorded, which keep their user ID (spec US-05 D10, D14
+   * step 6). The number of rows changed.
+   */
+  int forgetActorName(String userId);
 }

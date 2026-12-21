@@ -24,14 +24,17 @@ class JdbcFieldTasks implements FieldTasks {
   private static final String TASK_ID = "taskId";
 
   /** A help-request task joined to its request, as {@link JdbcHelpRequests#map} reads it; the WHERE follows. */
-  private static final String SELECT = "SELECT " + JdbcHelpRequests.COLUMNS + """
+  private static final String TASKS = "SELECT " + JdbcHelpRequests.COLUMNS + """
          , f.id AS task_id, f.team_id AS task_team_id, f.status AS task_status, f.accepted_by AS task_accepted_by,
            f.dispatched_at AS task_dispatched_at, f.updated_at AS task_updated_at
       FROM field_task f
       JOIN help_request r ON r.id = f.help_request_id AND r.event_id = f.event_id
       JOIN triage_suggestion t ON t.request_id = r.id
-      WHERE f.purpose = 'Assist' AND f.event_id = :eventId
+      WHERE f.purpose = 'Assist'
       """;
+
+  /** The event's tasks, as every read but the account's own (ADR-003 decision 3). */
+  private static final String SELECT = TASKS + "  AND f.event_id = :eventId\n";
 
   private final JdbcClient jdbc;
 
@@ -123,6 +126,15 @@ class JdbcFieldTasks implements FieldTasks {
       // Under the request's lock the task was read Accepted by this member: anything else skipped that lock
       throw new IllegalStateException("field task " + taskId + " is not accepted by this member");
     }
+  }
+
+  @Override
+  public List<FieldTask> acceptedBy(String userId) {
+    // In every event: the account is deleted everywhere (spec US-05 D14 step 3)
+    return jdbc.sql(TASKS + "  AND f.status = 'Accepted' AND f.accepted_by = :userId ORDER BY r.id")
+        .param("userId", userId)
+        .query(JdbcFieldTasks::map)
+        .list();
   }
 
   private static FieldTask map(ResultSet rs, int row) throws SQLException {

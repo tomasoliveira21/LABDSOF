@@ -121,6 +121,11 @@ class JdbcLocalCopies implements LocalCopies, ProcessedMessages {
   }
 
   @Override
+  public int deleteMemberships(String userId) {
+    return jdbc.sql("DELETE FROM membership_copy WHERE user_id = :userId").param("userId", userId).update();
+  }
+
+  @Override
   public boolean upsertIfNewer(Team t) {
     var permissions = t.permissions().stream()
         .map(p -> new StoredPermission(p.permission().wireName(), p.reportTypes().stream().sorted().toList()))

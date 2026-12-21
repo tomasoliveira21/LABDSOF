@@ -225,6 +225,69 @@ class JdbcHelpRequests implements HelpRequests {
 
   @Override
   public void saveDecision(HelpRequest r, Actor actor, List<HelpRequestChange> changes) {
+    update(r, changes);
+    for (var change : changes) {
+      record(r, actor.userId(), actor.name(), change);
+    }
+  }
+
+  @Override
+  public void saveSystemDecision(HelpRequest r, List<HelpRequestChange> changes) {
+    update(r, changes);
+    // No one acted: the empty actor of a system change (API outline §7.1), and no name (spec US-05 D14, D17a)
+    for (var change : changes) {
+      record(r, "", null, change);
+    }
+  }
+
+  @Override
+  public List<HelpRequest> openOfRequesterForUpdate(String requesterId) {
+    // In every event. Each request's two rows locked in findForUpdate's order, every triage row first: a triage
+    // worker or a member holding one request's triage row never waits on a request this holds
+    jdbc.sql("""
+        SELECT 1 FROM triage_suggestion t JOIN help_request r ON r.id = t.request_id
+        WHERE r.requester_id = :requesterId AND r.status <> 'Closed' ORDER BY t.request_id FOR UPDATE OF t
+        """)
+        .param(REQUESTER_ID, requesterId)
+        .query()
+        .listOfRows();
+    return jdbc.sql(SELECT + " WHERE r.requester_id = :requesterId AND r.status <> 'Closed' ORDER BY r.id FOR UPDATE")
+        .param(REQUESTER_ID, requesterId)
+        .query(JdbcHelpRequests::map)
+        .list();
+  }
+
+  @Override
+  public int anonymiseRequester(String requesterId, Instant at) {
+    // The AI's reason first, while the requests still name their requester
+    jdbc.sql("""
+        UPDATE triage_suggestion SET suggested_reason = NULL
+        WHERE request_id IN (SELECT id FROM help_request WHERE requester_id = :requesterId)
+        """)
+        .param(REQUESTER_ID, requesterId)
+        .update();
+    // One statement, so the whole-or-anonymised check (V12) sees every content column go at once
+    return jdbc.sql("""
+        UPDATE help_request SET requester_id = NULL, client_request_id = NULL, description = NULL, map_version = NULL,
+            x = NULL, y = NULL, requester_deleted_at = :at
+        WHERE requester_id = :requesterId
+        """)
+        .param(REQUESTER_ID, requesterId)
+        .param("at", Timestamp.from(at))
+        .update();
+  }
+
+  @Override
+  public int forgetActorName(String userId) {
+    return jdbc.sql("""
+        UPDATE help_request_change SET actor_name = NULL WHERE actor_user_id = :userId AND actor_name IS NOT NULL
+        """)
+        .param("userId", userId)
+        .update();
+  }
+
+  /** The decided request's columns, read with its lock; the triage's state too when the decision changed it. */
+  private void update(HelpRequest r, List<HelpRequestChange> changes) {
     var at = Timestamp.from(r.updatedAt());
     int updated = jdbc.sql("""
         UPDATE help_request SET category = :category, priority = :priority, status = :status,
@@ -257,22 +320,24 @@ class JdbcHelpRequests implements HelpRequests {
           .param("updatedAt", at)
           .update();
     }
-    for (var change : changes) {
-      jdbc.sql("""
-          INSERT INTO help_request_change (request_id, event_id, actor_user_id, actor_name, changed_at, field,
-              old_value, new_value)
-          VALUES (:id, :eventId, :actor, :actorName, :changedAt, :field, :oldValue, :newValue)
-          """)
-          .param("id", r.id())
-          .param(EVENT_ID, r.eventId())
-          .param("actor", actor.userId())
-          .param("actorName", actor.name())
-          .param("changedAt", at)
-          .param("field", change.field())
-          .param("oldValue", change.oldValue())
-          .param("newValue", change.newValue())
-          .update();
-    }
+  }
+
+  /** One history row of the decided request, at its updatedAt. */
+  private void record(HelpRequest r, String actorUserId, String actorName, HelpRequestChange change) {
+    jdbc.sql("""
+        INSERT INTO help_request_change (request_id, event_id, actor_user_id, actor_name, changed_at, field,
+            old_value, new_value)
+        VALUES (:id, :eventId, :actor, :actorName, :changedAt, :field, :oldValue, :newValue)
+        """)
+        .param("id", r.id())
+        .param(EVENT_ID, r.eventId())
+        .param("actor", actorUserId)
+        .param("actorName", actorName)
+        .param("changedAt", Timestamp.from(r.updatedAt()))
+        .param("field", change.field())
+        .param("oldValue", change.oldValue())
+        .param("newValue", change.newValue())
+        .update();
   }
 
   @Override

@@ -201,6 +201,26 @@ class HelpRequestServiceTest {
       public List<HistoryEntry> history(UUID eventId, UUID requestId) {
         return List.of();
       }
+
+      @Override
+      public List<HelpRequest> openOfRequesterForUpdate(String requesterId) {
+        throw new UnsupportedOperationException();
+      }
+
+      @Override
+      public void saveSystemDecision(HelpRequest decided, List<HelpRequestChange> changes) {
+        throw new UnsupportedOperationException();
+      }
+
+      @Override
+      public int anonymiseRequester(String requesterId, Instant at) {
+        throw new UnsupportedOperationException();
+      }
+
+      @Override
+      public int forgetActorName(String userId) {
+        throw new UnsupportedOperationException();
+      }
     };
     var service = new HelpRequestService(refusing, ports, ports, ports, metrics, LIMIT, clock, audit);
     var clientRequestId = UUID.randomUUID();

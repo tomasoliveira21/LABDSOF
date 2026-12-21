@@ -56,9 +56,35 @@ public interface HelpRequests {
    * Saves a member's change read with {@link #findForUpdate}: the request's category, priority, status, routed team,
    * triage state, updated_at and version, and one history row per change, by {@code actor} (user ID and name) at the
    * request's updatedAt (spec US-35 D3, US-28 D2, D5, US-29 D3). A system change (US-29 D6) has no changes and no
-   * actor: only a member's change is a history entry (US-28 D6).
+   * actor: only a member's change is a history entry (US-28 D6), but for {@link #saveSystemDecision}.
    */
   void saveDecision(HelpRequest decided, Actor actor, List<HelpRequestChange> changes);
+
+  /**
+   * The requester's requests that are not Closed, in every event, in order of id, each locked as {@link #findForUpdate}
+   * locks one (spec US-05 D14 step 2).
+   */
+  List<HelpRequest> openOfRequesterForUpdate(String requesterId);
+
+  /**
+   * Saves the system's close of a deleted account's request, read with {@link #openOfRequesterForUpdate}: as
+   * {@link #saveDecision}, its history rows with an empty actor and no name, as no one acted (spec US-05 D14 step 2).
+   */
+  void saveSystemDecision(HelpRequest decided, List<HelpRequestChange> changes);
+
+  /**
+   * Anonymises every request of the requester, in every event, all Closed by then (spec US-05 D12, D14 step 4): the
+   * requester, the description, the point and the retry key go, with the triage's reason, which the AI wrote from the
+   * description; the statistics and the times stay, and {@code at} is when the account was deleted. The number of
+   * requests anonymised.
+   */
+  int anonymiseRequester(String requesterId, Instant at);
+
+  /**
+   * The member's name leaves the history rows they wrote, which keep their user ID (spec US-05 D10, D14 step 6). The
+   * number of rows changed.
+   */
+  int forgetActorName(String userId);
 
   /** The IDs of the event's requests routed to the team, whatever their status (US-29 D6). */
   List<UUID> routedTo(UUID eventId, UUID teamId);

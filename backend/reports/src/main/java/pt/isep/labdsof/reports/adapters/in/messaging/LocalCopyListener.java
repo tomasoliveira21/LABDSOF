@@ -11,7 +11,9 @@ import org.slf4j.MDC;
 import org.springframework.amqp.core.Message;
 import org.springframework.amqp.rabbit.annotation.RabbitListener;
 import org.springframework.stereotype.Component;
+import pt.isep.labdsof.reports.application.AccountDeletionService;
 import pt.isep.labdsof.reports.application.LocalCopyService;
+import pt.isep.labdsof.reports.domain.AccountDeletion;
 import pt.isep.labdsof.reports.domain.AccountStatus;
 import pt.isep.labdsof.reports.domain.AccountStatusChange;
 import pt.isep.labdsof.reports.domain.Category;
@@ -26,7 +28,8 @@ import tools.jackson.databind.json.JsonMapper;
 
 /**
  * Consumes MembershipChanged and UserStatusChanged (Auth & Users), TeamChanged and EventChanged (Events) into the
- * local copies (spec D7, spec US-05 D7, spec US-47 D6).
+ * local copies (spec D7, spec US-05 D7, spec US-47 D6), and UserDeleted (Auth & Users) into the account's deletion
+ * (spec US-05 D14).
  * An invalid message goes straight to the dead-letter queue (spec D8); other failures are retried first.
  */
 @Component
@@ -58,11 +61,14 @@ class LocalCopyListener {
   record EventPayload(EventState.Status status, Long version) {}
 
   private final LocalCopyService copies;
+  private final AccountDeletionService deletions;
   private final DeadLetters deadLetters;
   private final JsonMapper json;
 
-  LocalCopyListener(LocalCopyService copies, DeadLetters deadLetters, JsonMapper json) {
+  LocalCopyListener(LocalCopyService copies, AccountDeletionService deletions, DeadLetters deadLetters,
+      JsonMapper json) {
     this.copies = copies;
+    this.deletions = deletions;
     this.deadLetters = deadLetters;
     // Producers may add fields (contracts evolve by adding): tolerate unknown ones, unlike the REST API.
     this.json = json.rebuild().disable(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES).build();
@@ -101,6 +107,7 @@ class LocalCopyListener {
         case "TeamChanged" -> team(envelope);
         case "EventChanged" -> event(envelope);
         case "UserStatusChanged" -> userStatus(envelope);
+        case "UserDeleted" -> userDeleted(envelope);
         default -> null;
       };
     } catch (JacksonException | IllegalArgumentException e) {
@@ -116,6 +123,7 @@ class LocalCopyListener {
       case Membership m -> copies.apply(envelope.messageId(), m);
       case EventState e -> copies.apply(envelope.messageId(), e);
       case AccountStatusChange c -> copies.apply(envelope.messageId(), c);
+      case AccountDeletion d -> deletions.apply(envelope.messageId(), d);
       default -> copies.apply(envelope.messageId(), (Team) copy);
     };
     log.debug("Event {} ({}): {}", envelope.messageId(), envelope.type(), outcome);
@@ -153,6 +161,13 @@ class LocalCopyListener {
       throw new IllegalArgumentException("status must be Active or Disabled");
     }
     return new AccountStatusChange(canonicalUserId(p.userId()), status, atLeastOne(p.version()));
+  }
+
+  private AccountDeletion userDeleted(Envelope envelope) {
+    requireProducer(envelope, "auth-users");
+    var p = payload(envelope, UserDeletedPayload.class);
+    return new AccountDeletion(canonicalUserId(p.userId()), required(p.deletedAt(), "deletedAt"),
+        atLeastOne(p.version()));
   }
 
   private static void requireProducer(Envelope envelope, String producer) {

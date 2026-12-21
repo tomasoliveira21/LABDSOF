@@ -153,6 +153,33 @@ class JdbcCommunityReports implements CommunityReports {
         .list();
   }
 
+  @Override
+  public int anonymiseReporter(String reporterId, Instant at) {
+    // One statement, so the whole-or-anonymised check (V12) sees every content column go at once; each CASE reads the
+    // status as it was (D16)
+    return jdbc.sql("""
+        UPDATE community_report SET
+            status = CASE WHEN status IN ('Pending', 'Confirmed') THEN 'Expired' ELSE status END,
+            updated_at = CASE WHEN status IN ('Pending', 'Confirmed') THEN :at ELSE updated_at END,
+            version = CASE WHEN status IN ('Pending', 'Confirmed') THEN version + 1 ELSE version END,
+            reporter_id = NULL, client_request_id = NULL, map_version = NULL, x = NULL, y = NULL,
+            reporter_deleted_at = :at
+        WHERE reporter_id = :reporterId
+        """)
+        .param(REPORTER_ID, reporterId)
+        .param("at", Timestamp.from(at))
+        .update();
+  }
+
+  @Override
+  public int forgetActorName(String userId) {
+    return jdbc.sql("""
+        UPDATE community_report_change SET actor_name = NULL WHERE actor_user_id = :userId AND actor_name IS NOT NULL
+        """)
+        .param("userId", userId)
+        .update();
+  }
+
   private static CommunityReport map(ResultSet rs, int row) throws SQLException {
     var expiresAt = rs.getTimestamp("expires_at");
     return new CommunityReport(
