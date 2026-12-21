@@ -58,7 +58,9 @@ class ReportListener {
         log.info("Ignored report without an eligible reporter");
         return;
       }
-      var outcome = history.apply(event.messageId(), credit);
+      var decision = event.payload();
+      var outcome = history.apply(event.messageId(), credit,
+          credit.confirmed() ? decision.confirmedAt() : decision.revokedAt());
       log.info("Report history {} for {}", outcome, event.type());
     }
   }
