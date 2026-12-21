@@ -12,6 +12,7 @@ import { eventApi } from "../operations/api";
 import type { EventInfo } from "../operations/types";
 import { Feedback, Loading } from "../operations/ui";
 import { useApi } from "../operations/useApi";
+import Announcements from "./Announcements";
 import HelpRequests from "./HelpRequests";
 import { eventStatuses } from "./MembershipList";
 import type { Membership } from "./MembershipList";
@@ -20,7 +21,8 @@ import { participantViews, staffViews } from "./eventViews";
 
 const headings: Record<EventView, { name: string; instruction: string }> = {
   map: { name: "Mapa do recinto", instruction: "Localiza entradas, serviços e pontos de apoio." },
-  notices: { name: "Avisos", instruction: "" },
+  notices: { name: "Avisos", instruction: "Consulta as informações da organização em tempo real." },
+  broadcast: { name: "Avisos", instruction: "Os avisos ficam visíveis para todos os participantes deste evento." },
   transports: { name: "Transportes", instruction: "Consulta os autocarros que passam junto ao recinto." },
   requests: { name: "Os meus pedidos", instruction: "Acompanha os pedidos enviados à equipa do evento." },
   venue: { name: "Recinto em 3D", instruction: "Explora a miniatura ilustrativa do recinto." },
@@ -66,13 +68,10 @@ export default function EventPage({ membership, view, userId, onView, onEventCha
       <span>Pedido enviado. Referência <code>{sent}</code>.</span>
       <button type="button" aria-label="Fechar confirmação" onClick={() => setSent(undefined)}><Icon name="x" size={18} /></button>
     </div>}
+    <Announcements key={`${userId}/${eventId}`} eventId={eventId} expanded={view === "notices" || view === "broadcast"}
+      open={() => onView(Object.hasOwn(staffViews, view) ? "broadcast" : "notices")} />
     {view === "map" && <VenueMap eventId={eventId} onVenue={() => onView("venue")} />}
     {view === "transports" && <BusSection eventId={eventId} />}
-    {view === "notices" && <div className="information-list">
-      <article><span className="information-icon"><Icon name="bell" /></span><div>
-        <h2>Avisos indisponíveis</h2><p>A publicação de avisos ainda não está disponível na aplicação.</p>
-      </div></article>
-    </div>}
     {view === "venue" && <section className="venue-page"><VenuePresentation /></section>}
     {view === "control" && <ControlRoom eventId={eventId} />}
     {view === "field" && <FieldTeam eventId={eventId} userId={userId} />}
