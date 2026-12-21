@@ -448,7 +448,8 @@ class AccountDeletionIT extends IntegrationTest {
         .containsEntry("changed_at", Timestamp.from(deletedAt));
     // D6: the userId and the counts, with the message's correlation id (the filter of deletionLog)
     assertThat(logged).containsExactly("Deleted account " + stranger
-        + ": 0 requests closed, 0 tasks returned, 0 requests and 0 reports anonymised");
+        + ": 0 requests closed, 0 tasks returned, 0 requests and 0 reports anonymised, 0 history names removed,"
+        + " 0 membership copies deleted, 0 queued events scrubbed");
   }
 
   @Test
@@ -464,7 +465,8 @@ class AccountDeletionIT extends IntegrationTest {
 
     // Step 2 closed it and cancelled its task, so step 3 found nothing to return
     assertThat(logged).containsExactly("Deleted account " + deleted
-        + ": 1 requests closed, 0 tasks returned, 1 requests and 0 reports anonymised");
+        + ": 1 requests closed, 0 tasks returned, 1 requests and 0 reports anonymised, 1 history names removed,"
+        + " 1 membership copies deleted, 0 queued events scrubbed");
     assertThat(taskStatus(task)).isEqualTo("Cancelled");
     var row = request(request);
     assertAnonymisedRequest(row);
@@ -578,7 +580,8 @@ class AccountDeletionIT extends IntegrationTest {
     });
 
     assertThat(logged).containsExactly("Deleted account " + deleted
-        + ": 0 requests closed, 0 tasks returned, 0 requests and 0 reports anonymised");
+        + ": 0 requests closed, 0 tasks returned, 0 requests and 0 reports anonymised, 0 history names removed,"
+        + " 0 membership copies deleted, 0 queued events scrubbed");
     assertThat(snapshot.get()).isEqualTo(before);
     assertThat(processed(first)).isEqualTo(1);
   }

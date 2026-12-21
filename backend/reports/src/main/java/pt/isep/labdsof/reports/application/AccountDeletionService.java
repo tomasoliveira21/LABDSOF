@@ -59,12 +59,12 @@ public class AccountDeletionService {
     var anonymisedRequests = helpRequests.anonymiseRequester(userId, deletion.deletedAt());
     var anonymisedReports = reports.anonymiseReporter(userId, deletion.deletedAt(), now);
     // (6) to (8) The name in the history, the copies, and the reporter of the events still to send (D10 keeps the sub)
-    helpRequests.forgetActorName(userId);
-    reports.forgetActorName(userId);
-    copies.deleteMemberships(userId);
-    outbox.forgetReporter(userId);
-    log.info("Deleted account {}: {} requests closed, {} tasks returned, {} requests and {} reports anonymised",
-        userId, closed, returned, anonymisedRequests, anonymisedReports);
+    var names = helpRequests.forgetActorName(userId) + reports.forgetActorName(userId);
+    var memberships = copies.deleteMemberships(userId);
+    var events = outbox.forgetReporter(userId);
+    log.info("Deleted account {}: {} requests closed, {} tasks returned, {} requests and {} reports anonymised,"
+        + " {} history names removed, {} membership copies deleted, {} queued events scrubbed", userId, closed,
+        returned, anonymisedRequests, anonymisedReports, names, memberships, events);
     return Outcome.APPLIED;
   }
 

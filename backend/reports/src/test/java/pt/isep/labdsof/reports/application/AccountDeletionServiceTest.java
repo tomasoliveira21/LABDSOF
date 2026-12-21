@@ -65,7 +65,8 @@ class AccountDeletionServiceTest {
   final AccountDeletionService service = service(ports);
 
   static AccountDeletionService service(InMemoryPorts ports) {
-    return new AccountDeletionService(ports, ports, ports, ports, ports, ports, ports, Clock.fixed(NOW, ZoneOffset.UTC));
+    return new AccountDeletionService(ports, ports, ports, ports, ports.asCommunityReports(), ports, ports,
+        Clock.fixed(NOW, ZoneOffset.UTC));
   }
 
   /** A request of {@code requester} in {@code status}, with a category, a priority and the AI's reason, version 3. */
@@ -327,8 +328,8 @@ class AccountDeletionServiceTest {
     var second = logged(() -> assertThat(service.apply(UUID.randomUUID(), DELETION)).isEqualTo(Outcome.APPLIED));
 
     assertThat(state.get()).isEqualTo(after);
-    assertThat(second).containsExactly(
-        "Deleted account " + ANA + ": 0 requests closed, 0 tasks returned, 0 requests and 0 reports anonymised");
+    assertThat(second).containsExactly("Deleted account " + ANA + ": 0 requests closed, 0 tasks returned, 0 requests"
+        + " and 0 reports anonymised, 0 history names removed, 0 membership copies deleted, 0 queued events scrubbed");
   }
 
   /** The INFO lines of the deletion while {@code action} runs. */
@@ -355,9 +356,21 @@ class AccountDeletionServiceTest {
     task(own, "Accepted", ANA);
     request(ANA, HelpRequestStatus.Submitted, null);
     request(ANA, HelpRequestStatus.Closed, null);
-    task(request(RUI, HelpRequestStatus.OnTheWay, NURSING), "Accepted", ANA);
+    var ruis = request(RUI, HelpRequestStatus.OnTheWay, NURSING);
+    task(ruis, "Accepted", ANA);
     report(ANA, ReportStatus.Pending, 1);
-    report(ANA, ReportStatus.Rejected, 2);
+    // Ana's names in three history rows of Rui's request and one review, two copies and one queued event
+    var change = new HelpRequestChange("status", "Submitted", "Seen");
+    for (var i = 0; i < 3; i++) {
+      ports.decisions.add(new InMemoryPorts.Decision(ruis.id(), new Actor(ANA, "Ana Silva"), NOW, List.of(change)));
+    }
+    ports.reviews.add(new InMemoryPorts.Review(report(RUI, ReportStatus.Confirmed, 2).id(), new Actor(ANA, "Ana Silva"),
+        NOW, ReportStatus.Pending, ReportStatus.Confirmed));
+    ports.upsertIfNewer(new Membership(EVENT, ANA, Membership.Role.RegularUser, Membership.Status.Active,
+        Set.of(NURSING), 1));
+    ports.upsertIfNewer(new Membership(UUID.randomUUID(), ANA, Membership.Role.EventAdmin, Membership.Status.Active,
+        Set.of(), 1));
+    ports.add(OutgoingEvent.reportConfirmed(UUID.randomUUID(), report(ANA, ReportStatus.Confirmed, 2), RUI));
     var logger = (Logger) LoggerFactory.getLogger(AccountDeletionService.class);
     var appender = new ListAppender<ILoggingEvent>();
     appender.start();
@@ -370,7 +383,8 @@ class AccountDeletionServiceTest {
       assertThat(appender.list).singleElement().satisfies(entry -> {
         assertThat(entry.getLevel()).isEqualTo(Level.INFO);
         assertThat(entry.getFormattedMessage()).isEqualTo("Deleted account " + ANA
-            + ": 2 requests closed, 1 tasks returned, 3 requests and 2 reports anonymised");
+            + ": 2 requests closed, 1 tasks returned, 3 requests and 2 reports anonymised, 4 history names removed,"
+            + " 2 membership copies deleted, 1 queued events scrubbed");
         assertThat(entry.getMDCPropertyMap()).containsEntry("correlationId", "deletion-correlation");
       });
     } finally {
@@ -389,8 +403,9 @@ class AccountDeletionServiceTest {
 
     assertThat(ports.find(stranger)).contains(AccountStatus.Deleted);
     assertThat(ports.deletedAccounts).containsEntry(stranger, 2L);
-    assertThat(lines).containsExactly(
-        "Deleted account " + stranger + ": 0 requests closed, 0 tasks returned, 0 requests and 0 reports anonymised");
+    assertThat(lines).containsExactly("Deleted account " + stranger + ": 0 requests closed, 0 tasks returned, 0"
+        + " requests and 0 reports anonymised, 0 history names removed, 0 membership copies deleted, 0 queued events"
+        + " scrubbed");
   }
 
   /** A transaction manager over the in-memory ports: a rollback puts back what they held when it began. */

@@ -1,5 +1,7 @@
 package pt.isep.labdsof.reports.application;
 
+import java.lang.reflect.InvocationTargetException;
+import java.lang.reflect.Proxy;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -177,7 +179,10 @@ class InMemoryPorts implements HelpRequests, FieldTasks, LocalCopies, Outbox, Pr
     return theirs.size();
   }
 
-  /** Serves both ports, HelpRequests and CommunityReports: one name per table, the requests' and the reports'. */
+  /**
+   * HelpRequests' {@code forgetActorName}: the requests' history only. CommunityReports has a method of the same
+   * signature, which {@link #asCommunityReports} serves, so a test can tell the two calls apart.
+   */
   @Override
   public int forgetActorName(String userId) {
     var forgotten = 0;
@@ -188,6 +193,12 @@ class InMemoryPorts implements HelpRequests, FieldTasks, LocalCopies, Outbox, Pr
         forgotten++;
       }
     }
+    return forgotten;
+  }
+
+  /** CommunityReports' {@code forgetActorName}: the reports' decisions only. */
+  int forgetReviewerName(String userId) {
+    var forgotten = 0;
     for (var i = 0; i < reviews.size(); i++) {
       var r = reviews.get(i);
       if (r.reviewer().userId().equals(userId) && r.reviewer().name() != null) {
@@ -196,6 +207,21 @@ class InMemoryPorts implements HelpRequests, FieldTasks, LocalCopies, Outbox, Pr
       }
     }
     return forgotten;
+  }
+
+  /** These ports as CommunityReports, whose {@code forgetActorName} is {@link #forgetReviewerName}. */
+  CommunityReports asCommunityReports() {
+    return (CommunityReports) Proxy.newProxyInstance(CommunityReports.class.getClassLoader(),
+        new Class<?>[] {CommunityReports.class}, (proxy, method, args) -> {
+          if (method.getName().equals("forgetActorName")) {
+            return forgetReviewerName((String) args[0]);
+          }
+          try {
+            return method.invoke(this, args);
+          } catch (InvocationTargetException e) {
+            throw e.getCause();
+          }
+        });
   }
 
   @Override
