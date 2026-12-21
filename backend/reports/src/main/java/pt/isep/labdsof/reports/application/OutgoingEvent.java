@@ -4,6 +4,7 @@ import java.time.Instant;
 import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
+import pt.isep.labdsof.reports.domain.CommunityReport;
 import pt.isep.labdsof.reports.domain.HelpRequest;
 
 /** An event to publish, with the envelope fields of API outline §7.1. */
@@ -34,5 +35,29 @@ public record OutgoingEvent(
     return new OutgoingEvent(messageId, REPORTS_EXCHANGE, "help-request.submitted", "HelpRequestSubmitted",
         1, request.submittedAt(), request.eventId(), request.requesterId(),
         Map.of("requestId", request.id().toString()));
+  }
+
+  /**
+   * A report just confirmed by {@code reviewerId}, for Badges (API outline §7.4, spec US-50 D6). The reporter's account
+   * is in it because Badges counts per account; the map point is not (assessment M-8).
+   */
+  public static OutgoingEvent reportConfirmed(UUID messageId, CommunityReport report, String reviewerId) {
+    return new OutgoingEvent(messageId, REPORTS_EXCHANGE, "report.confirmed", "ReportConfirmed",
+        1, report.updatedAt(), report.eventId(), reviewerId,
+        Map.of("reportId", report.id().toString(), "reporterUserId", report.reporterId(),
+            "type", report.type().name(), "confirmed", true, "confirmedAt", report.updatedAt().toString(),
+            "version", report.version()));
+  }
+
+  /**
+   * A report just unconfirmed by {@code reviewerId}: the same full state as {@link #reportConfirmed}, one version later,
+   * so Badges removes it from the reporter's count (API outline §7.4, spec US-51 D7).
+   */
+  public static OutgoingEvent reportUnconfirmed(UUID messageId, CommunityReport report, String reviewerId) {
+    return new OutgoingEvent(messageId, REPORTS_EXCHANGE, "report.unconfirmed", "ReportUnconfirmed",
+        1, report.updatedAt(), report.eventId(), reviewerId,
+        Map.of("reportId", report.id().toString(), "reporterUserId", report.reporterId(),
+            "type", report.type().name(), "confirmed", false, "revokedAt", report.updatedAt().toString(),
+            "version", report.version()));
   }
 }

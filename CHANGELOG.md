@@ -22,6 +22,28 @@ All notable changes to the repository documentation. Format based on [Keep a Cha
 - No migration and no realm change, so no `down -v`: `docker compose -f infra/compose.yaml up --build` is enough.
 - Not in it: why the source is down (the last run's reason stays in the logs and on the dashboard), and the participant's warning (US-42).
 
+## [Unreleased] · 2026-12-19 · Help request not sent (US-25, #97)
+
+### Changed
+- The participant sees *Pedido não enviado* on an offline first attempt. If a reply is lost, the form keeps the warning even when the gateway refuses a retry. *Reenviar* keeps the same request ID for unchanged content unless Reports rejects an ID conflict (409). Only a valid confirmation opens *Os meus pedidos*.
+- The help form shows first-aid pins and names from the loaded map on failure, or explains that no posts are marked. The zoom controls sit beside the map so they leave the pins visible. [Spec and tests](Docs/specs/US-25-help-request-not-sent.md).
+
+## [Unreleased] · 2026-12-18 · Unconfirm a report (US-51, #109, Bruno de Abreu Lopes)
+
+**Why:** a report confirmed by mistake, or found to be false, must stop being shown and rewarded (F13, `features.md` §6.2 item 4), and Badges needs the unconfirmations to lower the count (US-54, US-55). Spec: [`Docs/specs/US-51-unconfirm-a-report.md`](Docs/specs/US-51-unconfirm-a-report.md).
+
+### Added
+- Reports: `POST /api/v1/events/{eventId}/reports/{reportId}/unconfirm`, with the access of `confirm` (who reviews the report's type, and the EventAdmin). Only a confirmed report can be unconfirmed, also after its expiry (`409` otherwise); unconfirming it again is `200` and changes nothing, and an unconfirmed report cannot be confirmed again. No answer or log line names the reporter or the reviewer.
+- `ReportUnconfirmed` (`report.unconfirmed`, `contracts/events/report.unconfirmed.schema.json`), published through the outbox with the same fields as `ReportConfirmed` and a newer version, without the map point. The outbox row drops the reporter once the message is sent. The messages wait in `badges.reports-events` until Badges reads them.
+- Flyway `V11`: `actor_name` in `community_report_change`. Every decision on a report (confirm, reject, unconfirm) now records the member's name from the token, next to their `sub` and the time.
+- `Docs/specs/US-51-unconfirm-a-report.md`; two checks in `infra/tests/reports_smoke.py`.
+
+### Changed
+- The API outline (§4: a dated note, the access of `unconfirm`, no reconfirmation; §7.4), the domain model (`Expired → Unconfirmed` proposed, no reconfirmation), the security and privacy assessment (§3, audit entries and Badges' copy; §6, M-7 amended for the names in the report decisions; §7, the queued `ReportUnconfirmed`), `local-delivery.md` and `openapi.yaml`.
+
+### Not in it
+- The map of confirmed reports and the expiry (US-49), Badges' count and tiers (US-54, US-55), a page that shows the record, and the button on the backoffice page *Reports*, which the web app builds (what it needs is on #109).
+
 ## [Unreleased] · 2026-12-18 · Edit name and password (US-04, #87, António Guerra)
 
 **Why:** a user edits their name and password (US-04). Keycloak already has the pages, so the web app opens them and Auth & Users follows the name in the token, instead of the `PATCH /me` the API outline planned. The owner decided this on 18 December 2026 ([record](Docs/Meetings/2026-12-18-where-the-name-is-edited.md)). Spec: [`Docs/specs/US-04-edit-name-and-password.md`](Docs/specs/US-04-edit-name-and-password.md).
@@ -40,6 +62,22 @@ All notable changes to the repository documentation. Format based on [Keep a Cha
 ### Notes
 - **No realm change, so no `down -v`.** `docker compose -f infra/compose.yaml up --build` is enough, and Flyway's `V4` and `V5` run at start-up. A builder whose local Keycloak database predates US-03 still needs the US-03 reset first; US-04 itself adds no realm change.
 - Not in it: changing the e-mail (it is the username and cannot be verified without SMTP), and a Farol log or stored event for a password change (D10).
+
+## [Unreleased] · 2026-12-17 · Confirm or reject a report (US-50, #108, Bruno de Abreu Lopes)
+
+**Why:** only a report the responsible team confirms is shown and rewarded (F13), and Badges needs the confirmations before it can count them (US-54). Spec: [`Docs/specs/US-50-confirm-or-reject-report.md`](Docs/specs/US-50-confirm-or-reject-report.md).
+
+### Added
+- Reports: `POST /api/v1/events/{eventId}/reports/{reportId}/confirm` and `…/reject`, for who reviews the report's type and for the EventAdmin. Only a pending report that has not expired can be decided (`409` otherwise); of two reviewers at once the first decision is kept, and the same decision again is `200` and changes nothing. No answer or log line names the reporter or the reviewer.
+- `ReportConfirmed` (`report.confirmed`, `contracts/events/report.confirmed.schema.json`), published through the outbox with the reporter's account, the type, the time and the report's version, without the map point; not for a reviewer's own report, which earns no badge credit. The outbox row drops the reporter once the message is sent. A rejection publishes nothing. The messages wait in `badges.reports-events` until Badges reads them.
+- Flyway `V10`: the report's `version` and `community_report_change`, which records each decision (who, when, old and new status).
+- `Docs/specs/US-50-confirm-or-reject-report.md`; four checks in `infra/tests/reports_smoke.py`.
+
+### Changed
+- The API outline (§4, a dated note), the security and privacy assessment (§3: audit entries, Badges' copy with the reviewer's `sub`; §7: the messages waiting in `badges.reports-events`, and Badges dropping one for an account already deleted), `local-delivery.md` and `openapi.yaml`.
+
+### Not in it
+- The confirmed reports on the map and the expiry (US-49), unconfirm (US-51), Badges' count (US-54), and the buttons on the backoffice page *Reports*, which the web app builds (what they need is on #108).
 
 ## [Unreleased] · 2026-12-18 · Report rate limit (US-48, #106, Bruno de Abreu Lopes)
 

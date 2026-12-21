@@ -320,6 +320,26 @@ class InMemoryPorts implements HelpRequests, FieldTasks, LocalCopies, Outbox, Pr
         && r.clientRequestId().equals(clientRequestId)).findFirst();
   }
 
+  /** One decision saved through {@link #saveReview}. */
+  record Review(UUID reportId, Actor reviewer, Instant at, ReportStatus from, ReportStatus to) {}
+
+  final List<Review> reviews = new ArrayList<>();
+
+  @Override
+  public Optional<CommunityReport> findReportForUpdate(UUID eventId, UUID reportId) {
+    return reports.stream().filter(r -> r.eventId().equals(eventId) && r.id().equals(reportId)).findFirst();
+  }
+
+  @Override
+  public void saveReview(CommunityReport decided, ReportStatus from, Actor reviewer) {
+    var current = findReportForUpdate(decided.eventId(), decided.id()).orElseThrow();
+    if (current.version() + 1 != decided.version()) {
+      throw new IllegalStateException("lost update");
+    }
+    reports.set(reports.indexOf(current), decided);
+    reviews.add(new Review(decided.id(), reviewer, decided.updatedAt(), from, decided.status()));
+  }
+
   @Override
   public List<CommunityReport> visible(UUID eventId, String userId, Set<ReportType> types, Instant since,
       Instant now) {

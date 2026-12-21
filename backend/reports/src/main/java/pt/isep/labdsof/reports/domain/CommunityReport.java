@@ -7,9 +7,11 @@ import java.util.UUID;
 /**
  * A participant's report of a problem at a point of the venue map (features.md §6, spec US-47 D1). The reporter's
  * account ID is kept for the limit (US-48) and the badges, and never shown (D4, decision 6 of 15 December 2026).
+ * {@code version} is 1 when it is made and one more at each change (spec US-50 D8).
  */
 public record CommunityReport(UUID id, UUID eventId, String reporterId, UUID clientRequestId, ReportType type,
-    Location location, ReportStatus status, Instant submittedAt, Instant updatedAt, Instant expiresAt) {
+    Location location, ReportStatus status, Instant submittedAt, Instant updatedAt, Instant expiresAt,
+    long version) {
 
   public CommunityReport {
     Objects.requireNonNull(id, "id");
@@ -30,11 +32,50 @@ public record CommunityReport(UUID id, UUID eventId, String reporterId, UUID cli
       ReportType type, Location location, Instant at) {
     Objects.requireNonNull(type, "type");
     return new CommunityReport(id, eventId, reporterId, clientRequestId, type, location, ReportStatus.Pending, at, at,
-        type.expiresAt(at));
+        type.expiresAt(at), 1);
   }
 
   /** Whether a retry with this report's clientRequestId sends the same report (D7). */
   public boolean sameContent(ReportType otherType, Location otherLocation) {
     return type == otherType && location.equals(otherLocation);
+  }
+
+  /** Pending becomes Confirmed at {@code at}: it counts for its reporter's badges (US-50, US-54). */
+  public CommunityReport confirm(Instant at) {
+    return change(ReportStatus.Pending, ReportStatus.Confirmed, at, true);
+  }
+
+  /** Pending becomes Rejected at {@code at}: no other participant ever sees it (US-50 AC-2). */
+  public CommunityReport reject(Instant at) {
+    return change(ReportStatus.Pending, ReportStatus.Rejected, at, true);
+  }
+
+  /**
+   * Confirmed becomes Unconfirmed at {@code at}, also after its expiry: it leaves the map and stops counting (spec US-51
+   * D3, D4).
+   */
+  public CommunityReport unconfirm(Instant at) {
+    if (status == ReportStatus.Pending) {
+      throw new RequestConflictException("The report is not confirmed");
+    }
+    return change(ReportStatus.Confirmed, ReportStatus.Unconfirmed, at, false);
+  }
+
+  /**
+   * {@code from} becomes {@code to}, if {@code beforeExpiry} only before the report's expiry (US-50 D3, US-51 D3); a
+   * report already {@code to} is this report, unchanged (US-50 D4, US-51 D4); any other status is a conflict.
+   */
+  private CommunityReport change(ReportStatus from, ReportStatus to, Instant at, boolean beforeExpiry) {
+    if (status == to) {
+      return this;
+    }
+    if (status != from) {
+      throw new RequestConflictException("The report is already " + status);
+    }
+    if (beforeExpiry && expiresAt != null && !expiresAt.isAfter(at)) {
+      throw new RequestConflictException("The report has expired");
+    }
+    return new CommunityReport(id, eventId, reporterId, clientRequestId, type, location, to, submittedAt, at,
+        expiresAt, version + 1);
   }
 }

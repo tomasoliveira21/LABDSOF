@@ -51,6 +51,9 @@ button.live-map-pin { pointer-events: auto; }
 .help-dialog .secondary-action { color: var(--text); background: var(--soft); border: 1px solid var(--stroke); }
 .help-dialog form > small { color: var(--muted); }
 .help-dialog .member-ops-feedback { padding: 0; }
+.help-dialog .plot { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; }
+.help-dialog .zoom-tools { position: static; }
+.help-first-aid { overflow-wrap: anywhere; line-height: 1.4; }
 .live-operation-dialog::backdrop { background: #050c18b8; }
 .app .bus-section { border-color: var(--stroke); margin-top: 0; padding-top: 0; border-top: 0; }
 .app .bus-list li { background: var(--panel); border: 1px solid var(--stroke); }

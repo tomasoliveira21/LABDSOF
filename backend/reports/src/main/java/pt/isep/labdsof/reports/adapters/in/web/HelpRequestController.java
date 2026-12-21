@@ -197,7 +197,7 @@ class HelpRequestController {
    * Who acts: the token's sub, and its name claim copied into the history (spec US-28 D5). A valid token without a sub
    * names nobody, so it gets the 404 of a non-member, not a server error (G8 review).
    */
-  private static Actor actor(Jwt jwt) {
+  static Actor actor(Jwt jwt) {
     var subject = jwt.getSubject();
     if (subject == null || subject.isBlank()) {
       throw new NotFoundException();
