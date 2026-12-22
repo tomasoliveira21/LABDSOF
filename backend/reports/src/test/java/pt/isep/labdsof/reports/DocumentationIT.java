@@ -221,6 +221,16 @@ class DocumentationIT {
   }
 
   @Test
+  @DisplayName("282 AC-1 the changelog and the NFRs have the SLIs, and every test its spec names exists")
+  void slisSpecNamesRealTests() throws Exception {
+    assertThat(Files.readString(ROOT.resolve("CHANGELOG.md")))
+        .contains("Help-request SLIs, part 1 of #282 (#282, Bruno de Abreu Lopes)");
+    assertThat(Files.readString(ROOT.resolve("Docs/Product/non-functional-requirements.md")))
+        .contains("22 December 2026 (#282 part 1)");
+    specNamesRealTests(ROOT.resolve("Docs/specs/282-help-request-slis.md"), "282", 2, 1);
+  }
+
+  @Test
   @DisplayName("US-48 AC-1 the changelog, the API outline and the settings have the story, and every test its spec names exists")
   void us48SpecNamesRealTests() throws Exception {
     assertThat(Files.readString(ROOT.resolve("CHANGELOG.md")))
