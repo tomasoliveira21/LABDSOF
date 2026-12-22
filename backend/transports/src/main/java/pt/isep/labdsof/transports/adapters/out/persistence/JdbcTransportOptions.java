@@ -126,7 +126,28 @@ class JdbcTransportOptions implements TransportOptions {
         .param(EVENT_ID, updated.eventId())
         .update();
     insertDepartures(updated);
+    // The departures are new rows with no expectedAt, so a delayed shuttle would read as on time (US-39 D1 reads
+    // expected_at instead of recomputing it). The row's own delay_minutes, under this lock, puts them back.
+    applyDelayToDepartures(updated.eventId(), updated.optionId());
     return Write.DONE;
+  }
+
+  /**
+   * US-38 D1: each departure's expected time from the row's stored delay — the shuttle's, not the request's, so a
+   * {@code PATCH} that knows nothing of the status cannot wipe a delay. A row that is not delayed clears them.
+   */
+  private void applyDelayToDepartures(UUID eventId, UUID optionId) {
+    jdbc.sql("""
+        UPDATE transport_departure d
+           SET expected_at = CASE WHEN o.delay_minutes IS NULL THEN NULL
+                                  ELSE d.scheduled_at + make_interval(mins => o.delay_minutes) END
+          FROM transport_option o
+         WHERE o.event_id = d.event_id AND o.option_id = d.option_id
+           AND d.event_id = :eventId AND d.option_id = :optionId
+        """)
+        .param(EVENT_ID, eventId)
+        .param(OPTION_ID, optionId)
+        .update();
   }
 
   @Override
@@ -150,11 +171,15 @@ class JdbcTransportOptions implements TransportOptions {
       return open == Added.CLOSED ? Write.CLOSED : Write.EVENT_GONE;
     }
     var status = shuttle.status();
+    // D4 is guarded here and not only in the domain: the delay read the option before this lock, so a cancellation
+    // committed in between would be overwritten with a 200. A clear (Scheduled, no minutes) is what may undo one.
+    var delays = status.status() == ShuttleStatus.Delayed;
     var changed = jdbc.sql("""
         UPDATE transport_option
            SET status = :status, delay_minutes = :delayMinutes, status_note = :note, status_changed_at = :at,
                status_changed_by = :by
          WHERE event_id = :eventId AND option_id = :optionId AND mode = 'Shuttle'
+           AND NOT (status = 'Cancelled' AND :delays)
         """)
         .param("status", status.status().name())
         .param("delayMinutes", status.delayMinutes())
@@ -163,26 +188,22 @@ class JdbcTransportOptions implements TransportOptions {
         .param("by", by)
         .param(EVENT_ID, shuttle.eventId())
         .param(OPTION_ID, shuttle.optionId())
+        .param("delays", delays)
         .update();
     if (changed == 0) {
-      return Write.GONE;
+      // The row itself says which: a cancellation that got there first, or no such shuttle at all
+      return find(shuttle.eventId(), shuttle.optionId())
+          .filter(stored -> stored.status().isCancelled())
+          .map(stored -> Write.CANCELLED)
+          .orElse(Write.GONE);
     }
     if (status.status() == ShuttleStatus.Cancelled) {
       // A cancelled shuttle keeps the expected times it had: nobody waits for it (US-38 D4)
       return Write.DONE;
     }
-    // The expected times the delay moved, or cleared (US-38 D1): one statement, whatever the departures
-    // The parameter is cast, since PostgreSQL cannot infer the type of a NULL one (final review)
-    jdbc.sql("""
-        UPDATE transport_departure
-           SET expected_at = CASE WHEN CAST(:delayMinutes AS integer) IS NULL THEN NULL
-                                  ELSE scheduled_at + make_interval(mins => CAST(:delayMinutes AS integer)) END
-         WHERE event_id = :eventId AND option_id = :optionId
-        """)
-        .param("delayMinutes", status.delayMinutes())
-        .param(EVENT_ID, shuttle.eventId())
-        .param(OPTION_ID, shuttle.optionId())
-        .update();
+    // The expected times the delay moved, or cleared (US-38 D1), from the row this write has just stored — the same
+    // statement a PATCH runs, so the two cannot drift apart
+    applyDelayToDepartures(shuttle.eventId(), shuttle.optionId());
     return Write.DONE;
   }
 

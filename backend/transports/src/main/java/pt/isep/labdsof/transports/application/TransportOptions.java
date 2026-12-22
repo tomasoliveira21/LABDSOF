@@ -20,9 +20,10 @@ public interface TransportOptions {
   /**
    * What changing or removing an option did. {@code STALE}: the stored version is not the one the caller read
    * (US-37 D6). {@code GONE}: no such option in this event. {@code CLOSED} and {@code EVENT_GONE} are the status
-   * read under the lock, as on {@link Added}.
+   * read under the lock, as on {@link Added}. {@code CANCELLED}: the row was already cancelled when the write took
+   * the lock, so a delay that is not a clear must not undo it (US-38 D4).
    */
-  enum Write { DONE, STALE, GONE, CLOSED, EVENT_GONE }
+  enum Write { DONE, STALE, GONE, CLOSED, EVENT_GONE, CANCELLED }
 
   /**
    * Stores the route unless the event already has it ({@code TAKEN}) or already holds {@code limit} routes
@@ -53,6 +54,10 @@ public interface TransportOptions {
    * Stores the shuttle's status, the member who decided it and when, and the expected times of its departures
    * (US-38 D1, D5). The option's version is not touched, and no version is compared: the last write wins. Under the
    * same lock and status check as the other writes.
+   *
+   * <p>The cancellation is guarded in the write itself, not only in the domain: a delay reads the option before it
+   * takes the lock, so a cancellation committed in between would otherwise be overwritten with a 200 and the
+   * {@code 409} of D4 would never happen. A delay that is not a clear against a cancelled row is {@code CANCELLED}.
    */
   Write setStatus(StoredOption shuttle, UUID by, Instant at);
 

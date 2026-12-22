@@ -29,6 +29,7 @@ import pt.isep.labdsof.transports.domain.OptionChange;
 import pt.isep.labdsof.transports.domain.ShuttleDelay;
 import pt.isep.labdsof.transports.domain.ShuttleStatus;
 import pt.isep.labdsof.transports.domain.StoredOption;
+import pt.isep.labdsof.transports.domain.TransportMode;
 
 /**
  * Spec US-41 D4, D6 and US-37 D4, D6 to D8: one route once per event, at most 20 of each kind, the change under the
@@ -324,6 +325,70 @@ class TransportOptionDataIT extends IntegrationTest {
     assertThat(stored.version()).isEqualTo(1); // D5: the status leaves the version alone
     assertThat(jdbc.sql("SELECT status_changed_by FROM transport_option WHERE option_id = :o")
         .param("o", shuttle.optionId()).query(UUID.class).single()).isEqualTo(by);
+  }
+
+  @Test
+  @DisplayName("US-38 D4 a delay built before a cancellation committed does not undo it: the write itself refuses "
+      + "it, because the domain's check ran on a read taken before the lock")
+  void aDelayDoesNotUndoACancellationItDidNotSee() {
+    var eventId = event();
+    var at = Instant.parse("2027-05-08T22:00:00Z");
+    var shuttle = StoredOption.newShuttle(UUID.randomUUID(), eventId,
+        new NewShuttle("Shuttle Trindade", List.of(), List.of(new Departure("Trindade", at))));
+    addShuttle(shuttle, at);
+    // What a delay holding a read from before the cancellation would send
+    var delayed = shuttle.delayed(ShuttleDelay.of(15, null), at);
+    assertThat(setStatus(shuttle.cancelled(at), at)).isEqualTo(Write.DONE);
+
+    assertThat(setStatus(delayed, at.plusSeconds(1))).isEqualTo(Write.CANCELLED);
+
+    var stored = new TransactionTemplate(transactions)
+        .execute(status -> options.find(eventId, shuttle.optionId())).orElseThrow();
+    assertThat(stored.status().status()).isEqualTo(ShuttleStatus.Cancelled);
+    // A clear is the one write that may undo it (D4)
+    assertThat(setStatus(shuttle.delayed(ShuttleDelay.of(0, null), at), at)).isEqualTo(Write.DONE);
+  }
+
+  @Test
+  @DisplayName("US-38 D5 a change to a delayed shuttle works the expected times out again from the stored delay, "
+      + "instead of leaving the reinserted departures on time")
+  void aChangeKeepsTheStoredDelay() {
+    var eventId = event();
+    var at = Instant.parse("2027-05-08T22:00:00Z");
+    var shuttle = StoredOption.newShuttle(UUID.randomUUID(), eventId,
+        new NewShuttle("Shuttle Trindade", List.of(), List.of(new Departure("Trindade", at))));
+    addShuttle(shuttle, at);
+    assertThat(setStatus(shuttle.delayed(ShuttleDelay.of(15, null), at), at)).isEqualTo(Write.DONE);
+    var moved = at.plusSeconds(600);
+
+    // A PATCH built from the read, which carries no expected time of its own
+    var updated = shuttle.changed(OptionChange.of(1L, "Shuttle Boavista", List.of(),
+        List.of(new Departure("Trindade", moved))).forMode(TransportMode.Shuttle));
+    assertThat(change(updated, at)).isEqualTo(Write.DONE);
+
+    var stored = new TransactionTemplate(transactions)
+        .execute(status -> options.find(eventId, shuttle.optionId())).orElseThrow();
+    assertThat(stored.status().status()).isEqualTo(ShuttleStatus.Delayed);
+    assertThat(stored.status().delayMinutes()).isEqualTo(15);
+    assertThat(stored.departures()).containsExactly(new Departure("Trindade", moved, moved.plusSeconds(900)));
+  }
+
+  @Test
+  @DisplayName("US-38 D5 a change to a shuttle that is not delayed leaves its departures with no expected time")
+  void aChangeOfAScheduledShuttleClearsTheExpectedTimes() {
+    var eventId = event();
+    var at = Instant.parse("2027-05-08T22:00:00Z");
+    var shuttle = StoredOption.newShuttle(UUID.randomUUID(), eventId,
+        new NewShuttle("Shuttle Trindade", List.of(), List.of(new Departure("Trindade", at))));
+    addShuttle(shuttle, at);
+
+    var updated = shuttle.changed(OptionChange.of(1L, "Shuttle Boavista", List.of(),
+        List.of(new Departure("Trindade", at))).forMode(TransportMode.Shuttle));
+    assertThat(change(updated, at)).isEqualTo(Write.DONE);
+
+    var stored = new TransactionTemplate(transactions)
+        .execute(status -> options.find(eventId, shuttle.optionId())).orElseThrow();
+    assertThat(stored.departures()).containsExactly(new Departure("Trindade", at, null));
   }
 
   @Test

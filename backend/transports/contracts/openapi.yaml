@@ -154,7 +154,10 @@ paths:
         and added again). A stop the option does not already hold and Transports does not know yet is
         409; a stop it already holds is kept whatever became of it in Events, so a stop removed there
         never blocks a later change (D5). An option of another event, an unknown one and one already
-        removed get the same 404; a closed event is 409 (US-37 D6, D8).
+        removed get the same 404; a closed event is 409 (US-37 D6, D8). The status is not this
+        operation's to touch (US-38 D5): a delayed shuttle stays delayed, and the expectedAt of the
+        departures the body sends is worked out again from the stored delay, so changing a shuttle
+        never silently puts it back on time.
       requestBody:
         required: true
         content:
@@ -213,8 +216,11 @@ paths:
         scheduled time plus the delay; 0 clears the delay and, with it, a cancellation, so the shuttle
         is scheduled again (US-38 D4). The change is stored with the time it was made and the member
         who made it. The optional note is for the team and is never logged. A delay on a cancelled
-        shuttle is 409: clear it with 0 first. Shuttles only: a bus route is 400. An option of another
-        event, an unknown one and one already removed get the same 404; a closed event is 409.
+        shuttle is 409: clear it with 0 first, and that holds even for a cancellation committed while
+        this request was in flight. Shuttles only: a bus route is 400. An option of another
+        event, an unknown one and one already removed get the same 404; a closed event is 409. The
+        200 describes the stored shuttle, read again after the write, so it carries whatever a
+        concurrent PATCH left behind rather than the state this request read.
       requestBody:
         required: true
         content:
@@ -249,8 +255,11 @@ paths:
       description: >-
         Stored with the time it was made and the member who made it. Cancelling an already cancelled
         shuttle is 200 and changes nothing but that record; a cancellation is undone with a delay of 0
-        (US-38 D4). Shuttles only: a bus route is 400. An option of another event, an unknown one and
-        one already removed get the same 404; a closed event is 409.
+        (US-38 D4). The team's note is kept, since this operation carries no body to replace it: a
+        note set with an earlier delay still describes why the shuttle is cancelled. Shuttles only: a
+        bus route is 400. An option of another event, an unknown one and one already removed get the
+        same 404; a closed event is 409. The 200 describes the stored shuttle, read again after the
+        write.
       responses:
         '200':
           description: The shuttle, with its status

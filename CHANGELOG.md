@@ -14,11 +14,17 @@ All notable changes to the repository documentation. Format based on [Keep a Cha
 
 ### Changed
 - The API outline (§5, a dated note), the domain model (`TransportOption`'s status), `local-delivery.md` and `openapi.yaml`.
+- From the review of #304, by António Guerra and Bruno de Abreu Lopes:
+  - **A `PATCH` of US-37 no longer wipes a delayed shuttle's expected times.** It deletes and reinserts the departures, which carry no `expectedAt`, so the shuttle read `Delayed` with every departure on time — and US-39 reads `expectedAt` instead of recomputing it. The stored delay is applied again under the same lock.
+  - **A delay can no longer undo a cancellation committed while it was in flight.** The check ran on the read taken before the `event_copy` lock; it is now in the `UPDATE` itself, and no rows means the `409` the contract promises.
+  - **The `200` of `/delay`, `/cancel` and the `PATCH` is the stored row**, read again after the write, not the object built before the lock.
+  - **`{"delayMinutes": 0.5}` and `{"delayMinutes": "0"}` are `400`.** Jackson truncated the float and read the string, and a `0` clears a cancellation — so either one un-cancelled a shuttle with a `200`. The web mapper now refuses both coercion shapes for every integer in a body.
+  - **Cancelling keeps the team's note** (`/cancel` carries no body to replace it), and the log leaves `delayMinutes` out on a clear or a cancel instead of writing the string `"null"`.
 
 ### Notes
 - These two writes carry **no `version`** and leave the option's own version alone, unlike the `PATCH` of US-37: they state an intent about one field and the last one wins, with the record of who decided it and when. A bus route is neither delayed nor cancelled (`400`).
 - Not in it: showing the change to the participant or the team (US-39, #100) and the backoffice buttons, which the web app builds (what they need is on #99). No notification exists in the product.
-- Gates: `mvn -f backend/transports/pom.xml verify` green — JaCoCo and PIT above their thresholds (275 mutations, 97 % killed).
+- Gates: `mvn -f backend/transports/pom.xml clean verify` green — 315 unit and 415 integration tests, JaCoCo and PIT above their thresholds (297 mutations, 96 % killed).
 
 ## [Unreleased] · 2026-12-20 · Add shuttles and temporary stops (US-37, #98, Tiago Teixeira)
 

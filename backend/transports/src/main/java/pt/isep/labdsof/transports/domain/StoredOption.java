@@ -19,10 +19,14 @@ public record StoredOption(UUID optionId, UUID eventId, TransportMode mode, Stri
         shuttle.departures(), 1, OptionStatus.scheduled());
   }
 
-  /** This option with the change applied, one version later; the status is not the {@code PATCH}'s to touch (D5). */
+  /**
+   * This option with the change applied, one version later; the status is not the {@code PATCH}'s to touch (D5).
+   * The departures a change sends carry no expected time, so a delayed shuttle's delay is applied to them here:
+   * without it the option would read as delayed with every departure on time (US-38 D1, which US-39 trusts).
+   */
   public StoredOption changed(OptionChange change) {
     return new StoredOption(optionId, eventId, mode, change.name(), externalRoute, change.stopPoiIds(),
-        change.departures(), version + 1, status);
+        delayApplied(change.departures(), status.delayMinutes()), version + 1, status);
   }
 
   /**
@@ -47,20 +51,29 @@ public record StoredOption(UUID optionId, UUID eventId, TransportMode mode, Stri
    * This shuttle cancelled, with the time it was decided; cancelling it again changes nothing but that time (D4).
    * Its departures keep the expected times they had: nobody waits for a cancelled shuttle.
    *
+   * <p>The team's note is kept, since {@code /cancel} carries no body of its own to replace it: a note such as
+   * "driver stuck", set with the delay that came first, still holds once the shuttle is cancelled, and a clear
+   * with {@code 0} could not bring it back.
+   *
    * @throws InvalidTransportOptionException when the option is not a shuttle (D2)
    */
   public StoredOption cancelled(Instant at) {
     requireShuttle();
     return new StoredOption(optionId, eventId, mode, name, externalRoute, stopPoiIds, departures, version,
-        new OptionStatus(ShuttleStatus.Cancelled, null, null, at));
+        new OptionStatus(ShuttleStatus.Cancelled, null, status.note(), at));
   }
 
   private StoredOption withStatus(OptionStatus newStatus, Integer delayMinutes) {
-    var moved = departures.stream()
+    return new StoredOption(optionId, eventId, mode, name, externalRoute, stopPoiIds,
+        delayApplied(departures, delayMinutes), version, newStatus);
+  }
+
+  /** Each departure's expected time is its scheduled one plus the delay; no delay clears them (US-38 D1). */
+  private static List<Departure> delayApplied(List<Departure> departures, Integer delayMinutes) {
+    return departures.stream()
         .map(departure -> new Departure(departure.destination(), departure.scheduledAt(),
             delayMinutes == null ? null : departure.scheduledAt().plusSeconds(delayMinutes * 60L)))
         .toList();
-    return new StoredOption(optionId, eventId, mode, name, externalRoute, stopPoiIds, moved, version, newStatus);
   }
 
   private void requireShuttle() {

@@ -15,6 +15,7 @@ import pt.isep.labdsof.transports.domain.NewBusRoute;
 import pt.isep.labdsof.transports.domain.NewShuttle;
 import pt.isep.labdsof.transports.domain.OptionChange;
 import pt.isep.labdsof.transports.domain.OptionStatus;
+import pt.isep.labdsof.transports.domain.ShuttleCancelledException;
 import pt.isep.labdsof.transports.domain.ShuttleDelay;
 import pt.isep.labdsof.transports.domain.StoredOption;
 import pt.isep.labdsof.transports.domain.TransportMode;
@@ -120,9 +121,12 @@ public class TransportOptionService {
       case GONE -> throw new TransportOptionNotFoundException();
       case CLOSED -> throw new EventClosedException();
       case EVENT_GONE -> throw new EventNotFoundException();
+      case CANCELLED -> throw new ShuttleCancelledException(); // setStatus only; a change never meets it
       case DONE -> logged(updated, userId, "changed");
     }
-    return updated;
+    // The stored row: the status is not this PATCH's to touch (US-38 D5), and the write recomputes the expected
+    // times from the shuttle's own delay, which `updated` knows nothing about
+    return options.find(eventId, optionId).orElseThrow(TransportOptionNotFoundException::new);
   }
 
   /**
@@ -137,6 +141,7 @@ public class TransportOptionService {
       case GONE, STALE -> throw new TransportOptionNotFoundException();
       case CLOSED -> throw new EventClosedException();
       case EVENT_GONE -> throw new EventNotFoundException();
+      case CANCELLED -> throw new ShuttleCancelledException(); // setStatus only; a removal never meets it
       case DONE -> logged(live, userId, "removed");
     }
   }
@@ -171,15 +176,26 @@ public class TransportOptionService {
       case GONE, STALE -> throw new TransportOptionNotFoundException();
       case CLOSED -> throw new EventClosedException();
       case EVENT_GONE -> throw new EventNotFoundException();
-      case DONE -> log.atInfo()
-          .addKeyValue(EVENT_ID, shuttle.eventId().toString())
-          .addKeyValue(OPTION_ID, shuttle.optionId().toString())
-          .addKeyValue("status", shuttle.status().status().name())
-          .addKeyValue("delayMinutes", String.valueOf(shuttle.status().delayMinutes()))
-          .addKeyValue(USER_ID, userId.toString())
-          .log("Shuttle status written");
+      // D4: a cancellation committed between this delay's read and its lock; the domain's own check missed it
+      case CANCELLED -> throw new ShuttleCancelledException();
+      case DONE -> statusLogged(shuttle, userId);
     }
-    return shuttle;
+    // The stored row, not the object built before the lock: a PATCH may have replaced the departures in between,
+    // and the expected times are recomputed by the write itself
+    return options.find(shuttle.eventId(), shuttle.optionId()).orElseThrow(TransportOptionNotFoundException::new);
+  }
+
+  private void statusLogged(StoredOption shuttle, UUID userId) {
+    var line = log.atInfo()
+        .addKeyValue(EVENT_ID, shuttle.eventId().toString())
+        .addKeyValue(OPTION_ID, shuttle.optionId().toString())
+        .addKeyValue("status", shuttle.status().status().name())
+        .addKeyValue(USER_ID, userId.toString());
+    // Left out on a clear or a cancel, rather than logged as the string "null"
+    if (shuttle.status().delayMinutes() != null) {
+      line = line.addKeyValue("delayMinutes", shuttle.status().delayMinutes().toString());
+    }
+    line.log("Shuttle status written");
   }
 
   /** The option this caller may change: their access, the event's status, and an option of this event (D7, D8). */

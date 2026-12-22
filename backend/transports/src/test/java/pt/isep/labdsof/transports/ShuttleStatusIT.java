@@ -154,6 +154,62 @@ class ShuttleStatusIT extends IntegrationTest {
   }
 
   @Test
+  @DisplayName("US-38 D5 changing a delayed shuttle keeps it delayed and keeps its expected times: the departures "
+      + "a PATCH sends carry none of their own")
+  void changeOfADelayedShuttle() {
+    var eventId = event(EventStatus.Published);
+    var admin = member(eventId, Role.EventAdmin, Status.Active);
+    var optionId = shuttle(eventId, admin);
+    delay(eventId, admin, optionId, "{\"delayMinutes\":15}");
+
+    var changed = new ApiClient(port).send("PATCH",
+        "/api/v1/events/" + eventId + "/transport-options/" + optionId,
+        "Bearer " + JWKS.valid(admin.toString()),
+        "{\"version\":1,\"name\":\"Shuttle Boavista\",\"departures\":"
+            + "[{\"destination\":\"Trindade\",\"scheduledAt\":\"2027-05-08T23:00:00Z\"}]}",
+        "Content-Type", "application/json");
+
+    assertThat(changed.statusCode()).isEqualTo(200);
+    assertThat(ApiClient.json(changed)).containsEntry("status", "Delayed").containsEntry("delayMinutes", 15)
+        .containsEntry("name", "Shuttle Boavista").containsEntry("version", 2);
+    assertThat(departures(changed)).singleElement()
+        .satisfies(departure -> assertThat(departure).containsEntry("expectedAt", "2027-05-08T23:15:00Z"));
+  }
+
+  @Test
+  @DisplayName("US-38 D3 a float or a string is not an integer, so it cannot un-cancel a shuttle: the contract says "
+      + "integer, and Jackson used to truncate 0.5 and read \"0\" as the 0 that D4 makes a clear")
+  void coercedDelayDoesNotUnCancel() {
+    var eventId = event(EventStatus.Published);
+    var admin = member(eventId, Role.EventAdmin, Status.Active);
+    var optionId = shuttle(eventId, admin);
+    assertThat(cancel(eventId, admin, optionId).statusCode()).isEqualTo(200);
+
+    for (var body : List.of("{\"delayMinutes\":0.5}", "{\"delayMinutes\":\"0\"}", "{\"delayMinutes\":\"15\"}")) {
+      ApiClient.assertProblem(delay(eventId, admin, optionId, body), 400);
+      assertThat(jdbc.sql("SELECT status FROM transport_option WHERE option_id = :id").param("id", optionId)
+          .query(String.class).single()).isEqualTo("Cancelled");
+    }
+    // Only a real 0 clears it
+    assertThat(ApiClient.json(delay(eventId, admin, optionId, "{\"delayMinutes\":0}")))
+        .containsEntry("status", "Scheduled");
+  }
+
+  @Test
+  @DisplayName("US-38 D4 a cancellation keeps the note of the delay that came before it")
+  void cancellationKeepsTheNote() {
+    var eventId = event(EventStatus.Published);
+    var admin = member(eventId, Role.EventAdmin, Status.Active);
+    var optionId = shuttle(eventId, admin);
+    delay(eventId, admin, optionId, "{\"delayMinutes\":15,\"note\":\"driver stuck\"}");
+
+    var response = cancel(eventId, admin, optionId);
+
+    assertThat(ApiClient.json(response)).containsEntry("status", "Cancelled")
+        .containsEntry("note", "driver stuck").doesNotContainKey("delayMinutes");
+  }
+
+  @Test
   @DisplayName("US-38 D2 a bus route is neither delayed nor cancelled")
   void busRoute() {
     var eventId = event(EventStatus.Published);
@@ -226,6 +282,9 @@ class ShuttleStatusIT extends IntegrationTest {
       blank note     | {"delayMinutes":15,"note":"  "} | The note is blank.
       201 characters | {"delayMinutes":15,"note":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"} |
       unknown field  | {"delayMinutes":15,"minutes":2} |
+      a float        | {"delayMinutes":0.5} |
+      a string       | {"delayMinutes":"15"} |
+      zero as text   | {"delayMinutes":"0"} |
       """)
   @DisplayName("US-38 D3 a delay outside its bounds, with a blank or too long note, or an unknown field, gets 400")
   void badDelays(String name, String body, String expectedDetail) {
@@ -260,8 +319,11 @@ class ShuttleStatusIT extends IntegrationTest {
         .satisfies(line -> assertThat(line).containsEntry("eventId", eventId.toString())
             .containsEntry("status", "Delayed").containsEntry("delayMinutes", "15")
             .containsEntry("userId", admin.toString()).containsEntry("level", "INFO"));
+    // A cancel carries no minutes, so the key is left out rather than logged as the string "null"
     assertThat(logLines(output)).filteredOn(line -> "us38-cancel".equals(line.get("correlationId"))
-        && "Cancelled".equals(line.get("status"))).hasSize(1);
-    assertThat(output.getOut()).doesNotContain("Driver-Note-Test");
+            && "Cancelled".equals(line.get("status")))
+        .singleElement()
+        .satisfies(line -> assertThat(line).doesNotContainKey("delayMinutes"));
+    assertThat(output.getOut()).doesNotContain("Driver-Note-Test").doesNotContain("delayMinutes\":\"null");
   }
 }

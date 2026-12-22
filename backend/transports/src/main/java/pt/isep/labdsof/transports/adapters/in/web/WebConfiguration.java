@@ -12,6 +12,9 @@ import pt.isep.labdsof.transports.adapters.in.web.generated.model.BusRouteSummar
 import pt.isep.labdsof.transports.adapters.in.web.generated.model.Departure;
 import pt.isep.labdsof.transports.adapters.in.web.generated.model.TransportOption;
 import pt.isep.labdsof.transports.adapters.in.web.generated.model.TransportSourceStatus;
+import tools.jackson.databind.cfg.CoercionAction;
+import tools.jackson.databind.cfg.CoercionInputShape;
+import tools.jackson.databind.type.LogicalType;
 
 @Configuration
 class WebConfiguration {
@@ -38,6 +41,19 @@ class WebConfiguration {
         // US-37: a departure has no expectedAt until the shuttle is marked delayed (US-38)
         .addMixIn(Departure.class, OmitNulls.class)
         .addMixIn(TransportSourceStatus.class, OmitNulls.class);
+  }
+
+  /**
+   * An integer in the contract is an integer in the body (US-38 D3). Jackson truncates a float and reads a string,
+   * so {@code {"delayMinutes": 0.5}} and {@code {"delayMinutes": "0"}} both arrived as a valid {@code 0}, which D4
+   * makes clear a cancellation: a {@code 200} that un-cancels a shuttle where the contract promises a {@code 400}.
+   * Both shapes now fail, and the generic {@code Invalid request content.} of the contract's own check answers them.
+   */
+  @Bean
+  JsonMapperBuilderCustomizer refuseCoercedIntegers() {
+    return builder -> builder.withCoercionConfig(LogicalType.Integer, config -> config
+        .setCoercion(CoercionInputShape.Float, CoercionAction.Fail)
+        .setCoercion(CoercionInputShape.String, CoercionAction.Fail));
   }
 
   @JsonInclude(JsonInclude.Include.NON_NULL)

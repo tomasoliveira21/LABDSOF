@@ -409,6 +409,7 @@ class TransportOptionServiceTest {
     public Write change(StoredOption updated, UUID by, Instant at) {
       if (write == Write.DONE) {
         changed.add(updated);
+        stored = updated; // The row the service reads again after the write, as the adapter leaves it
       }
       return write;
     }
@@ -427,6 +428,7 @@ class TransportOptionServiceTest {
       this.at = at;
       if (write == Write.DONE) {
         statusWritten.add(shuttle);
+        stored = shuttle;
       }
       return write;
     }

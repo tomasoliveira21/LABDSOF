@@ -96,6 +96,44 @@ class ShuttleStatusTest {
   }
 
   @Test
+  @DisplayName("US-38 D4 a cancellation keeps the team's note, since /cancel carries no body to replace it")
+  void cancellationKeepsTheNote() {
+    var delayed = shuttle().delayed(ShuttleDelay.of(15, "driver stuck"), AT);
+
+    var cancelled = delayed.cancelled(LATER);
+
+    assertThat(cancelled.status().note()).isEqualTo("driver stuck");
+  }
+
+  @Test
+  @DisplayName("US-38 D5 a change to a delayed shuttle keeps it delayed and works its expected times out again, "
+      + "so the departures a PATCH sends are not left on time")
+  void changeKeepsTheDelay() {
+    var delayed = shuttle().delayed(ShuttleDelay.of(15, "driver stuck"), AT);
+    var moved = AT.plusSeconds(600);
+
+    var changed = delayed.changed(OptionChange.of(delayed.version(), "Shuttle Boavista", List.of(),
+        List.of(new Departure("Trindade", moved))).forMode(TransportMode.Shuttle));
+
+    assertThat(changed.status().status()).isEqualTo(ShuttleStatus.Delayed);
+    assertThat(changed.status().delayMinutes()).isEqualTo(15);
+    assertThat(changed.departures()).singleElement().satisfies(departure -> {
+      assertThat(departure.scheduledAt()).isEqualTo(moved);
+      assertThat(departure.expectedAt()).isEqualTo(moved.plusSeconds(900));
+    });
+  }
+
+  @Test
+  @DisplayName("US-38 D5 a change to a shuttle that is not delayed leaves its departures with no expected time")
+  void changeOfAScheduledShuttle() {
+    var changed = shuttle().changed(OptionChange.of(1L, "Shuttle", List.of(), List.of(new Departure("Trindade", AT)))
+        .forMode(TransportMode.Shuttle));
+
+    assertThat(changed.departures()).singleElement()
+        .satisfies(departure -> assertThat(departure.expectedAt()).isNull());
+  }
+
+  @Test
   @DisplayName("US-38 D4 cancelling an already cancelled shuttle only records that it was decided again")
   void cancelledTwice() {
     var again = shuttle().cancelled(AT).cancelled(LATER);
