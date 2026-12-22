@@ -128,6 +128,8 @@ Then run the smoke test (§7).
 | Reset the demo data | `docker compose -f infra/compose.yaml down -v` then `up -d`. Deletes the volumes; the realm import and the demo migrations recreate the data |
 | Stop | `docker compose -f infra/compose.yaml down` (keeps the volumes) |
 
+If a Badges rollback crosses US-55 and the older image processes report decisions, [reconcile event badges](../specs/US-55-event-reporter-badge.md#reconciliation-after-rollback) before starting the newer image again. Flyway records V6 only once.
+
 Run the smoke test after every update or rollback.
 
 ## 6. Backup and recovery (G7)

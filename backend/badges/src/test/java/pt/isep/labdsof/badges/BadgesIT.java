@@ -43,6 +43,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.boot.test.web.server.LocalServerPort;
+import org.springframework.core.io.ClassPathResource;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -188,7 +189,7 @@ class BadgesIT {
     assertThat(contract.body()).contains("/api/v1/me/badges/preferences:", "operationId: putMyBadgePreferences");
     assertThat(jdbc.sql("SELECT current_database()").query(String.class).single()).isEqualTo("badges");
     assertThat(jdbc.sql("SELECT installed_rank FROM flyway_schema_history WHERE success ORDER BY installed_rank")
-        .query(Integer.class).list()).containsExactly(1, 2, 3, 4, 5);
+        .query(Integer.class).list()).containsExactly(1, 2, 3, 4, 5, 6);
     assertThat(jdbc.sql("SELECT count(*) FROM outbox").query(Long.class).single()).isZero();
   }
 
@@ -289,6 +290,48 @@ class BadgesIT {
     expectHistory(owner, 3, "Bronze");
     var other = token(UUID.randomUUID().toString(), "farol-api", signingKey);
     assertThat(get(BADGES + "?userId=" + owner, other).body()).isEqualTo("[]");
+  }
+
+  @Test
+  @DisplayName("US-55 AC-1 and AC-2 only the affected event gains, loses or drops its badge")
+  void eventReporter() throws Exception {
+    var owner = optedIn().toString();
+    var access = token(owner, "farol-api", signingKey);
+    var first = UUID.randomUUID();
+    var second = UUID.randomUUID();
+    var reports = new UUID[] {UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID()};
+    var otherEvent = new Earned("EventReporter", second, 1, "Wood");
+    ReportBroker.publish(UUID.randomUUID(), UUID.randomUUID(), owner, second, 2, true);
+    for (var report : reports) ReportBroker.publish(UUID.randomUUID(), report, owner, first, 2, true);
+    ReportBroker.publish(UUID.randomUUID(), reports[0], owner, first, 2, true);
+    expectBadges(access, new Earned("ReportHistory", null, 4, "Bronze"),
+        new Earned("EventReporter", first, 3, "Bronze"), otherEvent);
+
+    ReportBroker.publish(UUID.randomUUID(), reports[0], owner, first, 3, false);
+    expectBadges(access, new Earned("ReportHistory", null, 3, "Bronze"),
+        new Earned("EventReporter", first, 2, "Wood"), otherEvent);
+    ReportBroker.publish(UUID.randomUUID(), reports[0], owner, first, 2, true);
+    ReportBroker.publish(UUID.randomUUID(), reports[1], owner, first, 3, false);
+    ReportBroker.publish(UUID.randomUUID(), reports[2], owner, first, 3, false);
+    expectBadges(access, new Earned("ReportHistory", null, 1, "Wood"), otherEvent);
+  }
+
+  @Test
+  @DisplayName("US-55 existing credits are grouped by event even when earning is paused")
+  void backfillEventBadges() throws Exception {
+    var user = UUID.randomUUID();
+    var event = UUID.randomUUID();
+    jdbc.sql("""
+        INSERT INTO report_credit (report_id, user_id, event_id, version, confirmed)
+        SELECT gen_random_uuid(), ?, ?, 2, n <= 3 FROM generate_series(1, 4) AS n
+        """).params(user, event).update();
+    insertBadge(user, "ReportHistory", null, 3, "Bronze");
+    var sql = new ClassPathResource("db/migration/V6__backfill_event_reporter.sql")
+        .getContentAsString(StandardCharsets.UTF_8);
+    jdbc.sql(sql).update();
+    jdbc.sql(sql).update();
+    expectBadges(token(user.toString(), "farol-api", signingKey),
+        new Earned("ReportHistory", null, 3, "Bronze"), new Earned("EventReporter", event, 3, "Bronze"));
   }
 
   @Test
@@ -470,8 +513,6 @@ class BadgesIT {
     var event = UUID.randomUUID();
     for (int i = 0; i < 3; i++) history.apply(UUID.randomUUID(), confirmed(user, event), Instant.now());
     history.apply(UUID.randomUUID(), confirmed(other, event), Instant.now());
-    insertBadge(user, "EventReporter", event, 3, "Bronze");
-    insertBadge(other, "EventReporter", event, 1, "Wood");
 
     assertThat(accounts.apply(UUID.randomUUID(), new AccountDeletion(user, DELETED_AT, 4)))
         .isEqualTo(new AccountService.Result(AccountService.Outcome.APPLIED, 2, 3, 1));
@@ -543,7 +584,7 @@ class BadgesIT {
         .isEqualTo(ReportHistory.Outcome.DISABLED);
 
     assertThat(accounts.apply(UUID.randomUUID(), new AccountDeletion(user, DELETED_AT, 4)))
-        .isEqualTo(new AccountService.Result(AccountService.Outcome.APPLIED, 1, 1, 1));
+        .isEqualTo(new AccountService.Result(AccountService.Outcome.APPLIED, 2, 1, 1));
 
     assertThat(statuses.find(user)).contains(AccountStatus.Deleted);
   }
@@ -557,7 +598,7 @@ class BadgesIT {
         () -> history.apply(UUID.randomUUID(), confirmed(user, UUID.randomUUID()), Instant.now()),
         () -> accounts.apply(UUID.randomUUID(), new AccountDeletion(user, DELETED_AT, 4)));
 
-    assertThat(result).isEqualTo(new AccountService.Result(AccountService.Outcome.APPLIED, 1, 1, 1));
+    assertThat(result).isEqualTo(new AccountService.Result(AccountService.Outcome.APPLIED, 2, 1, 1));
     assertThat(rows("report_credit", user)).isZero();
     assertThat(rows("badge_progress", user)).isZero();
   }
@@ -662,7 +703,7 @@ class BadgesIT {
     await().atMost(Duration.ofSeconds(5)).untilAsserted(() -> assertThat(output.getAll().lines()
         .filter(line -> line.contains("UserDeleted applied to the account's badges") && line.contains(user.toString())))
         .singleElement().asString()
-        .contains("\"badges\":1", "\"reportCredits\":1", "\"preferences\":1",
+        .contains("\"badges\":2", "\"reportCredits\":1", "\"preferences\":1",
             "\"correlationId\":\"account-" + deletion + "\""));
   }
 
@@ -727,18 +768,27 @@ class BadgesIT {
     return jdbc.sql("SELECT count(*) FROM " + table + " WHERE user_id = ?").param(user).query(Integer.class).single();
   }
 
+  private record Earned(String track, UUID eventId, int qualifyingCount, String tier) {}
+
+  private void expectBadges(String access, Earned... expected) {
+    await().atMost(Duration.ofSeconds(15)).untilAsserted(() -> {
+      var response = get(BADGES, access);
+      assertThat(response.statusCode()).isEqualTo(200);
+      assertThat(json.readValue(response.body(), Earned[].class)).containsExactlyInAnyOrder(expected);
+    });
+  }
+
   private void expectHistory(String owner, int count, String tier) throws Exception {
     var access = token(owner, "farol-api", signingKey);
     await().atMost(Duration.ofSeconds(15)).untilAsserted(() -> {
       var response = get(BADGES, access);
       assertThat(response.statusCode()).isEqualTo(200);
-      var badges = json.readTree(response.body());
-      assertThat(badges.size()).isEqualTo(count == 0 ? 0 : 1);
-      if (count > 0) {
-        var badge = badges.get(0);
-        assertThat(badge.get("track").asString()).isEqualTo("ReportHistory");
-        assertThat(badge.get("qualifyingCount").asInt()).isEqualTo(count);
-        assertThat(badge.get("tier").asString()).isEqualTo(tier);
+      var badges = json.readValue(response.body(), Earned[].class);
+      if (count == 0) {
+        assertThat(badges).isEmpty();
+      } else {
+        assertThat(badges).filteredOn(badge -> badge.track().equals("ReportHistory"))
+            .containsExactly(new Earned("ReportHistory", null, count, tier));
         assertThat(response.body()).doesNotContain(owner, "reportId", "reporterUserId");
       }
     });

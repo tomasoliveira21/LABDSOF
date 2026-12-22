@@ -1,7 +1,7 @@
-type LeftEvent = { eventId: string; name: string | null };
+import { eventLabel, type NamedEvent } from "./eventLabel.ts";
 
 /** What a refused DELETE /me says besides its status (US-05 D28). */
-export type DeletionProblem = { type?: unknown; events?: LeftEvent[] };
+export type DeletionProblem = { type?: unknown; events?: NamedEvent[] };
 
 /** What the web app does with an answer of DELETE /me (US-05 D30). */
 export type DeletionStep =
@@ -17,12 +17,6 @@ export const failedMessage = "Não foi possível eliminar a conta. Tenta de novo
 /** The type of a problem without the base of its URI, which is not the web app's concern. */
 function problemName(problem: DeletionProblem | undefined) {
   return typeof problem?.type === "string" ? /\/problems\/([a-z-]+)$/.exec(problem.type)?.[1] : undefined;
-}
-
-/** The event's name, with the start of its id when the name is missing or another event of the list has it too. */
-function eventLabel({ eventId, name }: LeftEvent, events: LeftEvent[]) {
-  if (name && events.filter(event => event.name === name).length === 1) return name;
-  return `${name ?? "Evento sem detalhes disponíveis"} (ref. ${eventId.slice(0, 8).toUpperCase()})`;
 }
 
 export function deletionStep(status: number, problem?: DeletionProblem): DeletionStep {

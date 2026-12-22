@@ -6,18 +6,21 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import pt.isep.labdsof.badges.domain.AccountStatus;
 import pt.isep.labdsof.badges.domain.BadgeProgress.Tier;
+import pt.isep.labdsof.badges.domain.BadgeProgress.Track;
 import pt.isep.labdsof.badges.domain.ReportCredit;
 
 @Service
 public class ReportHistory {
 
+  public record Counts(int total, int inEvent) {}
+
   public interface Store extends BadgePreferencesService.Store {
     boolean recordMessage(UUID messageId);
     boolean withdrawExisting(ReportCredit credit);
     boolean applyIfNewer(ReportCredit credit);
-    int confirmedCount(UUID userId);
-    void saveHistory(UUID userId, int count, Tier tier);
-    void removeHistory(UUID userId);
+    Counts confirmedCounts(UUID userId, UUID eventId);
+    void saveProgress(UUID userId, Track track, UUID eventId, int count, Tier tier);
+    void removeProgress(UUID userId, Track track, UUID eventId);
   }
 
   /** {@code DELETED_ACCOUNT}: the reporter's account is deleted, so the decision earns nothing (spec US-05 D21). */
@@ -50,12 +53,17 @@ public class ReportHistory {
     } else if (!store.applyIfNewer(credit)) {
       return Outcome.STALE;
     }
-    int count = store.confirmedCount(userId);
-    if (count == 0) {
-      store.removeHistory(userId);
-    } else {
-      store.saveHistory(userId, count, Tier.forCount(count));
-    }
+    var counts = store.confirmedCounts(userId, credit.eventId());
+    update(userId, Track.ReportHistory, null, counts.total());
+    update(userId, Track.EventReporter, credit.eventId(), counts.inEvent());
     return Outcome.UPDATED;
+  }
+
+  private void update(UUID userId, Track track, UUID eventId, int count) {
+    if (count == 0) {
+      store.removeProgress(userId, track, eventId);
+    } else {
+      store.saveProgress(userId, track, eventId, count, Tier.forCount(count));
+    }
   }
 }

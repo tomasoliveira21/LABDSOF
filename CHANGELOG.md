@@ -2,6 +2,12 @@
 
 All notable changes to the repository documentation. Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [Unreleased] · 2026-12-22 · Event reporter badge (US-55, #113, Tomás Oliveira)
+
+### Added
+- Badges now awards a [separate badge per event](Docs/specs/US-55-event-reporter-badge.md) alongside report history. Flyway V6 builds the initial badges from existing confirmed credits.
+- **Distintivos** shows the tier and confirmed report count for each event and links to events the participant can open.
+
 ## [Unreleased] · 2026-12-22 · Delete my account: review of the web app (US-05, #88, António Guerra)
 
 **Why:** Tomás Oliveira's review of #322 found a deleted member's name still on screen, a user who could not change account while a deletion was pending, and events that could not be told apart. Spec: [`Docs/specs/US-05-delete-my-account.md`](Docs/specs/US-05-delete-my-account.md) D30 and §10.
