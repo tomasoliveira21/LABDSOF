@@ -58,7 +58,7 @@ class BusObservationsIT extends IntegrationTest {
 
   private void route(UUID eventId, String number, String name, Instant at) {
     new TransactionTemplate(transactions).executeWithoutResult(status -> options.addBusRoute(
-        new BusRoute(UUID.randomUUID(), eventId, number, name, at, UUID.randomUUID()), 20));
+        new BusRoute(UUID.randomUUID(), eventId, number, name, at, UUID.randomUUID()), List.of(), 20));
   }
 
   private static ObservedBus bus(String id, String fleet, String route, double latitude, Instant observedAt) {

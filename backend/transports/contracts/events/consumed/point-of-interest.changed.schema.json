@@ -1,0 +1,44 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "point-of-interest.changed.schema.json",
+  "title": "PointOfInterestChanged, as Transports reads it",
+  "description": "Published by Events (farol.events, routing key point-of-interest.changed), consumed from transports.events-events into the transport stop copy (spec US-37 D2). Copied from the producer's contract (backend/events/contracts/events); Transports keeps only points of type TransportStop, with their name, position, deleted and version, and applies only a strictly newer version. A point of another type is acknowledged and nothing is stored.",
+  "allOf": [{ "$ref": "../envelope.schema.json" }],
+  "properties": {
+    "type": { "const": "PointOfInterestChanged" },
+    "schemaVersion": { "const": 1 },
+    "producer": { "const": "events" },
+    "eventId": { "type": "string", "format": "uuid" },
+    "payload": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["poiId", "mapVersion", "type", "name", "position", "deleted", "version"],
+      "properties": {
+        "poiId": { "type": "string", "format": "uuid" },
+        "mapVersion": { "type": "integer", "minimum": 1 },
+        "type": {
+          "enum": ["Entrance", "Stage", "Wc", "FirstAid", "Information", "TransportStop", "Other"],
+          "description": "Never changes once the point is placed (US-20 D8); only TransportStop is kept here"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100,
+          "description": "Written freely by a member, so it is stored but never logged (M-10)"
+        },
+        "position": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["x", "y"],
+          "description": "Normalised coordinates on the map version's image (ADR-007), not the geographic ones of a bus",
+          "properties": {
+            "x": { "type": "number", "minimum": 0, "maximum": 1 },
+            "y": { "type": "number", "minimum": 0, "maximum": 1 }
+          }
+        },
+        "deleted": { "type": "boolean", "description": "True once the point is removed: the soft delete of US-20 D4" },
+        "version": { "type": "integer", "minimum": 1 }
+      }
+    }
+  }
+}
