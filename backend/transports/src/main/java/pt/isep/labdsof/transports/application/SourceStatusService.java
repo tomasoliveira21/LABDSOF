@@ -40,9 +40,6 @@ public class SourceStatusService {
   public SourceStatus status(UUID eventId, UUID userId) {
     var now = clock.instant();
     TransportEditAccess.require(copies, audit, now, eventId, userId);
-    var lastSucceededAt = imports.lastSucceededAt();
-    // Before any success there is nothing to have failed after (D5)
-    var failedSince = lastSucceededAt.map(imports::failedAfter).orElse(false);
-    return SourceStatus.of(lastSucceededAt, failedSince, options.busRoutes(eventId).size(), now, freshness);
+    return CurrentSource.read(imports, options.busRoutes(eventId).size(), now, freshness);
   }
 }
