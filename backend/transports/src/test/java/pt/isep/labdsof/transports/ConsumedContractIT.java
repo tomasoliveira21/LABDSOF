@@ -5,6 +5,8 @@ import static pt.isep.labdsof.transports.Fixtures.eventChanged;
 import static pt.isep.labdsof.transports.Fixtures.eventPayload;
 import static pt.isep.labdsof.transports.Fixtures.membershipChanged;
 import static pt.isep.labdsof.transports.Fixtures.membershipPayload;
+import static pt.isep.labdsof.transports.Fixtures.pointChanged;
+import static pt.isep.labdsof.transports.Fixtures.pointPayload;
 import static pt.isep.labdsof.transports.Fixtures.teamChanged;
 import static pt.isep.labdsof.transports.Fixtures.teamPayload;
 import static pt.isep.labdsof.transports.Fixtures.userDeleted;
@@ -37,6 +39,7 @@ class ConsumedContractIT {
   private static final String MEMBERSHIP = "membership.changed.schema.json";
   private static final String EVENT = "event.changed.schema.json";
   private static final String TEAM = "team.changed.schema.json";
+  private static final String POINT = "point-of-interest.changed.schema.json";
   private static final String USER_STATUS = "user-status.changed.schema.json";
   private static final String USER_DELETED = "user.deleted.schema.json";
   private static final UUID EVENT_ID = UUID.randomUUID();
@@ -68,6 +71,12 @@ class ConsumedContractIT {
         Arguments.of("team, Transport.Edit and Map.Edit", TEAM, teamChanged(UUID.randomUUID(), EVENT_ID,
             teamPayload(team, false, 2, "Transport.Edit", "Map.Edit"))),
         Arguments.of("team, deleted", TEAM, teamChanged(UUID.randomUUID(), EVENT_ID, teamPayload(team, true, 3))),
+        Arguments.of("point, a transport stop", POINT, pointChanged(UUID.randomUUID(), EVENT_ID,
+            pointPayload(UUID.randomUUID(), "TransportStop", "Paragem Trindade", false, 1))),
+        Arguments.of("point, a removed transport stop", POINT, pointChanged(UUID.randomUUID(), EVENT_ID,
+            pointPayload(UUID.randomUUID(), "TransportStop", "Paragem Trindade", true, 2))),
+        Arguments.of("point, another type", POINT, pointChanged(UUID.randomUUID(), EVENT_ID,
+            pointPayload(UUID.randomUUID(), "Stage", "Palco Principal", false, 1))),
         Arguments.of("user status, Disabled", USER_STATUS, userStatusChanged(UUID.randomUUID(),
             userStatusPayload(user, "Disabled", 2))),
         Arguments.of("user status, Active", USER_STATUS, userStatusChanged(UUID.randomUUID(),
@@ -92,6 +101,11 @@ class ConsumedContractIT {
         InputFormat.JSON)).isNotEmpty();
     assertThat(schema(TEAM).validate(teamChanged(UUID.randomUUID(), EVENT_ID,
         teamPayload(UUID.randomUUID(), false, 1, "Bus.Drive")), InputFormat.JSON)).isNotEmpty();
+    assertThat(schema(POINT).validate(pointChanged(UUID.randomUUID(), EVENT_ID,
+        pointPayload(UUID.randomUUID(), "BusStop", "Paragem", false, 1)), InputFormat.JSON)).isNotEmpty();
+    assertThat(schema(POINT).validate(pointChanged(UUID.randomUUID(), EVENT_ID,
+        pointPayload(UUID.randomUUID(), "TransportStop", "Paragem", false, 1).replace("\"y\":0.75", "\"y\":2")),
+        InputFormat.JSON)).isNotEmpty();
   }
 
   @Test

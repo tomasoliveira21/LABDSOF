@@ -1,5 +1,5 @@
--- US-05 (#88, spec Docs/specs/US-05-delete-my-account.md D3, D19): account deletion. V5, as V3 and V4 are taken by
--- the open #303 (stops) and #304 (shuttle status).
+-- US-05 (#88, spec Docs/specs/US-05-delete-my-account.md D3, D19): account deletion. V5, after V3 (the
+-- transport stops, #303) and V4 (the shuttle status, #304).
 --
 -- Transports already received UserStatusChanged and UserDeleted on transports.auth-users-events (#193 D3) and
 -- acknowledged them as types it did not handle. It handles them now: this table keeps each account's status, so a

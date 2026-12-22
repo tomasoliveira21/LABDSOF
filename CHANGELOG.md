@@ -60,8 +60,8 @@ All notable changes to the repository documentation. Format based on [Keep a Cha
 - `api-outline.md` §3, §5 and §7.4.
 
 ### Notes
-- Transports' migration is `V5` because the open #303 and #304 take `V3` and `V4`; a local Transports database that applied this `V5` is recreated once either of them is merged. Both merge into `main` before the integration branch does; one that lands after it takes the next free number instead (D19). The open #303 also changes Transports' `LocalCopyListener` and `LocalCopiesIT`.
-- A transport option keeps the opaque `sub` of a deleted user in `last_updated_by` (D10).
+- Transports' migration is `V5` because #303 and #304 take `V3` and `V4`. Both merged into `main` first, on 22 December 2026 (D19), and `main` was then merged into the integration branch. A local Transports database that applied this `V5` without them is recreated.
+- A transport option keeps the opaque `sub` of a deleted user in `last_updated_by`, and a shuttle in `status_changed_by` too, since US-38 (D10).
 - The order between `UserDeleted` and the late messages holds with one instance per service, as Farol is deployed. The spec's D4 says what a second instance needs first.
 
 ## [Unreleased] · 2026-12-21 · Delete my account, part A: Reports (US-05, part of #88, António Guerra)
@@ -83,6 +83,55 @@ All notable changes to the repository documentation. Format based on [Keep a Cha
 - D16 (an anonymised report stored as `Expired`) was agreed in Bruno de Abreu Lopes's review; a `Confirmed` one leaves the confirmed-report statistics. The overlap with #278 (D15) is still open for him.
 - The comments in the applied migrations `V5` and `V11` that say removal *is not built* stay: Flyway checksums them.
 - The account-wide statements of the deletion are the one exception to ADR-003's per-event filter, run only by the `UserDeleted` handler. The known limits (a deadlock with a concurrent team deletion, which the retry heals, and no index on the per-account columns) are in the spec's §10.
+## [Unreleased] · 2026-12-20 · Mark a shuttle delayed or cancelled (US-38, #99, Tiago Teixeira)
+
+**Why:** a shuttle that is late or will not come must be known to the team as such, with the time it was decided, before the participant can be told (US-39). Sprint C planning of 15 December 2026 puts US-37 and US-38 first. Spec: [`Docs/specs/US-38-shuttle-delayed-or-cancelled.md`](Docs/specs/US-38-shuttle-delayed-or-cancelled.md).
+
+### Added
+- Transports: `POST /api/v1/events/{eventId}/transport-options/{optionId}/delay` and `…/cancel`, for an EventAdmin or a member with `Transport.Edit`. A delay of 1 to 1440 minutes marks the shuttle `Delayed` and writes each departure's `expectedAt` as its scheduled time plus the delay; **`delayMinutes: 0` clears the delay and a cancellation**, so a shuttle cancelled by mistake comes back without a third operation. Delaying a cancelled shuttle is `409` until it is cleared; cancelling an already cancelled one is `200` and records only that it was decided again. The optional note is the team's and is never logged.
+- Flyway `V4`: `status`, `delay_minutes`, `status_note`, `status_changed_at` and `status_changed_by` on `transport_option`, with the checks that only a delayed shuttle carries minutes, only a shuttle carries a status at all, and a status other than the default was decided by someone at a time. Every option stored before it reads as `Scheduled` without being touched.
+- `status`, `delayMinutes`, `note` and `statusChangedAt` on `TransportOption` in the contract, and the `ShuttleStatus` and `ShuttleDelay` schemas.
+- `Docs/specs/US-38-shuttle-delayed-or-cancelled.md`; three checks in `infra/tests/transports_smoke.py`.
+
+### Changed
+- The API outline (§5, a dated note), the domain model (`TransportOption`'s status), `local-delivery.md` and `openapi.yaml`.
+- From the review of #304, by António Guerra and Bruno de Abreu Lopes:
+  - **A `PATCH` of US-37 no longer wipes a delayed shuttle's expected times.** It deletes and reinserts the departures, which carry no `expectedAt`, so the shuttle read `Delayed` with every departure on time — and US-39 reads `expectedAt` instead of recomputing it. The stored delay is applied again under the same lock.
+  - **A delay can no longer undo a cancellation committed while it was in flight.** The check ran on the read taken before the `event_copy` lock; it is now in the `UPDATE` itself, and no rows means the `409` the contract promises.
+  - **The `200` of `/delay`, `/cancel` and the `PATCH` is the stored row**, read again after the write, not the object built before the lock.
+  - **`{"delayMinutes": 0.5}` and `{"delayMinutes": "0"}` are `400`.** Jackson truncated the float and read the string, and a `0` clears a cancellation — so either one un-cancelled a shuttle with a `200`. The web mapper now refuses both coercion shapes for every integer in a body.
+  - **Cancelling keeps the team's note** (`/cancel` carries no body to replace it), and the log leaves `delayMinutes` out on a clear or a cancel instead of writing the string `"null"`.
+
+### Notes
+- These two writes carry **no `version`** and leave the option's own version alone, unlike the `PATCH` of US-37: they state an intent about one field and the last one wins, with the record of who decided it and when. A bus route is neither delayed nor cancelled (`400`).
+- Not in it: showing the change to the participant or the team (US-39, #100) and the backoffice buttons, which the web app builds (what they need is on #99). No notification exists in the product.
+- Gates: `mvn -f backend/transports/pom.xml clean verify` green — 315 unit and 415 integration tests, JaCoCo and PIT above their thresholds (297 mutations, 96 % killed).
+
+## [Unreleased] · 2026-12-20 · Add shuttles and temporary stops (US-37, #98, Tiago Teixeira)
+
+**Why:** the event team must be able to enter the shuttles that take participants home, with their stops and departure times, before the participant can see them (US-39) and before a shuttle can be marked delayed (US-38). Sprint C planning of 15 December 2026 puts US-37 and US-38 before US-39 and US-42. Spec: [`Docs/specs/US-37-shuttles-and-stops.md`](Docs/specs/US-37-shuttles-and-stops.md).
+
+### Added
+- Transports: `POST /api/v1/events/{eventId}/transport-options` now accepts a **shuttle** (`mode: Shuttle`, a name, its stops and its departures) and no longer answers `501`; at most 20 shuttles per event, counted under the event's lock, as the bus routes are.
+- `PATCH` and `DELETE /api/v1/events/{eventId}/transport-options/{optionId}`: the `PATCH` carries the option's **new editable state** and the `version` the caller read — what it leaves out is cleared, and another version is `409 This option changed meanwhile; read it again`. The `DELETE` takes the option and its departures and leaves the stops, which belong to Events. An option of another event, an unknown one and one already removed are the same `404`; a closed event is `409`; the access of US-41 D3 is unchanged (EventAdmin or `Transport.Edit`, `404` for anyone else).
+- Flyway `V3`: `transport_stop_copy`, filled from **`PointOfInterestChanged`**, which Transports acknowledged and dropped until now. Only points of type `TransportStop` are kept, only a strictly newer version is applied, and a removal keeps the row with `deleted = true`. A stop a shuttle names that the copy does not hold, or holds as removed, is **`409`** and not `400`, because the copy can lag behind Events.
+- A bus route may now carry stops too (US-41 D2 refused them for want of anything to check them against).
+- `Docs/specs/US-37-shuttles-and-stops.md`; `backend/transports/contracts/events/consumed/point-of-interest.changed.schema.json`; four checks in `infra/tests/transports_smoke.py`.
+
+### Changed
+- The API outline (§5, a dated note), `local-delivery.md` and `openapi.yaml` (`TransportOptionUpdate`, `version` on `TransportOption`, the two new operations). **No operation answers `501` any more**: the `501` of the `POST` was to move to `transport-source-status`, but US-43 (#102) implemented that one on `main` meanwhile, so the response component is gone instead.
+- From the review of #303, by António Guerra and Bruno de Abreu Lopes:
+  - A `PATCH` now checks only the stops it **adds**. The body carries the option's whole state (D6), so a stop removed in Events after the option named it used to refuse every later `PATCH` of that option, with nothing the caller could send to get past it.
+  - A stop copy **never moves to another event**, as a team copy does not (#214 D7): the upsert is guarded on `event_id` and the attempt is a warning, not a silent reassignment.
+  - `"departures":[null]` is a `400 A departure is empty.` and no longer a `500`: the controller leaves a null element for the domain to refuse, since `@Valid` lets it through.
+  - A departure's `scheduledAt` must fall between 2000 and 9999; an expanded ISO year such as `+300000-01-01T00:00:00Z` was a `500` from PostgreSQL, whose `timestamptz` ends at 294276 AD.
+  - A stop's name is checked by **the producer's rule** (`trim()`, as Events uses), not `isBlank()`: a name of Unicode whitespace that Events stores and publishes was dead-lettered here, and every shuttle naming that stop was `409` for good.
+
+### Notes
+- **The transport stops placed before this change are not in the copy**: those messages were acknowledged and are gone from the broker. They come back when the point is moved or renamed in Events (`PATCH …/points-of-interest/{poiId}`, US-20), which republishes it with a newer version. No `down -v` is needed; Flyway's `V3` runs at start-up.
+- **A venue map upload has the same gap** (D3a, found in review): Events copies the live points onto the new map version with new ids but announces only `VenueMapVersionPublished`, with no `PointOfInterestChanged` per copy, although US-19 D8 promises one. So a shuttle naming a stop of a newly uploaded map is `409` until that point is moved or renamed. The fix belongs in Events and is filed as a follow-up on #98.
+- Not in it: the backoffice form (the web app's, and **#98 has no mockup**, raised on the issue), the participant's and the team's reading of the shuttles (US-39) and marking one delayed or cancelled (US-38).
+- Gates: `mvn -f backend/transports/pom.xml clean verify` green — 297 unit and 359 integration tests, JaCoCo and PIT above their thresholds (263 mutations, 96 % killed).
 
 ## [Unreleased] · 2026-12-21 · Individual badge preferences (US-56, #114)
 

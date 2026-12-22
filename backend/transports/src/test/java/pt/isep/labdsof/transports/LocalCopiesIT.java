@@ -8,6 +8,8 @@ import static pt.isep.labdsof.transports.Fixtures.eventChanged;
 import static pt.isep.labdsof.transports.Fixtures.eventPayload;
 import static pt.isep.labdsof.transports.Fixtures.membershipChanged;
 import static pt.isep.labdsof.transports.Fixtures.membershipPayload;
+import static pt.isep.labdsof.transports.Fixtures.pointChanged;
+import static pt.isep.labdsof.transports.Fixtures.pointPayload;
 import static pt.isep.labdsof.transports.Fixtures.teamChanged;
 import static pt.isep.labdsof.transports.Fixtures.teamPayload;
 import static pt.isep.labdsof.transports.Fixtures.userDeleted;
@@ -92,6 +94,22 @@ class LocalCopiesIT extends IntegrationTest {
     return messageId;
   }
 
+  UUID point(UUID poiId, String type, String name, boolean deleted, long version) {
+    return pointOf(event, poiId, type, name, deleted, version);
+  }
+
+  UUID pointOf(UUID eventId, UUID poiId, String type, String name, boolean deleted, long version) {
+    var messageId = UUID.randomUUID();
+    publish(EVENTS, "point-of-interest.changed", messageId,
+        pointChanged(messageId, eventId, pointPayload(poiId, type, name, deleted, version)));
+    return messageId;
+  }
+
+  String stopName(UUID poiId) {
+    return jdbc.sql("SELECT name FROM transport_stop_copy WHERE poi_id = :id").param("id", poiId)
+        .query(String.class).single();
+  }
+
   /** The dead letter with this messageId, skipping (and dropping) any other one left by earlier tests. */
   Optional<Message> receive(String queue, UUID messageId) {
     Message message;
@@ -169,6 +187,58 @@ class LocalCopiesIT extends IntegrationTest {
   }
 
   @Test
+  @DisplayName("US-37 AC-2 a transport stop is kept, moved, renamed and then read as gone; an older one is ignored")
+  void transportStopApplied() {
+    var poiId = UUID.randomUUID();
+    var placed = point(poiId, "TransportStop", "Paragem Trindade", false, 1);
+    await().atMost(WAIT).until(() -> processed(placed) == 1);
+    assertThat(copies.liveStopIds(event, Set.of(poiId))).containsExactly(poiId);
+
+    var renamed = point(poiId, "TransportStop", "Paragem <b>Boavista</b>", false, 2);
+    await().atMost(WAIT).until(() -> processed(renamed) == 1);
+    assertThat(stopName(poiId)).isEqualTo("Paragem <b>Boavista</b>");
+
+    var older = point(poiId, "TransportStop", "Paragem Trindade", false, 1);
+    await().atMost(WAIT).until(() -> processed(older) == 1);
+    assertThat(stopName(poiId)).isEqualTo("Paragem <b>Boavista</b>");
+
+    var removed = point(poiId, "TransportStop", "Paragem <b>Boavista</b>", true, 3);
+    await().atMost(WAIT).until(() -> processed(removed) == 1);
+    assertThat(copies.liveStopIds(event, Set.of(poiId))).isEmpty();
+    assertThat(stopName(poiId)).isEqualTo("Paragem <b>Boavista</b>");
+  }
+
+  @Test
+  @DisplayName("US-37 D2 a point of another type is acknowledged and nothing is stored")
+  void otherPointTypeIsNotStored(CapturedOutput output) {
+    var poiId = UUID.randomUUID();
+
+    var messageId = point(poiId, "Stage", "Palco Principal", false, 1);
+
+    await().atMost(WAIT).until(() -> processed(messageId) == 1);
+    assertThat(copies.liveStopIds(event, Set.of(poiId))).isEmpty();
+    assertThat(jdbc.sql("SELECT count(*) FROM transport_stop_copy WHERE poi_id = :id").param("id", poiId)
+        .query(Long.class).single()).isZero();
+    await().atMost(WAIT).untilAsserted(() -> assertThat(logLines(output)).anyMatch(line ->
+        messageId.toString().equals(line.get("messageId")) && "NOT_A_STOP".equals(line.get("outcome"))));
+    assertThat(output.getAll()).doesNotContain("Palco Principal");
+  }
+
+  @Test
+  @DisplayName("US-37 D2 a stop message that is not valid goes to the dead-letter queue")
+  void invalidStop() {
+    var messageId = UUID.randomUUID();
+    var body = pointChanged(messageId, event,
+        pointPayload(UUID.randomUUID(), "TransportStop", "Paragem", false, 1).replace("\"x\":0.25", "\"x\":7"));
+    publish(EVENTS, "point-of-interest.changed", messageId, body);
+
+    var deadLetter = await().atMost(WAIT).until(() -> receive(EVENTS_DLQ, messageId), Optional::isPresent)
+        .orElseThrow();
+    assertThat(deadLetter.getMessageProperties().<String>getHeader("x-farol-error")).contains("normalised");
+    assertThat(processed(messageId)).isZero();
+  }
+
+  @Test
   @DisplayName("193 AC-5 a duplicate event is applied once")
   void duplicate() {
     var messageId = UUID.randomUUID();
@@ -194,6 +264,24 @@ class LocalCopiesIT extends IntegrationTest {
       assertThat(t.eventId()).isEqualTo(event);
       assertThat(t.permissions()).isEmpty();
     });
+    await().atMost(WAIT).untilAsserted(() -> assertThat(logLines(output)).anyMatch(line ->
+        elsewhere.toString().equals(line.get("messageId")) && "WARN".equals(line.get("level"))));
+  }
+
+  @Test
+  @DisplayName("US-37 D2 a stop copy never moves to another event either, and the attempt is logged as a warning")
+  void stopNeverMovesToAnotherEvent(CapturedOutput output) {
+    var poiId = UUID.randomUUID();
+    var first = point(poiId, "TransportStop", "Paragem Trindade", false, 1);
+    await().atMost(WAIT).until(() -> processed(first) == 1);
+    var otherEvent = UUID.randomUUID();
+
+    var elsewhere = pointOf(otherEvent, poiId, "TransportStop", "Paragem Boavista", false, 2);
+
+    await().atMost(WAIT).until(() -> processed(elsewhere) == 1);
+    assertThat(stopName(poiId)).isEqualTo("Paragem Trindade");
+    assertThat(copies.liveStopIds(event, Set.of(poiId))).containsExactly(poiId);
+    assertThat(copies.liveStopIds(otherEvent, Set.of(poiId))).isEmpty();
     await().atMost(WAIT).untilAsserted(() -> assertThat(logLines(output)).anyMatch(line ->
         elsewhere.toString().equals(line.get("messageId")) && "WARN".equals(line.get("level"))));
   }
@@ -309,7 +397,7 @@ class LocalCopiesIT extends IntegrationTest {
   }
 
   @ParameterizedTest(name = "{0}")
-  @CsvSource({"PointOfInterestChanged,farol.events,point-of-interest.changed,events",
+  @CsvSource({"SomethingElse,farol.events,point-of-interest.changed,events",
       "SomethingNew,farol.events,team.changed,events"})
   @DisplayName("193 AC-5 the event types Transports does not handle yet are acknowledged and not stored "
       + "(UserStatusChanged and UserDeleted are handled since US-05 D8)")
@@ -451,18 +539,20 @@ class LocalCopiesIT extends IntegrationTest {
   }
 
   @Test
-  @DisplayName("US-05 D10 a shuttle last edited by the deleted user is kept, with its sub")
+  @DisplayName("US-05 D10 a shuttle last edited and cancelled by the deleted user is kept, with their sub")
   void aShuttleLastEditedByTheUserIsKept() {
     var option = UUID.randomUUID();
     jdbc.sql("""
-        INSERT INTO transport_option (option_id, event_id, mode, name, version, last_updated_at, last_updated_by)
-        VALUES (:option, :event, 'Shuttle', 'Shuttle A', 1, now(), :user)
+        INSERT INTO transport_option (option_id, event_id, mode, name, version, last_updated_at, last_updated_by,
+                                      status, status_changed_at, status_changed_by)
+        VALUES (:option, :event, 'Shuttle', 'Shuttle A', 1, now(), :user, 'Cancelled', now(), :user)
         """).param("option", option).param("event", event).param("user", user).update();
 
     deleteAccount(user);
 
-    assertThat(jdbc.sql("SELECT last_updated_by FROM transport_option WHERE option_id = :option")
-        .param("option", option).query(UUID.class).single()).isEqualTo(user);
+    assertThat(jdbc.sql("SELECT status, last_updated_by, status_changed_by FROM transport_option WHERE option_id = :id")
+        .param("id", option).query().singleRow()).containsEntry("status", "Cancelled")
+        .containsEntry("last_updated_by", user).containsEntry("status_changed_by", user);
   }
 
   @Test
