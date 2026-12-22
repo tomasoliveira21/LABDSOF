@@ -484,7 +484,7 @@
     {
       "id": 17,
       "type": "stat",
-      "title": "Creates saved within 2 s, last 15 min (NFR-06: \u2265 95 %)",
+      "title": "Creates saved within 2 s, last 15 min (NFR-06: \u2265 95 %, \u2265 20 creates)",
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"
@@ -499,15 +499,42 @@
         "defaults": {
           "unit": "percentunit",
           "noValue": "No data",
-          "decimals": 1
+          "decimals": 1,
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "-1": {
+                  "text": "Insufficient sample",
+                  "color": "orange",
+                  "index": 0
+                }
+              }
+            }
+          ],
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "red",
+                "value": null
+              },
+              {
+                "color": "green",
+                "value": 0.95
+              }
+            ]
+          }
         },
         "overrides": []
       },
       "targets": [
         {
           "refId": "A",
-          "expr": "sum(rate(http_server_requests_seconds_bucket{service=\"reports\", method=\"POST\", uri=\"/api/v1/events/{eventId}/help-requests\", status=\"201\", le=\"2.0\"}[15m])) / (sum(rate(http_server_requests_seconds_count{service=\"reports\", method=\"POST\", uri=\"/api/v1/events/{eventId}/help-requests\", status=\"201\"}[15m])) > 0)",
-          "legendFormat": "Creates saved within 2 s, last 15 min (NFR-06: \u2265 95 %)"
+          "expr": "((sum(http_server_requests_seconds_bucket{service=\"reports\", method=\"POST\", uri=\"/api/v1/events/{eventId}/help-requests\", status=\"201\", le=\"2.0\"}) - (sum(http_server_requests_seconds_bucket{service=\"reports\", method=\"POST\", uri=\"/api/v1/events/{eventId}/help-requests\", status=\"201\", le=\"2.0\"} offset 15m) or vector(0))) / ((sum(http_server_requests_seconds_count{service=\"reports\", method=\"POST\", uri=\"/api/v1/events/{eventId}/help-requests\", status=\"201\"}) - (sum(http_server_requests_seconds_count{service=\"reports\", method=\"POST\", uri=\"/api/v1/events/{eventId}/help-requests\", status=\"201\"} offset 15m) or vector(0))) >= 20)) or (0 * ((sum(http_server_requests_seconds_count{service=\"reports\", method=\"POST\", uri=\"/api/v1/events/{eventId}/help-requests\", status=\"201\"}) - (sum(http_server_requests_seconds_count{service=\"reports\", method=\"POST\", uri=\"/api/v1/events/{eventId}/help-requests\", status=\"201\"} offset 15m) or vector(0))) > 0) - 1)",
+          "legendFormat": "Creates saved within 2 s, last 15 min (NFR-06: \u2265 95 %, \u2265 20 creates)",
+          "instant": true,
+          "range": false
         }
       ],
       "options": {
@@ -523,7 +550,7 @@
     {
       "id": 18,
       "type": "stat",
-      "title": "Successful creates since the stack started (NFR-12: \u2265 99.5 %, \u2265 200 creates)",
+      "title": "Successful creates since Reports started (NFR-12: \u2265 99.5 %, \u2265 200 creates)",
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"
@@ -538,15 +565,42 @@
         "defaults": {
           "unit": "percentunit",
           "noValue": "No data",
-          "decimals": 1
+          "decimals": 2,
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "-1": {
+                  "text": "Insufficient sample",
+                  "color": "orange",
+                  "index": 0
+                }
+              }
+            }
+          ],
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "red",
+                "value": null
+              },
+              {
+                "color": "green",
+                "value": 0.995
+              }
+            ]
+          }
         },
         "overrides": []
       },
       "targets": [
         {
           "refId": "A",
-          "expr": "sum(http_server_requests_seconds_count{service=\"reports\", method=\"POST\", uri=\"/api/v1/events/{eventId}/help-requests\", status=~\"20[01]\"}) / (sum(http_server_requests_seconds_count{service=\"reports\", method=\"POST\", uri=\"/api/v1/events/{eventId}/help-requests\", status=~\"20[01]|5..\"}) > 0)",
-          "legendFormat": "Successful creates since the stack started (NFR-12: \u2265 99.5 %, \u2265 200 creates)"
+          "expr": "((sum(http_server_requests_seconds_count{service=\"reports\", method=\"POST\", uri=\"/api/v1/events/{eventId}/help-requests\", status=\"201\"}) or vector(0)) / (sum(http_server_requests_seconds_count{service=\"reports\", method=\"POST\", uri=\"/api/v1/events/{eventId}/help-requests\", status=~\"201|5..\"}) >= 200)) or (0 * (sum(http_server_requests_seconds_count{service=\"reports\", method=\"POST\", uri=\"/api/v1/events/{eventId}/help-requests\", status=~\"201|5..\"}) > 0) - 1)",
+          "legendFormat": "Successful creates since Reports started (NFR-12: \u2265 99.5 %, \u2265 200 creates)",
+          "instant": true,
+          "range": false
         }
       ],
       "options": {
