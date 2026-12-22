@@ -69,7 +69,7 @@ class OptionChangeTest {
   @DisplayName("US-37 D6 the change applied to an option moves it one version on and keeps its mode and route")
   void applied() {
     var route = new StoredOption(UUID.randomUUID(), UUID.randomUUID(), TransportMode.ExternalBus, "Hospital", "500",
-        List.of(STOP), List.of(), 4);
+        List.of(STOP), List.of(), 4, OptionStatus.scheduled());
 
     var changed = route.changed(OptionChange.of(4L, "Boavista", List.of(), List.of()));
 
