@@ -16,7 +16,7 @@ import pt.isep.labdsof.authusers.domain.UserAccount;
 
 /**
  * The deletion's locks and writes (US-05 D23 to D27). The locks are always taken in one order, account,
- * memberships, FarolAdmin grants, and the rows of each table by key, so two deletions wait for each other and never
+ * memberships, FarolAdmin grants, friendships, and the rows of each table by key, so two deletions wait for each other and never
  * deadlock. Each lock is a statement of its own before the one that reads: a statement sees what was committed when
  * it began, so a single one would count an EventAdmin whose deletion committed while it waited.
  */
@@ -133,14 +133,19 @@ class JdbcAccountDeletions implements AccountDeletions {
   }
 
   /**
-   * The grant, the memberships and the team assignments go with the account, by their foreign keys. The memberships
-   * are locked first, because the cascade takes them in no given order. The outbox is cleaned last: these locks wait
-   * for a team change in progress, whose row is in the outbox only then.
+   * The grant, the memberships, the team assignments, the friend link and the friendships go with the account, by
+   * their foreign keys. The memberships and then the friendships are locked first, because the cascade takes them in
+   * no given order (US-61 D12). The outbox is cleaned last: these locks wait for a team change in progress, whose row
+   * is in the outbox only then.
    */
   @Override
   public void delete(UUID userId, Instant deletedAt) {
     jdbc.sql("SELECT 1 FROM event_membership WHERE user_id = :user ORDER BY event_id FOR UPDATE")
         .param(USER, userId).query(Integer.class).list();
+    jdbc.sql("""
+        SELECT 1 FROM friendship WHERE requester_id = :user OR addressee_id = :user
+        ORDER BY friendship_id FOR UPDATE
+        """).param(USER, userId).query(Integer.class).list();
     jdbc.sql("DELETE FROM user_account WHERE user_id = :user").param(USER, userId).update();
     jdbc.sql("DELETE FROM outbox WHERE body -> 'payload' ->> 'userId' = :user")
         .param(USER, userId.toString()).update();
