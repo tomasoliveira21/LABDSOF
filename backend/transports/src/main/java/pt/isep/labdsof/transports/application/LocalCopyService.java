@@ -81,8 +81,8 @@ public class LocalCopyService {
 
   /**
    * Spec US-05 D4: read in the transaction of the write it guards. The order against UserDeleted comes from the one
-   * consumer of transports.auth-users-events: a message is applied wholly before the deletion, which then deletes its
-   * copy, or after it, and is dropped here.
+   * consumer of transports.auth-users-events in the one instance of this service: a message is applied wholly before
+   * the deletion, which then deletes its copy, or after it, and is dropped here. A second instance needs a lock.
    */
   private boolean isDeleted(UUID userId) {
     return accounts.find(userId).filter(AccountStatus.Deleted::equals).isPresent();
