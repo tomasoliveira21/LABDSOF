@@ -12,7 +12,7 @@
 
 ### 1.1 Scope
 
-- **Must** and **Should** features (F1–F10, F12–F16). The **Could** features (F11, F17, F18) are listed by name in §9.
+- **Must** and **Should** features (F1–F10, F12–F16). The **Could** features (F11, F17, F18) are listed by name in §9; of F18, sending and accepting friend requests (US-61) is outlined in §2.
 - Per endpoint: method, path, purpose, the role or permission required, and the story. Request and response fields only for the core flow (help request, triage, field tasks).
 - No service calls another service's REST API: services talk only through events (guide C4, [ADR-004](adr/0004-service-communication.md)).
 - Not in this outline: Reports' diagnostic `GET /api/v1/status`, outside the product API. The synthetic `/api/v1/demo/help-requests` of the Sprint A walking skeleton (#166) was removed on 16 November 2026 (#194); Reports' [`openapi.yaml`](../../backend/reports/contracts/openapi.yaml) now holds the Sprint B endpoints of §4.
@@ -56,9 +56,9 @@
 
 ## 2. Auth & Users
 
-Stories: US-01 to US-05, US-08, US-12, US-15, US-18.
+Stories: US-01 to US-05, US-08, US-12, US-15, US-18, US-61.
 
-Owns accounts, the `FarolAdmin` grant, memberships of events and team assignments. Keeps local copies of the events (status, name) and their teams (`EventChanged`, `TeamChanged`).
+Owns accounts, the `FarolAdmin` grant, memberships of events, team assignments, friend links and friendships. Keeps local copies of the events (status, name) and their teams (`EventChanged`, `TeamChanged`).
 
 See [AccountStatus](domain-model.md#accountstatus) and [MembershipStatus](domain-model.md#membershipstatus) for the account and membership lifecycles. The MVP removes membership copies on `UserDeleted`. `MembershipChanged` retains its existing status field pending the contract decision in #198.
 
@@ -75,6 +75,12 @@ See [AccountStatus](domain-model.md#accountstatus) and [MembershipStatus](domain
 | `PATCH` | `/events/{eventId}/members/{userId}` | Make a member EventAdmin or RegularUser (`{ role }`); `422` for the last EventAdmin; recorded with who and when | EventAdmin | US-15 |
 | `PUT` | `/events/{eventId}/members/{userId}/teams/{teamId}` | Add a member to a team; `404` if the user is not a member or the team is not in the local copy | EventAdmin | US-18 |
 | `DELETE` | `/events/{eventId}/members/{userId}/teams/{teamId}` | Remove a member from a team | EventAdmin | US-18 |
+| `GET` | `/me/friends` | My friend link's code (`linkCode`, once I created one), my `friends` and the requests `received` and `sent`, each entry `{ friendshipId, displayName }` | Authenticated | US-61 |
+| `POST` | `/me/friend-link` | Create my friend link, or replace it, which stops the old code: `201` with `{ code }` | Authenticated | US-61 |
+| `GET` | `/me/friend-links?code=` | Whose link this is: `{ displayName, relation }`, with `relation` one of `None`, `Own`, `RequestSent`, `RequestReceived`, `Friends`. `400` for a malformed code, `404` for one that opens nothing | Authenticated | US-61 |
+| `POST` | `/me/friend-requests` | Ask the owner of the link (`{ code }`): `201` when it creates a request, `200` otherwise. A request that person had sent me is accepted by it. `422` for my own link | Authenticated | US-61 |
+| `POST` | `/me/friend-requests/{friendshipId}/accept` | Accept a request sent to me: `204`, also when repeated. `404` for anyone but the person asked | Authenticated | US-61 |
+| `POST` | `/me/friend-requests/{friendshipId}/decline` | Decline a request sent to me, which deletes it: `204`. `404` for anyone but the person asked, and once it is answered | Authenticated | US-61 |
 
 - The first EventAdmin of a new event (US-06) is named with the same `POST /events/{eventId}/members`, right after the event is created in Events (D3). The event reaches Auth & Users through `EventChanged`; until then the call returns `404` and the web app retries. If it never succeeds, the event shows no EventAdmin in the FarolAdmin's list (US-07), who names one there (US-08).
 - E-mails are not verified (ADR-006), so before naming an account EventAdmin the FarolAdmin confirms with the organisation, outside Farol, that it is theirs (assessment AC-9).
@@ -85,6 +91,7 @@ See [AccountStatus](domain-model.md#accountstatus) and [MembershipStatus](domain
   4. In one transaction: deletes the account, the `FarolAdmin` grant, memberships, team assignments, friendships (both sides) and consent records; keeps a **tombstone** (only the `sub` and `deletedAt`); writes `UserDeleted` to the outbox. The audit records only that a deletion happened, and when (assessment AC-10).
   5. Each consumer deletes or anonymises what it keeps (§7.4) and keeps its own tombstone.
 - *21 December 2026 (#88, US-05 part D):* `DELETE /me` is built, with the flow above ([spec](../specs/US-05-delete-my-account.md) §8). An account whose deletion is pending gets `401` with the type `account-deletion-pending` from every other endpoint, a deleted one a plain `401` and a disabled one `403`. A scheduled job tries a pending deletion again, 2 s later at first and then less often, up to once a minute, until Keycloak answers. Friendships do not exist yet: the story that adds them adds their deletion.
+- *22 December 2026 (#120, US-61):* friend links, requests and friendships have the six `/me` operations above ([spec](../specs/US-61-friend-requests.md) D1 to D17). A link's code goes in the query string or the body, never in the path, so the request logs do not hold it (D9). Nothing is published. Step 4 of the deletion takes the link and the friendships of both sides with the account (D12).
 - **Tombstone:** Keycloak's `sub` is a UUID that is never reused and, once the account is gone, points to no one. It refuses a token issued before the deletion (still valid for up to 5 min) and makes late events about that `sub` (e.g. a retried `MembershipChanged`) be ignored, so no deleted copy comes back.
 - Publishes `MembershipChanged`, `GlobalRoleChanged`, `UserProfileChanged`, `UserStatusChanged` and `UserDeleted` (§7).
 
@@ -405,7 +412,7 @@ Each queue has its dead-letter queue (`<queue>.dlq`); retries and backoff follow
 
 ## 8. Coverage
 
-Every Must and Should story (US-01 to US-58, except the Could US-46) has at least one endpoint or event. `…/` stands for `/api/v1/events/{eventId}/`; the other paths start with `/api/v1`.
+Every Must and Should story (US-01 to US-58, except the Could US-46) has at least one endpoint or event, and so has the Could US-61. `…/` stands for `/api/v1/events/{eventId}/`; the other paths start with `/api/v1`.
 
 | Story | Endpoints | Events |
 |---|---|---|
@@ -466,6 +473,7 @@ Every Must and Should story (US-01 to US-58, except the Could US-46) has at leas
 | US-56 | `GET /me/badges/preferences`, `PUT /me/badges/preferences` | — |
 | US-57 | `GET /me/badges` | `CheckInRecorded` |
 | US-58 | `POST …/check-ins/me` | — |
+| US-61 | `GET /me/friends`, `POST /me/friend-link`, `GET /me/friend-links`, `POST /me/friend-requests`, `POST /me/friend-requests/{friendshipId}/accept`, `POST /me/friend-requests/{friendshipId}/decline` | — |
 
 - **US-14** (isolation) is also covered by the conventions: `{eventId}` in every event path (§1.2), the per-event check from local copies (§1.5) and `404` for non-members (§1.7). The integration test per service is in guide D3.
 - **US-25** (request not sent) is mostly in the app; the API only makes the resend safe with `clientRequestId`.
@@ -479,7 +487,7 @@ Not outlined; listed by name only.
 
 - F11 · Weak-network mode (US-46)
 - F17 · Entrance status (US-59, US-60)
-- F18 · Friends (US-61, US-62)
+- F18 · Friends: removing a friend (US-62). Sending and accepting requests (US-61) is in §2
 
 ## 10. Decisions to take
 

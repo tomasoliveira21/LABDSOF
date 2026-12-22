@@ -2,6 +2,21 @@
 
 All notable changes to the repository documentation. Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [Unreleased] · 2026-12-22 · Friend requests (US-61, #120, António Guerra)
+
+**Why:** a participant can now find the people they know who use Farol and become friends with them (F18, US-61). Spec: [`Docs/specs/US-61-friend-requests.md`](Docs/specs/US-61-friend-requests.md).
+
+### Added
+- Auth & Users: a personal friend link, friend requests, accepting and declining, in six operations under `/api/v1/me/`. Flyway `V7__friends.sql`. Nothing is published.
+- Web app: the page **Amigos**, with the link and its QR code, and the page a friend's link opens. A visitor with no session logs in or signs up and comes back to it.
+- `infra/tests/friends_smoke.py` and its CI step.
+
+### Changed
+- Deleting an account also deletes its friend link, requests and friendships, and *Eliminar conta* says so.
+- The sign-up terms say who sees the name among friends and how friendships are kept; their version is `2026-12-22`. An existing stack records the old version until `down -v` ([local delivery](Docs/Technical/local-delivery.md)).
+- Web app: *Saltar para o conteúdo* moves the focus without changing the address.
+- The API outline, the domain model, `architecture.md`, the security and privacy assessment, `features.md`, the mockups README, specs US-03 and US-05.
+
 ## [Unreleased] · 2026-12-22 · Event reporter badge (US-55, #113, Tomás Oliveira)
 
 ### Added
