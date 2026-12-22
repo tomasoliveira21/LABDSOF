@@ -92,24 +92,31 @@ public class JdbcBadgeProgress implements ReportHistory.Store, AccountService.St
   }
 
   @Override
-  public int confirmedCount(UUID userId) {
-    return jdbc.sql("SELECT count(*) FROM report_credit WHERE user_id = ? AND confirmed")
-        .param(userId).query(Integer.class).single();
+  public ReportHistory.Counts confirmedCounts(UUID userId, UUID eventId) {
+    return jdbc.sql("""
+        SELECT count(*) AS total, count(*) FILTER (WHERE event_id = ?) AS in_event
+        FROM report_credit WHERE user_id = ? AND confirmed
+        """).params(eventId, userId)
+        .query((row, number) -> new ReportHistory.Counts(row.getInt("total"), row.getInt("in_event")))
+        .single();
   }
 
   @Override
-  public void saveHistory(UUID userId, int count, Tier tier) {
+  public void saveProgress(UUID userId, Track track, UUID eventId, int count, Tier tier) {
     jdbc.sql("""
-        INSERT INTO badge_progress (user_id, track, qualifying_count, tier)
-        VALUES (?, 'ReportHistory', ?, ?)
+        INSERT INTO badge_progress (user_id, track, event_id, qualifying_count, tier)
+        VALUES (?, ?, ?, ?, ?)
         ON CONFLICT ON CONSTRAINT badge_progress_key DO UPDATE
         SET qualifying_count = excluded.qualifying_count, tier = excluded.tier
-        """).params(userId, count, tier.name()).update();
+        """).params(userId, track.name(), eventId, count, tier.name()).update();
   }
 
   @Override
-  public void removeHistory(UUID userId) {
-    jdbc.sql("DELETE FROM badge_progress WHERE user_id = ? AND track = 'ReportHistory'").param(userId).update();
+  public void removeProgress(UUID userId, Track track, UUID eventId) {
+    jdbc.sql("""
+        DELETE FROM badge_progress
+        WHERE user_id = ? AND track = ? AND event_id IS NOT DISTINCT FROM ?
+        """).params(userId, track.name(), eventId).update();
   }
 
   @Override

@@ -36,6 +36,10 @@
 
 .badge-page { max-width: 760px; }
 .badge-page h2, .badge-settings legend { font-weight: 700; font-size: 1.15rem; }
+.badge-page h3 { margin: 1.4rem 0 .4rem; font-size: 1.05rem; }
+.badge-rows > li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .35rem .7rem; align-items: baseline; }
+.badge-rows span { padding: .2rem .55rem; border: 1px solid var(--stroke); border-radius: 1rem; font-size: .9rem; }
+.badge-rows p, .badge-rows small { grid-column: 1 / -1; margin: 0; }
 .badge-settings { margin-top: 1.5rem; gap: 1rem; }
 .badge-settings fieldset { margin: 0; padding: 0; min-width: 0; border: 0; }
 .badge-settings legend { padding: 0; margin-bottom: .7rem; }
