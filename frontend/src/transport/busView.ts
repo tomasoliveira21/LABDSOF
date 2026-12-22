@@ -89,7 +89,7 @@ export function busNotice(view: BusObservations, now: Date): BusNotice {
 export const EARLY_NOT_FOUND_LIMIT = 6;
 
 /**
- * What the section holds: what it shows, the last list it may keep showing, whether retrying at once is fair, whether
+ * What the section holds: what it shows, the last answer it may keep showing, whether retrying at once is fair, whether
  * it has had an answer, and how many 404s came before the first one.
  */
 export type SectionView = {
@@ -109,8 +109,8 @@ export function initialSection(): SectionView {
  * - A 404 after an answer means the event is gone for this user (removed, suspended). Before any answer it may only
  *   mean that Transports' copy of a member who has just joined is on its way: "preparing", up to
  *   {@link EARLY_NOT_FOUND_LIMIT} times, then "gone".
- * - A failed poll keeps the last list on screen (never a "no routes" or "no data" answer, which would show an empty
- *   map), and offers no immediate retry while the gateway asks to wait (429, 503).
+ * - A failed poll keeps the last answer, with its time and its warning (US-42 D7), except a "no routes" one, which has
+ *   neither. It offers no immediate retry while the gateway asks to wait (429, 503).
  */
 export function nextSection(previous: SectionView, status: number | "error", view?: BusObservations): SectionView {
   const state = sectionState(status, view);
@@ -121,7 +121,7 @@ export function nextSection(previous: SectionView, status: number | "error", vie
     return { ...base, status: waiting ? "preparing" : "gone", earlyNotFound };
   }
   if (state !== "error") return { ...base, status: state, view, answered: true };
-  const kept = previous.status === "list" || previous.status === "error" ? previous.view : undefined;
+  const kept = previous.status === "noRoutes" ? undefined : previous.view;
   return { ...base, status: state, view: kept, retryNow: status !== 429 && status !== 503 };
 }
 
@@ -137,4 +137,9 @@ export function sectionState(status: number | "error", view?: BusObservations): 
   if (view.routes.length === 0) return "noRoutes";
   if (!view.dataAsOf) return "noData";
   return "list";
+}
+
+/** The answer whose buses go on the map and in the list: none before the first valid data, for no empty map. */
+export function listedView(section: SectionView): BusObservations | undefined {
+  return (section.status === "list" || section.status === "error") && section.view?.dataAsOf ? section.view : undefined;
 }

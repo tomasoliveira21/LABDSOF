@@ -34,7 +34,7 @@ The gates of the [specs README](README.md) apply to `backend/transports`, as in 
 | D6 | **A route with no bus, while `stale`:** `Linha 502 · nenhum autocarro perto nos últimos dados`, in place of `Linha 502 · nenhum autocarro perto agora`. A bus keeps its line, which already says when it was there (`posição às 22:14`). **Not in the design the owner approved: added here, to confirm in the review of this spec** | *Agora* is false when the data stopped at 22:14, and this is the line that makes someone stop waiting for a bus |
 | D7 | **Polling and failed requests do not change** (US-41 D12): every 10 s while the page is visible. When a poll fails, the last answer stays on screen with its time and, if it had one, its warning, under *Não foi possível carregar os autocarros.* The page never works out by itself that the data is old | The server decides with its own clock; a phone with the wrong time would warn, or not, by mistake. The error message and the time already tell the participant that the page stopped updating |
 | D8 | **Contract and checks:** the descriptions of `getBusObservations` and `stale` in `openapi.yaml` give the rule of D2; no operation or field changes. `transports_smoke.py` does not change: it reaches only the access check (US-41 D14) | The integration tests cover the path past the `404` |
-| D9 | **Documents:** the mockup `US-42-out-of-date-transport.svg`, with the states of the table below, and its row in the mockups README; `CHANGELOG.md`; architecture §9.2 (*so the team knows before participants do* no longer holds: both warnings follow the same import) and §9.3 step 2 (the page polls every 10 s, so the warning shows within about 40 s of an invalid answer); [`local-delivery.md`](../Technical/local-delivery.md) (the Transports API row and the D2 row of §8); NFR-08 in [`non-functional-requirements.md`](../Product/non-functional-requirements.md) §7 (*warnings not built*); a dated note in US-41 D7. The pull request points **Tiago Teixeira**, who wrote §9 (#43), to the §9.2 change | The project's documents follow its state (CLAUDE.md) |
+| D9 | **Documents:** the mockup `US-42-out-of-date-transport.svg`, with the states of the table below, and its row in the mockups README; `CHANGELOG.md`; architecture §9.2 (*so the team knows before participants do* no longer holds: both warnings follow the same import) and §9.3 step 2 (the page polls every 10 s, so the warning shows within about 40 s of an invalid answer); [`local-delivery.md`](../Technical/local-delivery.md) (the Transports API row and the D2 row of §8); NFR-08 in [`non-functional-requirements.md`](../Product/non-functional-requirements.md) §7 (*warnings not built*); a dated note in US-41 D7 and in US-43 D3. The pull request points **Tiago Teixeira**, who wrote §9 (#43), to the §9.2 change | The project's documents follow its state (CLAUDE.md) |
 
 **What the section shows**, for each answer:
 
@@ -73,7 +73,7 @@ Linha 502 · nenhum autocarro perto nos últimos dados
 | Case | Expected | Test |
 |---|---|---|
 | A valid import, then an invalid answer / `503` / a timeout / the circuit open | `stale: true`, `dataAsOf` and the buses of the valid import; the shuttle still listed | `SourceDownScenarioIT` |
-| A failed run, then a valid import | `stale: false`, the new time and buses; no warning | `SourceDownScenarioIT`, `busView.test.mjs` |
+| A failed run, then a valid import | `stale: false`, the new time and buses; no warning | `SourceDownScenarioIT`, `BusObservationsIT` (the buses), `busView.test.mjs` |
 | A failed run older than the last valid import | Ignored: `stale: false` | `BusObservationsIT` |
 | No failed run; the last valid import 4 min 59 s / 5 min / 5 min 1 s old | `false` / `false` / `true` | `BusViewTest` |
 | No run for more than 5 min (the job stopped) | `stale: true` | `BusObservationsIT` |
@@ -87,7 +87,7 @@ Linha 502 · nenhum autocarro perto nos últimos dados
 | The page left open across midnight with the source down | The day appears at the next poll | `busView.test.mjs` (the time of the render) |
 | An unreadable `dataAsOf` | No time line; the rest is shown | `busView.test.mjs` |
 | A route with no bus: `stale` / not `stale` | `…perto nos últimos dados` / `…perto agora` | `busView.test.mjs` |
-| A poll fails after an answer with the warning / without it | The last answer stays, with its time and warning / with its time, under the error | `busView.test.mjs` (`nextSection`), the browser check |
+| A poll fails after an answer with the warning, no valid import yet included / without it | The last answer stays, with its time and warning / with its time, under the error; no empty map | `busView.test.mjs` (`nextSection`), the browser check |
 | Not a member; removed member; unknown, suspended or draft event; no token | As today (US-41 D5) | `BusObservationsIT`, `SecurityIT` |
 
 ## 6. Out of scope
@@ -107,3 +107,9 @@ Linha 502 · nenhum autocarro perto nos últimos dados
   - *Browser check,* on a Compose project of its own, as Rita at 375 px: the time with no warning; an invalid answer, with the warning after the first import, the time standing still and the shuttle on screen; the recovery at the next valid import; a dropped connection; the last valid data one day old (the times were moved in the test database), which reads `Dados de 21/12 às 17:59`; no valid import (its rows were deleted); an event with no bus route; the gateway stopped, with the error above the warning, the time and the list. As Sofia, the team's warning gave the same time for the same failure. The link takes the keyboard focus and asks for a new tab on `stcp.pt`; the browser used for the check blocks new tabs, so the site itself was not opened from it.
   - *Not checked:* a real screen reader.
   - *For the team:* the warning of US-43 still ends in "Avisem os participantes por outro meio.", written when participants had no warning of their own. This story does not change it (§6).
+- **22 December 2026 · Final review.** A fresh reviewer read the whole branch. One finding was a bug: with no valid import yet, a failed poll took the warning and the link away, against D7, because US-41 kept only a list. Fixed with a test that failed first (`busView.test.mjs`): `nextSection` keeps the last answer unless the event has no bus route, and `listedView` keeps an empty map from being drawn. Also changed:
+  - *Tests:* the circuit is opened with no other failure before it, so the `circuit open` run alone makes the data out of date; the buses after a recovery are checked (`BusObservationsIT`); the Lisbon day is checked with two times on one UTC day; a failed poll is checked after an answer without the warning too. A test of `BusViewTest` that only repeated the fresh case is gone.
+  - *Page:* the warning's `role="status"` region is always in the section, empty when there is no warning, since a region that arrives with its text may not be announced. The team's warning (US-43) still arrives with its text.
+  - *Documents:* the dated note in US-43 D3.
+  - *Browser check, again:* a failed poll with no warning, and with the warning of no valid data (no map); an event with a shuttle and no bus route while the source is down.
+  - *Result:* 339 unit and 491 integration tests of Transports, the same coverage and mutation figures; 96 tests of the web app, with the type check and the build.

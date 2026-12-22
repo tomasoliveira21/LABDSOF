@@ -112,15 +112,6 @@ class BusViewTest {
   }
 
   @Test
-  @DisplayName("US-42 AC-2 a valid import after the failure clears it")
-  void validImportClearsIt() {
-    var view = view(List.of(route("500", null)), List.of(bus("a", "1", "500", -8.6841, 41.1734)), FRESH, false);
-
-    assertThat(view.stale()).isFalse();
-    assertThat(view.dataAsOf()).isEqualTo(FRESH);
-  }
-
-  @Test
   @DisplayName("US-41 D6 no routes give no buses")
   void noRoutes() {
     var view = view(List.of(), List.of(bus("a", "1", "500", -8.6841, 41.1734)));

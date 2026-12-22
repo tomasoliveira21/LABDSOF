@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { EARLY_NOT_FOUND_LIMIT, busLines, busNotice, formatDistance, formatTime, initialSection, keepPolling, nextSection, sectionState }
+import { EARLY_NOT_FOUND_LIMIT, busLines, busNotice, formatDistance, formatTime, initialSection, keepPolling,
+  listedView, nextSection, sectionState }
   from "../src/transport/busView.ts";
 
 const venue = { longitude: -8.6841, latitude: 41.1724 };
@@ -140,6 +141,9 @@ test("US-42 D4 the day is given when the data is from another Lisbon day, at the
   // 23:30 UTC in summer is 00:30 in Lisbon, the same day as 00:40
   assert.equal(busNotice(view(oneRoute, [], "2026-07-01T23:30:00Z"), new Date("2026-07-01T23:40:00Z")).time,
     "Dados das 00:30");
+  // 22:50 and 23:10 UTC are one UTC day, but 23:50 and 00:10 in Lisbon are two
+  assert.equal(busNotice(view(oneRoute, [], "2026-07-01T22:50:00Z"), new Date("2026-07-01T23:10:00Z")).time,
+    "Dados de 01/07 às 23:50");
 });
 
 test("US-42 D4 an unreadable time is left out, and the warning stays", () => {
@@ -161,13 +165,38 @@ test("US-42 D6 a route with no bus speaks of the last data while it is out of da
     ["Linha 500 · a 350 m · posição às 22:14", "Linha 502 · nenhum autocarro perto nos últimos dados"]);
 });
 
-test("US-42 D7 a failed poll keeps the list with its time and its warning", () => {
-  const stale = { ...view(oneRoute, [bus("a", "500", 350)]), stale: true };
-  const listed = nextSection(initialSection(), 200, stale);
+test("US-42 D7 a failed poll keeps the list with its time, and its warning if it had one", () => {
+  const fresh = view(oneRoute, [bus("a", "500", 350)]);
 
-  for (const status of [500, 503, "error"]) {
-    const failed = nextSection(listed, status);
-    assert.equal(failed.status, "error");
-    assert.deepEqual(busNotice(failed.view, evening), busNotice(stale, evening));
+  for (const answer of [fresh, { ...fresh, stale: true }]) {
+    for (const status of [500, 429, 503, "error"]) {
+      const failed = nextSection(nextSection(initialSection(), 200, answer), status);
+      assert.equal(failed.status, "error");
+      assert.deepEqual(busNotice(failed.view, evening), busNotice(answer, evening));
+      assert.equal(listedView(failed), answer);
+    }
   }
+});
+
+test("US-42 D7 a failed poll with no valid data yet keeps the warning, and draws no empty map or list", () => {
+  const never = { ...view(oneRoute, []), stale: true };
+  delete never.dataAsOf;
+  const noData = nextSection(initialSection(), 200, never);
+  assert.equal(noData.status, "noData");
+  assert.equal(listedView(noData), undefined);
+
+  for (const status of [500, 429, 503, "error"]) {
+    const failed = nextSection(noData, status);
+    assert.equal(failed.status, "error");
+    assert.deepEqual(busNotice(failed.view, evening), busNotice(never, evening));
+    assert.equal(listedView(failed), undefined);
+    assert.deepEqual(busNotice(nextSection(failed, status).view, evening), busNotice(never, evening));
+  }
+});
+
+test("US-42 D7 an event with no bus route has no list, before or after a failed poll", () => {
+  const noRoutes = nextSection(initialSection(), 200, { ...view([], []), stale: true });
+
+  assert.equal(listedView(noRoutes), undefined);
+  assert.equal(listedView(nextSection(noRoutes, 500)), undefined);
 });

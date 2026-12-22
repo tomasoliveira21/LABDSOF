@@ -227,11 +227,9 @@ class SourceDownScenarioIT {
   }
 
   @Test
-  @DisplayName("US-42 AC-1 the circuit open: still out of date")
+  @DisplayName("US-42 AC-1 the circuit open, with no other failure since the valid import: out of date")
   void participantWarnedWhileTheCircuitIsOpen() {
-    var failing = answers("{\"status\":503}");
-    run();
-    recovers(failing);
+    breaker().transitionToOpenState();
 
     var paused = run();
 

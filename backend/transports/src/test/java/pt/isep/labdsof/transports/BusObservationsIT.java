@@ -181,6 +181,27 @@ class BusObservationsIT extends IntegrationTest {
   }
 
   @Test
+  @DisplayName("US-42 AC-2 the valid import after a failed run gives its buses and its time, up to date")
+  void validImportAfterAFailedRun() {
+    var eventId = event(EventStatus.Published);
+    var member = member(eventId, Role.RegularUser, Status.Active);
+    var now = Instant.now().truncatedTo(ChronoUnit.MILLIS);
+    route(eventId, "500", null, now);
+    imported(now.minusSeconds(60), bus("stcp:old", "1", "500", 41.1734, now.minusSeconds(90)));
+    failed(now.minusSeconds(30));
+    var warned = ApiClient.json(get(eventId, member));
+    assertThat(warned).containsEntry("stale", true);
+    assertThat(list(warned, "buses")).extracting(b -> b.get("vehicleId")).containsExactly("stcp:old");
+
+    imported(now, bus("stcp:new", "2", "500", 41.1744, now.minusSeconds(20)));
+
+    var body = ApiClient.json(get(eventId, member));
+    assertThat(body).containsEntry("stale", false);
+    assertThat(Instant.parse((String) body.get("dataAsOf"))).isEqualTo(now);
+    assertThat(list(body, "buses")).extracting(b -> b.get("vehicleId")).containsExactly("stcp:new");
+  }
+
+  @Test
   @DisplayName("US-42 D2 only failed runs are out of date with no time; a failure before the last valid import is "
       + "ignored")
   void failuresBeforeAnyValidImport() {
