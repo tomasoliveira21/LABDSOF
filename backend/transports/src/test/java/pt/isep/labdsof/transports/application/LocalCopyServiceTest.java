@@ -2,6 +2,9 @@ package pt.isep.labdsof.transports.application;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.time.Clock;
+import java.time.Instant;
+import java.time.ZoneOffset;
 import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
@@ -10,6 +13,8 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import pt.isep.labdsof.transports.application.LocalCopyService.Outcome;
+import pt.isep.labdsof.transports.domain.AccountStatus;
+import pt.isep.labdsof.transports.domain.AccountStatusChange;
 import pt.isep.labdsof.transports.domain.EventCopy;
 import pt.isep.labdsof.transports.domain.EventStatus;
 import pt.isep.labdsof.transports.domain.Membership;
@@ -24,6 +29,7 @@ class LocalCopyServiceTest {
   private static final UUID EVENT = UUID.randomUUID();
   private static final UUID USER = UUID.randomUUID();
   private static final UUID TEAM = UUID.randomUUID();
+  private static final Instant NOW = Instant.parse("2027-05-08T21:00:00Z");
 
   private InMemoryPorts ports;
   private LocalCopyService service;
@@ -31,7 +37,7 @@ class LocalCopyServiceTest {
   @BeforeEach
   void setUp() {
     ports = new InMemoryPorts();
-    service = new LocalCopyService(ports, ports);
+    service = new LocalCopyService(ports, ports, ports, Clock.fixed(NOW, ZoneOffset.UTC));
   }
 
   private static Membership membership(Role role, long version) {
@@ -198,5 +204,63 @@ class LocalCopyServiceTest {
     var elsewhere = team(UUID.randomUUID(), Set.of(Permission.TRANSPORT_EDIT), 2);
     assertThat(service.apply(UUID.randomUUID(), elsewhere)).isEqualTo(Outcome.OTHER_EVENT);
     assertThat(ports.team(TEAM)).contains(stored);
+  }
+
+  @Test
+  @DisplayName("US-05 AC-5 a MembershipChanged for a deleted user is dropped, and its message is processed")
+  void aMembershipOfADeletedUserIsDropped() {
+    ports.markDeleted(USER, 4, NOW);
+    var message = UUID.randomUUID();
+
+    assertThat(service.apply(message, membership(Role.EventAdmin, 9))).isEqualTo(Outcome.DELETED_ACCOUNT);
+
+    assertThat(ports.membership(EVENT, USER)).isEmpty();
+    assertThat(ports.processed).containsExactly(message);
+    assertThat(service.apply(message, membership(Role.EventAdmin, 9))).isEqualTo(Outcome.DUPLICATE);
+  }
+
+  @Test
+  @DisplayName("US-05 D4 only a deleted account drops a message: a disabled one still gets its copy")
+  void onlyADeletedAccountDropsAMessage() {
+    ports.upsertIfNewer(new AccountStatusChange(USER, AccountStatus.Disabled, 2), NOW);
+
+    assertThat(service.apply(UUID.randomUUID(), membership(Role.RegularUser, 1))).isEqualTo(Outcome.APPLIED);
+
+    assertThat(ports.membership(EVENT, USER)).isPresent();
+  }
+
+  @Test
+  @DisplayName("US-05 D3 a UserStatusChanged is applied by version, at the time it is applied")
+  void aStatusChangeIsAppliedByVersion() {
+    var message = UUID.randomUUID();
+
+    assertThat(service.apply(message, status(AccountStatus.Disabled, 2))).isEqualTo(Outcome.APPLIED);
+    assertThat(ports.find(USER)).contains(AccountStatus.Disabled);
+    assertThat(ports.statuses.get(USER).changedAt()).isEqualTo(NOW);
+
+    assertThat(service.apply(message, status(AccountStatus.Active, 3))).isEqualTo(Outcome.DUPLICATE);
+    assertThat(service.apply(UUID.randomUUID(), status(AccountStatus.Active, 2))).isEqualTo(Outcome.STALE);
+    assertThat(service.apply(UUID.randomUUID(), status(AccountStatus.Active, 1))).isEqualTo(Outcome.STALE);
+    assertThat(ports.find(USER)).contains(AccountStatus.Disabled);
+
+    assertThat(service.apply(UUID.randomUUID(), status(AccountStatus.Active, 3))).isEqualTo(Outcome.APPLIED);
+    assertThat(ports.find(USER)).contains(AccountStatus.Active);
+    assertThat(ports.processed).hasSize(4);
+  }
+
+  @Test
+  @DisplayName("US-05 D3 Deleted never goes back: a later UserStatusChanged for a deleted user is dropped")
+  void deletedNeverGoesBack() {
+    ports.markDeleted(USER, 4, NOW);
+
+    assertThat(service.apply(UUID.randomUUID(), status(AccountStatus.Active, 9)))
+        .isEqualTo(Outcome.DELETED_ACCOUNT);
+
+    assertThat(ports.find(USER)).contains(AccountStatus.Deleted);
+    assertThat(ports.statuses.get(USER).version()).isEqualTo(4);
+  }
+
+  private static AccountStatusChange status(AccountStatus status, long version) {
+    return new AccountStatusChange(USER, status, version);
   }
 }

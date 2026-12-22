@@ -50,7 +50,12 @@ final class TokenIdentity {
     // Only a JSON boolean counts: the string "true" must not grant the bootstrap role (spec T4)
     Boolean emailVerified = claims.get("email_verified") instanceof Boolean verified ? verified : null;
     return new Identity(UUID.fromString(jwt.getSubject()), text(claims, "email"), emailVerified, text(claims, "name"),
-        terms, jwt.getIssuedAt());
+        terms, jwt.getIssuedAt(), authenticatedAt(claims));
+  }
+
+  /** {@code auth_time}, in seconds as OpenID Connect defines it; anything else is a login of unknown age. */
+  private static Instant authenticatedAt(Map<String, Object> claims) {
+    return claims.get("auth_time") instanceof Number seconds ? Instant.ofEpochSecond(seconds.longValue()) : null;
   }
 
   /** Both claims valid, or none: anything else is no terms, and one WARN that names the claim, never its value. */

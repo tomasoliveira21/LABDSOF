@@ -66,4 +66,9 @@ final class FakeLocalCopies implements LocalCopies {
   public Set<UUID> liveStopIds(UUID eventId, Collection<UUID> poiIds) {
     return poiIds.stream().filter(liveStops::contains).collect(Collectors.toUnmodifiableSet());
   }
+
+  @Override
+  public int deleteMemberships(UUID userId) {
+    throw new UnsupportedOperationException();
+  }
 }

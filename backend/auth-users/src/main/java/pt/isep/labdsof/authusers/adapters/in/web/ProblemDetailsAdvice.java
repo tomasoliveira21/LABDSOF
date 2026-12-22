@@ -1,6 +1,7 @@
 package pt.isep.labdsof.authusers.adapters.in.web;
 
 import jakarta.validation.ConstraintViolationException;
+import java.net.URI;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpHeaders;
@@ -12,13 +13,18 @@ import org.springframework.security.core.AuthenticationException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExceptionHandler;
+import pt.isep.labdsof.authusers.application.AccountDeletionPendingException;
 import pt.isep.labdsof.authusers.application.AccountDisabledException;
 import pt.isep.labdsof.authusers.application.AccountUnavailableException;
+import pt.isep.labdsof.authusers.application.DeleteAccountService;
 import pt.isep.labdsof.authusers.application.EventNotFoundException;
+import pt.isep.labdsof.authusers.application.LastEventAdminException;
+import pt.isep.labdsof.authusers.application.LastFarolAdminException;
 import pt.isep.labdsof.authusers.application.MissingEmailException;
 import pt.isep.labdsof.authusers.application.AccountNotFoundException;
 import pt.isep.labdsof.authusers.application.NotAFarolAdminException;
 import pt.isep.labdsof.authusers.application.NotAnEventAdminException;
+import pt.isep.labdsof.authusers.application.ReauthenticationRequiredException;
 
 /**
  * Problem Details for every error (spec D9, API outline 1.7). The standard MVC exceptions come from the superclass;
@@ -29,6 +35,8 @@ class ProblemDetailsAdvice extends ResponseEntityExceptionHandler {
 
   private static final Logger log = LoggerFactory.getLogger(ProblemDetailsAdvice.class);
   private static final int MAX_CAUSE_DEPTH = 10;
+  /** The refusals the web app has to tell apart by more than their status (US-05 D23, D28, D29; API outline §1.7). */
+  private static final String PROBLEMS = "https://farol.test/problems/";
 
   @ExceptionHandler({MissingEmailException.class, AccountUnavailableException.class})
   ResponseEntity<ProblemDetail> unauthorized(RuntimeException e) {
@@ -37,6 +45,48 @@ class ProblemDetailsAdvice extends ResponseEntityExceptionHandler {
         .header(HttpHeaders.WWW_AUTHENTICATE, "Bearer")
         .body(ProblemDetail.forStatusAndDetail(HttpStatus.UNAUTHORIZED,
             "The token does not identify an available account."));
+  }
+
+  /** As any unavailable account, plus the type that lets the web app say the deletion is ending (US-05 D28). */
+  @ExceptionHandler(AccountDeletionPendingException.class)
+  ResponseEntity<ProblemDetail> deletionPending(AccountDeletionPendingException e) {
+    log.info("Request refused with 401: the deletion of the account is pending");
+    return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
+        .header(HttpHeaders.WWW_AUTHENTICATE, "Bearer")
+        .body(typed(HttpStatus.UNAUTHORIZED, "account-deletion-pending", "The account is being deleted."));
+  }
+
+  /** The step-up answer of RFC 9470: log in again, no longer than {@code max_age} ago, and repeat (US-05 D29). */
+  @ExceptionHandler(ReauthenticationRequiredException.class)
+  ResponseEntity<ProblemDetail> reauthenticationRequired(ReauthenticationRequiredException e) {
+    log.info("Request refused with 401: {}", e.getMessage());
+    return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
+        .header(HttpHeaders.WWW_AUTHENTICATE, "Bearer error=\"insufficient_user_authentication\", max_age="
+            + DeleteAccountService.MAX_LOGIN_AGE.toSeconds())
+        .body(typed(HttpStatus.UNAUTHORIZED, "reauthentication-required",
+            "This operation needs a more recent login."));
+  }
+
+  /** The events are the caller's own, so naming them tells nothing new (US-05 AC-3). */
+  @ExceptionHandler(LastEventAdminException.class)
+  ResponseEntity<ProblemDetail> lastEventAdmin(LastEventAdminException e) {
+    var problem = typed(HttpStatus.UNPROCESSABLE_CONTENT, "last-event-admin",
+        "The account is the last EventAdmin of these events. Name another EventAdmin first.");
+    problem.setProperty("events", e.events());
+    return ResponseEntity.status(HttpStatus.UNPROCESSABLE_CONTENT).body(problem);
+  }
+
+  @ExceptionHandler(LastFarolAdminException.class)
+  ResponseEntity<ProblemDetail> lastFarolAdmin(LastFarolAdminException e) {
+    return ResponseEntity.status(HttpStatus.UNPROCESSABLE_CONTENT)
+        .body(typed(HttpStatus.UNPROCESSABLE_CONTENT, "last-farol-admin",
+            "The account is the last FarolAdmin of the platform."));
+  }
+
+  private static ProblemDetail typed(HttpStatus status, String type, String detail) {
+    var problem = ProblemDetail.forStatusAndDetail(status, detail);
+    problem.setType(URI.create(PROBLEMS + type));
+    return problem;
   }
 
   @ExceptionHandler(AccountDisabledException.class)

@@ -1,0 +1,23 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "user.deleted.schema.json",
+  "title": "UserDeleted",
+  "description": "Published by Auth & Users to farol.auth-users with routing key user.deleted, through the outbox (ADR-004), when an account is deleted (spec US-05 D7). Consumed from reports.auth-users-events: Reports keeps only the statistics of the account's help requests and reports, closes its open requests, returns the tasks it accepted to the queue and removes its name from every history. Also consumed from events.auth-users-events, where Events deletes the account's membership copies and FarolAdmin grant copy, from transports.auth-users-events, where Transports deletes its membership copies, and from badges.auth-users-events, where Badges deletes the account's badges, report credits and badge preferences. Carries the version of the account's last status, so the tombstone wins over any earlier message. eventId is null. AMQP properties as GlobalRoleChanged, with type = UserDeleted.",
+  "allOf": [{ "$ref": "envelope.schema.json" }],
+  "properties": {
+    "type": { "const": "UserDeleted" },
+    "schemaVersion": { "const": 1 },
+    "producer": { "const": "auth-users" },
+    "eventId": { "type": "null" },
+    "payload": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["userId", "deletedAt", "version"],
+      "properties": {
+        "userId": { "type": "string", "format": "uuid", "description": "The account's sub, in canonical form" },
+        "deletedAt": { "type": "string", "format": "date-time" },
+        "version": { "type": "integer", "minimum": 1 }
+      }
+    }
+  }
+}

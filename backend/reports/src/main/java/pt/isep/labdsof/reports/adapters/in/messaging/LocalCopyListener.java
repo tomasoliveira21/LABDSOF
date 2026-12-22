@@ -11,7 +11,11 @@ import org.slf4j.MDC;
 import org.springframework.amqp.core.Message;
 import org.springframework.amqp.rabbit.annotation.RabbitListener;
 import org.springframework.stereotype.Component;
+import pt.isep.labdsof.reports.application.AccountDeletionService;
 import pt.isep.labdsof.reports.application.LocalCopyService;
+import pt.isep.labdsof.reports.domain.AccountDeletion;
+import pt.isep.labdsof.reports.domain.AccountStatus;
+import pt.isep.labdsof.reports.domain.AccountStatusChange;
 import pt.isep.labdsof.reports.domain.Category;
 import pt.isep.labdsof.reports.domain.EventState;
 import pt.isep.labdsof.reports.domain.Membership;
@@ -23,8 +27,9 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
- * Consumes MembershipChanged (Auth & Users), TeamChanged and EventChanged (Events) into the local copies (spec D7,
- * spec US-47 D6).
+ * Consumes MembershipChanged and UserStatusChanged (Auth & Users), TeamChanged and EventChanged (Events) into the
+ * local copies (spec D7, spec US-05 D7, spec US-47 D6), and UserDeleted (Auth & Users) into the account's deletion
+ * (spec US-05 D14).
  * An invalid message goes straight to the dead-letter queue (spec D8); other failures are retried first.
  */
 @Component
@@ -32,6 +37,7 @@ class LocalCopyListener {
 
   private static final Logger log = LoggerFactory.getLogger(LocalCopyListener.class);
   private static final String EVENT_ID = "eventId";
+  private static final String STATUS = "status";
   private static final String VERSION = "version";
 
   /** The envelope of API outline §7.1. */
@@ -46,21 +52,31 @@ class LocalCopyListener {
 
   record PermissionPayload(String permission, Set<String> reportTypes) {}
 
+  /** UserStatusChanged (spec US-05 D7): the account and its new status, by version. */
+  record UserStatusPayload(String userId, AccountStatus status, Long version) {}
+
+  /** UserDeleted (spec US-05 D7), validated here and applied by the deletion (spec US-05 D14). */
+  record UserDeletedPayload(String userId, Instant deletedAt, Long version) {}
+
   /** Only what Reports keeps of EventChanged: the status (spec US-47 D6). */
   record EventPayload(EventState.Status status, Long version) {}
 
   private final LocalCopyService copies;
+  private final AccountDeletionService deletions;
   private final DeadLetters deadLetters;
   private final JsonMapper json;
 
-  LocalCopyListener(LocalCopyService copies, DeadLetters deadLetters, JsonMapper json) {
+  LocalCopyListener(LocalCopyService copies, AccountDeletionService deletions, DeadLetters deadLetters,
+      JsonMapper json) {
     this.copies = copies;
+    this.deletions = deletions;
     this.deadLetters = deadLetters;
     // Producers may add fields (contracts evolve by adding): tolerate unknown ones, unlike the REST API.
     this.json = json.rebuild().disable(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES).build();
   }
 
-  @RabbitListener(queues = "reports.auth-users-events")
+  // One consumer: UserDeleted is ordered against MembershipChanged and UserStatusChanged on this queue (spec US-05 D4)
+  @RabbitListener(queues = "reports.auth-users-events", concurrency = "1")
   void onAuthUsersEvent(Message message) {
     handle(message);
   }
@@ -92,6 +108,8 @@ class LocalCopyListener {
         case "MembershipChanged" -> membership(envelope);
         case "TeamChanged" -> team(envelope);
         case "EventChanged" -> event(envelope);
+        case "UserStatusChanged" -> userStatus(envelope);
+        case "UserDeleted" -> userDeleted(envelope);
         default -> null;
       };
     } catch (JacksonException | IllegalArgumentException e) {
@@ -106,6 +124,8 @@ class LocalCopyListener {
     var outcome = switch (copy) {
       case Membership m -> copies.apply(envelope.messageId(), m);
       case EventState e -> copies.apply(envelope.messageId(), e);
+      case AccountStatusChange c -> copies.apply(envelope.messageId(), c);
+      case AccountDeletion d -> deletions.apply(envelope.messageId(), d);
       default -> copies.apply(envelope.messageId(), (Team) copy);
     };
     log.debug("Event {} ({}): {}", envelope.messageId(), envelope.type(), outcome);
@@ -131,13 +151,51 @@ class LocalCopyListener {
   private Membership membership(Envelope envelope) {
     var p = payload(envelope, MembershipPayload.class);
     return new Membership(required(envelope.eventId(), EVENT_ID), p.userId(), required(p.role(), "role"),
-        required(p.status(), "status"), items(p.teamIds(), "teamIds"),
+        required(p.status(), STATUS), items(p.teamIds(), "teamIds"),
         required(p.version(), VERSION));
+  }
+
+  private AccountStatusChange userStatus(Envelope envelope) {
+    requireProducer(envelope, "auth-users");
+    var p = payload(envelope, UserStatusPayload.class);
+    var status = required(p.status(), STATUS);
+    if (status == AccountStatus.Deleted) {
+      throw new IllegalArgumentException("status must be Active or Disabled");
+    }
+    return new AccountStatusChange(canonicalUserId(p.userId()), status, atLeastOne(p.version()));
+  }
+
+  private AccountDeletion userDeleted(Envelope envelope) {
+    requireProducer(envelope, "auth-users");
+    var p = payload(envelope, UserDeletedPayload.class);
+    return new AccountDeletion(canonicalUserId(p.userId()), required(p.deletedAt(), "deletedAt"),
+        atLeastOne(p.version()));
+  }
+
+  private static void requireProducer(Envelope envelope, String producer) {
+    if (!producer.equals(envelope.producer())) {
+      throw new IllegalArgumentException("producer must be " + producer);
+    }
+  }
+
+  /** A user id is a canonical UUID (spec US-05 D7). */
+  private static String canonicalUserId(String userId) {
+    if (!required(userId, "userId").equals(UUID.fromString(userId).toString())) {
+      throw new IllegalArgumentException("userId must be a canonical UUID");
+    }
+    return userId;
+  }
+
+  private static long atLeastOne(Long version) {
+    if (required(version, VERSION) < 1) {
+      throw new IllegalArgumentException("version must be at least 1");
+    }
+    return version;
   }
 
   private EventState event(Envelope envelope) {
     var p = payload(envelope, EventPayload.class);
-    return new EventState(required(envelope.eventId(), EVENT_ID), required(p.status(), "status"),
+    return new EventState(required(envelope.eventId(), EVENT_ID), required(p.status(), STATUS),
         required(p.version(), VERSION));
   }
 

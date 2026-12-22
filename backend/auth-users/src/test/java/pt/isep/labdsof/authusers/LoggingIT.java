@@ -18,6 +18,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
 import tools.jackson.databind.json.JsonMapper;
@@ -281,5 +282,79 @@ class LoggingIT extends IntegrationTest {
     var replaced = response.headers().firstValue(HEADER).orElseThrow();
     awaitAccessLine(output, replaced, 401);
     assertThat(output.getAll()).doesNotContain(rejected).doesNotContain(rejected.substring(10));
+  }
+
+  private static List<Map<String, Object>> linesOf(CapturedOutput output, String correlationId, UUID user) {
+    return logLines(output).stream().filter(line -> correlationId.equals(line.get("correlationId"))
+        && user.toString().equals(line.get("userId"))).toList();
+  }
+
+  @Test
+  @DisplayName("US-05 AC-8 each step of a deletion is one INFO line with the correlation id and the userId, never the "
+      + "name or the e-mail")
+  void eachStepOfADeletionIsLogged(CapturedOutput output) {
+    Infrastructure.KEYCLOAK.reset();
+    var user = UUID.randomUUID();
+    var name = "Pessoa Apagada " + user;
+    seedAccount(user, name);
+
+    var correlationId = awaitedRequest(output, "DELETE", "/api/v1/me", DeleteAccountIT.loggedIn(user, 5), null, 204);
+
+    var steps = linesOf(output, correlationId, user);
+    assertThat(steps).extracting(line -> line.get("message")).containsExactly("Account deletion requested (US-05)",
+        "Deleted the user in Keycloak (US-05)", "Account deleted (US-05)");
+    assertThat(steps).allSatisfy(line -> assertThat(line).containsEntry("level", "INFO"));
+    assertThat(output.getAll()).doesNotContain(name, user + "@farol.test", FakeKeycloak.SECRET, "service-token");
+  }
+
+  @Test
+  @DisplayName("US-05 AC-8 a refused deletion is one INFO line with how many events, never their names")
+  void aRefusedDeletionIsLogged(CapturedOutput output) {
+    var user = UUID.randomUUID();
+    var event = UUID.randomUUID();
+    var eventName = "Festa Secreta " + event;
+    seedAccount(user, "Sofia Organiser");
+    seedMembership(event, user, "EventAdmin");
+    jdbc.sql("INSERT INTO event_copy (event_id, name, status, version) VALUES (:id, :name, 'Published', 1)")
+        .param("id", event).param("name", eventName).update();
+
+    var correlationId = awaitedRequest(output, "DELETE", "/api/v1/me", DeleteAccountIT.loggedIn(user, 5), null, 422);
+
+    assertThat(linesOf(output, correlationId, user)).singleElement().satisfies(line -> {
+      assertThat(line).containsEntry("level", "INFO").containsEntry("message", "Refused to delete the account (US-05)")
+          .containsEntry("refusal", "LAST_EVENT_ADMIN");
+      assertThat(String.valueOf(line.get("events"))).isEqualTo("1");
+    });
+    assertThat(output.getAll()).doesNotContain(eventName);
+  }
+
+  @Autowired
+  private pt.isep.labdsof.authusers.application.DeleteAccountService deletion;
+
+  @Test
+  @DisplayName("US-05 D27 a failed attempt is one WARN with the reason, and the retry's lines carry the first request's id")
+  void aFailedAttemptIsLogged(CapturedOutput output) {
+    var user = UUID.randomUUID();
+    var name = "Pessoa Pendente " + user;
+    seedAccount(user, name);
+    Infrastructure.KEYCLOAK.reset();
+    Infrastructure.KEYCLOAK.usersAnswer(503);
+
+    var correlationId = awaitedRequest(output, "DELETE", "/api/v1/me", DeleteAccountIT.loggedIn(user, 5), null, 202);
+
+    var lines = linesOf(output, correlationId, user);
+    assertThat(lines).extracting(line -> line.get("level")).containsExactly("INFO", "WARN");
+    assertThat(lines.getLast())
+        .containsEntry("message", "Account deletion not finished, it will be tried again (US-05)")
+        .containsEntry("reason", "The Admin API answered 503").containsKey("nextAttemptAt");
+    assertThat(String.valueOf(lines.getLast().get("attempts"))).isEqualTo("1");
+
+    Infrastructure.KEYCLOAK.reset();
+    jdbc.sql("UPDATE user_account SET deletion_next_attempt_at = CASE WHEN user_id = :u THEN CAST(:now AS timestamptz) END")
+        .param("now", java.sql.Timestamp.from(java.time.Instant.now())).param("u", user).update();
+    assertThat(deletion.retryDue(10)).isEqualTo(1);
+    assertThat(linesOf(output, correlationId, user)).extracting(line -> line.get("message"))
+        .endsWith("Deleted the user in Keycloak (US-05)", "Account deleted (US-05)");
+    assertThat(output.getAll()).doesNotContain(name);
   }
 }

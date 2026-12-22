@@ -302,4 +302,22 @@ class NameEventAdminIT extends IntegrationTest {
     assertThat(payload.get("version").asInt()).isEqualTo(1);
     assertThat(payload.get("teamIds")).isEmpty();
   }
+
+  @Test
+  @DisplayName("US-05 D24 a naming waits for a deletion that has begun and then gets the 404 of an unusable account")
+  void aNamingWaitsForADeletionThatHasBegun() throws Exception {
+    var admin = farolAdmin();
+    var event = eventCopy("Draft");
+    var sofia = UUID.randomUUID();
+    seedAccount(sofia, "Sofia Organiser");
+
+    var response = waitingFor(() -> jdbc.sql("""
+        UPDATE user_account SET status = 'DeletionPending', version = 2 WHERE user_id = :id
+        """).param("id", sofia).update(),
+        () -> name(event, admin, sofia));
+
+    ApiClient.assertProblem(response, 404);
+    assertThat(roleOf(event, sofia)).isEqualTo("-");
+    assertThat(published(sofia)).isZero();
+  }
 }

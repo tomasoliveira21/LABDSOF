@@ -37,6 +37,47 @@ class HelpRequestTest {
     assertThat(request.requesterId()).isEqualTo("user-1");
   }
 
+  static HelpRequest anonymised(UUID client, String description, Location location, HelpRequestStatus status) {
+    return new HelpRequest(UUID.randomUUID(), UUID.randomUUID(), null, client, description, location, null, null,
+        status, null, null, TriageSuggestion.pending(), NOW, NOW, 2);
+  }
+
+  @Test
+  @DisplayName("US-05 D13 an anonymised request has no requester, text, point or client id and is Closed")
+  void anonymisedRequest() {
+    var request = anonymised(null, null, null, HelpRequestStatus.Closed);
+
+    assertThat(request.isAnonymised()).isTrue();
+    assertThat(request.requesterId()).isNull();
+    assertThat(request.description()).isNull();
+    assertThat(request.location()).isNull();
+    assertThat(request.clientRequestId()).isNull();
+    assertThat(submit("help").isAnonymised()).isFalse();
+  }
+
+  @Test
+  @DisplayName("US-05 D13 a request is whole or anonymised")
+  void wholeOrAnonymised() {
+    var id = UUID.randomUUID();
+    var event = UUID.randomUUID();
+    var client = UUID.randomUUID();
+    assertThatThrownBy(() -> anonymised(client, null, null, HelpRequestStatus.Closed))
+        .isInstanceOf(IllegalArgumentException.class).hasMessage("a request is whole or anonymised");
+    assertThatThrownBy(() -> anonymised(null, "text", null, HelpRequestStatus.Closed))
+        .isInstanceOf(IllegalArgumentException.class).hasMessage("a request is whole or anonymised");
+    assertThatThrownBy(() -> anonymised(null, null, POINT, HelpRequestStatus.Closed))
+        .isInstanceOf(IllegalArgumentException.class).hasMessage("a request is whole or anonymised");
+    assertThatThrownBy(() -> anonymised(null, null, null, HelpRequestStatus.Seen))
+        .isInstanceOf(IllegalArgumentException.class).hasMessage("a request is whole or anonymised");
+    // With a requester the existing checks still apply
+    assertThatThrownBy(() -> submit(" "))
+        .isInstanceOf(InvalidHelpRequestException.class);
+    assertThatThrownBy(() -> HelpRequest.submit(id, event, "ana", null, "help", POINT, NOW))
+        .isInstanceOf(NullPointerException.class);
+    assertThatThrownBy(() -> HelpRequest.submit(id, event, "ana", client, "help", null, NOW))
+        .isInstanceOf(NullPointerException.class);
+  }
+
   @Test
   @DisplayName("194 AC-1 statuses and categories follow decisions 6 and 8")
   void enumsFollowTheMeetingDecisions() {

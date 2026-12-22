@@ -49,6 +49,7 @@ class JoinEventServiceTest {
     var joined = service.join(rita, event);
 
     assertThat(joined.created()).isTrue();
+    assertThat(ports.lockedAccounts).containsExactly(rita); // a deletion cannot begin under the join (US-05 D24)
     assertThat(joined.eventName()).isEqualTo("Queima das Fitas 2027");
     assertThat(joined.eventStatus()).isEqualTo(Status.Published);
     assertThat(joined.membership().role()).isEqualTo(EventRole.RegularUser);
