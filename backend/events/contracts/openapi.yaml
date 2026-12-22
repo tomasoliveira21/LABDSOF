@@ -481,7 +481,7 @@ paths:
     get:
       tags: [Announcements]
       operationId: listAnnouncements
-      summary: Active announcements for a member, newest first (US-44)
+      summary: Active notices or changes since the cursor, latest change first (US-44, US-45)
       parameters:
         - name: after
           in: query
@@ -489,7 +489,7 @@ paths:
           schema: { type: integer, format: int64, minimum: 0 }
       responses:
         '200':
-          description: Remove expired items from the local list using serverTime.
+          description: Replace items by ID, discard removal markers and drop expired items using serverTime.
           content:
             application/json:
               schema:
@@ -517,6 +517,57 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Announcement'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /api/v1/events/{eventId}/announcements/{announcementId}:
+    parameters:
+      - $ref: '#/components/parameters/EventId'
+      - name: announcementId
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    patch:
+      tags: [Announcements]
+      operationId: editAnnouncement
+      summary: Edit an active announcement with Announcements.Publish (US-45)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EditAnnouncement'
+      responses:
+        '200':
+          description: The original publication time and server-assigned edit time.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Announcement'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+    delete:
+      tags: [Announcements]
+      operationId: removeAnnouncement
+      summary: Remove an active announcement with Announcements.Publish (US-45)
+      responses:
+        '204':
+          description: Removed. Subsequent changes include a removal marker for earlier cursors.
         '400':
           $ref: '#/components/responses/BadRequest'
         '401':
@@ -860,6 +911,19 @@ components:
           type: string
           format: date-time
           description: If supplied, must be later than publication.
+    EditAnnouncement:
+      type: object
+      additionalProperties: false
+      required: [message]
+      properties:
+        message: { type: string, minLength: 1, maxLength: 500 }
+        expiresAt:
+          type: string
+          format: date-time
+          description: New future expiry. Omit to keep the current expiry.
+        clearExpiry:
+          type: boolean
+          description: Set to true to remove the expiry. Cannot be combined with expiresAt.
     Announcement:
       type: object
       required: [announcementId, message, publishedAt]
@@ -868,6 +932,18 @@ components:
         message: { type: string }
         publishedAt: { type: string, format: date-time }
         expiresAt: { type: string, format: date-time }
+        editedAt: { type: string, format: date-time }
+    AnnouncementChange:
+      type: object
+      description: An active announcement, or only announcementId and removed=true in a delta.
+      required: [announcementId]
+      properties:
+        announcementId: { type: string, format: uuid }
+        message: { type: string }
+        publishedAt: { type: string, format: date-time }
+        expiresAt: { type: string, format: date-time }
+        editedAt: { type: string, format: date-time }
+        removed: { type: boolean }
     AnnouncementFeed:
       type: object
       required: [serverTime, cursor, canPublish, items]
@@ -875,14 +951,14 @@ components:
         serverTime: { type: string, format: date-time }
         cursor:
           type: string
-          description: Last publication position in this event, as decimal digits to preserve precision.
+          description: Last change position in this event, as decimal digits to preserve precision.
         canPublish:
           type: boolean
-          description: Whether this member may publish in this event now. POST checks again.
+          description: Whether this member may publish in this event now. Every write checks again.
         items:
           type: array
           items:
-            $ref: '#/components/schemas/Announcement'
+            $ref: '#/components/schemas/AnnouncementChange'
     Problem:
       type: object
       description: RFC 9457 Problem Details

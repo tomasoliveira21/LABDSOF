@@ -14,6 +14,7 @@ import org.springframework.web.context.request.WebRequest;
 import org.springframework.web.multipart.MaxUploadSizeExceededException;
 import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExceptionHandler;
 import pt.isep.labdsof.events.application.EventChangedConcurrentlyException;
+import pt.isep.labdsof.events.application.AnnouncementNotFoundException;
 import pt.isep.labdsof.events.application.EventNotFoundException;
 import pt.isep.labdsof.events.application.EventNotOpenException;
 import pt.isep.labdsof.events.application.ForbiddenException;
@@ -100,6 +101,12 @@ class ProblemDetailsAdvice extends ResponseEntityExceptionHandler {
   ResponseEntity<ProblemDetail> notPlatformAdmin(NotPlatformAdminException e) {
     return ResponseEntity.status(HttpStatus.FORBIDDEN)
         .body(ProblemDetail.forStatusAndDetail(HttpStatus.FORBIDDEN, "Only the FarolAdmin may do this."));
+  }
+
+  @ExceptionHandler(AnnouncementNotFoundException.class)
+  ResponseEntity<ProblemDetail> announcementNotFound(AnnouncementNotFoundException e) {
+    return ResponseEntity.status(HttpStatus.NOT_FOUND)
+        .body(ProblemDetail.forStatusAndDetail(HttpStatus.NOT_FOUND, "Announcement not found."));
   }
 
   @ExceptionHandler(InvalidAnnouncementException.class)

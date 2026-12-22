@@ -7,6 +7,7 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
@@ -40,7 +41,7 @@ class AnnouncementServiceTest {
     assertThat(posted.publishedAt()).isEqualTo(NOW);
     assertThat(posted.expiresAt()).isEqualTo(NOW.plusSeconds(60));
     assertThat(service.list(user, event, 0L))
-        .isEqualTo(new AnnouncementService.Feed(NOW.plusSeconds(1), 1, true, List.of(posted)));
+        .isEqualTo(new AnnouncementService.Feed(NOW.plusSeconds(1), 1, true, List.of(new Announcements.Change(posted.announcementId(), posted))));
   }
 
   @Test
@@ -59,6 +60,20 @@ class AnnouncementServiceTest {
     assertThat(store.saved).isNull();
   }
 
+  @Test
+  void changesUseTheServerClockAndCannotRestoreARemovedNotice() {
+    join(Role.EventAdmin, true);
+    var id = service.publish(user, event, "Entry 1", null).announcementId();
+    var result = service.edit(user, event, id, "Entry 2", NOW.plusSeconds(15), false);
+    assertThat(result).isEqualTo(new Announcement(id, "Entry 2", NOW, NOW.plusSeconds(15), NOW));
+    assertThat(store.saved).isEqualTo(result);
+    assertThat(service.remove(user, event, id)).isEqualTo(NOW);
+    assertThat(store.saved).isNull();
+    assertThatThrownBy(() -> service.remove(user, event, id)).isInstanceOf(AnnouncementNotFoundException.class);
+    assertThatThrownBy(() -> service.edit(user, event, id, "Entry 3", null, false))
+        .isInstanceOf(AnnouncementNotFoundException.class);
+  }
+
   private class Store implements Announcements {
     private Announcement saved;
 
@@ -67,7 +82,7 @@ class AnnouncementServiceTest {
       return new Boundary(NOW.plusSeconds(1), 1);
     }
 
-    @Override public Instant publicationTime(UUID id) {
+    @Override public Instant lockForChange(UUID id) {
       assertThat(id).isEqualTo(event);
       return NOW;
     }
@@ -77,11 +92,25 @@ class AnnouncementServiceTest {
       saved = item;
     }
 
-    @Override public List<Announcement> active(UUID id, long since, Boundary before) {
+    @Override public Optional<Announcement> findActive(UUID eventId, UUID id, Instant now) {
+      return Optional.ofNullable(saved).filter(item -> item.announcementId().equals(id));
+    }
+
+    @Override public void update(UUID eventId, Announcement notice) {
+      saved = notice;
+    }
+
+    @Override public boolean remove(UUID eventId, UUID id, Instant now) {
+      if (findActive(eventId, id, now).isEmpty()) return false;
+      saved = null;
+      return true;
+    }
+
+    @Override public List<Change> changes(UUID id, Long since, Boundary before) {
       assertThat(id).isEqualTo(event);
       assertThat(since).isEqualTo(0L);
       assertThat(before).isEqualTo(new Boundary(NOW.plusSeconds(1), 1));
-      return saved == null ? List.of() : List.of(saved);
+      return saved == null ? List.of() : List.of(new Change(saved.announcementId(), saved));
     }
   }
 }

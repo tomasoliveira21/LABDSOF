@@ -30,8 +30,10 @@ import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerMapping;
 import org.yaml.snakeyaml.Yaml;
 import pt.isep.labdsof.events.adapters.in.web.generated.model.Announcement;
+import pt.isep.labdsof.events.adapters.in.web.generated.model.AnnouncementChange;
 import pt.isep.labdsof.events.adapters.in.web.generated.model.AnnouncementFeed;
 import pt.isep.labdsof.events.adapters.in.web.generated.model.DateRange;
+import pt.isep.labdsof.events.adapters.in.web.generated.model.EditAnnouncement;
 import pt.isep.labdsof.events.adapters.in.web.generated.model.Event;
 import pt.isep.labdsof.events.adapters.in.web.generated.model.EventStatus;
 import pt.isep.labdsof.events.adapters.in.web.generated.model.EventSummary;
@@ -143,8 +145,10 @@ class ContractIT extends IntegrationTest {
   private static Stream<Arguments> models() {
     return Stream.of(
         model(new ServiceStatus(ServiceStatus.ServiceEnum.EVENTS, ServiceStatus.StatusEnum.OK), "service", "status"),
-        model(new Announcement(ID, "Gate 1", UPLOADED, UPLOADED.plusHours(1)),
-            "announcementId", "message", "publishedAt", "expiresAt"),
+        model(new Announcement(ID, "Gate 1", UPLOADED, UPLOADED.plusHours(1), UPLOADED.plusMinutes(1)),
+            "announcementId", "message", "publishedAt", "expiresAt", "editedAt"),
+        model(new AnnouncementChange(ID, null, null, null, null, true), "announcementId", "removed"),
+        model(new EditAnnouncement("Gate 2", UPLOADED, false), "message", "expiresAt", "clearExpiry"),
         model(new NewAnnouncement("Gate 1", UPLOADED), "message", "expiresAt"),
         model(new AnnouncementFeed(UPLOADED, "0", true, List.of()), "serverTime", "cursor", "canPublish", "items"),
         model(DATES, "start", "end"),
@@ -294,6 +298,8 @@ class ContractIT extends IntegrationTest {
         "POST /api/v1/events/{eventId}/publish",
         "GET /api/v1/events/{eventId}/announcements",
         "POST /api/v1/events/{eventId}/announcements",
+        "PATCH /api/v1/events/{eventId}/announcements/{announcementId}",
+        "DELETE /api/v1/events/{eventId}/announcements/{announcementId}",
         "GET /api/v1/events/{eventId}/teams",
         "POST /api/v1/events/{eventId}/teams",
         "PATCH /api/v1/events/{eventId}/teams/{teamId}",
@@ -321,6 +327,7 @@ class ContractIT extends IntegrationTest {
       Map.entry("GET /api/v1/events/{eventId}/map-versions/{version}", "US-27"));
 
   private static final Map<String, String> BODIES = Map.of(
+      "PATCH /api/v1/events/{eventId}/announcements/{announcementId}", "{\"message\":\"Gate 2\"}",
       "POST /api/v1/events/{eventId}/announcements", "{\"message\":\"Gate 1\"}",
       "POST /api/v1/events", "{\"name\":\"Queima das Fitas 2027\",\"organiserName\":\"FAP\","
           + "\"dates\":{\"start\":\"2027-05-02\",\"end\":\"2027-05-09\"}}",
@@ -338,6 +345,7 @@ class ContractIT extends IntegrationTest {
     var method = operation.substring(0, operation.indexOf(' '));
     var path = operation.substring(operation.indexOf(' ') + 1)
         .replace("{eventId}", UUID.randomUUID().toString()).replace("{teamId}", UUID.randomUUID().toString())
+        .replace("{announcementId}", UUID.randomUUID().toString())
         .replace("{poiId}", UUID.randomUUID().toString()).replace("{version}", "1");
     if (operation.equals("POST /api/v1/events/{eventId}/map-versions")) {
       return new SampleRequest(method, path, MULTIPART_BODY, MULTIPART_TYPE, STORIES.get(operation));

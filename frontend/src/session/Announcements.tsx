@@ -5,12 +5,14 @@ import type { ApiPath } from "../operations/api";
 import { formatTime } from "../operations/labels";
 import { Feedback, Loading } from "../operations/ui";
 import { useAction } from "../operations/useApi";
-import { accessDenied, announcementBody, bannerItems, feedPath, mergeFeed } from "./announcementFeed";
+import { accessDenied, announcementBody, bannerItems, editBody, feedPath, isNotice, localExpiry, mergeFeed } from "./announcementFeed";
 import type { Announcement, AnnouncementFeed } from "./announcementFeed";
 import { startVisiblePolling } from "./polling";
 
 function useAnnouncements(path: ApiPath) {
-  const [feed, setFeed] = useState<AnnouncementFeed & { banners: Announcement[]; received: number }>();
+  const [feed, setFeed] = useState<Omit<AnnouncementFeed, "items"> & {
+    items: Announcement[]; banners: Announcement[]; received: number;
+  }>();
   const [error, setError] = useState("");
   const [revision, setRevision] = useState(0);
 
@@ -22,7 +24,7 @@ function useAnnouncements(path: ApiPath) {
         const update = await jsonApi<AnnouncementFeed>(feedPath(path, cursor), { signal, cache: "no-store" });
         if (signal.aborted) return;
         items = mergeFeed(items, update);
-        const banners = bannerItems(items, update.items.length, cursor === undefined);
+        const banners = bannerItems(items, update.items.filter(isNotice).length, cursor === undefined);
         cursor = update.cursor;
         setFeed({ ...update, items, banners, received: performance.now() });
         setError("");
@@ -63,36 +65,38 @@ function useAnnouncements(path: ApiPath) {
   return { feed, error, refresh: () => setRevision(n => n + 1) };
 }
 
-function PublishAnnouncement({ path, refresh, canPublish }: {
-  path: ApiPath; refresh: () => void; canPublish: boolean;
-}) {
+async function writeNotice(path: ApiPath, method: "POST" | "PATCH" | "DELETE", body?: unknown) {
+  try {
+    await writeApi(path, method, body);
+  } catch (failure) {
+    if (failure instanceof ApiError && failure.response.status === 400) {
+      throw new ApiError(failure.response, "Verifica a mensagem e usa uma data futura para o fim do aviso.");
+    }
+    if (failure instanceof ApiError && failure.response.status === 409) {
+      throw new ApiError(failure.response, "O evento já não aceita alterações.");
+    }
+    throw failure;
+  }
+}
+
+type NoticeActions = { path: ApiPath; canPublish: boolean; done: (notice: string) => void };
+
+function PublishAnnouncement({ path, done, canPublish }: NoticeActions) {
   const [message, setMessage] = useState("");
   const [expiry, setExpiry] = useState("");
   const action = useAction();
 
   // A background poll can revoke the grant while a request is in flight. Preserve the
   // local draft and result until the user can tell what happened to the publication.
-  if (!canPublish && !message && !action.error && !action.notice) return null;
+  if (!canPublish && !message && !action.error) return null;
 
   async function publish() {
     if (!canPublish) return;
-    const sent = await action.run(async () => {
-      try {
-        await writeApi(path, "POST", announcementBody(message, expiry));
-      } catch (failure) {
-        if (failure instanceof ApiError && failure.response.status === 400) {
-          throw new ApiError(failure.response, "Verifica a mensagem e usa uma data futura para o fim do aviso.");
-        }
-        if (failure instanceof ApiError && failure.response.status === 409) {
-          throw new ApiError(failure.response, "O evento já não aceita novos avisos.");
-        }
-        throw failure;
-      }
-    }, "Aviso publicado.");
+    const sent = await action.run(() => writeNotice(path, "POST", announcementBody(message, expiry)));
     if (sent) {
       setMessage("");
       setExpiry("");
-      refresh();
+      done("Aviso publicado.");
     }
   }
 
@@ -114,14 +118,72 @@ function PublishAnnouncement({ path, refresh, canPublish }: {
         {action.busy ? "A publicar…" : "Publicar aviso"}
       </button>
     </form>
-    <Feedback error={action.error ? `Aviso não publicado. ${action.error}` : undefined} notice={action.notice} />
+    <Feedback error={action.error ? `Aviso não publicado. ${action.error}` : undefined} />
   </section>;
 }
 
 function NoticeTime({ item }: { item: Announcement }) {
   return <small>Publicado em <time dateTime={item.publishedAt}>{formatTime.format(new Date(item.publishedAt))}</time>
+    {item.editedAt && <> · Editado em <time dateTime={item.editedAt}>{formatTime.format(new Date(item.editedAt))}</time></>}
     {item.expiresAt && <> · Até <time dateTime={item.expiresAt}>{formatTime.format(new Date(item.expiresAt))}</time></>}
   </small>;
+}
+
+type ChangeProps = NoticeActions & { item: Announcement };
+
+function ManageAnnouncement(props: ChangeProps) {
+  const [mode, setMode] = useState<"edit" | "remove">();
+  if (mode) return <ChangeForm {...props} mode={mode} close={() => setMode(undefined)} />;
+  if (!props.canPublish) return null;
+  return <div className="notice-actions">
+    <button type="button" className="live-quiet" onClick={() => setMode("edit")}>Editar</button>
+    <button type="button" className="live-quiet" onClick={() => setMode("remove")}>Remover</button>
+  </div>;
+}
+
+function ChangeForm({ path, item, canPublish, done, mode, close }: ChangeProps & {
+  mode: "edit" | "remove"; close: () => void;
+}) {
+  const [original] = useState(item);
+  const [message, setMessage] = useState(item.message);
+  const [expiry, setExpiry] = useState(localExpiry(item.expiresAt));
+  const action = useAction();
+  const editing = mode === "edit";
+  const changed = original.editedAt !== item.editedAt;
+  const disabled = action.busy || !canPublish || changed || (editing && !message.trim());
+
+  async function submit() {
+    if (disabled) return;
+    const target = `${path}/${item.announcementId}` as const;
+    const success = await action.run(() => editing
+      ? writeNotice(target, "PATCH", editBody(original, message, expiry))
+      : writeNotice(target, "DELETE"));
+    if (success) {
+      close();
+      done(editing ? "Aviso atualizado." : "Aviso removido.");
+    }
+  }
+
+  return <form className="member-ops-form" onSubmit={event => { event.preventDefault(); void submit(); }}>
+    {editing ? <>
+      <label>Editar mensagem
+        <textarea required maxLength={500} rows={3} value={message} disabled={action.busy}
+          onChange={event => setMessage(event.target.value)} />
+      </label>
+      <label>Alterar fim do aviso (opcional)
+        <input type="datetime-local" value={expiry} disabled={action.busy} onChange={event => setExpiry(event.target.value)} />
+      </label>
+    </> : <p>Remover este aviso para todos os participantes?</p>}
+    {changed && <p role="alert">Este aviso foi alterado. Cancela e volta a abrir para usar a versão mais recente.</p>}
+    {!canPublish && <p role="alert">Já não podes alterar avisos neste evento.</p>}
+    <div className="notice-actions">
+      <button type="submit" className={editing ? "member-primary" : "member-ops-danger"} disabled={disabled}>
+        {editing ? "Guardar alterações" : "Confirmar remoção"}
+      </button>
+      <button type="button" className="live-quiet" disabled={action.busy} onClick={close}>Cancelar</button>
+    </div>
+    <Feedback error={action.error} />
+  </form>;
 }
 
 export default function Announcements({ eventId, expanded, open }: {
@@ -130,6 +192,18 @@ export default function Announcements({ eventId, expanded, open }: {
   const path = `${eventApi(eventId)}/announcements` as const;
   const { feed, error, refresh } = useAnnouncements(path);
   const latest = feed?.items[0];
+  const [notice, setNotice] = useState("");
+
+  useEffect(() => {
+    if (!notice) return;
+    const timeout = window.setTimeout(() => setNotice(""), 5000);
+    return () => window.clearTimeout(timeout);
+  }, [notice]);
+
+  function changed(result: string) {
+    setNotice(result);
+    refresh();
+  }
 
   if (!expanded) return <div aria-live="polite">
     {feed?.banners.map(item => <button key={item.announcementId} type="button" className="announcement-banner" onClick={open}>
@@ -141,16 +215,19 @@ export default function Announcements({ eventId, expanded, open }: {
   </div>;
 
   return <div className="announcements">
-    <PublishAnnouncement path={path} refresh={refresh} canPublish={Boolean(feed?.canPublish)} />
+    <PublishAnnouncement path={path} done={changed} canPublish={Boolean(feed?.canPublish)} />
     {!feed && !error && <Loading>A carregar avisos…</Loading>}
-    <Feedback error={error} retry={refresh} />
+    <Feedback error={error} notice={notice} retry={refresh} />
     <div aria-live="polite" className="information-list">
       {feed && !latest && <article><span className="information-icon"><Icon name="bell" /></span>
         <div><h2>Sem avisos ativos</h2><p>Os novos avisos aparecem aqui automaticamente.</p></div>
       </article>}
       {feed?.items.map(item => <article key={item.announcementId}>
         <span className="information-icon"><Icon name="bell" /></span>
-        <div className="member-ops-description"><NoticeTime item={item} /><p>{item.message}</p></div>
+        <div className="member-ops-description">
+          <NoticeTime item={item} /><p>{item.message}</p>
+          <ManageAnnouncement path={path} item={item} canPublish={feed.canPublish} done={changed} />
+        </div>
       </article>)}
     </div>
   </div>;

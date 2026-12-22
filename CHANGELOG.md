@@ -2,6 +2,12 @@
 
 All notable changes to the repository documentation. Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [Unreleased] · 2026-12-22 · Edit or remove an announcement (US-45, #104, Tomás Oliveira)
+
+### Added
+- [Edit and remove active notices](Docs/specs/US-45-edit-or-remove-an-announcement.md) in **Avisos** with the existing publication permission. Events exposes PATCH and DELETE and Flyway V6 records edit and removal times.
+- The participant list and map banners show corrections with the edit time and drop removed notices on the next poll.
+
 ## [Unreleased] · 2026-12-22 · Event reporter badge (US-55, #113, Tomás Oliveira)
 
 ### Added

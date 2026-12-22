@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import java.net.http.HttpResponse;
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.DisplayName;
@@ -76,6 +77,112 @@ class AnnouncementsIT extends IntegrationTest {
     return path(event) + "?after=" + cursor;
   }
 
+  private HttpResponse<String> edit(String path, String token, String body) {
+    return new ApiClient(port).send("PATCH", path, "Bearer " + token, body);
+  }
+
+  private HttpResponse<String> remove(String path, String token) {
+    return new ApiClient(port).send("DELETE", path, "Bearer " + token, null);
+  }
+
+  @Test
+  @ExtendWith(OutputCaptureExtension.class)
+  @DisplayName("US-45 an open page receives the edit time, then just the removed ID, once")
+  void changes(CapturedOutput output) {
+    var api = new ApiClient(port);
+    var event = published();
+    var admin = active(event, Role.EventAdmin);
+    var participant = active(event, Role.RegularUser);
+    var posted = ApiClient.json(publish(event, admin, NOTICE));
+    var id = posted.get("announcementId");
+    var target = path(event) + "/" + id;
+    var other = ApiClient.json(publish(event, admin, NOTICE));
+    var before = ApiClient.json(api.get(path(event), participant));
+    var correlation = UUID.randomUUID().toString();
+    var response = api.send("PATCH", target, "Bearer " + admin, "{\"message\":\"  Gate 2 only \"}",
+        "X-Correlation-Id", correlation);
+    assertThat(response.statusCode()).isEqualTo(200);
+    var changed = ApiClient.json(response);
+    assertThat(changed).containsEntry("announcementId", id).containsEntry("message", "Gate 2 only")
+        .containsEntry("publishedAt", posted.get("publishedAt"));
+    var delta = ApiClient.json(api.get(after(event, before.get("cursor")), participant));
+    assertThat(delta).containsEntry("items", List.of(changed)).containsEntry("cursor", "3");
+    assertThat(Instant.parse(changed.get("editedAt").toString())).isBetween(
+        Instant.parse(before.get("serverTime").toString()), Instant.parse(delta.get("serverTime").toString()));
+    assertThat(ApiClient.json(api.get(path(event), participant))).containsEntry("items", List.of(changed, other));
+
+    assertThat(remove(target, admin).statusCode()).isEqualTo(204);
+    // The previous image filters only on expiry and expects every message to be non-null.
+    assertThat(jdbc.sql("""
+        SELECT count(*) FROM announcement WHERE announcement_id = ?
+          AND (expires_at IS NULL OR expires_at > clock_timestamp())
+        """).param(UUID.fromString(id.toString())).query(Integer.class).single()).isZero();
+    var removed = ApiClient.json(api.get(after(event, delta.get("cursor")), participant));
+    assertThat(removed).containsEntry("items", List.of(Map.of("announcementId", id, "removed", true)))
+        .containsEntry("cursor", "4");
+    assertThat(ApiClient.json(api.get(after(event, removed.get("cursor")), participant)))
+        .containsEntry("items", List.of());
+    assertThat(ApiClient.json(api.get(path(event), participant))).containsEntry("items", List.of(other));
+    ApiClient.assertProblem(edit(target, admin, NOTICE), 404);
+    ApiClient.assertProblem(remove(target, admin), 404);
+    assertThat(logLines(output)).anySatisfy(line -> assertThat(line)
+        .containsEntry("announcementId", id).containsEntry("correlationId", correlation));
+    assertThat(output.getOut()).doesNotContain("Gate 2 only");
+  }
+
+  @Test
+  @DisplayName("US-45 expiry can be preserved, cleared or shortened past the next poll")
+  void changedExpiry() {
+    var event = published();
+    var admin = active(event, Role.EventAdmin);
+    var post = ApiClient.json(publish(event, admin, NOTICE));
+    var id = post.get("announcementId");
+    var target = path(event) + "/" + id;
+    var body = "{\"message\":\"Gate 2\",\"expiresAt\":\"" + Instant.now().plusSeconds(600) + "\"}";
+    var withExpiry = ApiClient.json(edit(target, admin, body));
+    assertThat(withExpiry).containsKey("expiresAt");
+    assertThat(ApiClient.json(edit(target, admin, NOTICE))).containsEntry("expiresAt", withExpiry.get("expiresAt"));
+    assertThat(ApiClient.json(edit(target, admin, "{\"message\":\"Gate 3\",\"clearExpiry\":true}")))
+        .doesNotContainKey("expiresAt");
+    assertThat(edit(target, admin, body).statusCode()).isEqualTo(200);
+    jdbc.sql("""
+        UPDATE announcement SET published_at = now() - interval '1 hour', expires_at = now()
+        WHERE event_id = ?
+        """).param(event).update();
+    var api = new ApiClient(port);
+    assertThat(ApiClient.json(api.get(after(event, 4), admin)))
+        .containsEntry("items", List.of(Map.of("announcementId", id, "removed", true)));
+    assertThat(ApiClient.json(api.get(path(event), admin))).containsEntry("items", List.of());
+    ApiClient.assertProblem(edit(target, admin, NOTICE), 404);
+    ApiClient.assertProblem(remove(target, admin), 404);
+  }
+
+  @Test
+  @DisplayName("US-45 the grant and the announcement must belong to this event")
+  void changesAreScoped() {
+    var event = published();
+    var admin = active(event, Role.EventAdmin);
+    var other = published();
+    var foreign = active(other, Role.EventAdmin);
+    var original = ApiClient.json(publish(event, admin, NOTICE));
+    var suffix = "/" + original.get("announcementId");
+    var target = path(event) + suffix;
+    var viewer = active(event, Role.RegularUser);
+    ApiClient.assertProblem(edit(target, viewer, NOTICE), 403);
+    ApiClient.assertProblem(remove(target, viewer), 403);
+    for (var url : List.of(target, path(other) + suffix)) {
+      ApiClient.assertProblem(edit(url, foreign, NOTICE), 404);
+      ApiClient.assertProblem(remove(url, foreign), 404);
+    }
+    for (var body : List.of("{}", "{\"message\":\" \"}", "{\"message\":\"x\",\"editedAt\":null}",
+        "{\"message\":\"x\",\"expiresAt\":\"2000-01-01T00:00:00Z\"}",
+        "{\"message\":\"x\",\"expiresAt\":\"2099-01-01T00:00:00Z\",\"clearExpiry\":true}")) {
+      ApiClient.assertProblem(edit(target, admin, body), 400);
+    }
+    assertThat(ApiClient.json(new ApiClient(port).get(path(event), admin)))
+        .containsEntry("items", List.of(original)).containsEntry("cursor", "1");
+  }
+
   @Test
   @DisplayName("US-44 a clock rollback cannot hide or reorder a new publication")
   void clockRollback() {
@@ -137,9 +244,12 @@ class AnnouncementsIT extends IntegrationTest {
     jdbc.sql("INSERT INTO team_permission (event_id, team_id, permission) VALUES (?, ?, 'Announcements.Publish')")
         .params(event, team).update();
     assertThat(ApiClient.json(api.get(path(event), auth))).containsEntry("canPublish", true);
-    assertThat(publish(event, auth, NOTICE).statusCode()).isEqualTo(201);
+    var target = path(event) + "/" + ApiClient.json(publish(event, auth, NOTICE)).get("announcementId");
+    assertThat(edit(target, auth, NOTICE).statusCode()).isEqualTo(200);
     jdbc.sql("DELETE FROM team_permission WHERE event_id = ? AND team_id = ?").params(event, team).update();
     ApiClient.assertProblem(publish(event, auth, NOTICE), 403);
+    ApiClient.assertProblem(edit(target, auth, NOTICE), 403);
+    ApiClient.assertProblem(remove(target, auth), 403);
     assertThat(ApiClient.json(api.get(path(event), auth))).containsEntry("canPublish", false);
     assertThat(jdbc.sql("SELECT count(*) FROM announcement WHERE event_id = ?").param(event)
         .query(Integer.class).single()).isOne();
@@ -164,6 +274,9 @@ class AnnouncementsIT extends IntegrationTest {
         insertEvent("Closed", null, "code-" + UUID.randomUUID()))) {
       var admin = active(event, Role.EventAdmin);
       ApiClient.assertProblem(publish(event, admin, NOTICE), 409);
+      var target = path(event) + "/" + UUID.randomUUID();
+      ApiClient.assertProblem(edit(target, admin, NOTICE), 409);
+      ApiClient.assertProblem(remove(target, admin), 409);
       assertThat(ApiClient.json(new ApiClient(port).get(path(event), admin))).containsEntry("canPublish", false);
     }
   }

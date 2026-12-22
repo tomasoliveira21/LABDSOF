@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { accessDenied, announcementBody, bannerItems, feedPath, mergeFeed } from "../src/session/announcementFeed.ts";
+import { accessDenied, announcementBody, bannerItems, editBody, feedPath, localExpiry, mergeFeed } from "../src/session/announcementFeed.ts";
 
 const first = { announcementId: "a", message: "Entrada 3 fechada", publishedAt: "2026-12-21T18:00:00Z" };
 const second = { ...first, announcementId: "b", message: "Usa a entrada 1", publishedAt: "2026-12-21T18:00:15Z" };
@@ -44,4 +44,23 @@ test("US-44 a cursor survives an empty feed and full 64-bit precision", () => {
   assert.equal(feedPath(path), path);
   assert.equal(feedPath(path, "0"), path + "?after=0");
   assert.equal(feedPath(path, "9007199254740993"), path + "?after=9007199254740993");
+});
+
+test("US-45 edits replace the original in place by ID and removals drop only that notice", () => {
+  const edited = { ...first, message: "Entrada reaberta", editedAt: serverTime };
+  const removed = { announcementId: first.announcementId, removed: true };
+  const items = mergeFeed([second, first], { serverTime, items: [edited] });
+  assert.deepEqual(items, [edited, second]);
+  assert.deepEqual(mergeFeed(items, { serverTime, items: [removed] }), [second]);
+  assert.deepEqual(mergeFeed([], { serverTime, items: [removed] }), []);
+  assert.deepEqual(mergeFeed([first], { serverTime, items: [second, removed] }), [second]);
+});
+
+test("US-45 editing preserves a precise expiry unless it was explicitly cleared or changed", () => {
+  const item = { ...first, expiresAt: "2027-05-01T22:30:17.345678Z" };
+  assert.deepEqual(editBody(item, "  Abriu  ", localExpiry(item.expiresAt)), { message: "Abriu" });
+  assert.deepEqual(editBody(item, "Abriu", ""), { message: "Abriu", clearExpiry: true });
+  const local = "2027-05-02T10:15";
+  assert.deepEqual(editBody(first, "Abriu", local), { message: "Abriu", expiresAt: new Date(local).toISOString() });
+  assert.equal(localExpiry(new Date(local).toISOString()), local);
 });
