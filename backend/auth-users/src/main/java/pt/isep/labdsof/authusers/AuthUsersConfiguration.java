@@ -9,7 +9,9 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.scheduling.annotation.EnableScheduling;
 import pt.isep.labdsof.authusers.domain.BootstrapAdmin;
 
-// Only the outbox publisher is scheduled, and it exists only when farol.outbox.enabled=true
+// Two jobs are scheduled: the outbox publisher (farol.outbox.enabled) and the retry of pending account deletions
+// (farol.account-deletion.retry-enabled). Each has a thread (spring.task.scheduling), so a slow Keycloak holds up only
+// the second
 @EnableScheduling
 @Configuration
 class AuthUsersConfiguration {

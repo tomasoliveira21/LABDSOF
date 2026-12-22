@@ -141,4 +141,20 @@ class JoinEventIT extends IntegrationTest {
   void theJoinNeedsAToken() {
     assertThat(new ApiClient(port).send("POST", path(), null).statusCode()).isEqualTo(401);
   }
+
+  @Test
+  @DisplayName("US-05 D24 a join waits for a deletion that has begun and is then refused")
+  void aJoinWaitsForADeletionThatHasBegun() throws Exception {
+    seedAccount(rita, "Rita Participante");
+    seedCopy("Published");
+
+    var response = waitingFor(() -> jdbc.sql("""
+        UPDATE user_account SET status = 'DeletionPending', version = 2 WHERE user_id = :id
+        """).param("id", rita).update(),
+        () -> new ApiClient(port).send("POST", path(), "Bearer " + JWKS.valid(rita.toString())));
+
+    ApiClient.assertProblem(response, 401);
+    assertThat(memberships()).isZero();
+    assertThat(published()).isZero();
+  }
 }

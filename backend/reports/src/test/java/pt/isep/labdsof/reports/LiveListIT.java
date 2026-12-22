@@ -31,7 +31,7 @@ import pt.isep.labdsof.reports.domain.Team;
 class LiveListIT extends IntegrationTest {
 
   final UUID event = UUID.randomUUID();
-  final String participant = "participant-" + UUID.randomUUID();
+  final String participant = UUID.randomUUID().toString();
   final String operator = "operator-" + UUID.randomUUID();
 
   @BeforeEach
@@ -326,5 +326,27 @@ class LiveListIT extends IntegrationTest {
     var response = get(path() + "?status=Closed", JWKS.valid(operator));
     assertThat(response.statusCode()).isEqualTo(200);
     assertThat(ids(response.body())).containsExactly(id);
+  }
+
+  @Test
+  @DisplayName("US-05 D13 the control room's poll after a deletion answers the closed request without text or point")
+  void pollAfterDeletion() throws Exception {
+    var since = JsonPath.<String>read(poll(null), "$.serverTime");
+    var id = submit("Friend fainted near the bar");
+    var other = "other-" + UUID.randomUUID();
+    member(event, other, Role.RegularUser);
+    var kept = JsonPath.<String>read(post(path(), JWKS.valid(other), submitBody(UUID.randomUUID(), "Mine")).body(),
+        "$.id");
+
+    deleteAccount(participant, Instant.now());
+
+    var body = poll(since);
+    assertThat(ids(body)).containsExactlyInAnyOrder(id, kept);
+    var closed = JsonPath.<List<Map<String, Object>>>read(body, "$.items[?(@.id == '" + id + "')]").getFirst();
+    assertThat(closed).containsEntry("status", "Closed").containsEntry("description", null)
+        .containsEntry("location", null).containsKeys("category", "priority", "triage");
+    var open = JsonPath.<List<Map<String, Object>>>read(body, "$.items[?(@.id == '" + kept + "')]").getFirst();
+    assertThat(open).containsEntry("description", "Mine");
+    assertThat(ids(poll(null))).containsExactly(kept);
   }
 }

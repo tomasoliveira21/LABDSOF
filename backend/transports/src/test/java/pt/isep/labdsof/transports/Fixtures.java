@@ -48,6 +48,26 @@ public final class Fixtures {
         "deleted":%s,"version":%d}""".formatted(poiId, type, name, deleted, version);
   }
 
+  /** UserStatusChanged's payload (spec US-05 D7). */
+  public static String userStatusPayload(UUID userId, String status, long version) {
+    return "{\"userId\":\"%s\",\"status\":\"%s\",\"version\":%d}".formatted(userId, status, version);
+  }
+
+  /** UserDeleted's payload (spec US-05 D7). */
+  public static String userDeletedPayload(UUID userId, String deletedAt, long version) {
+    return "{\"userId\":\"%s\",\"deletedAt\":\"%s\",\"version\":%d}".formatted(userId, deletedAt, version);
+  }
+
+  /** As Auth &amp; Users publishes it: eventId null. */
+  public static String userStatusChanged(UUID messageId, String payload) {
+    return envelope(messageId, "UserStatusChanged", "auth-users", null, payload);
+  }
+
+  /** As Auth &amp; Users publishes it: eventId null. */
+  public static String userDeleted(UUID messageId, String payload) {
+    return envelope(messageId, "UserDeleted", "auth-users", null, payload);
+  }
+
   public static String membershipChanged(UUID messageId, UUID eventId, String payload) {
     return envelope(messageId, "MembershipChanged", "auth-users", eventId, payload);
   }

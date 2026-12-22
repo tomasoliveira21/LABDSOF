@@ -253,7 +253,7 @@ stateDiagram-v2
 | `Active` | `DeletionPending` | Account owner requests deletion and passes the last-admin checks | [US-05](https://github.com/tomasoliveira21/LABDSOF/issues/88) |
 | `DeletionPending` | Account deleted | Auth & Users deletes the account and writes a tombstone after Keycloak confirms deletion | [US-05](https://github.com/tomasoliveira21/LABDSOF/issues/88), [API outline §2](api-outline.md#2-auth--users) |
 
-During deletion, the account is stored as `DeletionPending` and consumers receive `UserStatusChanged(Disabled)` until `UserDeleted`. An unavailable Keycloak leaves the account in `DeletionPending` for retry.
+During deletion, the account is stored as `DeletionPending` and consumers receive `UserStatusChanged(Disabled)` until `UserDeleted`. An unavailable Keycloak leaves the account in `DeletionPending` for retry. Built on 21 December 2026 (US-05, #88): Auth & Users refuses a `DeletionPending` account on every operation but `DELETE /me`, which tries again, and counts it as gone when it looks for another EventAdmin or `FarolAdmin`.
 
 ### MembershipStatus
 

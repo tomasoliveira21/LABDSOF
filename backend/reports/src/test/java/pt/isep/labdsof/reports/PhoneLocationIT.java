@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.jayway.jsonpath.JsonPath;
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -121,7 +122,9 @@ class PhoneLocationIT extends IntegrationTest {
     event();
     assertThat(post(requests(), JWKS.valid(rita), submitBody(UUID.randomUUID(), "Friend fainted")).statusCode())
         .isEqualTo(201);
-    for (var bad : List.of("'Gps', NULL", "'Gps', 0", "'Gps', 51", "'Map', 12", "'Wifi', NULL")) {
+    // No source is for a deleted account's request only (D13)
+    for (var bad : List.of("'Gps', NULL", "'Gps', 0", "'Gps', 51", "'Map', 12", "'Wifi', NULL", "NULL, NULL",
+        "NULL, 12")) {
       var update = jdbc.sql("UPDATE help_request SET (location_source, location_accuracy_metres) = ROW(" + bad
           + ") WHERE event_id = :event").param("event", event);
       assertThatThrownBy(update::update).as(bad).isInstanceOf(DataIntegrityViolationException.class);
@@ -140,5 +143,30 @@ class PhoneLocationIT extends IntegrationTest {
         .isEqualTo(409);
     assertThat(post(requests(), JWKS.valid(rita), submitBody(id, "Friend fainted")).statusCode()).isEqualTo(409);
     assertThat(stored()).isEqualTo(1);
+  }
+
+  @Test
+  @DisplayName("US-23 AC-2 a deleted account's request keeps neither the source nor the accuracy")
+  void anonymised() throws Exception {
+    event();
+    // Auth & Users' user IDs are UUIDs, which the UserDeleted message is checked against
+    var gone = UUID.randomUUID().toString();
+    member(event, gone, Role.RegularUser);
+    var phone = post(requests(), JWKS.valid(gone), body(UUID.randomUUID(),
+        "{\"mapVersion\":3,\"x\":0.42,\"y\":0.77,\"source\":\"Gps\",\"accuracyMetres\":12}"));
+    assertThat(phone.statusCode()).as(phone.body()).isEqualTo(201);
+    var id = UUID.fromString(JsonPath.read(phone.body(), "$.id"));
+
+    // Where the phone was is part of the location, which goes with the account (spec US-05 D12; this spec D13)
+    deleteAccount(gone, Instant.parse("2026-12-22T10:00:00Z"));
+
+    assertThat(jdbc.sql("""
+        SELECT requester_deleted_at IS NOT NULL AS anonymised, location_source, location_accuracy_metres
+        FROM help_request WHERE id = :id
+        """).param("id", id).query().singleRow())
+        .containsEntry("anonymised", true).containsEntry("location_source", null)
+        .containsEntry("location_accuracy_metres", null);
+    var detail = get(requests() + "/" + id, JWKS.valid(operator));
+    assertThat(JsonPath.<Object>read(detail.body(), "$.location")).isNull();
   }
 }

@@ -27,10 +27,7 @@ public class MyMembershipService {
     if (account.isEmpty()) {
       return List.of();
     }
-    return switch (account.get().status()) {
-      case Active -> memberships.findForUser(userId);
-      case Disabled -> throw new AccountDisabledException();
-      case DeletionPending -> throw new AccountUnavailableException();
-    };
+    ActiveAccount.require(account.get());
+    return memberships.findForUser(userId);
   }
 }

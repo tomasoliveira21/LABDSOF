@@ -1,0 +1,21 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "user.deleted.schema.json",
+  "title": "UserDeleted, as Transports reads it",
+  "description": "Published by Auth & Users (farol.auth-users, routing key user.deleted), consumed from transports.auth-users-events. Copied from Auth & Users (backend/auth-users/contracts/events); the producer's own contract wins where they differ. Transports tombstones the account and deletes the copies of its memberships, once per message; the last_updated_by of a transport option it edited stays (spec US-05 D6, D7, D19). A message without what this schema requires is dead-lettered with the reason. Unknown fields are ignored.",
+  "allOf": [{ "$ref": "../envelope.schema.json" }],
+  "properties": {
+    "type": { "const": "UserDeleted" },
+    "schemaVersion": { "const": 1 },
+    "producer": { "const": "auth-users" },
+    "payload": {
+      "type": "object",
+      "required": ["userId", "deletedAt", "version"],
+      "properties": {
+        "userId": { "type": "string", "format": "uuid", "description": "The account's sub, in canonical form" },
+        "deletedAt": { "type": "string", "format": "date-time" },
+        "version": { "type": "integer", "minimum": 1 }
+      }
+    }
+  }
+}

@@ -388,7 +388,7 @@ paths:
                     items:
                       type: object
                       additionalProperties: false
-                      required: [field, oldValue, newValue, actorUserId, actorName, changedAt]
+                      required: [field, oldValue, newValue, actorUserId, actorName, actorKind, changedAt]
                       properties:
                         field:
                           type: string
@@ -402,14 +402,21 @@ paths:
                         actorUserId:
                           type: string
                           description: >-
-                            The sub of the member who changed it. Only a member's change is an entry (spec
-                            US-28 D6), so it is never empty.
+                            The sub of the member who changed it; empty only for a system change (US-05).
                         actorName:
                           type: string
                           nullable: true
                           description: >-
                             The name claim of their token when the change was recorded (spec US-28 D5); null when the
-                            token had none. Plain text, escaped when shown.
+                            token had none, and once the member deleted the account (US-05). Plain text, escaped
+                            when shown.
+                        actorKind:
+                          type: string
+                          enum: [Member, DeletedMember, System]
+                          description: >-
+                            Who acted (spec US-05 D17a): Member; DeletedMember, whose account was deleted since (the
+                            name is null, the user id stays); System, the deletion's own close of the account's open
+                            requests (the user id is empty).
                         changedAt:
                           type: string
                           format: date-time
@@ -1004,9 +1011,13 @@ components:
           nullable: true
           description: Null until the AI suggestion is accepted or a member sets it.
         location:
-          $ref: '#/components/schemas/HelpRequestLocation'
+          allOf: [{$ref: '#/components/schemas/HelpRequestLocation'}]
+          nullable: true
+          description: Null once the requester deleted the account (US-05).
         description:
           type: string
+          nullable: true
+          description: Null once the requester deleted the account (US-05).
         priority:
           allOf: [{$ref: '#/components/schemas/Priority'}]
           nullable: true
@@ -1090,10 +1101,15 @@ components:
               nullable: true
               description: A member's category, else the AI's suggestion; null when neither (spec US-31 D3).
             location:
-              $ref: '#/components/schemas/HelpRequestLocation'
+              allOf: [{$ref: '#/components/schemas/HelpRequestLocation'}]
+              nullable: true
+              description: Null once the requester deleted the account (US-05).
             description:
               type: string
-              description: The participant's description, so the responder knows what is wrong (spec US-31 D3).
+              nullable: true
+              description: >-
+                The participant's description, so the responder knows what is wrong (spec US-31 D3). Null once the
+                requester deleted the account (US-05).
         acceptedBy:
           type: string
           nullable: true
@@ -1143,7 +1159,9 @@ components:
         type:
           $ref: '#/components/schemas/ReportType'
         location:
-          $ref: '#/components/schemas/Location'
+          allOf: [{$ref: '#/components/schemas/Location'}]
+          nullable: true
+          description: Null once the reporter deleted the account (US-05).
         status:
           $ref: '#/components/schemas/ReportStatus'
         submittedAt:

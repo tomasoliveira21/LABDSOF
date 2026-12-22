@@ -535,4 +535,17 @@ class ReportServiceTest {
     assertThat(ports.outbox).filteredOn(event -> event.type().equals("ReportUnconfirmed"))
         .extracting(event -> event.payload().get("reporterUserId")).containsExactly("sara", "rita", "rita");
   }
+
+  @Test
+  @DisplayName("US-05 D13 an event for an anonymised report has an empty reporter")
+  void anonymisedReporter() {
+    var whole = report("rita", ReportType.QueueAtEntrance);
+    var anonymised = new CommunityReport(whole.id(), whole.eventId(), null, null, whole.type(), null,
+        ReportStatus.Confirmed, whole.submittedAt(), NOW, whole.expiresAt(), 2);
+
+    assertThat(OutgoingEvent.reportConfirmed(UUID.randomUUID(), anonymised, "sara").payload())
+        .containsEntry("reporterUserId", "");
+    assertThat(OutgoingEvent.reportUnconfirmed(UUID.randomUUID(), anonymised, "sara").payload())
+        .containsEntry("reporterUserId", "");
+  }
 }

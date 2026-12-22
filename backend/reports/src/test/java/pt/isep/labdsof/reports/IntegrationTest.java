@@ -1,12 +1,19 @@
 package pt.isep.labdsof.reports;
 
+import static java.nio.charset.StandardCharsets.UTF_8;
+import static org.awaitility.Awaitility.await;
+
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.Set;
 import java.util.UUID;
+import org.springframework.amqp.core.Message;
+import org.springframework.amqp.core.MessageProperties;
+import org.springframework.amqp.rabbit.core.RabbitTemplate;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.server.LocalServerPort;
@@ -36,9 +43,42 @@ public abstract class IntegrationTest {
   @Autowired protected LocalCopies copies;
 
   protected static final Jwks JWKS = Infrastructure.JWKS;
+  protected static final Duration WAIT = Duration.ofSeconds(15);
+
+  /** The broker as its administrator: publishes what other services send, and reads the queues no service reads yet. */
+  protected final RabbitTemplate broker = Infrastructure.adminTemplate();
 
   protected void member(UUID eventId, String user, Membership.Role role, UUID... teams) {
     copies.upsertIfNewer(new Membership(eventId, user, role, Membership.Status.Active, Set.of(teams), 1));
+  }
+
+  protected void publish(String exchange, String routingKey, UUID messageId, String body) {
+    var properties = new MessageProperties();
+    properties.setMessageId(messageId.toString());
+    properties.setCorrelationId("corr-" + messageId);
+    properties.setContentType(MessageProperties.CONTENT_TYPE_JSON);
+    broker.send(exchange, routingKey, new Message(body.getBytes(UTF_8), properties));
+  }
+
+  /** A UserDeleted as Auth & Users sends it (spec US-05 D9): the user is the actor. */
+  protected void publishDeletion(UUID messageId, String user, Instant at) {
+    publish("farol.auth-users", "user.deleted", messageId, """
+        {"messageId":"%s","type":"UserDeleted","schemaVersion":1,"occurredAt":"%s","producer":"auth-users",
+         "eventId":null,"actorUserId":"%s","payload":{"userId":"%s","deletedAt":"%s","version":4}}
+        """.formatted(messageId, at, user, user, at));
+  }
+
+  /** Auth & Users deletes the account; returns once Reports has processed the message. */
+  protected UUID deleteAccount(String user, Instant at) {
+    var messageId = UUID.randomUUID();
+    publishDeletion(messageId, user, at);
+    await().atMost(WAIT).until(() -> processed(messageId) == 1);
+    return messageId;
+  }
+
+  protected long processed(UUID messageId) {
+    return jdbc.sql("SELECT count(*) FROM processed_message WHERE message_id = :id").param("id", messageId)
+        .query(Long.class).single();
   }
 
   protected HttpResponse<String> get(String path, String token) throws Exception {

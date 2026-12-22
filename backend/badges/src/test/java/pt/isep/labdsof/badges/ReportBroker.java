@@ -1,5 +1,6 @@
 package pt.isep.labdsof.badges;
 
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.time.Instant;
 import java.util.Map;
@@ -13,7 +14,7 @@ import org.testcontainers.utility.DockerImageName;
 import org.testcontainers.utility.MountableFile;
 import tools.jackson.databind.json.JsonMapper;
 
-/** Use the production bindings and credentials scoped separately to Reports and Badges. */
+/** Use the production bindings and credentials scoped separately to Auth &amp; Users, Reports and Badges. */
 final class ReportBroker {
   static final RabbitMQContainer BROKER = new RabbitMQContainer(DockerImageName.parse(
       "rabbitmq:4.2.9-management-alpine@sha256:77ca2ba3621a95208918e6e331199a6c81129690bf7fc570dc61b6e64726840a")
@@ -23,6 +24,7 @@ final class ReportBroker {
 
   private static final JsonMapper JSON = new JsonMapper();
   private static CachingConnectionFactory factory;
+  private static CachingConnectionFactory authUsers;
 
   private ReportBroker() {}
 
@@ -34,13 +36,30 @@ final class ReportBroker {
         "RABBITMQ_REPORTS_PASSWORD=test-only-reports", "RABBITMQ_TRANSPORTS_PASSWORD=test-only-transports",
         "RABBITMQ_BADGES_PASSWORD=test-only-badges", "sh", "/etc/farol/setup.sh");
     if (setup.getExitCode() != 0) throw new IllegalStateException(setup.getStderr());
-    factory = new CachingConnectionFactory(BROKER.getHost(), BROKER.getAmqpPort());
-    factory.setUsername("reports");
-    factory.setPassword("test-only-reports");
+    authUsers = connection("auth-users");
+    factory = connection("reports");
+  }
+
+  private static CachingConnectionFactory connection(String service) {
+    var connection = new CachingConnectionFactory(BROKER.getHost(), BROKER.getAmqpPort());
+    connection.setUsername(service);
+    connection.setPassword("test-only-" + service);
+    return connection;
   }
 
   static void close() {
     if (factory != null) factory.destroy();
+    if (authUsers != null) authUsers.destroy();
+  }
+
+  /** Publishes one of {@link AccountMessages} as Auth &amp; Users does. */
+  static void publishAccount(String routingKey, UUID messageId, String body) {
+    var properties = new MessageProperties();
+    properties.setMessageId(messageId.toString());
+    properties.setCorrelationId("account-" + messageId);
+    properties.setContentType(MessageProperties.CONTENT_TYPE_JSON);
+    new RabbitTemplate(authUsers).send("farol.auth-users", routingKey,
+        new Message(body.getBytes(StandardCharsets.UTF_8), properties));
   }
 
   static void publish(UUID messageId, UUID report, String owner, UUID event, long version, boolean confirmed) {

@@ -1,5 +1,7 @@
 package pt.isep.labdsof.reports.application;
 
+import java.lang.reflect.InvocationTargetException;
+import java.lang.reflect.Proxy;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -12,7 +14,10 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.function.Predicate;
+import pt.isep.labdsof.reports.domain.AccountStatus;
+import pt.isep.labdsof.reports.domain.AccountStatusChange;
 import pt.isep.labdsof.reports.domain.Actor;
+import pt.isep.labdsof.reports.domain.ActorKind;
 import pt.isep.labdsof.reports.domain.FieldTask;
 import pt.isep.labdsof.reports.domain.HelpRequest;
 import pt.isep.labdsof.reports.domain.HelpRequestChange;
@@ -27,11 +32,14 @@ import pt.isep.labdsof.reports.domain.Team;
 import pt.isep.labdsof.reports.domain.TriageSuggestion;
 
 /** Test doubles of the ports, with the same rules as the JDBC adapters (checked by the *IT tests). */
-class InMemoryPorts implements HelpRequests, FieldTasks, LocalCopies, Outbox, ProcessedMessages, CommunityReports {
+class InMemoryPorts implements HelpRequests, FieldTasks, LocalCopies, Outbox, ProcessedMessages, CommunityReports,
+    AccountStatuses {
 
   final Map<UUID, HelpRequest> requests = new HashMap<>();
   final Map<String, Membership> memberships = new HashMap<>();
   final Map<UUID, Team> teams = new HashMap<>();
+  final Map<String, AccountStatusChange> accountStatuses = new HashMap<>();
+  final Map<String, Long> deletedAccounts = new HashMap<>();
   final List<OutgoingEvent> outbox = new ArrayList<>();
   final Set<UUID> processed = new HashSet<>();
   final List<Decision> decisions = new ArrayList<>();
@@ -47,8 +55,11 @@ class InMemoryPorts implements HelpRequests, FieldTasks, LocalCopies, Outbox, Pr
     }
   }
 
-  /** One member decision saved through {@link #saveDecision}. */
+  /** One decision saved through {@link #saveDecision}; the actor is null for a system change. */
   record Decision(UUID requestId, Actor actor, Instant changedAt, List<HelpRequestChange> changes) {}
+
+  /** When the account of each anonymised request or report was deleted (requester_ and reporter_deleted_at). */
+  final Map<UUID, Instant> anonymisedAt = new HashMap<>();
 
   @Override
   public boolean insertIfNew(HelpRequest request) {
@@ -132,12 +143,85 @@ class InMemoryPorts implements HelpRequests, FieldTasks, LocalCopies, Outbox, Pr
     decisions.add(new Decision(decided.id(), actor, decided.updatedAt(), changes));
   }
 
+  /** As the adapter: a system change is recorded with an empty actor and no name (spec US-05 D14). */
+  @Override
+  public void saveSystemDecision(HelpRequest decided, List<HelpRequestChange> changes) {
+    saveDecision(decided, null, changes);
+  }
+
   @Override
   public List<HistoryEntry> history(UUID eventId, UUID requestId) {
     return find(eventId, requestId).stream().flatMap(r -> decisions.stream().filter(d -> d.requestId().equals(r.id())))
         .flatMap(d -> d.changes().stream().map(c -> new HistoryEntry(c.field(), c.oldValue(), c.newValue(),
-            d.actor().userId(), d.actor().name(), d.changedAt())))
+            d.actor() == null ? "" : d.actor().userId(), d.actor() == null ? null : d.actor().name(),
+            d.actor() == null ? ActorKind.System : ActorKind.Member, d.changedAt())))
         .toList();
+  }
+
+  @Override
+  public List<HelpRequest> openOfRequesterForUpdate(String requesterId) {
+    return requests.values().stream()
+        .filter(r -> requesterId.equals(r.requesterId()) && r.status() != HelpRequestStatus.Closed)
+        .sorted(Comparator.comparing(r -> r.id().toString())).toList();
+  }
+
+  /** As the adapter, and as its check: an anonymised request must be Closed (the record refuses one that is not). */
+  @Override
+  public int anonymiseRequester(String requesterId, Instant at) {
+    var theirs = requests.values().stream().filter(r -> requesterId.equals(r.requesterId())).toList();
+    for (var r : theirs) {
+      var t = r.triage();
+      requests.put(r.id(), new HelpRequest(r.id(), r.eventId(), null, null, null, null, r.category(), r.priority(),
+          r.status(), r.defaultTeamId(), r.routedTeamId(), new TriageSuggestion(t.state(), t.suggestedCategory(),
+              t.suggestedPriority(), null, t.notTriagedReason()), r.submittedAt(), r.updatedAt(), r.version()));
+      anonymisedAt.put(r.id(), at);
+    }
+    return theirs.size();
+  }
+
+  /**
+   * HelpRequests' {@code forgetActorName}: the requests' history only. CommunityReports has a method of the same
+   * signature, which {@link #asCommunityReports} serves, so a test can tell the two calls apart.
+   */
+  @Override
+  public int forgetActorName(String userId) {
+    var forgotten = 0;
+    for (var i = 0; i < decisions.size(); i++) {
+      var d = decisions.get(i);
+      if (d.actor() != null && d.actor().userId().equals(userId) && d.actor().name() != null) {
+        decisions.set(i, new Decision(d.requestId(), new Actor(userId, null), d.changedAt(), d.changes()));
+        forgotten++;
+      }
+    }
+    return forgotten;
+  }
+
+  /** CommunityReports' {@code forgetActorName}: the reports' decisions only. */
+  int forgetReviewerName(String userId) {
+    var forgotten = 0;
+    for (var i = 0; i < reviews.size(); i++) {
+      var r = reviews.get(i);
+      if (r.reviewer().userId().equals(userId) && r.reviewer().name() != null) {
+        reviews.set(i, new Review(r.reportId(), new Actor(userId, null), r.at(), r.from(), r.to()));
+        forgotten++;
+      }
+    }
+    return forgotten;
+  }
+
+  /** These ports as CommunityReports, whose {@code forgetActorName} is {@link #forgetReviewerName}. */
+  CommunityReports asCommunityReports() {
+    return (CommunityReports) Proxy.newProxyInstance(CommunityReports.class.getClassLoader(),
+        new Class<?>[] {CommunityReports.class}, (proxy, method, args) -> {
+          if (method.getName().equals("forgetActorName")) {
+            return forgetReviewerName((String) args[0]);
+          }
+          try {
+            return method.invoke(this, args);
+          } catch (InvocationTargetException e) {
+            throw e.getCause();
+          }
+        });
   }
 
   @Override
@@ -190,6 +274,12 @@ class InMemoryPorts implements HelpRequests, FieldTasks, LocalCopies, Outbox, Pr
         .orElseThrow(() -> new IllegalStateException("task not accepted by " + userId));
     tasks.set(tasks.indexOf(task), new Task(task.id(), eventId, task.requestId(), task.teamId(), "Resolved", userId,
         task.dispatchedAt(), at));
+  }
+
+  @Override
+  public List<FieldTask> acceptedBy(String userId) {
+    return tasks.stream().filter(t -> t.status().equals("Accepted") && userId.equals(t.acceptedBy()))
+        .map(this::fieldTask).toList();
   }
 
   private FieldTask fieldTask(Task t) {
@@ -258,8 +348,68 @@ class InMemoryPorts implements HelpRequests, FieldTasks, LocalCopies, Outbox, Pr
   }
 
   @Override
+  public Optional<Membership> membershipForShare(UUID eventId, String userId) {
+    calls.add("share " + eventId + " " + userId);
+    return membership(eventId, userId);
+  }
+
+  @Override
+  public void lockMemberships(String userId) {
+    calls.add("lock memberships " + userId);
+  }
+
+  @Override
+  public int deleteMemberships(String userId) {
+    var before = memberships.size();
+    memberships.values().removeIf(m -> m.userId().equals(userId));
+    return before - memberships.size();
+  }
+
+  @Override
   public void add(OutgoingEvent event) {
     outbox.add(event);
+  }
+
+  /** Every event here is unpublished: the reporter's are all changed. */
+  @Override
+  public int forgetReporter(String userId) {
+    var forgotten = 0;
+    for (var i = 0; i < outbox.size(); i++) {
+      var e = outbox.get(i);
+      if (userId.equals(e.payload().get("reporterUserId"))) {
+        var payload = new HashMap<>(e.payload());
+        payload.put("reporterUserId", "");
+        outbox.set(i, new OutgoingEvent(e.messageId(), e.exchange(), e.routingKey(), e.type(), e.schemaVersion(),
+            e.occurredAt(), e.eventId(), e.actorUserId(), payload));
+        forgotten++;
+      }
+    }
+    return forgotten;
+  }
+
+  @Override
+  public Optional<AccountStatus> find(String userId) {
+    if (deletedAccounts.containsKey(userId)) {
+      return Optional.of(AccountStatus.Deleted);
+    }
+    return Optional.ofNullable(accountStatuses.get(userId)).map(AccountStatusChange::status);
+  }
+
+  @Override
+  public boolean upsertIfNewer(AccountStatusChange change, Instant at) {
+    var current = accountStatuses.get(change.userId());
+    if (deletedAccounts.containsKey(change.userId()) || current != null && current.version() >= change.version()) {
+      return false;
+    }
+    accountStatuses.put(change.userId(), change);
+    return true;
+  }
+
+  @Override
+  public void markDeleted(String userId, long version, Instant deletedAt) {
+    var stored = accountStatuses.get(userId);
+    var kept = stored == null ? version : Math.max(stored.version(), version);
+    deletedAccounts.merge(userId, kept, Math::max);
   }
 
   @Override
@@ -348,5 +498,47 @@ class InMemoryPorts implements HelpRequests, FieldTasks, LocalCopies, Outbox, Pr
             && (r.status() == ReportStatus.Pending ? r.expiresAt() == null || r.expiresAt().isAfter(now)
                 : since != null && r.updatedAt().isAfter(since)))
         .sorted(Comparator.comparing(CommunityReport::submittedAt).thenComparing(r -> r.id().toString())).toList();
+  }
+
+  /** As the adapter: a Pending or Confirmed report becomes Expired {@code now}, one version later (spec US-05 D16). */
+  @Override
+  public int anonymiseReporter(String reporterId, Instant deletedAt, Instant now) {
+    var anonymised = 0;
+    for (var i = 0; i < reports.size(); i++) {
+      var r = reports.get(i);
+      if (reporterId.equals(r.reporterId())) {
+        var drawn = r.status() == ReportStatus.Pending || r.status() == ReportStatus.Confirmed;
+        reports.set(i, new CommunityReport(r.id(), r.eventId(), null, null, r.type(), null,
+            drawn ? ReportStatus.Expired : r.status(), r.submittedAt(), drawn ? now : r.updatedAt(), r.expiresAt(),
+            drawn ? r.version() + 1 : r.version()));
+        anonymisedAt.put(r.id(), deletedAt);
+        anonymised++;
+      }
+    }
+    return anonymised;
+  }
+
+  /** What the ports hold now; running the result puts it back, as a rollback does (spec US-05 D6). */
+  Runnable snapshot() {
+    var restores = List.of(kept(requests), kept(memberships), kept(teams), kept(accountStatuses),
+        kept(deletedAccounts), kept(outbox), kept(processed), kept(decisions), kept(tasks), kept(events), kept(reports),
+        kept(reviews), kept(anonymisedAt));
+    return () -> restores.forEach(Runnable::run);
+  }
+
+  private static <K, V> Runnable kept(Map<K, V> map) {
+    var saved = Map.copyOf(map);
+    return () -> {
+      map.clear();
+      map.putAll(saved);
+    };
+  }
+
+  private static <T> Runnable kept(Collection<T> items) {
+    var saved = List.copyOf(items);
+    return () -> {
+      items.clear();
+      items.addAll(saved);
+    };
   }
 }

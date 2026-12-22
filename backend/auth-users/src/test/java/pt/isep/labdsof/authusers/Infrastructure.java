@@ -44,6 +44,7 @@ public final class Infrastructure {
           "/etc/farol/topology.json");
 
   public static final Jwks JWKS = new Jwks();
+  public static final FakeKeycloak KEYCLOAK = new FakeKeycloak();
 
   static {
     POSTGRES.start();
@@ -66,8 +67,11 @@ public final class Infrastructure {
     properties.put("spring.security.oauth2.resourceserver.jwt.issuer-uri", Jwks.ISSUER);
     properties.put("spring.security.oauth2.resourceserver.jwt.jwk-set-uri", JWKS.uri());
     properties.put("farol.bootstrap-farol-admin-email", BOOTSTRAP_EMAIL);
-    // The shared context has no publisher; tests build their own or start a fresh process
+    properties.put("farol.keycloak.uri", KEYCLOAK.uri());
+    properties.put("farol.keycloak.client-secret", FakeKeycloak.SECRET);
+    // The shared context has no publisher and no retry job; tests build their own or start a fresh process
     properties.put("farol.outbox.enabled", "false");
+    properties.put("farol.account-deletion.retry-enabled", "false");
     return properties;
   }
 

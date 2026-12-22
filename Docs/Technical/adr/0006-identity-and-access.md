@@ -30,7 +30,7 @@
 | Item | Setting |
 |---|---|
 | Realm | `farol`, exported to `infra/keycloak/farol-realm.json` (test users only, never imported outside development and the demo) |
-| Clients | `farol-web`: public, Authorization Code + PKCE, redirect URIs on the web app's origins · `farol-auth-users`: confidential, service account limited to managing users (account deletion) |
+| Clients | `farol-web`: public, Authorization Code + PKCE, redirect URIs on the web app's origins · `farol-auth-users`: confidential, service account limited to managing users (account deletion). In use since US-05 (#88): Auth & Users deletes the user with it, through the Admin API on the internal address |
 | Audience | A mapper adds `aud = farol-api` to `farol-web`; every service requires it |
 | Login | Email as username; Portuguese and English pages; generic error on wrong credentials (US-01) |
 | Brute-force detection | On, per account (not per IP: carrier-grade NAT at the venue) |
