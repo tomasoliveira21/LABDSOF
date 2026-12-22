@@ -32,6 +32,12 @@ public class DeleteAccountService {
   /** The oldest login that may delete the account, as Keycloak's own profile and password pages (D29). */
   public static final Duration MAX_LOGIN_AGE = Duration.ofMinutes(5);
 
+  /**
+   * The shortest wait between two attempts, longer than one can take: a token and a deletion, each up to 5 s (D25).
+   * An account is therefore not due again while the attempt that recorded it may still be calling Keycloak (D27).
+   */
+  static final Duration SHORTEST_WAIT = Duration.ofSeconds(15);
+
   /** An attempt as it was recorded, and when the next one is due if it fails. */
   private record Attempt(Pending deletion, int number, Instant next) {}
 
@@ -61,25 +67,26 @@ public class DeleteAccountService {
    * @param authenticatedAt when the user last typed the password, or null when the token does not say
    */
   public Outcome delete(UUID userId, Instant authenticatedAt) {
-    var begun = tx.execute(status -> begin(userId, authenticatedAt));
+    var begun = tx.execute(status -> begin(userId, authenticatedAt).map(this::recordAttempt));
     if (begun.isEmpty()) {
       return Outcome.DELETED;
     }
-    return Correlation.with(begun.get().correlationId(), () -> {
+    var attempt = begun.get();
+    return Correlation.with(attempt.deletion().correlationId(), () -> {
       var failure = finish(userId);
-      if (failure.isEmpty()) {
+      // Nothing pending any more: another call finished it while this one was failing
+      if (failure.isEmpty() || tx.execute(status -> deletions.lockPending(userId)).isEmpty()) {
         return Outcome.DELETED;
       }
-      var attempt = tx.execute(status -> deletions.lockPending(userId).map(this::recordAttempt));
-      attempt.ifPresent(failed -> postponed(failed, failure.get()));
-      // Nothing pending any more: the retry job finished it while this call was failing
-      return attempt.isEmpty() ? Outcome.DELETED : Outcome.PENDING;
+      postponed(attempt, failure.get());
+      return Outcome.PENDING;
     });
   }
 
   /**
    * Tries again up to {@code limit} deletions that are due, and answers how many ended (D27). Each attempt is
-   * recorded and committed before Keycloak is called, so two instances do not take the same account at once.
+   * recorded and committed before Keycloak is called, as the request's own is, so the job does not take an account
+   * that a request is still working on.
    */
   public int retryDue(int limit) {
     var claimed = tx.execute(status ->
@@ -170,7 +177,8 @@ public class DeleteAccountService {
 
   private Attempt recordAttempt(Pending deletion) {
     int number = deletion.attempts() + 1;
-    var next = now().plus(OutboxBackoff.after(number));
+    var backoff = OutboxBackoff.after(number);
+    var next = now().plus(backoff.compareTo(SHORTEST_WAIT) < 0 ? SHORTEST_WAIT : backoff);
     deletions.recordAttempt(deletion.userId(), number, next);
     return new Attempt(deletion, number, next);
   }

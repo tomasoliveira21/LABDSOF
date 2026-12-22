@@ -18,7 +18,7 @@ All notable changes to the repository documentation. Format based on [Keep a Cha
 ### Added
 - Auth & Users: `DELETE /api/v1/me`. It refuses the last EventAdmin of an event and the last `FarolAdmin` (`422`), marks the account `DeletionPending`, deletes the user in Keycloak through the Admin API, and replaces the account and all that hangs from it with a tombstone. Publishes `UserStatusChanged` and `UserDeleted`. Flyway `V6__account_deletion.sql`.
 - A login more than 5 minutes old gets `401` with the RFC 9470 challenge, so the web app asks for the password first.
-- `AccountDeletionRetry`: when Keycloak does not answer, `DELETE /me` answers `202` and a scheduled job finishes the deletion, under the correlation id of the request.
+- `AccountDeletionRetry`: when Keycloak does not answer, `DELETE /me` answers `202` and a scheduled job finishes the deletion, under the correlation id of the request. The request records its own attempt before it calls Keycloak, and no attempt is due again within 15 s, so the job never repeats a call that is still running.
 - `AccountStatusFilter` on Auth & Users: a disabled, pending or deleted account is refused on every operation. Members, teams, the naming of EventAdmins and the account lookup did not check it before.
 - Web app: *Eliminar conta* in the home page's account card, with a confirmation that says what is lost.
 - `infra/tests/delete_account_smoke.py` and its CI step; `identity_smoke.py` checks `auth_time` in the access token.

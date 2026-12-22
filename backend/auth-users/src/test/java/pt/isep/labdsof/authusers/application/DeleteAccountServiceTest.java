@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.time.Duration;
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -31,6 +32,8 @@ class DeleteAccountServiceTest {
 
   private static final Instant NOW = Instant.parse("2027-04-30T10:15:30.123456Z");
   private static final String REQUEST = "request-that-asked";
+  /** A token and a deletion, each 2 s to connect and 3 s to answer (D25). */
+  private static final Duration LONGEST_CALL = Duration.ofSeconds(10);
 
   private final InMemoryPorts ports = new InMemoryPorts();
   private final MutableClock clock = new MutableClock(NOW.plusNanos(789));
@@ -64,7 +67,7 @@ class DeleteAccountServiceTest {
     return service.delete(userId, NOW);
   }
 
-  /** An account whose deletion began and could not reach Keycloak: one attempt recorded, the next in 2 s. */
+  /** An account whose deletion began and could not reach Keycloak: one attempt recorded, the next in 15 s. */
   private void pending(UUID userId) {
     account(userId, AccountStatus.Active);
     ports.identityAnswer = new Unavailable("503");
@@ -125,7 +128,7 @@ class DeleteAccountServiceTest {
   }
 
   @Test
-  @DisplayName("US-05 D24 the account is DeletionPending and committed before Keycloak is called, outside a transaction")
+  @DisplayName("US-05 D24 the account is DeletionPending, with its first attempt, before Keycloak is called")
   void keycloakIsCalledAfterTheCommit() {
     account(rita, AccountStatus.Active);
     ports.whenTheIdentityIsDeleted = () -> {
@@ -135,7 +138,8 @@ class DeleteAccountServiceTest {
       assertThat(pending.status()).isEqualTo(AccountStatus.DeletionPending);
       assertThat(pending.version()).isEqualTo(5);
       assertThat(pending.updatedAt()).isEqualTo(NOW);
-      assertThat(ports.pendingDeletions.get(rita).attempts()).isZero();
+      assertThat(ports.pendingDeletions.get(rita).attempts()).isEqualTo(1);
+      assertThat(ports.nextAttempts).containsEntry(rita, NOW.plusSeconds(15));
       assertThat(ports.outbox).extracting(OutgoingEvent::type).containsExactly("UserStatusChanged");
     };
 
@@ -262,10 +266,10 @@ class DeleteAccountServiceTest {
     assertThat(ports.tombstones).isEmpty();
     assertThat(ports.outbox).extracting(OutgoingEvent::type).containsExactly("UserStatusChanged");
     assertThat(ports.pendingDeletions.get(rita).attempts()).isEqualTo(1);
-    assertThat(ports.nextAttempts).containsEntry(rita, NOW.plusSeconds(2));
+    assertThat(ports.nextAttempts).containsEntry(rita, NOW.plusSeconds(15));
     assertThat(ports.deletionSteps).extracting(DeletionStep::name).containsExactly("requested", "postponed");
     assertThat(ports.deletionSteps.getLast())
-        .isEqualTo(new DeletionStep("postponed", rita, 1, NOW.plusSeconds(2), "ConnectException"));
+        .isEqualTo(new DeletionStep("postponed", rita, 1, NOW.plusSeconds(15), "ConnectException"));
   }
 
   @Test
@@ -298,15 +302,16 @@ class DeleteAccountServiceTest {
   }
 
   @Test
-  @DisplayName("US-05 D28 asking again while pending with Keycloak still away answers pending and backs off longer")
+  @DisplayName("US-05 D28 asking again while pending with Keycloak still away answers pending and puts the job off")
   void askingAgainWhileKeycloakIsAwayStaysPending() {
     pending(rita);
+    clock.advance(Duration.ofSeconds(1));
     ports.identityAnswer = new Unavailable("503");
 
     assertThat(delete(rita)).isEqualTo(Outcome.PENDING);
 
     assertThat(ports.pendingDeletions.get(rita).attempts()).isEqualTo(2);
-    assertThat(ports.nextAttempts).containsEntry(rita, NOW.plusSeconds(4));
+    assertThat(ports.nextAttempts).containsEntry(rita, NOW.plusSeconds(1 + 15));
   }
 
   @Test
@@ -343,11 +348,11 @@ class DeleteAccountServiceTest {
     assertThat(delete(rita)).isEqualTo(Outcome.PENDING);
     assertThat(ports.accounts.get(rita).status()).isEqualTo(AccountStatus.DeletionPending);
     assertThat(ports.deletionSteps.getLast())
-        .isEqualTo(new DeletionStep("postponed", rita, 1, NOW.plusSeconds(2), "SQLException"));
+        .isEqualTo(new DeletionStep("postponed", rita, 1, NOW.plusSeconds(15), "SQLException"));
 
     ports.whenTheAccountIsDeleted = () -> {};
     ports.identityAnswer = new AlreadyGone();
-    clock.advance(Duration.ofSeconds(2));
+    clock.advance(Duration.ofSeconds(15));
 
     assertThat(service.retryDue(10)).isEqualTo(1);
     assertThat(ports.tombstones).containsExactly(rita);
@@ -359,6 +364,7 @@ class DeleteAccountServiceTest {
     account(rita, AccountStatus.Active);
     ports.whenTheIdentityIsDeleted = () -> {
       ports.whenTheIdentityIsDeleted = () -> {};
+      clock.advance(Duration.ofSeconds(15));
       assertThat(service.retryDue(10)).isEqualTo(1);
       ports.identityAnswer = new Unavailable("SocketTimeoutException");
     };
@@ -368,9 +374,10 @@ class DeleteAccountServiceTest {
     ports.identityAnswer = new IdentityProviderUsers.Deleted();
     ports.whenTheIdentityIsDeleted = () -> {
       ports.whenTheIdentityIsDeleted = () -> {};
+      clock.advance(Duration.ofSeconds(15));
       assertThat(service.retryDue(10)).isEqualTo(1);
     };
-    assertThat(delete(sofia)).isEqualTo(Outcome.DELETED);
+    assertThat(service.delete(sofia, clock.instant())).isEqualTo(Outcome.DELETED);
 
     assertThat(ports.outbox).filteredOn(published -> published.type().equals("UserDeleted")).hasSize(2);
     assertThat(ports.deletionSteps).filteredOn(step -> step.name().equals("finished")).hasSize(2);
@@ -378,10 +385,52 @@ class DeleteAccountServiceTest {
   }
 
   @Test
+  @DisplayName("US-05 D27 the job leaves alone an account whose request, first or repeated, is still calling Keycloak")
+  void theJobLeavesARequestInProgressAlone() {
+    account(rita, AccountStatus.Active);
+    account(sofia, AccountStatus.Active);
+    Runnable theJobRuns = () -> {
+      ports.whenTheIdentityIsDeleted = () -> {};
+      clock.advance(LONGEST_CALL);
+      assertThat(service.retryDue(10)).isZero();
+    };
+
+    ports.whenTheIdentityIsDeleted = theJobRuns;
+    assertThat(delete(rita)).isEqualTo(Outcome.DELETED);
+
+    ports.identityAnswer = new Unavailable("503");
+    assertThat(service.delete(sofia, clock.instant())).isEqualTo(Outcome.PENDING);
+    clock.advance(Duration.ofSeconds(15)); // due again, when the user asks once more
+    ports.identityAnswer = new IdentityProviderUsers.Deleted();
+    ports.whenTheIdentityIsDeleted = theJobRuns;
+    assertThat(service.delete(sofia, null)).isEqualTo(Outcome.DELETED);
+
+    assertThat(ports.identityDeletions).containsExactly(rita, sofia, sofia);
+    assertThat(ports.deletionSteps).extracting(DeletionStep::name).containsExactly("requested", "identity-deleted",
+        "finished", "requested", "postponed", "identity-deleted", "finished");
+  }
+
+  @Test
+  @DisplayName("US-05 D27 an attempt is never due again while it can still run, and the wait grows up to 60 s")
+  void theWaitCoversACallAndGrows() {
+    account(rita, AccountStatus.Active);
+    ports.identityAnswer = new Unavailable("503");
+    delete(rita);
+
+    for (int seconds : new int[] {15, 15, 15, 16, 32, 60, 60}) {
+      assertThat(ports.nextAttempts.get(rita)).as("attempt %d", ports.pendingDeletions.get(rita).attempts())
+          .isEqualTo(clock.instant().truncatedTo(ChronoUnit.MICROS).plusSeconds(seconds));
+      clock.advance(Duration.ofSeconds(seconds));
+      assertThat(service.retryDue(10)).isZero();
+    }
+    assertThat(ports.pendingDeletions.get(rita).attempts()).isEqualTo(8);
+  }
+
+  @Test
   @DisplayName("US-05 D27 the job takes only the accounts that are due, and records the attempt before the call")
   void theJobRecordsTheAttemptBeforeTheCall() {
     pending(rita);
-    clock.advance(Duration.ofSeconds(1));
+    clock.advance(Duration.ofSeconds(14));
     assertThat(service.retryDue(10)).isZero();
     assertThat(ports.identityDeletions).isEmpty();
 
@@ -390,7 +439,7 @@ class DeleteAccountServiceTest {
     ports.whenTheIdentityIsDeleted = () -> {
       assertThat(ports.transactions.active()).isFalse();
       assertThat(ports.pendingDeletions.get(rita).attempts()).isEqualTo(2);
-      assertThat(ports.nextAttempts).containsEntry(rita, NOW.plusSeconds(2 + 4));
+      assertThat(ports.nextAttempts).containsEntry(rita, NOW.plusSeconds(15 + 15));
       assertThat(MDC.get(Correlation.MDC_KEY)).isEqualTo(REQUEST);
     };
 
@@ -406,7 +455,7 @@ class DeleteAccountServiceTest {
   void aFailureDoesNotStopTheOthers() {
     pending(rita);
     pending(sofia);
-    clock.advance(Duration.ofSeconds(2));
+    clock.advance(Duration.ofSeconds(15));
     ports.whenTheIdentityIsDeleted = () -> {
       ports.whenTheIdentityIsDeleted = () -> {};
       throw new IllegalStateException("the first one breaks");
@@ -420,7 +469,7 @@ class DeleteAccountServiceTest {
         .satisfies(step -> {
           assertThat(ports.accounts).containsOnlyKeys(step.userId());
           assertThat(step.number()).isEqualTo(2);
-          assertThat(step.next()).isEqualTo(NOW.plusSeconds(2 + 4));
+          assertThat(step.next()).isEqualTo(NOW.plusSeconds(15 + 15));
           assertThat(step.reason()).isEqualTo("IllegalStateException");
         });
   }
@@ -430,7 +479,7 @@ class DeleteAccountServiceTest {
   void theJobTakesNoMoreThanItsBatch() {
     pending(rita);
     pending(sofia);
-    clock.advance(Duration.ofSeconds(2));
+    clock.advance(Duration.ofSeconds(15));
 
     assertThat(service.retryDue(1)).isEqualTo(1);
     assertThat(ports.accounts).hasSize(1);

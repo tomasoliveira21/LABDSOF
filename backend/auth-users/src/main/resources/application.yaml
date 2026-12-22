@@ -71,7 +71,7 @@ farol:
     uri: ${FAROL_KEYCLOAK_URI}
     client-secret: ${FAROL_AUTH_USERS_CLIENT_SECRET}
   account-deletion:
-    # Spec US-05 D27: a pending deletion is tried again after 2 s, then 4 s, up to 60 s, at the next poll
+    # Spec US-05 D27: a pending deletion is tried again after 15 s, later up to 60 s, at the next poll
     retry-enabled: true
     poll-interval: 10s
     batch-size: 10
