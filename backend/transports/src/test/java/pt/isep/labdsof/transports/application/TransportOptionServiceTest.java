@@ -16,15 +16,22 @@ import org.junit.jupiter.api.Test;
 import pt.isep.labdsof.transports.application.AccessAudit.Refusal;
 import pt.isep.labdsof.transports.application.FakeAccessAudit.Entry;
 import pt.isep.labdsof.transports.application.TransportOptions.Added;
+import pt.isep.labdsof.transports.application.TransportOptions.Write;
 import pt.isep.labdsof.transports.domain.BusRoute;
+import pt.isep.labdsof.transports.domain.Departure;
 import pt.isep.labdsof.transports.domain.EventCopy;
 import pt.isep.labdsof.transports.domain.EventStatus;
+import pt.isep.labdsof.transports.domain.InvalidTransportOptionException;
 import pt.isep.labdsof.transports.domain.Membership;
 import pt.isep.labdsof.transports.domain.Membership.Role;
 import pt.isep.labdsof.transports.domain.Membership.Status;
 import pt.isep.labdsof.transports.domain.NewBusRoute;
+import pt.isep.labdsof.transports.domain.NewShuttle;
+import pt.isep.labdsof.transports.domain.OptionChange;
 import pt.isep.labdsof.transports.domain.Permission;
+import pt.isep.labdsof.transports.domain.StoredOption;
 import pt.isep.labdsof.transports.domain.Team;
+import pt.isep.labdsof.transports.domain.TransportMode;
 
 class TransportOptionServiceTest {
 
@@ -32,7 +39,12 @@ class TransportOptionServiceTest {
   private static final UUID EVENT = UUID.fromString("0b6f3c1e-5a3b-4f0e-9d0e-6a1b2c3d4e5f");
   private static final UUID USER = UUID.fromString("7c9e6679-7425-40de-944b-e07fc1f90ae7");
   private static final UUID TEAM = UUID.fromString("16fd2706-8baf-433b-82eb-8c7fada847da");
-  private static final NewBusRoute ROUTE = new NewBusRoute("500", "Hospital S. João");
+  private static final UUID OPTION = UUID.fromString("3f2504e0-4f89-41d3-9a0c-0305e82c3301");
+  private static final UUID STOP = UUID.fromString("d2b2c1a0-1111-4222-8333-444455556666");
+  private static final NewBusRoute ROUTE = new NewBusRoute("500", "Hospital S. João", List.of());
+  private static final NewShuttle SHUTTLE = new NewShuttle("Shuttle Trindade", List.of(STOP),
+      List.of(new Departure("Trindade", NOW)));
+  private static final OptionChange CHANGE = new OptionChange(1, "Shuttle Boavista", List.of(), List.of());
 
   private final FakeAccessAudit audit = new FakeAccessAudit();
   private final FakeLocalCopies copies = new FakeLocalCopies();
@@ -53,13 +65,30 @@ class TransportOptionServiceTest {
     var route = service.addBusRoute(EVENT, USER, ROUTE);
 
     assertThat(route.eventId()).isEqualTo(EVENT);
+    assertThat(route.mode()).isEqualTo(TransportMode.ExternalBus);
     assertThat(route.externalRoute()).isEqualTo("500");
     assertThat(route.name()).isEqualTo("Hospital S. João");
-    assertThat(route.addedAt()).isEqualTo(NOW);
-    assertThat(route.addedBy()).isEqualTo(USER);
-    assertThat(route.optionId()).isNotNull();
-    assertThat(options.added).containsExactly(route);
+    assertThat(route.version()).isEqualTo(1);
+    assertThat(route.departures()).isEmpty();
+    assertThat(options.added).singleElement().satisfies(added -> {
+      assertThat(added.optionId()).isEqualTo(route.optionId());
+      assertThat(added.addedAt()).isEqualTo(NOW);
+      assertThat(added.addedBy()).isEqualTo(USER);
+    });
     assertThat(options.limit).isEqualTo(NewBusRoute.MAX_PER_EVENT);
+  }
+
+  @Test
+  @DisplayName("US-37 D9 a bus route's stops are checked against the copy and stored with it")
+  void routeStops() {
+    given(EventStatus.Published, Role.EventAdmin);
+    var withStop = new NewBusRoute("500", null, List.of(STOP));
+
+    assertThatThrownBy(() -> service.addBusRoute(EVENT, USER, withStop)).isInstanceOf(UnknownStopException.class);
+
+    copies.liveStops.add(STOP);
+    assertThat(service.addBusRoute(EVENT, USER, withStop).stopPoiIds()).containsExactly(STOP);
+    assertThat(options.stops).containsExactly(STOP);
   }
 
   @Test
@@ -77,8 +106,9 @@ class TransportOptionServiceTest {
     copies.event = Optional.of(new EventCopy(EVENT, EventStatus.Published, 1));
 
     assertThatThrownBy(() -> service.addBusRoute(EVENT, USER, ROUTE)).isInstanceOf(EventNotFoundException.class);
-    assertThatThrownBy(() -> service.refuseShuttle(EVENT, USER)).isInstanceOf(EventNotFoundException.class);
+    assertThatThrownBy(() -> service.addShuttle(EVENT, USER, SHUTTLE)).isInstanceOf(EventNotFoundException.class);
     assertThat(options.added).isEmpty();
+    assertThat(options.shuttles).isEmpty();
     var refusal = new Entry(USER, EVENT, NOW, Refusal.NOT_A_MEMBER);
     assertThat(audit.refusals).containsExactly(refusal, refusal);
   }
@@ -106,17 +136,11 @@ class TransportOptionServiceTest {
     copies.teams.put(TEAM, new Team(TEAM, EVENT, Set.of(Permission.MAP_EDIT), false, 1));
 
     assertThatThrownBy(() -> service.addBusRoute(EVENT, USER, ROUTE)).isInstanceOf(ForbiddenException.class);
-    assertThatThrownBy(() -> service.refuseShuttle(EVENT, USER)).isInstanceOf(ForbiddenException.class);
+    assertThatThrownBy(() -> service.addShuttle(EVENT, USER, SHUTTLE)).isInstanceOf(ForbiddenException.class);
+    assertThatThrownBy(() -> service.change(EVENT, USER, OPTION, CHANGE)).isInstanceOf(ForbiddenException.class);
+    assertThatThrownBy(() -> service.remove(EVENT, USER, OPTION)).isInstanceOf(ForbiddenException.class);
     var refusal = new Entry(USER, EVENT, NOW, Refusal.MISSING_PERMISSION);
-    assertThat(audit.refusals).containsExactly(refusal, refusal);
-  }
-
-  @Test
-  @DisplayName("US-41 D2 a shuttle answers 501 once access is granted, even in a closed event")
-  void shuttle() {
-    given(EventStatus.Closed, Role.EventAdmin);
-
-    assertThatThrownBy(() -> service.refuseShuttle(EVENT, USER)).isInstanceOf(ShuttleNotYetException.class);
+    assertThat(audit.refusals).containsExactly(refusal, refusal, refusal, refusal);
   }
 
   @Test
@@ -150,18 +174,192 @@ class TransportOptionServiceTest {
     assertThatThrownBy(() -> service.addBusRoute(EVENT, USER, ROUTE)).isInstanceOf(EventNotFoundException.class);
   }
 
+  @Test
+  @DisplayName("US-37 AC-1 a shuttle is stored with its stops and departures, under the shuttle limit")
+  void shuttleStored() {
+    given(EventStatus.Published, Role.EventAdmin);
+    copies.liveStops.add(STOP);
+
+    var shuttle = service.addShuttle(EVENT, USER, SHUTTLE);
+
+    assertThat(shuttle.eventId()).isEqualTo(EVENT);
+    assertThat(shuttle.mode()).isEqualTo(TransportMode.Shuttle);
+    assertThat(shuttle.name()).isEqualTo("Shuttle Trindade");
+    assertThat(shuttle.externalRoute()).isNull();
+    assertThat(shuttle.stopPoiIds()).containsExactly(STOP);
+    assertThat(shuttle.departures()).containsExactly(new Departure("Trindade", NOW));
+    assertThat(shuttle.version()).isEqualTo(1);
+    assertThat(options.shuttles).containsExactly(shuttle);
+    assertThat(options.limit).isEqualTo(NewShuttle.MAX_PER_EVENT);
+    assertThat(options.by).isEqualTo(USER);
+    assertThat(options.at).isEqualTo(NOW);
+  }
+
+  @Test
+  @DisplayName("US-37 D5 a stop the copy does not hold, or holds as removed, refuses the shuttle")
+  void unknownStop() {
+    given(EventStatus.Published, Role.EventAdmin);
+
+    assertThatThrownBy(() -> service.addShuttle(EVENT, USER, SHUTTLE)).isInstanceOf(UnknownStopException.class);
+    assertThat(options.shuttles).isEmpty();
+  }
+
+  @Test
+  @DisplayName("US-37 D4 a closed event, the shuttle limit, and an event changed before the lock")
+  void shuttleConflicts() {
+    given(EventStatus.Closed, Role.EventAdmin);
+    assertThatThrownBy(() -> service.addShuttle(EVENT, USER, SHUTTLE)).isInstanceOf(EventClosedException.class);
+
+    given(EventStatus.Published, Role.EventAdmin);
+    copies.liveStops.add(STOP);
+    options.answer = Added.FULL;
+    assertThatThrownBy(() -> service.addShuttle(EVENT, USER, SHUTTLE)).isInstanceOf(ShuttleLimitException.class);
+    options.answer = Added.CLOSED;
+    assertThatThrownBy(() -> service.addShuttle(EVENT, USER, SHUTTLE)).isInstanceOf(EventClosedException.class);
+    options.answer = Added.GONE;
+    assertThatThrownBy(() -> service.addShuttle(EVENT, USER, SHUTTLE)).isInstanceOf(EventNotFoundException.class);
+    assertThat(options.shuttles).isEmpty();
+  }
+
+  @Test
+  @DisplayName("US-37 AC-3 a change replaces the name, the stops and the departures, one version later")
+  void changed() {
+    given(EventStatus.Published, Role.EventAdmin);
+    options.stored = new StoredOption(OPTION, EVENT, TransportMode.Shuttle, "Shuttle Trindade", null, List.of(STOP),
+        List.of(new Departure("Trindade", NOW)), 1);
+
+    var changed = service.change(EVENT, USER, OPTION, CHANGE);
+
+    assertThat(changed.name()).isEqualTo("Shuttle Boavista");
+    assertThat(changed.stopPoiIds()).isEmpty();
+    assertThat(changed.departures()).isEmpty();
+    assertThat(changed.version()).isEqualTo(2);
+    assertThat(options.changed).containsExactly(changed);
+  }
+
+  @Test
+  @DisplayName("US-37 D6 an option of another event, a stale version and an event closed before the lock")
+  void changeConflicts() {
+    given(EventStatus.Published, Role.EventAdmin);
+
+    assertThatThrownBy(() -> service.change(EVENT, USER, OPTION, CHANGE))
+        .isInstanceOf(TransportOptionNotFoundException.class);
+
+    options.stored = new StoredOption(OPTION, EVENT, TransportMode.Shuttle, "Shuttle", null, List.of(), List.of(), 1);
+    options.write = Write.STALE;
+    assertThatThrownBy(() -> service.change(EVENT, USER, OPTION, CHANGE)).isInstanceOf(OptionChangedException.class);
+    options.write = Write.GONE;
+    assertThatThrownBy(() -> service.change(EVENT, USER, OPTION, CHANGE))
+        .isInstanceOf(TransportOptionNotFoundException.class);
+    options.write = Write.CLOSED;
+    assertThatThrownBy(() -> service.change(EVENT, USER, OPTION, CHANGE)).isInstanceOf(EventClosedException.class);
+    options.write = Write.EVENT_GONE;
+    assertThatThrownBy(() -> service.change(EVENT, USER, OPTION, CHANGE)).isInstanceOf(EventNotFoundException.class);
+  }
+
+  @Test
+  @DisplayName("US-37 D5 a change that names a stop the copy does not hold is refused")
+  void changeToUnknownStop() {
+    given(EventStatus.Published, Role.EventAdmin);
+    options.stored = new StoredOption(OPTION, EVENT, TransportMode.Shuttle, "Shuttle", null, List.of(), List.of(), 1);
+
+    assertThatThrownBy(() -> service.change(EVENT, USER, OPTION,
+        new OptionChange(1, "Shuttle", List.of(STOP), List.of()))).isInstanceOf(UnknownStopException.class);
+    assertThat(options.changed).isEmpty();
+  }
+
+  @Test
+  @DisplayName("US-37 AC-3 a removal takes the option; an unknown one and a closed event are refused")
+  void removed() {
+    given(EventStatus.Published, Role.EventAdmin);
+    options.stored = new StoredOption(OPTION, EVENT, TransportMode.Shuttle, "Shuttle", null, List.of(), List.of(), 1);
+
+    service.remove(EVENT, USER, OPTION);
+    assertThat(options.removed).containsExactly(OPTION);
+
+    options.write = Write.GONE;
+    assertThatThrownBy(() -> service.remove(EVENT, USER, OPTION))
+        .isInstanceOf(TransportOptionNotFoundException.class);
+    options.write = Write.CLOSED;
+    assertThatThrownBy(() -> service.remove(EVENT, USER, OPTION)).isInstanceOf(EventClosedException.class);
+    options.write = Write.EVENT_GONE;
+    assertThatThrownBy(() -> service.remove(EVENT, USER, OPTION)).isInstanceOf(EventNotFoundException.class);
+
+    given(EventStatus.Closed, Role.EventAdmin);
+    assertThatThrownBy(() -> service.remove(EVENT, USER, OPTION)).isInstanceOf(EventClosedException.class);
+  }
+
+  @Test
+  @DisplayName("US-37 D6 a bus route keeps no departures and may lose its name; a shuttle may not")
+  void modeRules() {
+    given(EventStatus.Published, Role.EventAdmin);
+    options.stored = new StoredOption(OPTION, EVENT, TransportMode.ExternalBus, "Hospital", "500", List.of(),
+        List.of(), 1);
+
+    assertThat(service.change(EVENT, USER, OPTION, new OptionChange(1, null, List.of(), List.of())).name()).isNull();
+    assertThatThrownBy(() -> service.change(EVENT, USER, OPTION,
+        new OptionChange(1, "Hospital", List.of(), List.of(new Departure("Trindade", NOW)))))
+        .isInstanceOf(InvalidTransportOptionException.class);
+
+    options.stored = new StoredOption(OPTION, EVENT, TransportMode.Shuttle, "Shuttle", null, List.of(), List.of(), 1);
+    assertThatThrownBy(() -> service.change(EVENT, USER, OPTION, new OptionChange(1, null, List.of(), List.of())))
+        .isInstanceOf(InvalidTransportOptionException.class);
+  }
+
   private static final class FakeOptions implements TransportOptions {
     Added answer = Added.ADDED;
+    Write write = Write.DONE;
+    StoredOption stored;
     final List<BusRoute> added = new ArrayList<>();
+    final List<StoredOption> shuttles = new ArrayList<>();
+    final List<StoredOption> changed = new ArrayList<>();
+    final List<UUID> removed = new ArrayList<>();
+    final List<UUID> stops = new ArrayList<>();
     int limit;
+    UUID by;
+    Instant at;
 
     @Override
-    public Added addBusRoute(BusRoute route, int limit) {
+    public Added addBusRoute(BusRoute route, List<UUID> stopPoiIds, int limit) {
       this.limit = limit;
       if (answer == Added.ADDED) {
         added.add(route);
+        stops.addAll(stopPoiIds);
       }
       return answer;
+    }
+
+    @Override
+    public Added addShuttle(StoredOption shuttle, UUID by, Instant at, int limit) {
+      this.limit = limit;
+      this.by = by;
+      this.at = at;
+      if (answer == Added.ADDED) {
+        shuttles.add(shuttle);
+      }
+      return answer;
+    }
+
+    @Override
+    public Optional<StoredOption> find(UUID eventId, UUID optionId) {
+      return Optional.ofNullable(stored)
+          .filter(option -> option.eventId().equals(eventId) && option.optionId().equals(optionId));
+    }
+
+    @Override
+    public Write change(StoredOption updated, UUID by, Instant at) {
+      if (write == Write.DONE) {
+        changed.add(updated);
+      }
+      return write;
+    }
+
+    @Override
+    public Write remove(UUID eventId, UUID optionId) {
+      if (write == Write.DONE) {
+        removed.add(optionId);
+      }
+      return write;
     }
 
     @Override
