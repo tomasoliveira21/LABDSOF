@@ -126,13 +126,13 @@ Rule (#176, 3 December 2026; *proposed, to be confirmed by the team*): **Sprint 
 | NFR-03 | C (the one-hour cohort of #269 is still in an open PR) | [end-to-end run of 21 November 2026][e2e] (36 min, serial) | [#269], [PR #275] | Measured, not met (0.924, not a one-hour cohort) |
 | NFR-04 | C | – | [#281], [#282] (L2); US-44 [#103] | Not measured |
 | NFR-05 | C | – | [#282] | Not measured |
-| NFR-06 | C | – (the histogram is not built) | [#282] | Not measured |
+| NFR-06 | C | *22 December 2026 (#282 part 1):* `HelpRequestSlisIT` (the create time buckets reach Prometheus, from Reports' ingress, the gateway not included); the Grafana panel *creates saved within 2 s* | [#282] (k6 runs) | Metric built; not measured under load |
 | NFR-07 | B | [`TriageFallbackIT`][fallback]; [end-to-end run][e2e] with the model stopped (72 of 72) | – | Verified on every PR and on the local stack |
 | NFR-08 | B; C for the warnings in the app | Transports [`SourceImportIT`][import], [`ResilienceIT`][tresil] | US-42 [#101], US-43 [#102] | Import tested; warnings not built |
 | NFR-09 | B | Reports [`OutboxIT`][outbox] (RabbitMQ down); [`TriageFallbackIT`][fallback] (AI down) | – | Verified on every PR |
 | NFR-10 | B | `OutboxIT` (Auth & Users, Events, Reports); `DeadLettersTest` and `LocalCopiesIT` (Auth & Users, Events, Transports) | – | Verified on every PR |
 | NFR-11 | B; C for the Keycloak keys | [`ResilienceTriageCircuitTest`][circuit], [`TriageFallbackIT`][fallback] (AI); [`ResilienceSettingsIT`][rsettings], [`ResilienceIT`][tresil] (Porto Digital); `KeycloakKeysTest` in every service (Keycloak keys, [spec #283][s283] D2–D4) | [#306] (Keycloak keys, part of [#283]) | AI and Porto Digital verified on every PR; *21 December 2026:* Keycloak keys verified on every PR (connect 2 s, response 3 s, no retry; the JDK's one resend on a closed connection stays inside the 3 s, D3) |
-| NFR-12 | C | – (the create counter is not built) | [#282] | Not measured |
+| NFR-12 | C | *22 December 2026 (#282 part 1):* `HelpRequestSlisIT` (the creates by status reach Prometheus); the Grafana panel *successful creates* | [#282] (k6 runs) | Metric built; not measured (no window of 200 creates yet) |
 | NFR-13 | C | – | [#271] (closed on 2 December 2026 with no evidence committed) | Not measured |
 | NFR-14 | B | `SecurityIT` (Auth & Users, Events, Reports, Transports); Reports [`EventAccessTest`][access] | – | Verified on every PR |
 | NFR-15 | B; C for the role change | `SecurityIT` and `SecurityProblemsTest`; CI smoke [`identity_smoke.py`][idsmoke], [`logout_smoke.py`][logout]; CI smoke [`permission_change_smoke.py`][permsmoke] (role and permission changes, [spec #283][s283] D6) | [#306] (role change ≤ 5 s, part of [#283]) | Tokens verified; *21 December 2026:* five role and permission changes measured on every PR, each seen by another service in 0.1–0.6 s on the local stack (a member made RegularUser again is not built, US-15) |
