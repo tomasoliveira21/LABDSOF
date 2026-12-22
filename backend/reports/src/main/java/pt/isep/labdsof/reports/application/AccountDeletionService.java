@@ -49,6 +49,9 @@ public class AccountDeletionService {
       return Outcome.DUPLICATE;
     }
     var userId = deletion.userId();
+    // Before the steps, the account's membership copies are locked: a member's write that holds one commits first, so
+    // the steps below see it, and one that comes later waits, then finds no membership (review of #310)
+    copies.lockMemberships(userId);
     // (1) The tombstone first: a MembershipChanged or UserStatusChanged that comes later is dropped (D3, D4)
     accounts.markDeleted(userId, deletion.version(), deletion.deletedAt());
     var now = clock.instant();
@@ -88,7 +91,10 @@ public class AccountDeletionService {
    * member who leaves the team (decision 4 of 15 December 2026, #278; spec D15). After step 2, so the task of a request
    * of the user's own is already cancelled. The request is locked first, then the task read again (the route's order,
    * US-29 D5): a task that ended since it was listed is left alone, with whatever the request has now. No history
-   * entry: a system change (US-29 D6).
+   * entry: a system change (US-29 D6). An Accepted task is always the task of the team the request is routed to: the
+   * route refuses a request that is OnTheWay and cancels the live tasks of one it routes (US-29), as a close and a
+   * team deletion do. A task out of step with a finished request (G8 review of US-29) is cancelled and not counted:
+   * the count is of the requests that went back.
    */
   private int returnAcceptedTasks(String userId, Instant now) {
     var returned = 0;
@@ -102,8 +108,8 @@ public class AccountDeletionService {
       var back = request.returnFrom(listed.teamId(), now);
       if (back != request) {
         helpRequests.saveDecision(back, null, List.of());
+        returned++;
       }
-      returned++;
     }
     return returned;
   }
