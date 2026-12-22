@@ -1,3 +1,5 @@
+import type { ApiPath } from "../operations/api";
+
 export type FriendRelation = "None" | "Own" | "RequestSent" | "RequestReceived" | "Friends";
 export type Friend = { friendshipId: string; displayName: string };
 export type MyFriends = { linkCode?: string; friends: Friend[]; received: Friend[]; sent: Friend[] };
@@ -43,9 +45,14 @@ export function isDeadLink(status: number) {
   return status === 400 || status === 404;
 }
 
-// US-61 D7: answered on another device, or its sender is gone
-export function isGoneRequest(status: number) {
+// US-61 D7, US-62 D7: answered or removed on another device or by the other person, or their account is gone
+export function isGone(status: number) {
   return status === 404;
+}
+
+/** US-62 D1: the id is in the query string, because the services log the path of each request. */
+export function removal(friend: Friend): ApiPath {
+  return `/api/v1/me/friends?friendshipId=${friend.friendshipId}`;
 }
 
 /** What a write replaced ("link", or a friendshipId), and the read that was on the page when it worked. */
