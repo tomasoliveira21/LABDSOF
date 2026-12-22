@@ -70,15 +70,22 @@ public class NameEventAdminService {
     if (existing.isEmpty()) {
       return firstAdmin(actorUserId, actorName, eventId, userId, account.displayName(), at);
     }
-    if (existing.get().role() == EventRole.EventAdmin) {
-      // Already an EventAdmin: nothing changes, nothing is published, and the answer is still a 201 (D6)
-      return new Named(existing.get(), account.displayName(), false);
+    return promoted(actorUserId, actorName, eventId, userId, existing.get(), account.displayName(), at);
+  }
+
+  /**
+   * The locked row given the role the caller asked for. Already an EventAdmin: nothing changes, nothing is
+   * published, and the answer is still a {@code 201} (D6). Otherwise the row exists and is locked, so the version
+   * it carries cannot move under this write (US-18 D7), and the member keeps their teams.
+   */
+  private Named promoted(UUID actorUserId, String actorName, UUID eventId, UUID userId, EventMembership held,
+      String displayName, Instant at) {
+    if (held.role() == EventRole.EventAdmin) {
+      return new Named(held, displayName, false);
     }
-    // The row exists and is locked, so the version it carries cannot move under this write (US-18 D7)
-    var promoted = new EventMembership(eventId, userId, EventRole.EventAdmin, existing.get().teamIds(),
-        existing.get().version() + 1);
+    var promoted = new EventMembership(eventId, userId, EventRole.EventAdmin, held.teamIds(), held.version() + 1);
     memberships.upsertRole(promoted, actorUserId, at);
-    return published(actorUserId, actorName, eventId, userId, promoted, account.displayName(), at);
+    return published(actorUserId, actorName, eventId, userId, promoted, displayName, at);
   }
 
   /**
@@ -91,15 +98,18 @@ public class NameEventAdminService {
    * exists to prevent, and which a consumer applying only a strictly newer version would silently halve. Found by
    * {@code NameEventAdminIT · two name calls for one user at once leave one version}.
    *
-   * <p>The loser writes nothing and publishes nothing: it answers the row the winner left, which is already the
-   * EventAdmin the caller asked for, so {@code changed} is false (D6).
+   * <p>The row the loser finds is <em>not</em> always the EventAdmin the caller asked for: the write it lost to
+   * may be a <strong>join</strong> (US-12), which inserts a {@code RegularUser} through this same key. Answering
+   * that row as it stands promoted nobody, recorded nothing and still said {@code 201}, against this story's own
+   * AC-1. The loser therefore takes the row's lock and promotes it, exactly as a caller that had found it in the
+   * first place would. Only a loser to another naming finds an EventAdmin and writes nothing (D6).
    */
   private Named firstAdmin(UUID actorUserId, String actorName, UUID eventId, UUID userId, String displayName,
       Instant at) {
     var membership = new EventMembership(eventId, userId, EventRole.EventAdmin, List.of(), 1);
     if (!memberships.insertIfAbsent(membership, actorUserId, at)) {
-      var held = memberships.find(eventId, userId).orElseThrow(EventNotFoundException::new);
-      return new Named(held, displayName, false);
+      var held = memberships.lockForUpdate(eventId, userId).orElseThrow(EventNotFoundException::new);
+      return promoted(actorUserId, actorName, eventId, userId, held, displayName, at);
     }
     return published(actorUserId, actorName, eventId, userId, membership, displayName, at);
   }

@@ -148,6 +148,29 @@ class NameEventAdminServiceTest {
   }
 
   @Test
+  @DisplayName("US-08 AC-1 a race lost to a join leaves a RegularUser row, which is promoted and recorded: "
+      + "answering it as it stands promoted nobody and still said 201")
+  void theLoserOfARaceAgainstAJoinPromotesTheRow() {
+    farolAdmin();
+    account(sofia, AccountStatus.Active);
+    eventCopy();
+    // The write this call loses to is a join (US-12), which inserts a RegularUser through the same key
+    ports.concurrentJoinWinner = new EventMembership(event, sofia, EventRole.RegularUser, List.of(), 1);
+
+    var named = service.name(admin, event, sofia);
+
+    assertThat(named.changed()).isTrue();
+    assertThat(named.membership().role()).isEqualTo(EventRole.EventAdmin);
+    assertThat(named.membership().version()).isEqualTo(2); // the join's row, one version on
+    assertThat(ports.outbox).hasSize(1);
+    assertThat(ports.roleChanges).singleElement().satisfies(change -> {
+      assertThat(change.role()).isEqualTo(EventRole.EventAdmin);
+      assertThat(change.actorUserId()).isEqualTo(admin);
+      assertThat(change.occurredAt()).isEqualTo(NOW);
+    });
+  }
+
+  @Test
   @DisplayName("US-06 AC-1 a lost race that leaves no row at all is the same 404, and still writes nothing")
   void aLostRaceWithNoRowIsNotFound() {
     farolAdmin();

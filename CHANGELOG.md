@@ -10,6 +10,9 @@ All notable changes to the repository documentation. Format based on [Keep a Cha
 - Auth & Users: Flyway `V6` `event_membership_change`, one **append-only** row per change of a membership's role that happened — the event, the user, the new role, the member who decided it, **their display name copied at the time** and the time. Written in the same transaction as the membership and the `MembershipChanged`.
 - `Docs/specs/US-08-name-a-new-eventadmin.md`; the acceptance-criteria tests of US-08 on `POST /api/v1/events/{eventId}/members` (naming on an event that already has members, the record itself, nothing recorded for a repeat or a refusal, one record for two calls at once); one check in `infra/tests/auth_users_smoke.py`.
 
+### Fixed
+- **Naming an EventAdmin could answer `201` having promoted nobody.** When the insert of the first membership lost its race, the write it lost to was assumed to be another naming — but a **join** (US-12) inserts a `RegularUser` through the same key, and that row was answered as it stood: no promotion, no record, no `MembershipChanged`, and a `201`. The loser now takes the row's lock and promotes it. This is AC-1 of this story, so it is fixed here rather than left to a follow-up; found in the review of #257 and unfixed on its merge (2026-11-27).
+
 ### Changed
 - The API outline (§2, a dated note) and `local-delivery.md`.
 
@@ -17,7 +20,7 @@ All notable changes to the repository documentation. Format based on [Keep a Cha
 - **Nothing reads the record through the API**: the back office acts on `GET /events`, whose `eventAdmins` US-07 already serves, and showing the history is US-15's (#94). The record exists because the criterion asks for it.
 - The name lives in the row, never in the logs (assessment M-7 and M-10, as Reports did in US-50).
 - Clearing the copied name when an account is deleted belongs to US-05 (#88), noted on that issue.
-- Gates: `mvn -f backend/auth-users/pom.xml verify` green — JaCoCo and PIT above their thresholds (183 mutations, 98 % killed). No `down -v` needed; `V6` runs at start-up.
+- Gates: `mvn -f backend/auth-users/pom.xml clean verify` green — 282 unit and 341 integration tests, JaCoCo and PIT above their thresholds (184 mutations, 98 % killed). No `down -v` needed; `V6` runs at start-up.
 
 ## [Unreleased] · 2026-12-20 · Mark a shuttle delayed or cancelled (US-38, #99, Tiago Teixeira)
 
