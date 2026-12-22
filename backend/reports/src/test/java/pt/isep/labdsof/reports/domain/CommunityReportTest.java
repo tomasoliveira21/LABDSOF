@@ -198,9 +198,11 @@ class CommunityReportTest {
     assertThatThrownBy(() -> expired.unconfirm(at, false)).isInstanceOf(RequestConflictException.class)
         .hasMessage("The report is already Expired");
     // The flag only opens Expired: the other statuses keep their answers
-    assertThatThrownBy(() -> in(ReportStatus.Pending).unconfirm(at, true)).isInstanceOf(RequestConflictException.class)
+    var pending = in(ReportStatus.Pending);
+    assertThatThrownBy(() -> pending.unconfirm(at, true)).isInstanceOf(RequestConflictException.class)
         .hasMessage("The report is not confirmed");
-    assertThatThrownBy(() -> in(ReportStatus.Rejected).unconfirm(at, true))
+    var rejected = in(ReportStatus.Rejected);
+    assertThatThrownBy(() -> rejected.unconfirm(at, true))
         .isInstanceOf(RequestConflictException.class).hasMessage("The report is already Rejected");
     assertThat(in(ReportStatus.Confirmed).unconfirm(at, true).status()).isEqualTo(ReportStatus.Unconfirmed);
   }

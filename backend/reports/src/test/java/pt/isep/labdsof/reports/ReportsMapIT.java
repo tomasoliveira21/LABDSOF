@@ -101,7 +101,7 @@ class ReportsMapIT extends IntegrationTest {
   }
 
   /** Who changed the report, under which name and to what, oldest first. */
-  List<String> record(String id) {
+  List<String> changes(String id) {
     return jdbc.sql("SELECT '[' || actor_user_id || '] ' || coalesce(actor_name, '-') || ' ' || old_status || ' '"
         + " || new_status FROM community_report_change WHERE report_id = :id AND event_id = :event ORDER BY id")
         .param("id", UUID.fromString(id)).param("event", event).query(String.class).list();
@@ -201,8 +201,8 @@ class ReportsMapIT extends IntegrationTest {
     }
     assertThat(row(confirmed)).containsEntry("version", 3L);
     assertThat(row(pending)).containsEntry("version", 2L);
-    assertThat(record(confirmed)).containsExactly("[" + admin + "] - Pending Confirmed", "[] - Confirmed Expired");
-    assertThat(record(pending)).containsExactly("[] - Pending Expired");
+    assertThat(changes(confirmed)).containsExactly("[" + admin + "] - Pending Confirmed", "[] - Confirmed Expired");
+    assertThat(changes(pending)).containsExactly("[] - Pending Expired");
     for (var id : List.of(notDue, hazard)) {
       assertThat(row(id)).containsEntry("status", "Confirmed");
     }
@@ -212,7 +212,7 @@ class ReportsMapIT extends IntegrationTest {
     // Again: nothing left to change
     service.expireDue();
     assertThat(row(confirmed)).containsEntry("version", 3L);
-    assertThat(record(confirmed)).hasSize(2);
+    assertThat(changes(confirmed)).hasSize(2);
   }
 
   @Test
@@ -283,7 +283,7 @@ class ReportsMapIT extends IntegrationTest {
     assertThat(answer.statusCode()).as(answer.body()).isEqualTo(200);
     assertThat(JsonPath.<String>read(answer.body(), "$.status")).isEqualTo("Unconfirmed");
     assertThat(outbox(id)).containsExactly("ReportConfirmed", "ReportUnconfirmed");
-    assertThat(record(id)).last().asString().endsWith("Expired Unconfirmed");
+    assertThat(changes(id)).last().asString().endsWith("Expired Unconfirmed");
 
     var refused = act(guard, never, "unconfirm");
     assertThat(refused.statusCode()).isEqualTo(409);
