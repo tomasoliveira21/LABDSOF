@@ -8,7 +8,7 @@ All notable changes to the repository documentation. Format based on [Keep a Cha
 
 ### Added
 - Events and Transports: Flyway `V5__account_deletion.sql` with `account_status_copy`, the status copy and the tombstone of a deleted account, with Reports' rules (upserted by a newer version, `Deleted` never goes back).
-- Both consume `UserStatusChanged` and `UserDeleted` (consumed schemas in each `contracts/events/consumed/`); an invalid message, or one from another producer, is dead-lettered. `UserDeleted` deletes the user's membership copies in every event and, in Events, the copy of the `FarolAdmin` grant, with one `INFO` line of counts. A late `MembershipChanged`, `GlobalRoleChanged` (Events) or `UserStatusChanged` for a deleted user is dropped with one `INFO` line. `events.auth-users-events` and `transports.auth-users-events` have one consumer each (`concurrency = "1"`).
+- Both consume `UserStatusChanged` and `UserDeleted` (consumed schemas in each `contracts/events/consumed/`); an invalid message, or one from another producer, is dead-lettered. `UserDeleted` deletes the user's membership copies in every event and, in Events, the copy of the `FarolAdmin` grant, with one `INFO` line of counts. A late `MembershipChanged`, `GlobalRoleChanged` (Events) or `UserStatusChanged` for a deleted user is dropped with one `INFO` line. `events.auth-users-events` and `transports.auth-users-events` have one consumer each (`concurrency = "1"`), which a `LocalCopyListenerTest` in each service checks.
 - `AccountStatusFilter` on each `api` chain: a deleted account gets `401` and a disabled one `403`, with Auth & Users' problem texts; `GET /api/v1/status` and `GET /openapi.yaml` are not filtered.
 
 ### Changed
@@ -16,8 +16,9 @@ All notable changes to the repository documentation. Format based on [Keep a Cha
 - `api-outline.md` §3, §5 and §7.4.
 
 ### Notes
-- Transports' migration is `V5` because the open #303 and #304 take `V3` and `V4`; a local Transports database that applied this `V5` is recreated once either of them is merged. The open #303 also changes Transports' `LocalCopyListener` and `LocalCopiesIT`.
+- Transports' migration is `V5` because the open #303 and #304 take `V3` and `V4`; a local Transports database that applied this `V5` is recreated once either of them is merged. Both merge into `main` before the integration branch does; one that lands after it takes the next free number instead (D19). The open #303 also changes Transports' `LocalCopyListener` and `LocalCopiesIT`.
 - A transport option keeps the opaque `sub` of a deleted user in `last_updated_by` (D10).
+- The order between `UserDeleted` and the late messages holds with one instance per service, as Farol is deployed. The spec's D4 says what a second instance needs first.
 
 ## [Unreleased] · 2026-12-21 · Delete my account, part A: Reports (US-05, part of #88, António Guerra)
 
