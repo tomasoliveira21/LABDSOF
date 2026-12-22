@@ -18,6 +18,7 @@ import org.springframework.security.oauth2.server.resource.authentication.JwtAut
 import org.springframework.security.web.util.matcher.RequestMatcher;
 import org.springframework.web.filter.OncePerRequestFilter;
 import pt.isep.labdsof.badges.application.AccountStatuses;
+import pt.isep.labdsof.badges.application.DeletedAccountException;
 import pt.isep.labdsof.badges.domain.AccountStatus;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -55,8 +56,7 @@ final class AccountStatusFilter extends OncePerRequestFilter {
       var userId = UUID.fromString(token.getToken().getSubject());
       var status = statuses.find(userId).orElse(AccountStatus.Active);
       if (status == AccountStatus.Deleted) {
-        refuse(request, response, userId, status, HttpStatus.UNAUTHORIZED,
-            "The token does not identify an available account.");
+        refuse(request, response, userId, status, HttpStatus.UNAUTHORIZED, DeletedAccountException.DETAIL);
         return;
       }
       if (status == AccountStatus.Disabled) {
