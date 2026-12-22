@@ -20,6 +20,7 @@ import pt.isep.labdsof.events.application.MapReader;
 import pt.isep.labdsof.events.application.MapService;
 import pt.isep.labdsof.events.application.PointService;
 import pt.isep.labdsof.events.domain.InvalidMapFileException;
+import pt.isep.labdsof.events.domain.InvalidPointException;
 
 @RestController
 class MapController implements MapApi {
@@ -75,9 +76,15 @@ class MapController implements MapApi {
   @Override
   public ResponseEntity<MapVersion> setReferencePoints(UUID eventId, Integer version,
       ReferencePoints referencePoints) {
+    // Bean validation skips a null element of the list: it is the caller's 400, not a 500 (G8 review)
     var points = referencePoints.referencePoints().stream()
-        .map(point -> pt.isep.labdsof.events.domain.ReferencePoint.of(point.position().x(), point.position().y(),
-            point.latitude(), point.longitude()))
+        .map(point -> {
+          if (point == null) {
+            throw new InvalidPointException("a reference point must not be null");
+          }
+          return pt.isep.labdsof.events.domain.ReferencePoint.of(point.position().x(), point.position().y(),
+              point.latitude(), point.longitude());
+        })
         .toList();
     return ResponseEntity.ok(MapResponse.of(
         this.points.setReferencePoints(TokenIdentity.currentUserId(), eventId, version, points)));

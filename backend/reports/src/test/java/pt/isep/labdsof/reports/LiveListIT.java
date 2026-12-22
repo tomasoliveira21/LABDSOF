@@ -272,7 +272,10 @@ class LiveListIT extends IntegrationTest {
     setTimes(id, "updated_at", minuteAgo);
     var first = poll(null);
     Map<String, Object> location = JsonPath.read(first, "$.items[0].location");
-    assertThat(location).containsExactlyInAnyOrderEntriesOf(Map.of("mapVersion", 3, "x", 0.42, "y", 0.77));
+    // #251: marked on the map, so the source is Map and there is no accuracy
+    assertThat(location).containsOnlyKeys("mapVersion", "x", "y", "source", "accuracyMetres")
+        .containsAllEntriesOf(Map.of("mapVersion", 3, "x", 0.42, "y", 0.77, "source", "Map"))
+        .containsEntry("accuracyMetres", null);
     // Not triaged yet: on the map at its point, without a category or a priority (spec US-27 D1)
     assertThat(JsonPath.<Object>read(first, "$.items[0].category")).isNull();
     assertThat(JsonPath.<Object>read(first, "$.items[0].priority")).isNull();
@@ -308,7 +311,7 @@ class LiveListIT extends IntegrationTest {
     assertThat(ids(body)).containsExactly(older, edge);
     // Each point stays on the version it names, never moved to the latest (spec US-27 D3, ADR-007)
     assertThat(JsonPath.<Map<String, Object>>read(body, "$.items[0].location"))
-        .containsExactlyInAnyOrderEntriesOf(Map.of("mapVersion", 1, "x", 0.5, "y", 0.25));
+        .containsAllEntriesOf(Map.of("mapVersion", 1, "x", 0.5, "y", 0.25, "source", "Map"));
     Map<String, Object> onEdge = JsonPath.read(body, "$.items[1].location");
     assertThat(onEdge).containsEntry("mapVersion", 2);
     assertThat(((Number) onEdge.get("x")).doubleValue()).isZero();

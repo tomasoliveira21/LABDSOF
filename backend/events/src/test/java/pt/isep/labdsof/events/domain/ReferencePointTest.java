@@ -2,6 +2,7 @@ package pt.isep.labdsof.events.domain;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.within;
 
 import java.util.List;
 import org.junit.jupiter.api.DisplayName;
@@ -40,11 +41,31 @@ public class ReferencePointTest {
     var thinner = List.of(ReferencePoint.of(0, 0, 0, 0), ReferencePoint.of(1, 0, 0, 0.001),
         ReferencePoint.of(0.5, 0.04, 0.00006, 0.0005));
     assertThatThrownBy(() -> ReferencePoint.checked(thinner)).isInstanceOf(InvalidPointException.class);
+    // The longitude is scaled by the cosine of the latitude: at 60° a degree of longitude is half a degree of
+    // latitude on the ground, so this triangle is fine (0.09), and without the scale it would be refused (0.045)
+    var north = List.of(ReferencePoint.of(0.1, 0.1, 60, 0), ReferencePoint.of(0.9, 0.1, 60, 0.002),
+        ReferencePoint.of(0.1, 0.9, 60.00009, 0.001));
+    assertThat(ReferencePoint.checked(north)).isEqualTo(north);
     // Exactly three
     assertThatThrownBy(() -> ReferencePoint.checked(GOOD.subList(0, 2))).isInstanceOf(InvalidPointException.class)
         .hasMessage("a map version takes exactly three reference points");
     assertThatThrownBy(() -> ReferencePoint.checked(List.of(GOOD.get(0), GOOD.get(1), GOOD.get(2), GOOD.get(0))))
         .isInstanceOf(InvalidPointException.class);
+  }
+
+  @Test
+  @DisplayName("US-23 AC-2 three points almost on one line are refused")
+  void theMeasure() {
+    // An oblique triangle: twice its area is 0.33 and its longest side squared 0.45, whichever point comes first
+    assertThat(ReferencePoint.shape(0.2, 0.3, 0.8, 0.6, 0.3, 0.9)).isCloseTo(0.33 / 0.45, within(1e-12));
+    assertThat(ReferencePoint.shape(0.8, 0.6, 0.3, 0.9, 0.2, 0.3)).isCloseTo(0.33 / 0.45, within(1e-12));
+    assertThat(ReferencePoint.shape(0.3, 0.9, 0.2, 0.3, 0.8, 0.6)).isCloseTo(0.33 / 0.45, within(1e-12));
+    assertThat(ReferencePoint.shape(0.5, 0.5, 0.5, 0.5, 0.5, 0.5)).isZero();
+    // Exactly the limit is kept: only a measure below it is refused (D3)
+    var limit = List.of(ReferencePoint.of(0, 0, 41.1780, -8.6080), ReferencePoint.of(1, 0, 41.1780, -8.6056),
+        ReferencePoint.of(0.5, 0.05, 41.1762, -8.6080));
+    assertThat(ReferencePoint.shape(0, 0, 1, 0, 0.5, 0.05)).isEqualTo(ReferencePoint.MIN_SHAPE);
+    assertThat(ReferencePoint.checked(limit)).isEqualTo(limit);
   }
 
   @ParameterizedTest(name = "{0}, {1}, {2}, {3}")

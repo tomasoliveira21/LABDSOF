@@ -165,6 +165,7 @@ class ReferencePointsIT extends IntegrationTest {
     var two = THREE.substring(0, THREE.lastIndexOf(",\n")) + "]}";
     var four = THREE.replace("]}", ",{\"position\":{\"x\":0.5,\"y\":0.5},\"latitude\":41.17,\"longitude\":-8.6}]}");
     for (var body : List.of(onALine, two, four, "{\"referencePoints\":[]}", "{}", "not json",
+        "{\"referencePoints\":[null,null,null]}",
         THREE.replace("41.1762", "91"), THREE.replace("\"x\":0.9", "\"x\":1.5"),
         THREE.replace("-8.6080}", "-8.6080,\"altitude\":12}"))) {
       ApiClient.assertProblem(set(event, 1, admin, body), 400);

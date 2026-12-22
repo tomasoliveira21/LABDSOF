@@ -48,7 +48,7 @@ public record ReferencePoint(MapPosition position, double latitude, double longi
   }
 
   /** Twice the triangle's area over its longest side squared: 0 on a line, about 0.87 for an equilateral one. */
-  private static double shape(double ax, double ay, double bx, double by, double cx, double cy) {
+  static double shape(double ax, double ay, double bx, double by, double cx, double cy) {
     var cross = Math.abs((bx - ax) * (cy - ay) - (by - ay) * (cx - ax));
     var longest = Math.max(Math.max(square(bx - ax, by - ay), square(cx - ax, cy - ay)), square(cx - bx, cy - by));
     return longest == 0 ? 0 : cross / longest;
