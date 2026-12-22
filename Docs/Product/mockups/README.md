@@ -28,3 +28,11 @@ Use the [domain lifecycles](../../Technical/domain-model.md#states-and-transitio
 | [US-24 · Follow a help request](https://github.com/tomasoliveira21/LABDSOF/issues/72) | [Follow a help request](US-24-follow-request.svg) |
 
 The artboards use fictitious requests and locations. The QR flow uses the same unavailable-link message for draft, suspended, closed and invalid links so it does not disclose event details. The help form uses manual map placement for Sprint B.
+
+### Sprint C participant mockups
+
+| Story | Phone artboards |
+|---|---|
+| [US-61 · Send and accept friend requests](https://github.com/tomasoliveira21/LABDSOF/issues/120) | [Friends and friend link](US-61-friends.svg) |
+
+The names and the link code are fictitious. The artboards cover the page *Amigos* and the page a friend link opens ([US-61](../../specs/US-61-friend-requests.md) D14 and D15).

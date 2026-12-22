@@ -1,6 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { canReturnTo, invitationDestination, invitationEventId, postLoginPath } from "../src/session/routes.ts";
+import {
+  canReturnTo, invitationDestination, invitationEventId, isFriendLinkPath, postLoginPath, returnPath,
+} from "../src/session/routes.ts";
 import { participantViews, staffViews, viewFromSearch } from "../src/session/eventViews.ts";
 
 const id = "cf27c96d-f901-4758-8b31-321314c8afae";
@@ -8,7 +10,8 @@ const origin = "http://localhost:3000";
 const invite = `/join/${id}`;
 
 test("login allows the known pages and preserves the event view and invitation query", () => {
-  for (const path of ["/", "/eventos", "/staff", "/distintivos", "/sistema", "/administracao", `/events/${id}/`, invite]) {
+  for (const path of ["/", "/eventos", "/staff", "/distintivos", "/sistema", "/administracao",
+    "/amigos", "/amigos/convite", "/amigos/convite/", `/events/${id}/`, invite]) {
     assert.equal(canReturnTo(path), true, path);
     assert.equal(postLoginPath(path), path);
   }
@@ -56,4 +59,17 @@ test("missing and unknown event views fall back to control for staff and map for
   }
   assert.equal(viewFromSearch("?area=staff"), "control");
   assert.equal(viewFromSearch("?area=staff&view=unknown"), "control");
+});
+
+test("US-61 D15 the login comes back to the same person's link", () => {
+  const target = "/amigos/convite#k3VbQ9xT2mLpR7a_-wNc1A";
+  assert.equal(postLoginPath(returnPath(new URL(target, origin))), target);
+  assert.equal(returnPath(new URL(`${invite}?code=abc%2F123`, origin)), `${invite}?code=abc%2F123`);
+  assert.equal(returnPath(new URL("/missing#abc", origin)), undefined);
+  assert.equal(isFriendLinkPath("/amigos/convite"), true);
+  assert.equal(isFriendLinkPath("/amigos/convite/"), true);
+  for (const path of ["/amigos", "/amigos/outra", "/amigos/convite/outra"]) {
+    assert.equal(isFriendLinkPath(path), false, path);
+  }
+  assert.equal(canReturnTo("/amigos/outra"), false);
 });
