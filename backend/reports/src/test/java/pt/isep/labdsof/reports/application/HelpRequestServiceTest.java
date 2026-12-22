@@ -559,6 +559,23 @@ class HelpRequestServiceTest {
   }
 
   @Test
+  @DisplayName("US-05 D14 a decision reads the triager's membership locked, a read does not")
+  void decisionsLockTheMembership() {
+    var service = operatorService();
+    var request = stored(SUGGESTED);
+    service.list(EVENT, "miguel", null);
+    service.history(EVENT, "miguel", request.id());
+    assertThat(ports.calls).isEmpty();
+
+    service.acceptSuggestion(EVENT, actor("miguel"), request.id());
+    service.change(EVENT, actor("miguel"), request.id(), Category.Safety, null);
+    service.acknowledge(EVENT, actor("miguel"), request.id());
+
+    assertThat(ports.calls).containsExactly("share " + EVENT + " miguel", "share " + EVENT + " miguel",
+        "share " + EVENT + " miguel");
+  }
+
+  @Test
   @DisplayName("US-35 AC-2 a suggestion that arrives after a member's values changes nothing")
   void suggestionAfterTheMember() {
     operatorService();
@@ -651,7 +668,8 @@ class HelpRequestServiceTest {
   void lockedBeforeCounted() {
     member("ana", Role.RegularUser);
     service().submit(EVENT, "ana", UUID.randomUUID(), "help", POINT);
-    assertThat(ports.calls).containsExactly("lock ana", "count ana after " + NOW.minus(Duration.ofMinutes(10)));
+    assertThat(ports.calls).containsExactly("share " + EVENT + " ana", "lock ana",
+        "count ana after " + NOW.minus(Duration.ofMinutes(10)));
   }
 
   @Test
@@ -729,7 +747,8 @@ class HelpRequestServiceTest {
 
     assertThat(saved.submittedAt()).isEqualTo(NOW.plusSeconds(7));
     assertThat(saved.updatedAt()).isEqualTo(NOW.plusSeconds(7));
-    assertThat(ports.calls).containsExactly("lock ana", "count ana after " + NOW.plusSeconds(7).minus(Duration.ofMinutes(10)));
+    assertThat(ports.calls).containsExactly("share " + EVENT + " ana", "lock ana",
+        "count ana after " + NOW.plusSeconds(7).minus(Duration.ofMinutes(10)));
   }
 
   @Test

@@ -10,6 +10,7 @@ import ch.qos.logback.core.read.ListAppender;
 import com.jayway.jsonpath.JsonPath;
 import com.sun.net.httpserver.HttpServer;
 import java.net.InetSocketAddress;
+import java.net.http.HttpResponse;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
@@ -19,14 +20,20 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.Callable;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionException;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.function.Function;
 import java.util.function.Supplier;
+import javax.sql.DataSource;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.slf4j.LoggerFactory;
 import org.springframework.amqp.core.Message;
+import org.springframework.beans.factory.annotation.Autowired;
 import pt.isep.labdsof.reports.adapters.out.ai.OllamaTriageModel;
 import pt.isep.labdsof.reports.application.AccountDeletionService;
 import pt.isep.labdsof.reports.application.TriageService;
@@ -584,5 +591,98 @@ class AccountDeletionIT extends IntegrationTest {
         + " 0 membership copies deleted, 0 queued events scrubbed");
     assertThat(snapshot.get()).isEqualTo(before);
     assertThat(processed(first)).isEqualTo(1);
+  }
+
+  // ---- A write of the deleted user while the deletion runs (review of #310)
+
+  @Autowired DataSource dataSource;
+
+  /** How many other sessions wait for a lock in a statement that matches {@code pattern}. */
+  long waiting(String pattern) {
+    return jdbc.sql("""
+        SELECT count(*) FROM pg_stat_activity
+        WHERE wait_event_type = 'Lock' AND query ILIKE :pattern AND pid <> pg_backend_pid()
+        """).param("pattern", pattern).query(Long.class).single();
+  }
+
+  /** The call, on another thread. */
+  static CompletableFuture<HttpResponse<String>> async(Callable<HttpResponse<String>> call) {
+    return CompletableFuture.supplyAsync(() -> {
+      try {
+        return call.call();
+      } catch (Exception e) {
+        throw new CompletionException(e);
+      }
+    });
+  }
+
+  @Test
+  @DisplayName("US-05 AC-1 a write of the deleted user during the deletion waits for it, then finds no membership")
+  void writeDuringDeletion() throws Exception {
+    var pending = report(deleted, "QueueAtEntrance");
+    var othersReport = report(other, "CrowdedArea");
+    var messageId = UUID.randomUUID();
+    HttpResponse<String> submitted;
+    HttpResponse<String> confirmed;
+    try (var hold = dataSource.getConnection()) {
+      // The user's report, locked here: the deletion stops at step 5, after the requests of steps 2 to 4
+      hold.setAutoCommit(false);
+      try (var lock = hold.prepareStatement("SELECT 1 FROM community_report WHERE id = ? FOR UPDATE")) {
+        lock.setObject(1, pending);
+        lock.executeQuery();
+      }
+      publishDeletion(messageId, deleted);
+      await().atMost(WAIT).until(() -> waiting("%UPDATE community_report%") == 1);
+      // The filter still lets the user in: the tombstone is not committed yet
+      var submit = async(() -> post(requests(), JWKS.valid(deleted), submitBody(UUID.randomUUID(), "Lost my bag")));
+      var confirm = async(() -> post("/api/v1/events/" + event + "/reports/" + othersReport + "/confirm",
+          JWKS.named(deleted, "Ana Silva"), ""));
+      await().atMost(WAIT).until(() -> submit.isDone() && confirm.isDone()
+          || waiting("%membership_copy%FOR SHARE%") == 2);
+      hold.rollback();
+      submitted = submit.get(WAIT.toSeconds(), TimeUnit.SECONDS);
+      confirmed = confirm.get(WAIT.toSeconds(), TimeUnit.SECONDS);
+    }
+    await().atMost(WAIT).until(() -> processed(messageId) == 1);
+
+    assertThat(submitted.statusCode()).as(submitted.body()).isEqualTo(404);
+    assertThat(confirmed.statusCode()).as(confirmed.body()).isEqualTo(404);
+    assertThat(jdbc.sql("SELECT count(*) FROM help_request WHERE requester_id = :id").param("id", deleted)
+        .query(Long.class).single()).isZero();
+    assertThat(communityReport(othersReport)).containsEntry("status", "Pending");
+    assertThat(jdbc.sql("SELECT count(*) FROM community_report_change WHERE actor_user_id = :id").param("id", deleted)
+        .query(Long.class).single()).isZero();
+  }
+
+  @Test
+  @DisplayName("US-05 AC-1 a submit already under way when the deletion comes is anonymised with the rest")
+  void submitBeforeDeletion() throws Exception {
+    var messageId = UUID.randomUUID();
+    CompletableFuture<HttpResponse<String>> submit;
+    try (var hold = dataSource.getConnection()) {
+      // The account's submit lock (US-23 D5), held here: the submit waits after it has read the membership
+      try (var lock = hold.prepareStatement("SELECT pg_advisory_lock(hashtextextended(?, 0))")) {
+        lock.setString(1, deleted);
+        lock.executeQuery();
+      }
+      try {
+        submit = async(() -> post(requests(), JWKS.valid(deleted), submitBody(UUID.randomUUID(), "Lost my bag")));
+        await().atMost(WAIT).until(() -> waiting("%pg_advisory_xact_lock%") == 1);
+        publishDeletion(messageId, deleted);
+        await().atMost(WAIT).until(() -> processed(messageId) == 1 || waiting("%membership_copy%FOR UPDATE%") == 1);
+      } finally {
+        try (var unlock = hold.prepareStatement("SELECT pg_advisory_unlock(hashtextextended(?, 0))")) {
+          unlock.setString(1, deleted);
+          unlock.executeQuery();
+        }
+      }
+    }
+    var submitted = submit.get(WAIT.toSeconds(), TimeUnit.SECONDS);
+    await().atMost(WAIT).until(() -> processed(messageId) == 1);
+
+    assertThat(submitted.statusCode()).as(submitted.body()).isEqualTo(201);
+    var request = UUID.fromString(JsonPath.read(submitted.body(), "$.id"));
+    assertAnonymisedRequest(request(request));
+    assertThat(history(request)).containsExactly(Arrays.asList("status", "Submitted", "Closed", "", null));
   }
 }
