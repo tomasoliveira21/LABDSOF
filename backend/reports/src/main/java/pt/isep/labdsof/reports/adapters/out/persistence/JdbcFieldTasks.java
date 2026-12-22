@@ -125,6 +125,18 @@ class JdbcFieldTasks implements FieldTasks {
     }
   }
 
+  @Override
+  public List<FieldTask> acceptedBy(UUID eventId, String userId) {
+    return jdbc.sql(SELECT + """
+          AND f.status = 'Accepted' AND f.accepted_by = :userId
+        ORDER BY f.dispatched_at, f.id
+        """)
+        .param(EVENT_ID, eventId)
+        .param("userId", userId)
+        .query(JdbcFieldTasks::map)
+        .list();
+  }
+
   private static FieldTask map(ResultSet rs, int row) throws SQLException {
     return new FieldTask(
         rs.getObject("task_id", UUID.class),

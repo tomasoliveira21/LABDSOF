@@ -2,6 +2,14 @@
 
 All notable changes to the repository documentation. Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [Unreleased] · 2026-12-22 · Hand back a field task when its member leaves the team (#278, Bruno de Abreu Lopes)
+
+**Why:** a help request whose member left the team while the task was `Accepted` stayed `OnTheWay`: teammates got `409` and a route was refused, so the only way out was a close (review of PR #265). Spec: [`Docs/specs/278-hand-back-field-task.md`](Docs/specs/278-hand-back-field-task.md).
+
+### Changed
+- Reports: when a `MembershipChanged` takes a member out of a team, or out of the event, each task they accepted in that team is `Cancelled` and its request goes back from `OnTheWay` to `Seen`, with no team, in the control room's queue, as for a deleted team (option (a), decision 4 of the [meeting of 15 December 2026](Docs/Meetings/2026-12-15-sprint-c-planning.md)). No endpoint or contract changes.
+- The API outline §7.4 (`MembershipChanged`).
+
 ## [Unreleased] · 2026-12-21 · Individual badge preferences (US-56, #114)
 
 ### Added

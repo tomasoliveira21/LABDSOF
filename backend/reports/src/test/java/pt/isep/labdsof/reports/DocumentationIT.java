@@ -211,6 +211,15 @@ class DocumentationIT {
   }
 
   @Test
+  @DisplayName("278 AC-1 the changelog and the API outline have the hand-back, and every test its spec names exists")
+  void handBackSpecNamesRealTests() throws Exception {
+    assertThat(Files.readString(ROOT.resolve("CHANGELOG.md")))
+        .contains("Hand back a field task when its member leaves the team (#278, Bruno de Abreu Lopes)");
+    assertThat(Files.readString(ROOT.resolve("Docs/Technical/api-outline.md"))).contains("(#278, 22 December 2026)");
+    specNamesRealTests(ROOT.resolve("Docs/specs/278-hand-back-field-task.md"), "278", 7, 1);
+  }
+
+  @Test
   @DisplayName("US-48 AC-1 the changelog, the API outline and the settings have the story, and every test its spec names exists")
   void us48SpecNamesRealTests() throws Exception {
     assertThat(Files.readString(ROOT.resolve("CHANGELOG.md")))

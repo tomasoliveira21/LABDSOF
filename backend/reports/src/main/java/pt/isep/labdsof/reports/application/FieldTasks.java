@@ -33,4 +33,7 @@ public interface FieldTasks {
    * Accepted by that member is never overwritten (D4).
    */
   void resolve(UUID eventId, UUID taskId, String userId, Instant at);
+
+  /** The member's Accepted tasks of the event, with their requests, oldest dispatch first (spec 278 D1). */
+  List<FieldTask> acceptedBy(UUID eventId, String userId);
 }

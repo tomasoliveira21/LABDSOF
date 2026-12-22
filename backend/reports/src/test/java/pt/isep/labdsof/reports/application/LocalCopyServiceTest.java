@@ -14,6 +14,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import pt.isep.labdsof.reports.application.LocalCopyService.Outcome;
 import pt.isep.labdsof.reports.domain.EventState;
+import pt.isep.labdsof.reports.domain.FieldTask;
 import pt.isep.labdsof.reports.domain.Membership;
 import pt.isep.labdsof.reports.domain.Membership.Role;
 import pt.isep.labdsof.reports.domain.Membership.Status;
@@ -218,5 +219,118 @@ class LocalCopyServiceTest {
     assertThat(ports.event(UUID.randomUUID())).isEmpty();
     assertThatThrownBy(() -> new EventState(EVENT, EventState.Status.Draft, 0))
         .isInstanceOf(IllegalArgumentException.class);
+  }
+
+  static final UUID OTHER = UUID.randomUUID();
+
+  /** A request on the way: routed to {@code teamId}, its task accepted by {@code member}. */
+  HelpRequest accepted(UUID teamId, String member) {
+    var request = routed(teamId, HelpRequestStatus.OnTheWay);
+    ports.tasks.replaceAll(t -> t.requestId().equals(request.id())
+        ? new InMemoryPorts.Task(t.id(), EVENT, t.requestId(), teamId, "Accepted", member, t.dispatchedAt(), t.at())
+        : t);
+    return request;
+  }
+
+  Membership ana(Status status, long version, UUID... teams) {
+    return new Membership(EVENT, "ana", Role.RegularUser, status, Set.of(teams), version);
+  }
+
+  String taskStatus(HelpRequest request) {
+    return ports.tasks.stream().filter(t -> t.requestId().equals(request.id())).reduce((a, b) -> b).orElseThrow()
+        .status();
+  }
+
+  /** Back in the control room's queue: Seen, no team, one version later, at NOW (spec 278 D1). */
+  void assertHandedBack(HelpRequest before) {
+    var after = ports.requests.get(before.id());
+    assertThat(after.status()).isEqualTo(HelpRequestStatus.Seen);
+    assertThat(after.routedTeamId()).isNull();
+    assertThat(after.version()).isEqualTo(before.version() + 1);
+    assertThat(after.updatedAt()).isEqualTo(NOW);
+    assertThat(taskStatus(before)).isEqualTo("Cancelled");
+  }
+
+  @Test
+  @DisplayName("278 AC-1 a member taken out of the team hands back their accepted tasks")
+  void leftTeam() {
+    service.apply(UUID.randomUUID(), ana(Status.Active, 1, TEAM, OTHER));
+    var mine = accepted(TEAM, "ana");
+    var teammates = accepted(TEAM, "bea");
+    var otherTeam = accepted(OTHER, "ana");
+    var open = routed(TEAM, HelpRequestStatus.Seen);
+
+    assertThat(service.apply(UUID.randomUUID(), ana(Status.Active, 2, OTHER))).isEqualTo(Outcome.APPLIED);
+
+    assertHandedBack(mine);
+    // A teammate's task, a task of a team the member keeps, and an Open task stay (D3, D4)
+    assertThat(ports.requests).containsEntry(teammates.id(), teammates).containsEntry(otherTeam.id(), otherTeam)
+        .containsEntry(open.id(), open);
+    assertThat(List.of(taskStatus(teammates), taskStatus(otherTeam), taskStatus(open)))
+        .containsExactly("Accepted", "Accepted", "Open");
+    // A system change: no history entry (US-29 D6)
+    assertThat(ports.decisions).singleElement().satisfies(d -> {
+      assertThat(d.requestId()).isEqualTo(mine.id());
+      assertThat(d.actor()).isNull();
+      assertThat(d.changes()).isEmpty();
+    });
+  }
+
+  @Test
+  @DisplayName("278 AC-1 a member removed from the event hands back every accepted task")
+  void removed() {
+    service.apply(UUID.randomUUID(), ana(Status.Active, 1, TEAM, OTHER));
+    var first = accepted(TEAM, "ana");
+    var second = accepted(OTHER, "ana");
+
+    // Removed: whatever teams the message still lists, the member has none in the event
+    assertThat(service.apply(UUID.randomUUID(), ana(Status.Removed, 2, TEAM))).isEqualTo(Outcome.APPLIED);
+
+    assertHandedBack(first);
+    assertHandedBack(second);
+  }
+
+  @Test
+  @DisplayName("278 AC-1 a duplicate, stale or unchanged membership hands back nothing")
+  void nothingToHandBack() {
+    var message = UUID.randomUUID();
+    service.apply(message, ana(Status.Active, 2, TEAM));
+    var mine = accepted(TEAM, "ana");
+
+    assertThat(service.apply(UUID.randomUUID(), ana(Status.Active, 3, TEAM, OTHER))).isEqualTo(Outcome.APPLIED);
+    assertThat(service.apply(message, ana(Status.Removed, 4))).isEqualTo(Outcome.DUPLICATE);
+    assertThat(service.apply(UUID.randomUUID(), ana(Status.Removed, 1))).isEqualTo(Outcome.STALE);
+
+    assertThat(ports.requests).containsEntry(mine.id(), mine);
+    assertThat(taskStatus(mine)).isEqualTo("Accepted");
+    assertThat(ports.decisions).isEmpty();
+  }
+
+  @Test
+  @DisplayName("278 AC-1 a task that ended after it was listed is left alone")
+  void endedMeanwhile() {
+    // The listing is read before each request is locked: in between, the task was cancelled, the request routed back
+    // to the same team and a teammate accepted its new task
+    var request = accepted(TEAM, "bea");
+    var stale = ports.tasks.getFirst();
+    var listsStale = new InMemoryPorts() {
+      @Override
+      public List<FieldTask> acceptedBy(UUID eventId, String userId) {
+        return List.of(new FieldTask(stale.id(), TEAM, FieldTask.Status.Accepted, "ana", stale.dispatchedAt(),
+            stale.at(), request));
+      }
+    };
+    listsStale.requests.putAll(ports.requests);
+    listsStale.tasks.add(new InMemoryPorts.Task(stale.id(), EVENT, request.id(), TEAM, "Cancelled", "ana",
+        stale.dispatchedAt(), stale.at()));
+    listsStale.tasks.add(new InMemoryPorts.Task(UUID.randomUUID(), EVENT, request.id(), TEAM, "Accepted", "bea",
+        NOW, NOW));
+    var racing = new LocalCopyService(listsStale, listsStale, listsStale, listsStale, Clock.fixed(NOW, ZoneOffset.UTC));
+
+    assertThat(racing.apply(UUID.randomUUID(), ana(Status.Removed, 1))).isEqualTo(Outcome.APPLIED);
+
+    assertThat(listsStale.requests).containsEntry(request.id(), request);
+    assertThat(listsStale.tasks).extracting(InMemoryPorts.Task::status).containsExactly("Cancelled", "Accepted");
+    assertThat(listsStale.decisions).isEmpty();
   }
 }
