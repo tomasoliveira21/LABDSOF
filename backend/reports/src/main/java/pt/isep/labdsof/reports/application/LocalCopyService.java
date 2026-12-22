@@ -62,14 +62,14 @@ public class LocalCopyService {
    */
   private void handBackTasks(Membership member) {
     var now = clock.instant();
-    for (var listed : fieldTasks.acceptedBy(member.eventId(), member.userId())) {
-      if (member.status() == Membership.Status.Active && member.teamIds().contains(listed.teamId())) {
-        continue;
-      }
-      var request = helpRequests.findForUpdate(member.eventId(), listed.request().id()).orElseThrow();
-      if (fieldTasks.findTask(member.eventId(), listed.id()).orElseThrow().status() != FieldTask.Status.Accepted) {
-        continue;
-      }
+    fieldTasks.acceptedBy(member.eventId(), member.userId()).stream()
+        .filter(listed -> member.status() != Membership.Status.Active || !member.teamIds().contains(listed.teamId()))
+        .forEach(listed -> handBack(member, listed, now));
+  }
+
+  private void handBack(Membership member, FieldTask listed, Instant now) {
+    var request = helpRequests.findForUpdate(member.eventId(), listed.request().id()).orElseThrow();
+    if (fieldTasks.findTask(member.eventId(), listed.id()).orElseThrow().status() == FieldTask.Status.Accepted) {
       returnToQueue(request, listed.teamId(), now);
       log.info("Task {} of team {} in event {} handed back: its member left the team", listed.id(), listed.teamId(),
           member.eventId());

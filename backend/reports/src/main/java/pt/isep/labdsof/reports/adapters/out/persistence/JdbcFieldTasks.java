@@ -22,6 +22,7 @@ class JdbcFieldTasks implements FieldTasks {
 
   private static final String EVENT_ID = "eventId";
   private static final String TASK_ID = "taskId";
+  private static final String USER_ID = "userId";
 
   /** A help-request task joined to its request, as {@link JdbcHelpRequests#map} reads it; the WHERE follows. */
   private static final String SELECT = "SELECT " + JdbcHelpRequests.COLUMNS + """
@@ -98,7 +99,7 @@ class JdbcFieldTasks implements FieldTasks {
         """)
         .param(EVENT_ID, eventId)
         .param(TASK_ID, taskId)
-        .param("userId", userId)
+        .param(USER_ID, userId)
         .param("at", Timestamp.from(at))
         .update();
     if (updated != 1) {
@@ -116,7 +117,7 @@ class JdbcFieldTasks implements FieldTasks {
         """)
         .param(EVENT_ID, eventId)
         .param(TASK_ID, taskId)
-        .param("userId", userId)
+        .param(USER_ID, userId)
         .param("at", Timestamp.from(at))
         .update();
     if (updated != 1) {
@@ -132,7 +133,7 @@ class JdbcFieldTasks implements FieldTasks {
         ORDER BY f.help_request_id
         """)
         .param(EVENT_ID, eventId)
-        .param("userId", userId)
+        .param(USER_ID, userId)
         .query(JdbcFieldTasks::map)
         .list();
   }

@@ -41,6 +41,7 @@ class JdbcLocalCopies implements LocalCopies, ProcessedMessages {
   private static final String STATUS = "status";
   private static final String TEAM_ID = "teamId";
   private static final String VERSION = "version";
+  private static final String USER_ID = "userId";
 
   private final JdbcClient jdbc;
   private final JsonMapper json;
@@ -63,7 +64,7 @@ class JdbcLocalCopies implements LocalCopies, ProcessedMessages {
   public Optional<Membership> membership(UUID eventId, String userId) {
     return jdbc.sql("SELECT * FROM membership_copy WHERE event_id = :eventId AND user_id = :userId")
         .param(EVENT_ID, eventId)
-        .param("userId", userId)
+        .param(USER_ID, userId)
         .query(JdbcLocalCopies::membership)
         .optional();
   }
@@ -72,7 +73,7 @@ class JdbcLocalCopies implements LocalCopies, ProcessedMessages {
   public Optional<Membership> membershipForShare(UUID eventId, String userId) {
     return jdbc.sql("SELECT * FROM membership_copy WHERE event_id = :eventId AND user_id = :userId FOR SHARE")
         .param(EVENT_ID, eventId)
-        .param("userId", userId)
+        .param(USER_ID, userId)
         .query(JdbcLocalCopies::membership)
         .optional();
   }
@@ -121,7 +122,7 @@ class JdbcLocalCopies implements LocalCopies, ProcessedMessages {
           WHERE membership_copy.version < excluded.version
         """)
         .param(EVENT_ID, m.eventId())
-        .param("userId", m.userId())
+        .param(USER_ID, m.userId())
         .param("role", m.role().name())
         .param(STATUS, m.status().name())
         .param("teamIds", m.teamIds().toArray(UUID[]::new))
