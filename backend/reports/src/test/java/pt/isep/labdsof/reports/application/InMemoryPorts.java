@@ -348,6 +348,17 @@ class InMemoryPorts implements HelpRequests, FieldTasks, LocalCopies, Outbox, Pr
   }
 
   @Override
+  public Optional<Membership> membershipForShare(UUID eventId, String userId) {
+    calls.add("share " + eventId + " " + userId);
+    return membership(eventId, userId);
+  }
+
+  @Override
+  public void lockMemberships(String userId) {
+    calls.add("lock memberships " + userId);
+  }
+
+  @Override
   public int deleteMemberships(String userId) {
     var before = memberships.size();
     memberships.values().removeIf(m -> m.userId().equals(userId));
