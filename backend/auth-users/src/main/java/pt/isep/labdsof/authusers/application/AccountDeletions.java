@@ -30,7 +30,10 @@ public interface AccountDeletions {
   /** True when the account is a FarolAdmin and no other {@code Active} one is; the grants stay locked, as above. */
   boolean isLastFarolAdmin(UUID userId);
 
-  /** Stores the account as {@code DeletionPending}, due at once, with the correlation id of the request (D24). */
+  /**
+   * Stores the account as {@code DeletionPending} with no attempt yet, and the correlation id of the request (D24).
+   * The caller records the first attempt in the same transaction.
+   */
   void begin(UserAccount pending);
 
   /** The account's deletion, locked for the rest of the transaction; empty once it finished, or if none began. */

@@ -287,7 +287,7 @@ class DeleteAccountIT extends IntegrationTest {
         .containsExactly(Map.of("type", "UserStatusChanged", "correlation_id", correlationId));
     var row = jdbc.sql("""
         SELECT version, deletion_attempts, deletion_correlation_id,
-               deletion_next_attempt_at - deletion_requested_at > interval '2 seconds' AS later
+               deletion_next_attempt_at - deletion_requested_at >= interval '15 seconds' AS later
         FROM user_account WHERE user_id = :u
         """).param("u", rita).query().singleRow();
     assertThat(row).containsEntry("version", 2L).containsEntry("deletion_attempts", 1)

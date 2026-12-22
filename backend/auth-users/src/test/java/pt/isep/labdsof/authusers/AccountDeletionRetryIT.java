@@ -128,6 +128,23 @@ class AccountDeletionRetryIT extends IntegrationTest {
   }
 
   @Test
+  @DisplayName("US-05 D27 the job leaves alone the deletion a request is working on, so Keycloak is asked once")
+  void theJobLeavesARequestInProgressAlone() throws Exception {
+    seedAccount(rita, "Rita Participante");
+    Infrastructure.KEYCLOAK.usersAnswerAfter(Duration.ofSeconds(1));
+
+    try (var executor = Executors.newSingleThreadExecutor()) {
+      var request = executor.submit(() -> service.delete(rita, Instant.now()));
+      await().until(() -> !Infrastructure.KEYCLOAK.deletedUsers().isEmpty());
+      assertThat(service.retryDue(10)).isZero();
+      assertThat(request.get(20, TimeUnit.SECONDS)).isEqualTo(Outcome.DELETED);
+    }
+
+    assertThat(Infrastructure.KEYCLOAK.deletedUsers()).containsExactly(rita.toString());
+    assertThat(deletedEvents(rita)).isEqualTo(1);
+  }
+
+  @Test
   @DisplayName("US-05 D27 the job and a repeated request finishing at once write one UserDeleted")
   void theJobAndARequestAtOnceWriteOneEvent() throws Exception {
     pending(rita);
