@@ -44,9 +44,11 @@ def psql(env_path: str, env: dict[str, str], project: str | None, sql: str) -> t
                          sql)
 
 
-def post_json(gateway: str, path: str, token: str, payload: dict) -> tuple[int, dict[str, str], str]:
-    """A JSON POST through the gateway (the shared helper sends form data); nothing is stored past the 404."""
-    request = urllib.request.Request(gateway + path, data=json.dumps(payload).encode(), method="POST",
+def post_json(gateway: str, path: str, token: str, payload: dict, method: str = "POST") \
+        -> tuple[int, dict[str, str], str]:
+    """A JSON write through the gateway (the shared helper sends form data); nothing is stored past the 404."""
+    data = None if payload is None else json.dumps(payload).encode()
+    request = urllib.request.Request(gateway + path, data=data, method=method,
                                      headers={"Authorization": f"Bearer {token}", "Content-Type": "application/json"})
     try:
         response = urllib.request.build_opener(idp.NoRedirect).open(request, timeout=15)
@@ -138,6 +140,20 @@ def main(env_path: str, project: str | None = None) -> int:
               "POST /api/v1/events/{id}/transport-options with Rita's Keycloak token reaches the access check: 404 "
               "for an event she is not a member of (US-41)" + ("" if status == 404 else f" (got {status})"))
 
+    status, headers, body = post_json(gateway, route, rita, {"mode": "Shuttle", "name": "Shuttle Trindade"})
+    idp.check(smoke.is_problem(status, headers, body, 404) and smoke.problem(body).get("detail") == NOT_FOUND,
+              "POST /api/v1/events/{id}/transport-options with a shuttle reaches the access check: 404 for an event "
+              "she is not a member of (US-37, no longer 501)" + ("" if status == 404 else f" (got {status})"))
+
+    one_option = f"{route}/{uuid.uuid4()}"
+    status, headers, body = post_json(gateway, one_option, rita, {"version": 1, "name": "Shuttle"}, "PATCH")
+    idp.check(smoke.is_problem(status, headers, body, 404) and smoke.problem(body).get("detail") == NOT_FOUND,
+              "PATCH /api/v1/events/{id}/transport-options/{optionId} reaches the access check: 404 (US-37)"
+              + ("" if status == 404 else f" (got {status})"))
+    status, headers, body = post_json(gateway, one_option, rita, None, "DELETE")
+    idp.check(smoke.is_problem(status, headers, body, 404) and smoke.problem(body).get("detail") == NOT_FOUND,
+              "DELETE /api/v1/events/{id}/transport-options/{optionId} reaches the access check: 404 (US-37)"
+              + ("" if status == 404 else f" (got {status})"))
     status, headers, body = smoke.call(gateway, f"/api/v1/events/{uuid.uuid4()}/transport-source-status", rita)
     idp.check(smoke.is_problem(status, headers, body, 404) and smoke.problem(body).get("detail") == NOT_FOUND,
               "US-43 D9 GET /api/v1/events/{id}/transport-source-status with Rita's Keycloak token reaches the access "
@@ -152,6 +168,10 @@ def main(env_path: str, project: str | None = None) -> int:
                    "SELECT count(*) FROM flyway_schema_history WHERE version = '1' AND success")
     idp.check(ok and out == "1", "the transports schema comes from Flyway (V1 applied)"
               + ("" if ok and out == "1" else f" (got {out})"))
+
+    ok, out = psql(env_path, env, project, "SELECT count(*) FROM transport_stop_copy")
+    idp.check(ok and out.isdigit(), "the transport stop copy of US-37 exists (Flyway V3)"
+              + ("" if ok and out.isdigit() else f" (got {out})"))
 
     ok, detail = wait_for(lambda: latest_import(env_path, env, project))
     idp.check(ok, "the scheduled job read the recorded buses through WireMock and recorded Succeeded"
