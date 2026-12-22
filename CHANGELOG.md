@@ -2,6 +2,22 @@
 
 All notable changes to the repository documentation. Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [Unreleased] · 2026-12-22 · The phone's location, part 1 (US-23 AC-2, #251, Bruno de Abreu Lopes)
+
+**Why:** the pages that use the phone's location (part 2 of #251) need the map version's reference points from Events and a help-request location that says where it came from. Spec: [`Docs/specs/US-23-AC-2-phone-location.md`](Docs/specs/US-23-AC-2-phone-location.md).
+
+### Added
+- Events: `PUT /api/v1/events/{eventId}/map-versions/{version}/reference-points` (`Map.Edit`, the current version only) sets the version's three reference points; every `MapVersion` carries `referencePoints`. Three points almost on one line are `400` (D3, *Proposed*). Flyway `V5` adds `map_reference_point`.
+- Reports: a help request's `location` takes `source` (`Map` or `Gps`; none is `Map`) and, for `Gps`, `accuracyMetres` from 1 to 50 (D8, D9, *Proposed*). The control room and the field team see both. Flyway `V12` adds the two columns; every existing request is `Map`.
+
+### Changed
+- Reports refuses a fraction where the contract has an integer (`12.5` was read as `12`).
+- API outline §3 and §4.1.
+
+### Notes
+- Part 2 (the permission prompt, the conversion in the browser, the fallback, the accuracy circle and the reference points page) closes #251.
+- Events `V5` and Reports `V12` are also taken by the US-05 pull requests (#310 to #314): whichever merges second renumbers.
+
 ## [Unreleased] · 2026-12-18 · The phone's location is Ready (US-23 AC-2, #251, Bruno de Abreu Lopes)
 
 **Why:** #251 was not *Ready*: decision 5 of 15 December 2026 chose three reference points and an affine transform, but the rest of the design, the mockups, ADR-007 and assessment M-1 were still open.

@@ -11,7 +11,8 @@ import java.util.UUID;
  * ever grow, so the help requests and reports that name one keep pointing at the map they were placed on (US-27).
  */
 public record VenueMapVersion(UUID eventId, int version, String imageFile, MapSourceType sourceType,
-    long sourceSizeBytes, Instant uploadedAt, UUID uploadedBy, List<PointOfInterest> pointsOfInterest) {
+    long sourceSizeBytes, Instant uploadedAt, UUID uploadedBy, List<PointOfInterest> pointsOfInterest,
+    List<ReferencePoint> referencePoints) {
 
   /** ADR-013 L-4, and {@code venue_map_version_source_size}: 20 MB. */
   public static final long MAX_SOURCE_SIZE_BYTES = 20L * 1024 * 1024;
@@ -23,6 +24,7 @@ public record VenueMapVersion(UUID eventId, int version, String imageFile, MapSo
     Objects.requireNonNull(uploadedBy, "uploadedBy");
     imageFile = trimmedFile(imageFile);
     pointsOfInterest = List.copyOf(pointsOfInterest);
+    referencePoints = List.copyOf(referencePoints);
     if (version < 1) {
       throw new IllegalArgumentException("version must be at least 1");
     }
@@ -50,13 +52,19 @@ public record VenueMapVersion(UUID eventId, int version, String imageFile, MapSo
   public static VenueMapVersion uploaded(UUID eventId, int version, MapSourceType sourceType, long sourceSizeBytes,
       Instant at, UUID uploadedBy) {
     return new VenueMapVersion(eventId, version, imageFileOf(eventId, version), sourceType, sourceSizeBytes, at,
-        uploadedBy, List.of());
+        uploadedBy, List.of(), List.of());
   }
 
   /** The same version with the points it starts with (D8), in the order they are read. */
   public VenueMapVersion with(List<PointOfInterest> points) {
     return new VenueMapVersion(eventId, version, imageFile, sourceType, sourceSizeBytes, uploadedAt, uploadedBy,
-        points);
+        points, referencePoints);
+  }
+
+  /** The same version with its reference points (#251): none until a member with Map.Edit sets three. */
+  public VenueMapVersion withReferencePoints(List<ReferencePoint> points) {
+    return new VenueMapVersion(eventId, version, imageFile, sourceType, sourceSizeBytes, uploadedAt, uploadedBy,
+        pointsOfInterest, points);
   }
 
   /** Where the PNG lives, under the volume's directory: one folder per event (D9). */

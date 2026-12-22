@@ -119,9 +119,13 @@ class FieldTasksIT extends IntegrationTest {
     assertThat(Instant.parse((String) first.get("dispatchedAt")))
         .isEqualTo(((java.sql.Timestamp) task.get("dispatched_at")).toInstant());
     assertThat(first).containsEntry("updatedAt", first.get("dispatchedAt"));
+    // #251: the location says it was marked on the map, so it has no accuracy
+    var location = new java.util.HashMap<String, Object>(Map.of("mapVersion", 3, "x", 0.42, "y", 0.77,
+        "source", "Map"));
+    location.put("accuracyMetres", null);
     assertThat(JsonPath.<Map<String, Object>>read(response.body(), "$.items[0].target")).isEqualTo(Map.of(
         "kind", "HelpRequest", "id", triaged, "category", "Health",
-        "location", Map.of("mapVersion", 3, "x", 0.42, "y", 0.77), "description", "Friend fainted near the bar"));
+        "location", location, "description", "Friend fainted near the bar"));
     assertThat(JsonPath.<Object>read(response.body(), "$.items[1].target.category")).isNull();
   }
 

@@ -11,6 +11,7 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
+import pt.isep.labdsof.events.domain.ReferencePoint;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
@@ -54,6 +55,9 @@ class InMemoryPorts implements Events, LocalCopies, ProcessedMessages, AccessAud
   record PointWrite(int points, UUID actor, Instant at) {}
 
   /** A point change as US-20 records it: never the point's name (M-10). */
+  /** #251: who set a version's reference points, and when; the line has no coordinate. */
+  record ReferenceAudited(UUID userId, UUID eventId, Instant at, int mapVersion) {}
+
   record PointAudited(UUID userId, UUID eventId, Instant at, int mapVersion, UUID poiId, PoiType type,
       String action) {}
 
@@ -85,6 +89,8 @@ class InMemoryPorts implements Events, LocalCopies, ProcessedMessages, AccessAud
   final List<PointWrite> pointWrites = new ArrayList<>();
   /** The point changes recorded by the {@link MapAudit} port (US-20). */
   final List<PointAudited> pointAudits = new ArrayList<>();
+  final List<ReferenceAudited> referenceAudits = new ArrayList<>();
+  final Map<String, List<ReferencePoint>> referencePoints = new HashMap<>();
   final Map<String, byte[]> files = new LinkedHashMap<>();
   final List<String> deletedFiles = new ArrayList<>();
   final List<MapSourceType> rendered = new ArrayList<>();
@@ -409,6 +415,22 @@ class InMemoryPorts implements Events, LocalCopies, ProcessedMessages, AccessAud
   public void pointChanged(UUID userId, UUID eventId, Instant at, int mapVersion, UUID poiId, PoiType type,
       String action) {
     pointAudits.add(new PointAudited(userId, eventId, at, mapVersion, poiId, type, action));
+  }
+
+  @Override
+  public void referencePointsSet(UUID userId, UUID eventId, Instant at, int mapVersion) {
+    referenceAudits.add(new ReferenceAudited(userId, eventId, at, mapVersion));
+  }
+
+  @Override
+  public List<ReferencePoint> referencePointsOf(UUID eventId, int mapVersion) {
+    return referencePoints.getOrDefault(eventId + "/" + mapVersion, List.of());
+  }
+
+  @Override
+  public void setReferencePoints(UUID eventId, int mapVersion, List<ReferencePoint> points, UUID actor,
+      Instant at) {
+    referencePoints.put(eventId + "/" + mapVersion, List.copyOf(points));
   }
 
   @Override

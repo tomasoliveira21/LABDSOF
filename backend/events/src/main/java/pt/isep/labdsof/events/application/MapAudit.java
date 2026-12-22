@@ -22,4 +22,7 @@ public interface MapAudit {
    */
   void pointChanged(UUID userId, UUID eventId, Instant at, int mapVersion, UUID poiId, PoiType type,
       String action);
+
+  /** #251: the reference points of a version were set; **never a coordinate** (spec US-23 AC-2 D7, M-10). */
+  void referencePointsSet(UUID userId, UUID eventId, Instant at, int mapVersion);
 }

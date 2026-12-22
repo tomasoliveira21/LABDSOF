@@ -7,7 +7,8 @@ info:
     interest (API outline §3). Contract-first (C7): the server interfaces and DTOs are generated
     from this file. US-44 adds live announcements. #192 implements GET /events/{eventId}, US-16 the teams,
     US-17 their permissions, US-11 the publish, US-19 the map upload, US-06 and US-07 the create and
-    the list, US-20 the points of interest and US-21 the two reads of the current map. One operation
+    the list, US-20 the points of interest and US-21 the two reads of the current map. #251 (US-23
+    AC-2) the reference points of a map version. One operation
     answers 501 now, GET /events/{eventId}/map-versions/{version}, until US-27 reads an older
     version. The members of an event are served by Auth & Users (ADR-013). Every /api/v1 call needs
     a valid access token issued by Keycloak to the web app (audience farol-api); /api/v1/status is
@@ -382,6 +383,43 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '404':
           $ref: '#/components/responses/NotFound'
+  /api/v1/events/{eventId}/map-versions/{version}/reference-points:
+    parameters:
+      - $ref: '#/components/parameters/EventId'
+      - $ref: '#/components/parameters/MapVersionNumber'
+    put:
+      tags: [Map]
+      operationId: setReferencePoints
+      summary: Set the three reference points of the current map version (#251, US-23 AC-2); Map.Edit
+      description: >-
+        Each point is a place on the image and its latitude and longitude; the three fix the
+        affine transform the phone pages use to put the phone's position on the map, in the
+        browser (ADR-007 decision 6). They replace the version's points. Exactly three, not
+        almost on one line (spec US-23 AC-2 D3), else 400. The current version only: any
+        other is 404 (US-20 D1). A new map version starts without them.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ReferencePoints'
+      responses:
+        '200':
+          description: The map version with its reference points
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MapVersion'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
   /api/v1/events/{eventId}/map-versions/{version}/points-of-interest:
     parameters:
       - $ref: '#/components/parameters/EventId'
@@ -833,7 +871,7 @@ components:
     MapVersion:
       type: object
       additionalProperties: false
-      required: [version, uploadedAt, pointsOfInterest]
+      required: [version, uploadedAt, pointsOfInterest, referencePoints]
       properties:
         version:
           type: integer
@@ -846,6 +884,41 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/PointOfInterest'
+        referencePoints:
+          type: array
+          description: None until a member with Map.Edit sets them, then three (#251)
+          maxItems: 3
+          items:
+            $ref: '#/components/schemas/ReferencePoint'
+    ReferencePoint:
+      type: object
+      additionalProperties: false
+      description: A place on the image and its latitude and longitude (ADR-007 decision 6)
+      required: [position, latitude, longitude]
+      properties:
+        position:
+          $ref: '#/components/schemas/MapPosition'
+        latitude:
+          type: number
+          format: double
+          minimum: -90
+          maximum: 90
+        longitude:
+          type: number
+          format: double
+          minimum: -180
+          maximum: 180
+    ReferencePoints:
+      type: object
+      additionalProperties: false
+      required: [referencePoints]
+      properties:
+        referencePoints:
+          type: array
+          minItems: 3
+          maxItems: 3
+          items:
+            $ref: '#/components/schemas/ReferencePoint'
     NewAnnouncement:
       type: object
       additionalProperties: false
