@@ -19,6 +19,7 @@ import pt.isep.labdsof.transports.domain.BusRoute;
 import pt.isep.labdsof.transports.domain.BusView.RouteSummary;
 import pt.isep.labdsof.transports.domain.EventCopy;
 import pt.isep.labdsof.transports.domain.EventStatus;
+import pt.isep.labdsof.transports.domain.ListedOption;
 import pt.isep.labdsof.transports.domain.Membership;
 import pt.isep.labdsof.transports.domain.Membership.Role;
 import pt.isep.labdsof.transports.domain.Membership.Status;
@@ -50,7 +51,12 @@ class BusObservationServiceTest {
           return eventId.equals(EVENT) ? List.of(ROUTE) : List.of();
         }
 
-        // Reading the buses touches none of the writes of US-37
+        // Reading the buses touches none of the writes of US-37, nor the list of US-39
+
+        @Override
+        public List<ListedOption> list(UUID eventId) {
+          throw new UnsupportedOperationException();
+        }
 
         @Override
         public Added addShuttle(StoredOption shuttle, UUID by, Instant at, int limit) {

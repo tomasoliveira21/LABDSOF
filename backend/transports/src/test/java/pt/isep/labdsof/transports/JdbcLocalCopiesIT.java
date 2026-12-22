@@ -3,6 +3,7 @@ package pt.isep.labdsof.transports;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.util.EnumSet;
+import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.DisplayName;
@@ -15,7 +16,9 @@ import pt.isep.labdsof.transports.domain.Membership;
 import pt.isep.labdsof.transports.domain.Membership.Role;
 import pt.isep.labdsof.transports.domain.Membership.Status;
 import pt.isep.labdsof.transports.domain.Permission;
+import pt.isep.labdsof.transports.domain.StopName;
 import pt.isep.labdsof.transports.domain.Team;
+import pt.isep.labdsof.transports.domain.TransportStop;
 
 /** The SQL of the copies keeps the rules of the in-memory ports the use case is unit-tested with. */
 class JdbcLocalCopiesIT extends IntegrationTest {
@@ -89,5 +92,26 @@ class JdbcLocalCopiesIT extends IntegrationTest {
     var deleted = new Team(teamId, event, Set.of(), true, 3);
     assertThat(copies.upsertIfNewer(deleted)).isTrue();
     assertThat(copies.team(teamId)).contains(deleted);
+  }
+
+  private UUID stop(UUID event, String name, boolean deleted) {
+    var poiId = UUID.randomUUID();
+    assertThat(copies.upsertIfNewer(new TransportStop(poiId, event, 1, name, 0.5, 0.5, deleted, 1))).isTrue();
+    return poiId;
+  }
+
+  @Test
+  @DisplayName("US-39 D6 the names of the event's stops that were not removed, by name")
+  void liveStopsByName() {
+    var event = UUID.randomUUID();
+    var trindade = stop(event, "Trindade", false);
+    var north = stop(event, "Paragem Norte", false);
+    var removed = stop(event, "Paragem Sul", true);
+    var elsewhere = stop(UUID.randomUUID(), "Paragem Oeste", false);
+    stop(event, "Not asked for", false);
+
+    assertThat(copies.liveStops(event, Set.of(trindade, north, removed, elsewhere, UUID.randomUUID())))
+        .containsExactly(new StopName(north, "Paragem Norte"), new StopName(trindade, "Trindade"));
+    assertThat(copies.liveStops(event, List.of())).isEmpty();
   }
 }

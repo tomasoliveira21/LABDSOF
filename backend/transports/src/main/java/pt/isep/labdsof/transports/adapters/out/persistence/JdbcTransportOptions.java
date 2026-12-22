@@ -4,6 +4,7 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Timestamp;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -13,6 +14,7 @@ import pt.isep.labdsof.transports.application.TransportOptions;
 import pt.isep.labdsof.transports.domain.BusRoute;
 import pt.isep.labdsof.transports.domain.Departure;
 import pt.isep.labdsof.transports.domain.EventStatus;
+import pt.isep.labdsof.transports.domain.ListedOption;
 import pt.isep.labdsof.transports.domain.OptionStatus;
 import pt.isep.labdsof.transports.domain.ShuttleStatus;
 import pt.isep.labdsof.transports.domain.StoredOption;
@@ -92,7 +94,7 @@ class JdbcTransportOptions implements TransportOptions {
         """)
         .param(EVENT_ID, eventId)
         .param(OPTION_ID, optionId)
-        .query(this::option)
+        .query((rs, row) -> option(rs, departures(eventId, optionId)))
         .optional();
   }
 
@@ -207,6 +209,41 @@ class JdbcTransportOptions implements TransportOptions {
     return Write.DONE;
   }
 
+  /** One row per departure, and one for an option that has none: the rows of an option come together. */
+  @Override
+  public List<ListedOption> list(UUID eventId) {
+    return jdbc.sql("""
+        SELECT o.option_id, o.event_id, o.mode, o.name, o.external_route, o.stop_poi_ids, o.version, o.status,
+               o.delay_minutes, o.status_note, o.status_changed_at,
+               GREATEST(o.last_updated_at, o.status_changed_at) AS updated_at, -- a null is ignored
+               d.destination, d.scheduled_at, d.expected_at
+        FROM transport_option o
+        LEFT JOIN transport_departure d ON d.option_id = o.option_id AND d.event_id = o.event_id
+        WHERE o.event_id = :eventId
+        ORDER BY o.created_at, o.option_id, d.scheduled_at, d.destination
+        """)
+        .param(EVENT_ID, eventId)
+        .query(JdbcTransportOptions::listed);
+  }
+
+  private static List<ListedOption> listed(ResultSet rs) throws SQLException {
+    var listed = new ArrayList<ListedOption>();
+    UUID current = null;
+    List<Departure> departures = List.of();
+    while (rs.next()) {
+      var optionId = rs.getObject("option_id", UUID.class);
+      if (!optionId.equals(current)) {
+        current = optionId;
+        departures = new ArrayList<>();
+        listed.add(new ListedOption(option(rs, departures), rs.getTimestamp("updated_at").toInstant()));
+      }
+      if (rs.getTimestamp("scheduled_at") != null) {
+        departures.add(departure(rs));
+      }
+    }
+    return listed;
+  }
+
   @Override
   public List<BusRoute> busRoutes(UUID eventId) {
     return jdbc.sql("""
@@ -255,16 +292,14 @@ class JdbcTransportOptions implements TransportOptions {
     }
   }
 
-  private StoredOption option(ResultSet rs, int row) throws SQLException {
-    var optionId = rs.getObject("option_id", UUID.class);
-    var eventId = rs.getObject("event_id", UUID.class);
+  private static StoredOption option(ResultSet rs, List<Departure> departures) throws SQLException {
     var delayMinutes = rs.getObject("delay_minutes", Integer.class);
     var changedAt = Optional.ofNullable(rs.getTimestamp("status_changed_at")).map(Timestamp::toInstant).orElse(null);
     var status = new OptionStatus(ShuttleStatus.valueOf(rs.getString("status")), delayMinutes,
         rs.getString("status_note"), changedAt);
-    return new StoredOption(optionId, eventId, TransportMode.valueOf(rs.getString("mode")), rs.getString("name"),
-        rs.getString("external_route"), List.of((UUID[]) rs.getArray("stop_poi_ids").getArray()),
-        departures(eventId, optionId), rs.getLong(VERSION), status);
+    return new StoredOption(rs.getObject("option_id", UUID.class), rs.getObject("event_id", UUID.class),
+        TransportMode.valueOf(rs.getString("mode")), rs.getString("name"), rs.getString("external_route"),
+        List.of((UUID[]) rs.getArray("stop_poi_ids").getArray()), departures, rs.getLong(VERSION), status);
   }
 
   private List<Departure> departures(UUID eventId, UUID optionId) {
@@ -274,9 +309,13 @@ class JdbcTransportOptions implements TransportOptions {
         """)
         .param(EVENT_ID, eventId)
         .param(OPTION_ID, optionId)
-        .query((rs, row) -> new Departure(rs.getString("destination"), rs.getTimestamp("scheduled_at").toInstant(),
-            Optional.ofNullable(rs.getTimestamp("expected_at")).map(Timestamp::toInstant).orElse(null)))
+        .query((rs, row) -> departure(rs))
         .list();
+  }
+
+  private static Departure departure(ResultSet rs) throws SQLException {
+    return new Departure(rs.getString("destination"), rs.getTimestamp("scheduled_at").toInstant(),
+        Optional.ofNullable(rs.getTimestamp("expected_at")).map(Timestamp::toInstant).orElse(null));
   }
 
   private static BusRoute route(ResultSet rs, int row) throws SQLException {
