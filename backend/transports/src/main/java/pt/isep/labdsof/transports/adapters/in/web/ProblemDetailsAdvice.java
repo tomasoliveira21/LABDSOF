@@ -22,6 +22,7 @@ import pt.isep.labdsof.transports.application.UnknownStopException;
 import pt.isep.labdsof.transports.domain.InvalidTransportOptionException;
 import pt.isep.labdsof.transports.domain.NewBusRoute;
 import pt.isep.labdsof.transports.domain.NewShuttle;
+import pt.isep.labdsof.transports.domain.ShuttleCancelledException;
 
 /**
  * Problem Details for every error (spec D1, D10, API outline 1.7). The standard MVC exceptions, invalid bodies and path
@@ -81,6 +82,12 @@ class ProblemDetailsAdvice extends ResponseEntityExceptionHandler {
   @ExceptionHandler(UnknownStopException.class)
   ResponseEntity<ProblemDetail> unknownStop() {
     return problem(HttpStatus.CONFLICT, "A stop is not known in this event yet; try again.");
+  }
+
+  /** US-38 D4: a cancelled shuttle is brought back with a delay of 0, not delayed again. */
+  @ExceptionHandler(ShuttleCancelledException.class)
+  ResponseEntity<ProblemDetail> shuttleCancelled() {
+    return problem(HttpStatus.CONFLICT, "This shuttle is cancelled; clear it with a delay of 0 first.");
   }
 
   @ExceptionHandler(ShuttleLimitException.class)

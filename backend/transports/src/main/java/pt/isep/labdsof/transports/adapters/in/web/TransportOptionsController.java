@@ -10,6 +10,8 @@ import pt.isep.labdsof.transports.adapters.in.web.generated.api.TransportOptions
 import pt.isep.labdsof.transports.adapters.in.web.generated.model.Departure;
 import pt.isep.labdsof.transports.adapters.in.web.generated.model.NewDeparture;
 import pt.isep.labdsof.transports.adapters.in.web.generated.model.NewTransportOption;
+import pt.isep.labdsof.transports.adapters.in.web.generated.model.ShuttleDelay;
+import pt.isep.labdsof.transports.adapters.in.web.generated.model.ShuttleStatus;
 import pt.isep.labdsof.transports.adapters.in.web.generated.model.TransportMode;
 import pt.isep.labdsof.transports.adapters.in.web.generated.model.TransportOption;
 import pt.isep.labdsof.transports.adapters.in.web.generated.model.TransportOptionUpdate;
@@ -58,6 +60,17 @@ class TransportOptionsController implements TransportOptionsApi {
   }
 
   @Override
+  public ResponseEntity<TransportOption> delayShuttle(UUID eventId, UUID optionId, ShuttleDelay body) {
+    var delay = pt.isep.labdsof.transports.domain.ShuttleDelay.of(body.delayMinutes(), body.note());
+    return ResponseEntity.ok(option(service.delay(eventId, TokenIdentity.userId(), optionId, delay)));
+  }
+
+  @Override
+  public ResponseEntity<TransportOption> cancelShuttle(UUID eventId, UUID optionId) {
+    return ResponseEntity.ok(option(service.cancel(eventId, TokenIdentity.userId(), optionId)));
+  }
+
+  @Override
   public ResponseEntity<Void> deleteTransportOption(UUID eventId, UUID optionId) {
     service.remove(eventId, TokenIdentity.userId(), optionId);
     return ResponseEntity.noContent().build();
@@ -80,8 +93,12 @@ class TransportOptionsController implements TransportOptionsApi {
   private static TransportOption option(StoredOption stored) {
     var mode = stored.mode() == pt.isep.labdsof.transports.domain.TransportMode.Shuttle
         ? TransportMode.SHUTTLE : TransportMode.EXTERNAL_BUS;
-    return new TransportOption(stored.optionId(), stored.version(), mode, stored.name(), stored.externalRoute(),
-        stored.stopPoiIds(), stored.departures().stream().map(TransportOptionsController::departure).toList());
+    var status = stored.status();
+    return new TransportOption(stored.optionId(), stored.version(),
+        ShuttleStatus.fromValue(status.status().name()), status.delayMinutes(), status.note(),
+        status.changedAt() == null ? null : status.changedAt().atOffset(ZoneOffset.UTC),
+        mode, stored.name(), stored.externalRoute(), stored.stopPoiIds(),
+        stored.departures().stream().map(TransportOptionsController::departure).toList());
   }
 
   private static Departure departure(pt.isep.labdsof.transports.domain.Departure stored) {

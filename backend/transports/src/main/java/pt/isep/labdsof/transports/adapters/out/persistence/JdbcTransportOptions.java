@@ -13,6 +13,8 @@ import pt.isep.labdsof.transports.application.TransportOptions;
 import pt.isep.labdsof.transports.domain.BusRoute;
 import pt.isep.labdsof.transports.domain.Departure;
 import pt.isep.labdsof.transports.domain.EventStatus;
+import pt.isep.labdsof.transports.domain.OptionStatus;
+import pt.isep.labdsof.transports.domain.ShuttleStatus;
 import pt.isep.labdsof.transports.domain.StoredOption;
 import pt.isep.labdsof.transports.domain.TransportMode;
 
@@ -84,7 +86,8 @@ class JdbcTransportOptions implements TransportOptions {
   @Override
   public Optional<StoredOption> find(UUID eventId, UUID optionId) {
     return jdbc.sql("""
-        SELECT option_id, event_id, mode, name, external_route, stop_poi_ids, version
+        SELECT option_id, event_id, mode, name, external_route, stop_poi_ids, version, status, delay_minutes,
+               status_note, status_changed_at
         FROM transport_option WHERE event_id = :eventId AND option_id = :optionId
         """)
         .param(EVENT_ID, eventId)
@@ -123,7 +126,28 @@ class JdbcTransportOptions implements TransportOptions {
         .param(EVENT_ID, updated.eventId())
         .update();
     insertDepartures(updated);
+    // The departures are new rows with no expectedAt, so a delayed shuttle would read as on time (US-39 D1 reads
+    // expected_at instead of recomputing it). The row's own delay_minutes, under this lock, puts them back.
+    applyDelayToDepartures(updated.eventId(), updated.optionId());
     return Write.DONE;
+  }
+
+  /**
+   * US-38 D1: each departure's expected time from the row's stored delay — the shuttle's, not the request's, so a
+   * {@code PATCH} that knows nothing of the status cannot wipe a delay. A row that is not delayed clears them.
+   */
+  private void applyDelayToDepartures(UUID eventId, UUID optionId) {
+    jdbc.sql("""
+        UPDATE transport_departure d
+           SET expected_at = CASE WHEN o.delay_minutes IS NULL THEN NULL
+                                  ELSE d.scheduled_at + make_interval(mins => o.delay_minutes) END
+          FROM transport_option o
+         WHERE o.event_id = d.event_id AND o.option_id = d.option_id
+           AND d.event_id = :eventId AND d.option_id = :optionId
+        """)
+        .param(EVENT_ID, eventId)
+        .param(OPTION_ID, optionId)
+        .update();
   }
 
   @Override
@@ -138,6 +162,49 @@ class JdbcTransportOptions implements TransportOptions {
         .param(OPTION_ID, optionId)
         .update();
     return removed == 1 ? Write.DONE : Write.GONE;
+  }
+
+  @Override
+  public Write setStatus(StoredOption shuttle, UUID by, Instant at) {
+    var open = openForWriting(shuttle.eventId());
+    if (open != null) {
+      return open == Added.CLOSED ? Write.CLOSED : Write.EVENT_GONE;
+    }
+    var status = shuttle.status();
+    // D4 is guarded here and not only in the domain: the delay read the option before this lock, so a cancellation
+    // committed in between would be overwritten with a 200. A clear (Scheduled, no minutes) is what may undo one.
+    var delays = status.status() == ShuttleStatus.Delayed;
+    var changed = jdbc.sql("""
+        UPDATE transport_option
+           SET status = :status, delay_minutes = :delayMinutes, status_note = :note, status_changed_at = :at,
+               status_changed_by = :by
+         WHERE event_id = :eventId AND option_id = :optionId AND mode = 'Shuttle'
+           AND NOT (status = 'Cancelled' AND :delays)
+        """)
+        .param("status", status.status().name())
+        .param("delayMinutes", status.delayMinutes())
+        .param("note", status.note())
+        .param("at", Timestamp.from(at))
+        .param("by", by)
+        .param(EVENT_ID, shuttle.eventId())
+        .param(OPTION_ID, shuttle.optionId())
+        .param("delays", delays)
+        .update();
+    if (changed == 0) {
+      // The row itself says which: a cancellation that got there first, or no such shuttle at all
+      return find(shuttle.eventId(), shuttle.optionId())
+          .filter(stored -> stored.status().isCancelled())
+          .map(stored -> Write.CANCELLED)
+          .orElse(Write.GONE);
+    }
+    if (status.status() == ShuttleStatus.Cancelled) {
+      // A cancelled shuttle keeps the expected times it had: nobody waits for it (US-38 D4)
+      return Write.DONE;
+    }
+    // The expected times the delay moved, or cleared (US-38 D1), from the row this write has just stored — the same
+    // statement a PATCH runs, so the two cannot drift apart
+    applyDelayToDepartures(shuttle.eventId(), shuttle.optionId());
+    return Write.DONE;
   }
 
   @Override
@@ -191,9 +258,13 @@ class JdbcTransportOptions implements TransportOptions {
   private StoredOption option(ResultSet rs, int row) throws SQLException {
     var optionId = rs.getObject("option_id", UUID.class);
     var eventId = rs.getObject("event_id", UUID.class);
+    var delayMinutes = rs.getObject("delay_minutes", Integer.class);
+    var changedAt = Optional.ofNullable(rs.getTimestamp("status_changed_at")).map(Timestamp::toInstant).orElse(null);
+    var status = new OptionStatus(ShuttleStatus.valueOf(rs.getString("status")), delayMinutes,
+        rs.getString("status_note"), changedAt);
     return new StoredOption(optionId, eventId, TransportMode.valueOf(rs.getString("mode")), rs.getString("name"),
         rs.getString("external_route"), List.of((UUID[]) rs.getArray("stop_poi_ids").getArray()),
-        departures(eventId, optionId), rs.getLong(VERSION));
+        departures(eventId, optionId), rs.getLong(VERSION), status);
   }
 
   private List<Departure> departures(UUID eventId, UUID optionId) {
