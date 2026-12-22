@@ -24,6 +24,15 @@ test("US-55 badges use their own event, tier and count regardless of membership 
 
 test("US-55 a past event without a membership keeps its badge without an inaccessible link", () => {
   const [past] = badgeView([badge], [second]);
-  assert.equal(past.title, "Evento 4923c85b");
+  assert.equal(past.title, "Evento sem detalhes disponíveis (ref. 4923C85B)");
   assert.equal(past.href, undefined);
+});
+
+test("US-55 events with the same name have distinct references and keep their own links", () => {
+  const events = [first, { ...second, eventName: first.eventName, eventStatus: "Closed" }];
+  const [one, two] = badgeView([badge, { ...badge, eventId: second.eventId }], events);
+  assert.equal(one.title, "Queima 2027 (ref. 4923C85B)");
+  assert.equal(two.title, "Queima 2027 (ref. B5E036C6)");
+  assert.equal(one.href, `/events/${first.eventId}`);
+  assert.equal(two.href, `/events/${second.eventId}`);
 });

@@ -312,7 +312,7 @@ export default function App() {
           : pathname === adminLink.path ? platformAdmin ? <PlatformAdmin /> : <section className="member-card">
               <h1>Administração da plataforma</h1><p role="alert">Não tens acesso à administração da plataforma.</p>
             </section>
-          : pathname === "/distintivos" ? <Badges key={account.userId} memberships={memberships.data ?? []} />
+          : pathname === "/distintivos" ? <Badges key={account.userId} memberships={memberships} />
           : pathname === "/sistema" ? <SystemStatus />
           : isEventPath(pathname) || pathname.startsWith("/join/") ? <section className="member-card">
               <a href="/eventos" className="event-back">← Os meus eventos</a>

@@ -1,3 +1,4 @@
+import { eventLabel } from "../session/eventLabel.ts";
 import { canOpen } from "../session/eventPath.ts";
 import type { Membership } from "../session/MembershipList";
 
@@ -12,11 +13,12 @@ export type Badge = {
 
 export function badgeView(badges: Badge[], memberships: Membership[]) {
   const events = new Map(memberships.map(event => [event.eventId, event]));
+  const names = memberships.map(({ eventId, eventName }) => ({ eventId, name: eventName ?? null }));
   return badges.map(({ track, eventId, qualifyingCount: count, tier }) => {
     const event = track === "EventReporter" && eventId ? events.get(eventId) : undefined;
     const titles = {
       ReportHistory: "Histórico de ocorrências",
-      EventReporter: event?.eventName ?? (eventId ? `Evento ${eventId.slice(0, 8)}` : "Evento indisponível"),
+      EventReporter: eventId ? eventLabel({ eventId, name: event?.eventName ?? null }, names) : "Evento indisponível",
       EventAttendance: "Presença em eventos",
     };
     const reports = count === 1 ? "1 ocorrência confirmada" : `${count} ocorrências confirmadas`;

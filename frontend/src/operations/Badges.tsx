@@ -5,7 +5,7 @@ import { Feedback, Loading } from "./ui";
 import type { Membership } from "../session/MembershipList";
 import { badgeView, type Badge } from "./badgeView";
 
-type Events = { memberships: Membership[] };
+type Events = { memberships: ReturnType<typeof useApi<Membership[]>> };
 
 const preferencesPath = "/api/v1/me/badges/preferences";
 type Preferences = { earningEnabled: boolean; visibility: "Private" | "Hidden" };
@@ -73,18 +73,19 @@ function BadgeSettings({ initial, memberships }: Events & { initial: Preferences
 
 function BadgeList({ earning, memberships }: Events & { earning: boolean }) {
   const badges = useApi<Badge[]>("/api/v1/me/badges", { period: 10_000 });
-  const items = badgeView(badges.data ?? [], memberships);
-  const byEvent = items.filter(item => item.track === "EventReporter");
-  const totals = items.filter(item => item.track !== "EventReporter");
+  const byEvent = badges.data?.filter(item => item.track === "EventReporter") ?? [];
+  const totals = badges.data?.filter(item => item.track !== "EventReporter") ?? [];
   return <>
     {badges.loading && <Loading />}
     <Feedback error={badges.error} retry={badges.refresh} />
     {earning && badges.data?.length === 0 && <p>Ainda não ganhaste distintivos. A primeira ocorrência confirmada pela equipa vale o nível Madeira.</p>}
-    {totals.length > 0 && <BadgeRows items={totals} />}
+    {totals.length > 0 && <BadgeRows items={badgeView(totals, [])} />}
     {byEvent.length > 0 && <>
       <h3>Ocorrências por evento</h3>
       <p>Cada evento tem o seu nível. Se a equipa retirar uma confirmação, só muda o progresso desse evento e do histórico.</p>
-      <BadgeRows items={byEvent} />
+      {memberships.loading && <Loading>A carregar os teus eventos…</Loading>}
+      <Feedback error={memberships.error} retry={memberships.refresh} />
+      {memberships.data && !memberships.error && <BadgeRows items={badgeView(byEvent, memberships.data)} />}
     </>}
   </>;
 }
