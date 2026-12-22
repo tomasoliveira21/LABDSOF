@@ -343,7 +343,8 @@ class DeleteAccountIT extends IntegrationTest {
 
   @ParameterizedTest(name = "{0}")
   @ValueSource(strings = {"GET /api/v1/me", "DELETE /api/v1/me", "GET /api/v1/me/memberships",
-      "GET /api/v1/accounts?email=ana@farol.test", "GET /api/v1/events/%s/members", "POST /api/v1/events/%s/members/me"})
+      "GET /api/v1/accounts?email=ana@farol.test", "GET /api/v1/events/%s/members", "POST /api/v1/events/%s/members/me",
+      "GET /api/v1/me/friends"})
   @DisplayName("US-05 D28 a disabled account gets 403 from every operation")
   void aDisabledAccountIsRefusedEverywhere(String operation) {
     seedAccount(rita, "Rita Organiser");
