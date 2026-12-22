@@ -128,7 +128,7 @@ Rule (#176, 3 December 2026; *proposed, to be confirmed by the team*): **Sprint 
 | NFR-05 | C | – | [#282] | Not measured |
 | NFR-06 | C | *22 December 2026 (#282 part 1):* `HelpRequestSlisIT` (the create time buckets reach Prometheus, from Reports' ingress, the gateway not included); the Grafana panel *creates saved within 2 s* | [#282] (k6 runs) | Metric built; not measured under load |
 | NFR-07 | B | [`TriageFallbackIT`][fallback]; [end-to-end run][e2e] with the model stopped (72 of 72) | – | Verified on every PR and on the local stack |
-| NFR-08 | B; C for the warnings in the app | Transports [`SourceImportIT`][import], [`ResilienceIT`][tresil] | US-42 [#101], US-43 [#102] | Import tested; warnings not built |
+| NFR-08 | B; C for the warnings in the app | Transports [`SourceImportIT`][import], [`ResilienceIT`][tresil], [`SourceDownScenarioIT`][sourcedown] (what the team and a participant read) | US-42 [#101], US-43 [#102] | Verified on every PR; *22 December 2026:* both warnings built (US-43, US-42), checked by hand in the browser; the D2 demo not rehearsed |
 | NFR-09 | B | Reports [`OutboxIT`][outbox] (RabbitMQ down); [`TriageFallbackIT`][fallback] (AI down) | – | Verified on every PR |
 | NFR-10 | B | `OutboxIT` (Auth & Users, Events, Reports); `DeadLettersTest` and `LocalCopiesIT` (Auth & Users, Events, Transports) | – | Verified on every PR |
 | NFR-11 | B; C for the Keycloak keys | [`ResilienceTriageCircuitTest`][circuit], [`TriageFallbackIT`][fallback] (AI); [`ResilienceSettingsIT`][rsettings], [`ResilienceIT`][tresil] (Porto Digital); `KeycloakKeysTest` in every service (Keycloak keys, [spec #283][s283] D2–D4) | [#306] (Keycloak keys, part of [#283]) | AI and Porto Digital verified on every PR; *21 December 2026:* Keycloak keys verified on every PR (connect 2 s, response 3 s, no retry; the JDK's one resend on a closed connection stays inside the 3 s, D3) |
@@ -219,5 +219,6 @@ Playwright is proposed, to be confirmed by the team, because one tool covers the
 [routes]: ../../backend/gateway/src/test/java/pt/isep/labdsof/gateway/RouteTableTest.java
 [import]: ../../backend/transports/src/test/java/pt/isep/labdsof/transports/SourceImportIT.java
 [tresil]: ../../backend/transports/src/test/java/pt/isep/labdsof/transports/ResilienceIT.java
+[sourcedown]: ../../backend/transports/src/test/java/pt/isep/labdsof/transports/SourceDownScenarioIT.java
 [rsettings]: ../../backend/transports/src/test/java/pt/isep/labdsof/transports/adapters/out/source/ResilienceSettingsIT.java
 [portodigital]: ../../backend/transports/src/test/java/pt/isep/labdsof/transports/adapters/out/source/PortoDigitalSourceIT.java

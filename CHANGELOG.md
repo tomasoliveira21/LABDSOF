@@ -2,6 +2,21 @@
 
 All notable changes to the repository documentation. Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [Unreleased] · 2026-12-22 · Out-of-date transport warning (US-42, #101, António Guerra)
+
+**Why:** when the bus source failed, the team was warned (US-43) but a participant went on seeing old positions as if they were current: the answer only said so after 5 minutes, and the page never did. Spec: [`Docs/specs/US-42-out-of-date-transport-warning.md`](Docs/specs/US-42-out-of-date-transport-warning.md).
+
+### Added
+- Web app: *Autocarros perto do recinto* always shows the time of its data ("Dados das 22:14", with the day when it is not today's). While the data may be out of date, it shows a warning with a link to STCP's site and keeps the last valid buses; the shuttles above do not change. Without any valid import, the warning says that there is no data yet. An event with no bus route shows no warning.
+- `CurrentSource` in Transports: the one rule behind the team's warning and the participant's.
+- Tests of scenario D2 as a participant in `SourceDownScenarioIT`, and of the texts in `busView.test.mjs`.
+- `Docs/specs/US-42-out-of-date-transport-warning.md` and the mockup `Docs/Product/mockups/US-42-out-of-date-transport.svg`.
+
+### Changed
+- `GET /api/v1/events/{eventId}/bus-observations`: `stale` is `true` from the first import that fails after the last valid one, not only without a valid import or after 5 minutes. No field, migration or setting changes; `openapi.yaml` describes the rule.
+- Web app: while the data may be out of date, a route with no bus reads "nenhum autocarro perto nos últimos dados" instead of "agora".
+- `architecture.md` §9.2 and §9.3 (both warnings follow the same import, so the team no longer knows first), `local-delivery.md`, NFR-08 in the NFRs §7, a dated note in the US-41 spec and the mockups README.
+
 ## [Unreleased] · 2026-12-22 · See the event's shuttles (US-39, #100, António Guerra)
 
 **Why:** the team could add shuttles, delay them and cancel them (US-37, US-38), but no participant could see them. Now every member reads them, with each status and the time it was updated (NFR-24). Spec: [`Docs/specs/US-39-see-event-shuttles.md`](Docs/specs/US-39-see-event-shuttles.md).

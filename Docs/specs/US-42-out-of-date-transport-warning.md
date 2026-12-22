@@ -3,7 +3,7 @@
 > **Issue:** [#101](https://github.com/tomasoliveira21/LABDSOF/issues/101) · **Type:** user story (F9, transport information and external integration; scenario D2) · **Services:** Transports and the web app · **Owner:** António Guerra · **Spec rules:** [README](README.md)
 > **Sources:** issue #101; [`features.md`](../Product/features.md) US-42, §3.1 (scenario D2) and §8.5 (never cut); [`architecture.md`](../Technical/architecture.md) §9.1 (the J1 values), §9.2 (how D2 is detected, seen and tested) and §9.3 (the demo script); the [meeting with the professor of 22 October 2026](../Meetings/2026-10-22-professor-meeting.md) (P4, warning after *y*); [ADR-008](../Technical/adr/0008-transport-data-source.md); the contract [`backend/transports/contracts/openapi.yaml`](../../backend/transports/contracts/openapi.yaml) (`BusObservations`); the Transports specs [US-40](US-40-import-transport-source.md) (D8 `source_import`), [US-41](US-41-see-next-buses-home.md) (D5 who may read, D7 `stale`, D11 and D12 the section), [US-43](US-43-transport-source-down-warning.md) (D3 when the source is available) and [US-39](US-39-see-event-shuttles.md) (D9 the shuttles' own request); NFR-08 and NFR-24.
 > **Base:** `feature/100-see-event-shuttles` at c7adb9ee (US-39, draft PR [#324](https://github.com/tomasoliveira21/LABDSOF/pull/324)), rebased onto `main` once that PR is merged. The other dependencies, US-41 (#85), US-43 (#102) and the J1 values (#43), are in `main`.
-> **Decided by the owner on 22 December 2026:** the warning from the first failed import (D2) and the design of D1, D4 and D5. **Added while writing the spec, for the owner's review:** the line of a route with no bus (D6).
+> **Decided by the owner on 22 December 2026:** the warning from the first failed import (D2) and the design of D1, D4 and D5. **Added while writing the spec and approved by the owner the same day:** the line of a route with no bus (D6).
 
 ## 1. Source
 
@@ -100,4 +100,10 @@ Linha 502 · nenhum autocarro perto nos últimos dados
 
 ## 7. Handoff and changelog
 
-- **22 December 2026 · Spec.** Written before the code, from the design the owner approved the same day. Still open: the owner's review of this spec, D6 included, and Tomás Oliveira's agreement to D1.
+- **22 December 2026 · Spec.** Written before the code, from the design the owner approved the same day. The owner approved it, D6 included, the same day. Still open: Tomás Oliveira's agreement to D1.
+- **22 December 2026 · F1 to F5 built,** test first, on the local branch; nothing pushed.
+  - *Backend:* `CurrentSource` reads the source's state for both services, and `BusView` takes a `SourceStatus`. The Transports suite passes: 340 unit and 490 integration tests, coverage 99.5 % of lines and 97.3 % of branches, 311 of 324 mutants killed (96 %), none of the survivors in the files of this story. With the rule of US-41 put back, the six new AC-1, AC-2 and D3 cases of `SourceDownScenarioIT` fail and its US-43 cases pass.
+  - *Web app:* 94 tests, the type check and the build pass.
+  - *Browser check,* on a Compose project of its own, as Rita at 375 px: the time with no warning; an invalid answer, with the warning after the first import, the time standing still and the shuttle on screen; the recovery at the next valid import; a dropped connection; the last valid data one day old (the times were moved in the test database), which reads `Dados de 21/12 às 17:59`; no valid import (its rows were deleted); an event with no bus route; the gateway stopped, with the error above the warning, the time and the list. As Sofia, the team's warning gave the same time for the same failure. The link takes the keyboard focus and asks for a new tab on `stcp.pt`; the browser used for the check blocks new tabs, so the site itself was not opened from it.
+  - *Not checked:* a real screen reader.
+  - *For the team:* the warning of US-43 still ends in "Avisem os participantes por outro meio.", written when participants had no warning of their own. This story does not change it (§6).
