@@ -2,6 +2,15 @@
 
 All notable changes to the repository documentation. Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [Unreleased] · 2026-12-22 · Delete my account: review of the web app (US-05, #88, António Guerra)
+
+**Why:** Tomás Oliveira's review of #322 found a deleted member's name still on screen, a user who could not change account while a deletion was pending, and events that could not be told apart. Spec: [`Docs/specs/US-05-delete-my-account.md`](Docs/specs/US-05-delete-my-account.md) D30 and §10.
+
+### Changed
+- Web app: the control room reads the history of the open request again every 10 s, so the name of a member who deleted the account leaves the screen without closing the panel.
+- Web app: while an account's deletion is pending, the welcome page offers *Terminar sessão* in place of *Iniciar sessão* and *Criar conta*, so another account can log in on the same browser.
+- Web app: the refusal for the last EventAdmin adds the start of the event's id when the event has no name yet or shares its name with another one in the list.
+
 ## [Unreleased] · 2026-12-21 · Delete my account: badge preferences (US-05, part of #88, António Guerra)
 
 **Why:** the badge preferences of US-56 (#309) reached `main` while US-05 was on its own branches, so a deletion left them behind. This closes that gap on the integration branch `feature/88-delete-my-account`. Spec: [`Docs/specs/US-05-delete-my-account.md`](Docs/specs/US-05-delete-my-account.md) §10.

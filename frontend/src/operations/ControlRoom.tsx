@@ -52,7 +52,9 @@ function ControlDetail({ eventId, requestId, onRefresh, teams }: {
 }) {
   const path = `${eventApi(eventId)}/help-requests/${requestId}` as const;
   const detail = useApi<ControlRequest>(path, { period: 3_000 });
-  const history = useApi<Items<HistoryItem>>(`${path}/history`);
+  // Read again while the panel is open: a member of the history may delete the account (US-05 D17a), which changes no
+  // request. Slower than the detail, because the gateway counts every read of an account against one limit.
+  const history = useApi<Items<HistoryItem>>(`${path}/history`, { period: 10_000 });
   const action = useAction();
   const [pickedTeam, setPickedTeam] = useState<string>();
   const request = detail.data;

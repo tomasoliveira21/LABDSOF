@@ -45,6 +45,8 @@ export default function App() {
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [leaving, setLeaving] = useState(false);
+  // Keycloak still has a session, but its account is being deleted (US-05 D30)
+  const [pendingDeletion, setPendingDeletion] = useState(false);
   const [deleting, setDeleting] = useState<"asked" | "again">();
   const deleteButton = useRef<HTMLButtonElement>(null);
   const [location, setLocation] = useState(() => new URL(window.location.href));
@@ -67,6 +69,7 @@ export default function App() {
     const unsubscribe = onSessionEnd(() => {
       request.abort();
       setAccount(undefined);
+      setPendingDeletion(false);
       setLoading(false);
     });
     async function restore() {
@@ -78,7 +81,10 @@ export default function App() {
           if (!response.ok) {
             const refusal = accountRefusal(response.status, await response.json().catch(() => undefined));
             if (!refusal) throw new Error("Account request failed");
-            if (!request.signal.aborted) setNotice(refusal);
+            if (!request.signal.aborted) {
+              setNotice(refusal);
+              setPendingDeletion(true);
+            }
             return;
           }
           const current: Account = await response.json();
@@ -253,8 +259,13 @@ export default function App() {
         {loading ? <Loading>A verificar a sessão…</Loading> : <>
           <Feedback error={error} notice={notice} />
           <div className="welcome-actions">
-            <button className="sign-in" type="button" onClick={() => void signIn()}>Iniciar sessão <Icon name="arrow-right" /></button>
-            <button className="sign-up" type="button" onClick={() => void signUp()}>Criar conta</button>
+            {/* Another login would come back to the same account while Keycloak has its session */}
+            {pendingDeletion ? <button className="sign-in" type="button" disabled={leaving} onClick={() => void signOut()}>
+              {leaving ? "A terminar sessão…" : "Terminar sessão"} <Icon name="logout" />
+            </button> : <>
+              <button className="sign-in" type="button" onClick={() => void signIn()}>Iniciar sessão <Icon name="arrow-right" /></button>
+              <button className="sign-up" type="button" onClick={() => void signUp()}>Criar conta</button>
+            </>}
           </div>
         </>}
       </div>
