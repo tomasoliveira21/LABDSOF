@@ -56,7 +56,8 @@ export default function FriendLinkPage({ code }: { code?: string }) {
     {dead ? <p role="status">Este link já não é válido. Pede um novo a quem to enviou.</p>
       : owner && relation ? <>
         <h1>{owner.displayName}</h1>
-        <p>{relation.text}</p>
+        {/* Heard when an action changes it. After a send the notice below already says it */}
+        <p role={sent ? undefined : "status"}>{relation.text}</p>
         {relation.action && <button type="button" className="member-primary" disabled={sending.busy} onClick={send}>
           {relation.action}
         </button>}

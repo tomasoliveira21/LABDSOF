@@ -18,8 +18,8 @@ import pt.isep.labdsof.authusers.domain.UserAccount;
 
 /**
  * Friend links, requests and friendships (US-61). A write that gives an account something new locks the accounts
- * before any other row, {@code FOR SHARE} and in {@code user_id} order, and needs them {@code Active} (D11). The
- * transactions read committed, so each statement sees what was committed before it began.
+ * before any other row, {@code FOR SHARE} and in one fixed order (see {@code lockBoth}), and needs them
+ * {@code Active} (D11). The transactions read committed, so each statement sees what was committed before it began.
  */
 @Service
 public class FriendService {

@@ -78,7 +78,7 @@ See [AccountStatus](domain-model.md#accountstatus) and [MembershipStatus](domain
 | `GET` | `/me/friends` | My friend link's code (`linkCode`, once I created one), my `friends` and the requests `received` and `sent`, each entry `{ friendshipId, displayName }` | Authenticated | US-61 |
 | `POST` | `/me/friend-link` | Create my friend link, or replace it, which stops the old code: `201` with `{ code }` | Authenticated | US-61 |
 | `GET` | `/me/friend-links?code=` | Whose link this is: `{ displayName, relation }`, with `relation` one of `None`, `Own`, `RequestSent`, `RequestReceived`, `Friends`. `400` for a malformed code, `404` for one that opens nothing | Authenticated | US-61 |
-| `POST` | `/me/friend-requests` | Ask the owner of the link (`{ code }`): `201` when it creates a request, `200` otherwise. A request that person had sent me is accepted by it. `422` for my own link | Authenticated | US-61 |
+| `POST` | `/me/friend-requests` | Ask the owner of the link (`{ code }`): `201` when it creates a request, `200` otherwise. A request that person had sent me is accepted by it. `404` for a link that opens nothing, `422` for my own link | Authenticated | US-61 |
 | `POST` | `/me/friend-requests/{friendshipId}/accept` | Accept a request sent to me: `204`, also when repeated. `404` for anyone but the person asked | Authenticated | US-61 |
 | `POST` | `/me/friend-requests/{friendshipId}/decline` | Decline a request sent to me, which deletes it: `204`. `404` for anyone but the person asked, and once it is answered | Authenticated | US-61 |
 

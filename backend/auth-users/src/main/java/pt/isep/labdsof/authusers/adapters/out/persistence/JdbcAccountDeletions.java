@@ -15,10 +15,10 @@ import pt.isep.labdsof.authusers.application.AccountDeletions;
 import pt.isep.labdsof.authusers.domain.UserAccount;
 
 /**
- * The deletion's locks and writes (US-05 D23 to D27). The locks are always taken in one order, account,
- * memberships, FarolAdmin grants, friendships, and the rows of each table by key, so two deletions wait for each other and never
- * deadlock. Each lock is a statement of its own before the one that reads: a statement sees what was committed when
- * it began, so a single one would count an EventAdmin whose deletion committed while it waited.
+ * The deletion's locks and writes (US-05 D23 to D27). The locks are always taken in one order, account, memberships,
+ * FarolAdmin grants, friendships, and the rows of each table by key, so two deletions wait for each other and never
+ * deadlock. Each lock is a statement of its own before the one that reads: a statement sees what was committed when it
+ * began, so a single one would count an EventAdmin whose deletion committed while it waited.
  */
 @Repository
 class JdbcAccountDeletions implements AccountDeletions {

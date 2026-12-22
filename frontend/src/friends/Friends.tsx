@@ -39,7 +39,7 @@ export default function Friends() {
         throw failure;
       }
       readAfter("link");
-    });
+    }, "Link criado.");
   }
 
   function answer(request: Friend, verb: "accept" | "decline") {
@@ -55,7 +55,7 @@ export default function Friends() {
         setGone(true);
       }
       readAfter(request.friendshipId);
-    });
+    }, verb === "accept" ? "Pedido aceite." : "Pedido recusado.");
   }
 
   const received = data?.received.filter(request => !isReplaced(replaced, request.friendshipId, data)) ?? [];
@@ -74,12 +74,14 @@ export default function Friends() {
           : <button type="button" className="member-primary" disabled={link.busy} onClick={createLink}>
               Criar o meu link
             </button>}
-        <Feedback error={link.error} />
+        <Feedback error={link.error} notice={link.notice} />
       </div>
       <div className="member-ops-section">
         <h2>Pedidos recebidos</h2>
         <p>Aceita só pessoas que conheces: cada um escolhe o nome que mostra.</p>
-        <Feedback error={gone ? "Este pedido já não existe." : answers.error} />
+        {/* A request already gone ends the action without a failure, and is no success either */}
+        <Feedback error={gone ? "Este pedido já não existe." : answers.error}
+          notice={gone ? undefined : answers.notice} />
         {received.length === 0 ? <p className="friends-empty">Não tens pedidos por responder.</p>
           : <ul className="member-ops-list">{received.map(request => <li key={request.friendshipId}>
               <strong>{request.displayName}</strong>
