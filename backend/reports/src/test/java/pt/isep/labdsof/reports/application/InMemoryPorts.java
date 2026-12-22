@@ -218,6 +218,11 @@ class InMemoryPorts implements HelpRequests, FieldTasks, LocalCopies, Outbox, Pr
   }
 
   @Override
+  public Optional<Membership> membershipForShare(UUID eventId, String userId) {
+    return membership(eventId, userId);
+  }
+
+  @Override
   public List<Team> teams(UUID eventId, Collection<UUID> teamIds) {
     return teams.values().stream()
         .filter(t -> t.eventId().equals(eventId) && teamIds.contains(t.teamId())).toList();

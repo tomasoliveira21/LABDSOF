@@ -14,6 +14,12 @@ public interface LocalCopies {
 
   Optional<Membership> membership(UUID eventId, String userId);
 
+  /**
+   * The member's copy, locked for share until the transaction ends: a MembershipChanged applied meanwhile waits for it,
+   * and one in flight is waited for and read (#278 review).
+   */
+  Optional<Membership> membershipForShare(UUID eventId, String userId);
+
   List<Team> teams(UUID eventId, Collection<UUID> teamIds);
 
   /** Whether a TeamChanged of the event was applied after {@code since} (spec US-34-default-team D6). */

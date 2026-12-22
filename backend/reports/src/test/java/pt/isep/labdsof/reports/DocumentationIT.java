@@ -216,7 +216,7 @@ class DocumentationIT {
     assertThat(Files.readString(ROOT.resolve("CHANGELOG.md")))
         .contains("Hand back a field task when its member leaves the team (#278, Bruno de Abreu Lopes)");
     assertThat(Files.readString(ROOT.resolve("Docs/Technical/api-outline.md"))).contains("(#278, 22 December 2026)");
-    specNamesRealTests(ROOT.resolve("Docs/specs/278-hand-back-field-task.md"), "278", 7, 1);
+    specNamesRealTests(ROOT.resolve("Docs/specs/278-hand-back-field-task.md"), "278", 8, 1);
   }
 
   @Test

@@ -69,6 +69,15 @@ class JdbcLocalCopies implements LocalCopies, ProcessedMessages {
   }
 
   @Override
+  public Optional<Membership> membershipForShare(UUID eventId, String userId) {
+    return jdbc.sql("SELECT * FROM membership_copy WHERE event_id = :eventId AND user_id = :userId FOR SHARE")
+        .param(EVENT_ID, eventId)
+        .param("userId", userId)
+        .query(JdbcLocalCopies::membership)
+        .optional();
+  }
+
+  @Override
   public List<Team> teams(UUID eventId, Collection<UUID> teamIds) {
     if (teamIds.isEmpty()) {
       return List.of();

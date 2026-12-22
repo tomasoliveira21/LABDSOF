@@ -324,10 +324,13 @@ public class HelpRequestService {
 
   /**
    * The task of one of the caller's responding teams, read again with its request locked, as every change of a
-   * request and its task (US-32 D1, D4). Only HelpRequests.Respond (403); any other task, or a non-member, gets 404.
+   * request and its task (US-32 D1, D4), after the caller's copy is locked for share (#278). Only HelpRequests.Respond (403); any other task, or a non-member, gets 404.
    */
   private FieldTask lockedTask(UUID eventId, Actor actor, UUID taskId) {
-    var access = access(eventId, actor.userId());
+    // The member's copy first, then the request, as a MembershipChanged locks them (#278): an acceptance never lands
+    // after the change that should have handed it back
+    var access = Members.access(copies.membershipForShare(eventId, actor.userId()), copies, audit, clock, eventId,
+        actor.userId());
     if (!access.has(Permission.HELP_REQUESTS_RESPOND)) {
       audit.refused(actor.userId(), eventId, clock.instant(), Refusal.MISSING_PERMISSION);
       throw new ForbiddenException();

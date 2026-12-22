@@ -129,7 +129,7 @@ class JdbcFieldTasks implements FieldTasks {
   public List<FieldTask> acceptedBy(UUID eventId, String userId) {
     return jdbc.sql(SELECT + """
           AND f.status = 'Accepted' AND f.accepted_by = :userId
-        ORDER BY f.dispatched_at, f.id
+        ORDER BY f.help_request_id
         """)
         .param(EVENT_ID, eventId)
         .param("userId", userId)

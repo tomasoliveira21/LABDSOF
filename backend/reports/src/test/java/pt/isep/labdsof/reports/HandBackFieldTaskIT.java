@@ -2,6 +2,7 @@ package pt.isep.labdsof.reports;
 
 import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.awaitility.Awaitility.await;
 
 import com.jayway.jsonpath.JsonPath;
@@ -9,8 +10,13 @@ import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
+import javax.sql.DataSource;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.amqp.core.Message;
 import org.springframework.amqp.core.MessageProperties;
 import org.springframework.amqp.rabbit.core.RabbitTemplate;
@@ -25,6 +31,8 @@ import pt.isep.labdsof.reports.domain.Permission;
 class HandBackFieldTaskIT extends IntegrationTest {
 
   static final Duration WAIT = Duration.ofSeconds(15);
+
+  @Autowired DataSource dataSource;
 
   final RabbitTemplate admin = Infrastructure.adminTemplate();
   final String participant = "participant-" + UUID.randomUUID();
@@ -47,6 +55,16 @@ class HandBackFieldTaskIT extends IntegrationTest {
 
   static String requests(UUID event) {
     return "/api/v1/events/" + event + "/help-requests";
+  }
+
+  /** A request of the participant, routed to the team; its ID. */
+  String routed(UUID event, UUID team) throws Exception {
+    var created = post(requests(event), JWKS.valid(participant), submitBody(UUID.randomUUID(), "Friend fainted"));
+    assertThat(created.statusCode()).isEqualTo(201);
+    String id = JsonPath.read(created.body(), "$.id");
+    var routed = post(requests(event) + "/" + id + "/route", JWKS.valid(operator), "{\"teamId\":\"" + team + "\"}");
+    assertThat(routed.statusCode()).isEqualTo(200);
+    return id;
   }
 
   /** A request of the participant, routed to the team, whose task the nurse accepted. */
@@ -137,5 +155,32 @@ class HandBackFieldTaskIT extends IntegrationTest {
     await().atMost(WAIT).until(() -> "Cancelled".equals(taskStatus(handedBack)));
     assertThat(taskStatus(stays)).isEqualTo("Accepted");
     assertThat(request(stays)).containsEntry("status", "OnTheWay");
+  }
+
+  @Test
+  @DisplayName("278 AC-1 an acceptance waits for a membership change in flight, so it never strands the task")
+  void acceptanceWaitsForTheChange() throws Exception {
+    var event = UUID.randomUUID();
+    var id = routed(event, event(event));
+    var accept = "/api/v1/events/" + event + "/field-tasks/" + task(id) + "/accept";
+    try (var change = dataSource.getConnection(); var pool = Executors.newSingleThreadExecutor()) {
+      // The MembershipChanged's transaction: the copy updated, not committed yet (review finding of #278)
+      change.setAutoCommit(false);
+      try (var update = change.prepareStatement(
+          "UPDATE membership_copy SET team_ids = '{}', version = 2 WHERE event_id = ? AND user_id = ?")) {
+        update.setObject(1, event);
+        update.setString(2, nurse);
+        assertThat(update.executeUpdate()).isEqualTo(1);
+      }
+      var answer = pool.submit(() -> post(accept, JWKS.valid(nurse), ""));
+      try {
+        assertThatThrownBy(() -> answer.get(1, TimeUnit.SECONDS)).isInstanceOf(TimeoutException.class);
+      } finally {
+        change.commit();
+      }
+      // Read after the change: out of the team, the nurse no longer has HelpRequests.Respond
+      assertThat(answer.get(10, TimeUnit.SECONDS).statusCode()).isEqualTo(403);
+    }
+    assertThat(taskStatus(id)).isEqualTo("Open");
   }
 }
