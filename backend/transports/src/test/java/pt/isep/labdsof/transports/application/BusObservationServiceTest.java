@@ -24,6 +24,7 @@ import pt.isep.labdsof.transports.domain.Membership.Role;
 import pt.isep.labdsof.transports.domain.Membership.Status;
 import pt.isep.labdsof.transports.domain.ObservedBus;
 import pt.isep.labdsof.transports.domain.SourceImport;
+import pt.isep.labdsof.transports.domain.StoredOption;
 import pt.isep.labdsof.transports.domain.Venue;
 
 class BusObservationServiceTest {
@@ -40,13 +41,40 @@ class BusObservationServiceTest {
   private final BusObservationService service = new BusObservationService(copies,
       new TransportOptions() {
         @Override
-        public Added addBusRoute(BusRoute route, int limit) {
+        public Added addBusRoute(BusRoute route, List<UUID> stopPoiIds, int limit) {
           throw new UnsupportedOperationException();
         }
 
         @Override
         public List<BusRoute> busRoutes(UUID eventId) {
           return eventId.equals(EVENT) ? List.of(ROUTE) : List.of();
+        }
+
+        // Reading the buses touches none of the writes of US-37
+
+        @Override
+        public Added addShuttle(StoredOption shuttle, UUID by, Instant at, int limit) {
+          throw new UnsupportedOperationException();
+        }
+
+        @Override
+        public Optional<StoredOption> find(UUID eventId, UUID optionId) {
+          throw new UnsupportedOperationException();
+        }
+
+        @Override
+        public Write change(StoredOption updated, UUID by, Instant at) {
+          throw new UnsupportedOperationException();
+        }
+
+        @Override
+        public Write remove(UUID eventId, UUID optionId) {
+          throw new UnsupportedOperationException();
+        }
+
+        @Override
+        public Write setStatus(StoredOption shuttle, UUID by, Instant at) {
+          throw new UnsupportedOperationException();
         }
       },
       new BusData() {
@@ -69,6 +97,11 @@ class BusObservationServiceTest {
         @Override
         public Optional<Instant> lastSucceededAt() {
           return Optional.of(NOW.minusSeconds(20));
+        }
+
+        @Override
+        public boolean failedAfter(Instant at) {
+          return false;
         }
       },
       Clock.fixed(NOW, ZoneOffset.UTC), audit, "41.1724,-8.6841", Duration.ofMinutes(5));

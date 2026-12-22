@@ -46,6 +46,10 @@ class SecurityIT extends IntegrationTest {
     return "/api/v1/events/" + UUID.randomUUID() + "/bus-observations";
   }
 
+  private static String sourceStatus() {
+    return "/api/v1/events/" + UUID.randomUUID() + "/transport-source-status";
+  }
+
   @Test
   @DisplayName("193 AC-2 a request without a token gets 401 Problem Details with WWW-Authenticate Bearer")
   void noTokenIsRefused() {
@@ -56,6 +60,18 @@ class SecurityIT extends IntegrationTest {
   @DisplayName("193 AC-2 a valid token is accepted")
   void validTokenIsAccepted() {
     assertAccepted(api().get(busObservations(), JWKS.valid(user())));
+  }
+
+  @Test
+  @DisplayName("US-43 AC-3 the source status without a token gets 401 with WWW-Authenticate Bearer")
+  void sourceStatusWithoutATokenIsRefused() {
+    assertRefused(api().get(sourceStatus(), null));
+  }
+
+  @Test
+  @DisplayName("US-43 AC-3 the source status with a valid token reaches the access check")
+  void sourceStatusWithAValidTokenReachesTheAccessCheck() {
+    assertAccepted(api().get(sourceStatus(), JWKS.valid(user())));
   }
 
   @Test

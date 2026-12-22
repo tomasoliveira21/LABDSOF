@@ -19,6 +19,122 @@ All notable changes to the repository documentation. Format based on [Keep a Cha
 - Clearing the copied name when an account is deleted belongs to US-05 (#88), noted on that issue.
 - Gates: `mvn -f backend/auth-users/pom.xml verify` green — JaCoCo and PIT above their thresholds (183 mutations, 98 % killed). No `down -v` needed; `V6` runs at start-up.
 
+## [Unreleased] · 2026-12-20 · Mark a shuttle delayed or cancelled (US-38, #99, Tiago Teixeira)
+
+**Why:** a shuttle that is late or will not come must be known to the team as such, with the time it was decided, before the participant can be told (US-39). Sprint C planning of 15 December 2026 puts US-37 and US-38 first. Spec: [`Docs/specs/US-38-shuttle-delayed-or-cancelled.md`](Docs/specs/US-38-shuttle-delayed-or-cancelled.md).
+
+### Added
+- Transports: `POST /api/v1/events/{eventId}/transport-options/{optionId}/delay` and `…/cancel`, for an EventAdmin or a member with `Transport.Edit`. A delay of 1 to 1440 minutes marks the shuttle `Delayed` and writes each departure's `expectedAt` as its scheduled time plus the delay; **`delayMinutes: 0` clears the delay and a cancellation**, so a shuttle cancelled by mistake comes back without a third operation. Delaying a cancelled shuttle is `409` until it is cleared; cancelling an already cancelled one is `200` and records only that it was decided again. The optional note is the team's and is never logged.
+- Flyway `V4`: `status`, `delay_minutes`, `status_note`, `status_changed_at` and `status_changed_by` on `transport_option`, with the checks that only a delayed shuttle carries minutes, only a shuttle carries a status at all, and a status other than the default was decided by someone at a time. Every option stored before it reads as `Scheduled` without being touched.
+- `status`, `delayMinutes`, `note` and `statusChangedAt` on `TransportOption` in the contract, and the `ShuttleStatus` and `ShuttleDelay` schemas.
+- `Docs/specs/US-38-shuttle-delayed-or-cancelled.md`; three checks in `infra/tests/transports_smoke.py`.
+
+### Changed
+- The API outline (§5, a dated note), the domain model (`TransportOption`'s status), `local-delivery.md` and `openapi.yaml`.
+- From the review of #304, by António Guerra and Bruno de Abreu Lopes:
+  - **A `PATCH` of US-37 no longer wipes a delayed shuttle's expected times.** It deletes and reinserts the departures, which carry no `expectedAt`, so the shuttle read `Delayed` with every departure on time — and US-39 reads `expectedAt` instead of recomputing it. The stored delay is applied again under the same lock.
+  - **A delay can no longer undo a cancellation committed while it was in flight.** The check ran on the read taken before the `event_copy` lock; it is now in the `UPDATE` itself, and no rows means the `409` the contract promises.
+  - **The `200` of `/delay`, `/cancel` and the `PATCH` is the stored row**, read again after the write, not the object built before the lock.
+  - **`{"delayMinutes": 0.5}` and `{"delayMinutes": "0"}` are `400`.** Jackson truncated the float and read the string, and a `0` clears a cancellation — so either one un-cancelled a shuttle with a `200`. The web mapper now refuses both coercion shapes for every integer in a body.
+  - **Cancelling keeps the team's note** (`/cancel` carries no body to replace it), and the log leaves `delayMinutes` out on a clear or a cancel instead of writing the string `"null"`.
+
+### Notes
+- These two writes carry **no `version`** and leave the option's own version alone, unlike the `PATCH` of US-37: they state an intent about one field and the last one wins, with the record of who decided it and when. A bus route is neither delayed nor cancelled (`400`).
+- Not in it: showing the change to the participant or the team (US-39, #100) and the backoffice buttons, which the web app builds (what they need is on #99). No notification exists in the product.
+- Gates: `mvn -f backend/transports/pom.xml clean verify` green — 315 unit and 415 integration tests, JaCoCo and PIT above their thresholds (297 mutations, 96 % killed).
+
+## [Unreleased] · 2026-12-20 · Add shuttles and temporary stops (US-37, #98, Tiago Teixeira)
+
+**Why:** the event team must be able to enter the shuttles that take participants home, with their stops and departure times, before the participant can see them (US-39) and before a shuttle can be marked delayed (US-38). Sprint C planning of 15 December 2026 puts US-37 and US-38 before US-39 and US-42. Spec: [`Docs/specs/US-37-shuttles-and-stops.md`](Docs/specs/US-37-shuttles-and-stops.md).
+
+### Added
+- Transports: `POST /api/v1/events/{eventId}/transport-options` now accepts a **shuttle** (`mode: Shuttle`, a name, its stops and its departures) and no longer answers `501`; at most 20 shuttles per event, counted under the event's lock, as the bus routes are.
+- `PATCH` and `DELETE /api/v1/events/{eventId}/transport-options/{optionId}`: the `PATCH` carries the option's **new editable state** and the `version` the caller read — what it leaves out is cleared, and another version is `409 This option changed meanwhile; read it again`. The `DELETE` takes the option and its departures and leaves the stops, which belong to Events. An option of another event, an unknown one and one already removed are the same `404`; a closed event is `409`; the access of US-41 D3 is unchanged (EventAdmin or `Transport.Edit`, `404` for anyone else).
+- Flyway `V3`: `transport_stop_copy`, filled from **`PointOfInterestChanged`**, which Transports acknowledged and dropped until now. Only points of type `TransportStop` are kept, only a strictly newer version is applied, and a removal keeps the row with `deleted = true`. A stop a shuttle names that the copy does not hold, or holds as removed, is **`409`** and not `400`, because the copy can lag behind Events.
+- A bus route may now carry stops too (US-41 D2 refused them for want of anything to check them against).
+- `Docs/specs/US-37-shuttles-and-stops.md`; `backend/transports/contracts/events/consumed/point-of-interest.changed.schema.json`; four checks in `infra/tests/transports_smoke.py`.
+
+### Changed
+- The API outline (§5, a dated note), `local-delivery.md` and `openapi.yaml` (`TransportOptionUpdate`, `version` on `TransportOption`, the two new operations). **No operation answers `501` any more**: the `501` of the `POST` was to move to `transport-source-status`, but US-43 (#102) implemented that one on `main` meanwhile, so the response component is gone instead.
+- From the review of #303, by António Guerra and Bruno de Abreu Lopes:
+  - A `PATCH` now checks only the stops it **adds**. The body carries the option's whole state (D6), so a stop removed in Events after the option named it used to refuse every later `PATCH` of that option, with nothing the caller could send to get past it.
+  - A stop copy **never moves to another event**, as a team copy does not (#214 D7): the upsert is guarded on `event_id` and the attempt is a warning, not a silent reassignment.
+  - `"departures":[null]` is a `400 A departure is empty.` and no longer a `500`: the controller leaves a null element for the domain to refuse, since `@Valid` lets it through.
+  - A departure's `scheduledAt` must fall between 2000 and 9999; an expanded ISO year such as `+300000-01-01T00:00:00Z` was a `500` from PostgreSQL, whose `timestamptz` ends at 294276 AD.
+  - A stop's name is checked by **the producer's rule** (`trim()`, as Events uses), not `isBlank()`: a name of Unicode whitespace that Events stores and publishes was dead-lettered here, and every shuttle naming that stop was `409` for good.
+
+### Notes
+- **The transport stops placed before this change are not in the copy**: those messages were acknowledged and are gone from the broker. They come back when the point is moved or renamed in Events (`PATCH …/points-of-interest/{poiId}`, US-20), which republishes it with a newer version. No `down -v` is needed; Flyway's `V3` runs at start-up.
+- **A venue map upload has the same gap** (D3a, found in review): Events copies the live points onto the new map version with new ids but announces only `VenueMapVersionPublished`, with no `PointOfInterestChanged` per copy, although US-19 D8 promises one. So a shuttle naming a stop of a newly uploaded map is `409` until that point is moved or renamed. The fix belongs in Events and is filed as a follow-up on #98.
+- Not in it: the backoffice form (the web app's, and **#98 has no mockup**, raised on the issue), the participant's and the team's reading of the shuttles (US-39) and marking one delayed or cancelled (US-38).
+- Gates: `mvn -f backend/transports/pom.xml clean verify` green — 297 unit and 359 integration tests, JaCoCo and PIT above their thresholds (263 mutations, 96 % killed).
+
+## [Unreleased] · 2026-12-21 · Individual badge preferences (US-56, #114)
+
+### Added
+- Participants can start or pause earning and hide or show their private list in **Distintivos**. The authenticated preferences endpoints now read and save these choices. [Behaviour and checks](Docs/specs/US-56-badge-preferences.md).
+
+### Changed
+- Flyway V4 adds account preferences. The US-54 demo flag is retired. New credits require individual opt-in. Existing badges remain private and withdrawals still correct them during a pause.
+
+## [Unreleased] · 2026-12-21 · Live event announcements (US-44, #103)
+
+### Added
+- EventAdmins and team members with `Announcements.Publish` can publish a timed notice in **Avisos**. Members see it on the open event page and can read all active notices with their publication times.
+- Events serves the authenticated feed and publication endpoints. Flyway V3 adds announcement storage and V4 assigns a publication order independent of the database clock. [Spec and checks](Docs/specs/US-44-publish-an-announcement.md).
+
+## [Unreleased] · 2026-12-21 · Secrets, Keycloak keys and role changes checked (#306, part of #283, António Guerra)
+
+**Why:** three NFR checks had no test: the secret scan (NFR-18), the Keycloak key-fetch timeouts (NFR-11) and a role or permission change applying in ≤ 5 s (NFR-15). They are the identity and security part of #283, tracked in its sub-issue #306. Spec: [`Docs/specs/283-remaining-nfr-checks.md`](Docs/specs/283-remaining-nfr-checks.md).
+
+### Added
+- CI: a `Secrets` job runs gitleaks (the official image, pinned by digest, values redacted) over a PR's commits, a push's commits, or the whole history on a tag or a manual run (NFR-18, ADR-010 point 9). `.gitleaksignore` holds the three false positives of the history, by fingerprint, each with its reason.
+- Every service (Auth & Users, Events, Reports, Transports, Badges and the gateway): `KeycloakKeys` fetches the Keycloak keys with a 2 s connect timeout, a 3 s response timeout and no retry (NFR-11, J1), where Spring Security waited 30 s for each. Boot's decoder and Spring Security's 5-minute cache of the keys are unchanged. `KeycloakKeysTest` checks it in each service against a local stand-in for Keycloak: a late answer, a `503`, a dropped connection and the cache.
+- `infra/tests/permission_change_smoke.py`, a CI step: on an event of its own, five role and permission changes (a permission given and taken away, the member taken out of the team and put back, the member named EventAdmin), each seen by another service within 5 s (NFR-15). It signs up two users and deletes them at the end. Measured on the local stack: 0.1 to 0.6 s.
+
+### Changed
+- `non-functional-requirements.md` §7 (NFR-11, NFR-15, NFR-18) and §8 (a secret-scan row), `architecture.md` §9.1 and the guide's J1 row (the Keycloak keys: the JDK's one resend inside the 3 s, and the cached keys kept only for their 5 minutes), ADR-010 (gitleaks runs) and `local-delivery.md` (the new smoke and job).
+- `infra/tests/events_smoke.py` counts the events and points of interest before and after its run, instead of expecting none, since the NFR-15 smoke creates an event of its own.
+
+### Notes
+- No migration and no realm change: `docker compose -f infra/compose.yaml up --build` is enough.
+- Not in it: NFR-21, NFR-19, NFR-29, NFR-34 and the frontend `node --test` step, which stay on #283 for their owners. Open points for the owner are in the spec's §6 (the JDK's resend, expired keys while Keycloak is down, a fetch of the keys for every unknown key id).
+
+## [Unreleased] · 2026-12-21 · Report history badge (US-54, #112)
+
+### Added
+- Badges consumes confirmed and withdrawn reports across events. Flyway V3 stores the latest decision per report and deduplicates messages. The private Report history badge moves up or down through six tiers and disappears at zero. [Spec and tests](Docs/specs/US-54-report-history-badge.md).
+- Integration tests exercise the production RabbitMQ bindings, PostgreSQL transactions, ordering, delayed broker setup, manual replay and account isolation through the authenticated endpoint.
+
+### Changed
+- The *Distintivos* page refreshes while visible and explains which reports count. Earning defaults to off until US-56 adds individual preferences. Set `FAROL_BADGES_EARNING_ENABLED=true` only for synthetic test accounts.
+
+## [Unreleased] · 2026-12-19 · Transport source down warning (US-43, #102, António Guerra)
+
+**Why:** when the Porto Digital source is down, the event's team must know before the participants do and tell them another way (US-43). Transports already records every import run, so it answers from that. Spec: [`Docs/specs/US-43-transport-source-down-warning.md`](Docs/specs/US-43-transport-source-down-warning.md).
+
+### Added
+- Transports: `GET /api/v1/events/{eventId}/transport-source-status` no longer answers `501`. An EventAdmin or a member with `Transport.Edit` gets `available`, `lastValidImportAt` (absent before the first valid import) and `busRouteCount`; `available` is `true` only when the last run succeeded and ended no more than 5 minutes ago. A member without the permission gets `403`; a non-member, an unknown event and a suspended event get the same `404`. Nothing is stored and an answered read writes no log line; refusals go through `AccessAudit`.
+- `SourceStatusService`, the domain record `SourceStatus`, `SourceImports.failedAfter` (served by the existing `source_import_latest` index) and `TransportEditAccess`, the access check now shared with adding a route (its behaviour is unchanged).
+- Web app: in an event's four team views (*Sala de controlo*, *Equipa no terreno*, *Equipas e membros*, *Configuração*), an EventAdmin or a member with `Transport.Edit` sees "Fonte de transportes indisponível." with the time of the last valid import ("Avisem os participantes por outro meio.") when the event has at least one bus route; it polls every 30 s and goes after the next valid import. Nothing shows on a refusal. Checked in the browser on the local stack (details in the spec's §7).
+- `SourceDownScenarioIT`: the D2 scenario end to end with WireMock (invalid body, `503`, timeout, circuit open, recovery), and `TransportSourceStatusIT`.
+- A check in `infra/tests/transports_smoke.py`: the source status with Rita's token answers `404` for an event she is not a member of.
+- `Docs/specs/US-43-transport-source-down-warning.md`.
+
+### Changed
+- `openapi.yaml`: `busRouteCount` is a required field of the status, and its descriptions state the rule; `NotYetImplementedException` is deleted, as no operation answers `501` any more (only a shuttle body does, until US-37).
+- The API outline (§5, the status row) and `local-delivery.md` (the Transports API row, the Transports' checks line and the D2 row of §8).
+
+### Notes
+- No migration and no realm change, so no `down -v`: `docker compose -f infra/compose.yaml up --build` is enough.
+- Not in it: why the source is down (the last run's reason stays in the logs and on the dashboard), and the participant's warning (US-42).
+
+## [Unreleased] · 2026-12-19 · Help request not sent (US-25, #97)
+
+### Changed
+- The participant sees *Pedido não enviado* on an offline first attempt. If a reply is lost, the form keeps the warning even when the gateway refuses a retry. *Reenviar* keeps the same request ID for unchanged content unless Reports rejects an ID conflict (409). Only a valid confirmation opens *Os meus pedidos*.
+- The help form shows first-aid pins and names from the loaded map on failure, or explains that no posts are marked. The zoom controls sit beside the map so they leave the pins visible. [Spec and tests](Docs/specs/US-25-help-request-not-sent.md).
+
 ## [Unreleased] · 2026-12-18 · Unconfirm a report (US-51, #109, Bruno de Abreu Lopes)
 
 **Why:** a report confirmed by mistake, or found to be false, must stop being shown and rewarded (F13, `features.md` §6.2 item 4), and Badges needs the unconfirmations to lower the count (US-54, US-55). Spec: [`Docs/specs/US-51-unconfirm-a-report.md`](Docs/specs/US-51-unconfirm-a-report.md).

@@ -23,6 +23,7 @@ import pt.isep.labdsof.events.domain.EventNotDraftException;
 import pt.isep.labdsof.events.application.TeamChangedConcurrentlyException;
 import pt.isep.labdsof.events.application.TeamNameTakenException;
 import pt.isep.labdsof.events.application.TeamNotFoundException;
+import pt.isep.labdsof.events.domain.InvalidAnnouncementException;
 import pt.isep.labdsof.events.domain.InvalidMapFileException;
 import pt.isep.labdsof.events.domain.InvalidPointException;
 import pt.isep.labdsof.events.domain.InvalidEventException;
@@ -99,6 +100,12 @@ class ProblemDetailsAdvice extends ResponseEntityExceptionHandler {
   ResponseEntity<ProblemDetail> notPlatformAdmin(NotPlatformAdminException e) {
     return ResponseEntity.status(HttpStatus.FORBIDDEN)
         .body(ProblemDetail.forStatusAndDetail(HttpStatus.FORBIDDEN, "Only the FarolAdmin may do this."));
+  }
+
+  @ExceptionHandler(InvalidAnnouncementException.class)
+  ResponseEntity<ProblemDetail> invalidAnnouncement(InvalidAnnouncementException e) {
+    return ResponseEntity.badRequest()
+        .body(ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, "Invalid announcement or expiry."));
   }
 
   @ExceptionHandler(InvalidPointException.class)

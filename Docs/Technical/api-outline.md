@@ -44,7 +44,7 @@
 
 ### 1.6 Live lists and pagination
 
-- Live lists (backoffice, request status, announcements, reports on the map) are polled. They take **`updatedSince`** (ISO-8601 timestamp) and return only what changed, plus the `serverTime` to send next time.
+- Live lists are polled. Announcements use an event-specific position (§3). The other lists (backoffice, request status, reports on the map) use timestamps. They take **`updatedSince`** (ISO-8601 timestamp) and return only what changed, plus the `serverTime` to send next time.
 - Other lists take `limit` (default 50, max 200) and `cursor`.
 
 ### 1.7 Errors
@@ -138,12 +138,13 @@ See [EventStatus](domain-model.md#eventstatus) for transition guards and who can
 
 | Method | Path | Purpose | Requires | Story |
 |---|---|---|---|---|
-| `GET` | `/events/{eventId}/announcements?updatedSince=` | Live list of announcements; removed ones come back once as `removed: true`, so the web app drops them (polling every 10 s; SC6 ≤ 15 s) | Member | US-44, US-45 |
+| `GET` | `/events/{eventId}/announcements?after=` | Live list of announcements; removed ones come back once as `removed: true`, so the web app drops them (polling every 10 s; SC6 ≤ 15 s) | Member | US-44, US-45 |
 | `POST` | `/events/{eventId}/announcements` | Publish an announcement (`{ message, expiresAt }`) | `Announcements.Publish` | US-44 |
 | `PATCH` | `/events/{eventId}/announcements/{announcementId}` | Edit it; it shows the time of the edit | `Announcements.Publish` | US-45 |
 | `DELETE` | `/events/{eventId}/announcements/{announcementId}` | Remove it | `Announcements.Publish` | US-45 |
 | `POST` | `/events/{eventId}/check-ins/me` | Check in with the venue QR code (`{ venueCode }`); a second check-in changes nothing; `422` if the event is not running | Member | US-58 |
 
+- [US-44](../specs/US-44-publish-an-announcement.md) serves GET and POST. The first read returns all active announcements, newest first. Further reads pass the preceding `cursor` unchanged as `after`. The cursor is an event-specific publication position encoded as decimal digits. Each answer includes `items`, `cursor`, `serverTime` for expiry and the caller's current `canPublish`. POST requires a published event and checks permission again. It accepts a nonblank message of up to 500 characters and an optional future expiry. Edits and removal markers belong to US-45.
 - The venue QR code is not the join link: it carries a code shown only at the venue, so nobody checks in from home.
 - Publishes `EventChanged`, `TeamChanged`, `VenueMapVersionPublished`, `PointOfInterestChanged` and `CheckInRecorded` (§7).
 
@@ -295,8 +296,10 @@ Owns the event's transport options (shuttles and external bus routes), their dep
 | `POST` | `/events/{eventId}/transport-options/{optionId}/delay` | Mark a shuttle delayed (`{ delayMinutes, note }`); `0` clears it; stored with the time of the change | `Transport.Edit` | US-38 |
 | `POST` | `/events/{eventId}/transport-options/{optionId}/cancel` | Mark a shuttle cancelled | `Transport.Edit` | US-38 |
 | `GET` | `/events/{eventId}/bus-observations` | Latest bus positions on the event's external routes, with `dataAsOf` (time of the data) and `stale: true` when the source is down or the data is older than the freshness limit | Member | US-40, US-41, US-42 |
-| `GET` | `/events/{eventId}/transport-source-status` | Whether the Porto Digital source is available, and the time of the last valid import, for the backoffice warning | EventAdmin, `Transport.Edit` | US-40, US-43 |
+| `GET` | `/events/{eventId}/transport-source-status` | Whether the Porto Digital source is available, the time of the last valid import and how many bus routes the event has, for the backoffice warning | EventAdmin, `Transport.Edit` | US-40, US-43 |
 
+- *20 December 2026 (#98, US-37):* `POST …/transport-options` now takes a **shuttle** (`name`, `stopPoiIds`, `departures`) as well as a bus route, and `PATCH` and `DELETE …/transport-options/{optionId}` are served. The `PATCH` carries the option's **new editable state** and the `version` the caller read: what it leaves out is cleared, because the generated model cannot tell a missing list from an empty one, and a version that is not the stored one is `409` ([spec US-37](../specs/US-37-shuttles-and-stops.md) D6). The mode and the external route never change: a route is removed and added again. Transports keeps a **copy of the transport stops** from `PointOfInterestChanged` (§7.4), so a stop it does not know, or one that was removed, is `409` and not `400`: the copy is eventually consistent, and the stops placed before this story are recovered by changing the point in Events (D2, D3). A bus route may now carry stops, which US-41 D2 refused for want of anything to check them against. At most 20 shuttles per event, as for the routes. The backoffice form is the web app's, and **#98 has no mockup**, which the Definition of Ready has asked for since 15 November 2026: raised on the issue.
+- *20 December 2026 (#99, US-38):* `POST …/transport-options/{optionId}/delay` and `…/cancel` are served. The status lives on the option (`Scheduled`, `Delayed`, `Cancelled`), stored with the time it was decided and the member who decided it, and a delay writes each departure's `expectedAt` as its scheduled time plus the minutes ([spec US-38](../specs/US-38-shuttle-delayed-or-cancelled.md) D1). **`delayMinutes: 0` clears a cancellation too**, so a team that cancelled by mistake has a way back without a third operation (D4); delaying a cancelled shuttle is `409` until it is cleared, and cancelling an already cancelled one is `200` and records only that it was decided again. Shuttles only: a bus route is `400` (D2). These two writes carry **no `version`** and leave the option's own version alone, unlike the `PATCH` of US-37: they state an intent about one field and the last one wins, with the record of who and when (D5). The note is the team's and is never logged (D3, D7).
 - The import from Porto Digital (US-40) is a scheduled job inside Transports, with a timeout and validation; it is never called inside a user's request, and there is no endpoint for it. An invalid import is rejected as a whole and the previous data stays.
 - Shuttles are internal data: they are shown even when the source is down (scenario D2).
 - Porto Digital gives bus positions, not timetables (domain model, `TransportDeparture`). US-41 shows the buses on the event's routes and how fresh their positions are, not timetables; departure times come from the shuttles entered by the team (O6, closed on 15 November 2026).
@@ -316,7 +319,8 @@ Owns each account's badge progress and its badge preferences. Keeps what it need
 | `PUT` | `/me/badges/preferences` | Change them (`{ earningEnabled, visibility }`); while earning is off, no new badges are earned | Authenticated | US-56 |
 
 - The counts and tiers are computed from the events above; there is no endpoint to change them. Unconfirming a report lowers the count and recalculates the tier (US-54, US-55).
-- The preferences move from Auth & Users (`EngagementPreferences` in the domain model) to Badges, so that Badges decides on its own. **[WAITS: O5]** If they stay in Auth & Users, Auth & Users publishes `EngagementPreferencesChanged` and the two `/me/badges/preferences` endpoints move to `/me/engagement-preferences`.
+- [US-54](../specs/US-54-report-history-badge.md) implements *Report history*. With earning enabled, the authenticated account gets a single account-wide badge once it has at least one qualifying report. Withdrawing the last confirmation removes the badge. The event tracks belong to US-55 and US-57.
+- [US-56](../specs/US-56-badge-preferences.md) implements the Badges option of O5. GET returns `{ earningEnabled: false, visibility: "Private" }` until saved. PUT replaces both fields. `Private` is owner-only. `Hidden` additionally suppresses the owner's list without erasing progress or changing the earning choice. Only decisions from the current opt-in period can add credit. Withdrawals still correct prior credit.
 - There is no endpoint for another user's badges: no Must or Should story shows them (D9). It comes with the story that needs it, e.g. friends (F18), and then respects `visibility`.
 - Publishes nothing.
 
@@ -373,7 +377,6 @@ Every payload except `HelpRequestSubmitted` also carries `version` (§7.3). `eve
 
 - Transports and Badges publish nothing. The status of a help request reaches the participant by polling (§1.6), not by an event.
 - `ReportConfirmed` and `ReportUnconfirmed` carry the same full state. Badges upserts one row per report, so repeat confirmation events count once. An `Unconfirmed` report cannot be confirmed again: no transition leaves `Unconfirmed` ([spec US-51](../specs/US-51-unconfirm-a-report.md) D5; #198 closed without adding one). After its reporter deletes the account, a report is published with an empty `reporterUserId`, and Badges ignores it.
-- If the badge preferences stay in Auth & Users (§6), Auth & Users also publishes `EngagementPreferencesChanged` to Badges.
 
 ### 7.5 Queues
 
@@ -501,6 +504,6 @@ The outline follows the current proposal and marks it **[WAITS: On]**. When it i
 | O2 | Sign-up and login (guide E1) | ✅ **Closed** (22 October 2026, [ADR-006](adr/0006-identity-and-access.md)): sign-up, login and logout in Keycloak; `POST /accounts` removed, the account is created at the first `GET /me` | §1.4, §2 |
 | O3 | What the token carries (guide E2) | ✅ **Closed** (22 October 2026, ADR-006): only the identity; roles and teams come from local copies (`MembershipChanged`, `TeamChanged`) | §1.5 |
 | O4 | Account lookup by e-mail (privacy) | ✅ **Closed** (26 October 2026): `GET /accounts?email=` for the FarolAdmin, with the rules of the assessment's AC-9 | §2 |
-| O5 | Where the badge preferences live (domain model) | In Badges (`/me/badges/preferences`); if they stay in Auth & Users, it publishes `EngagementPreferencesChanged` | §6 |
+| O5 | Where the badge preferences live (domain model) | US-56 implements the proposed Badges owner (`/me/badges/preferences`) | §6 |
 | O6 | US-41 and the Porto Digital data (backlog) | ✅ **Closed** (15 November 2026, [record](../Meetings/2026-11-15-sprint-a-review-and-sprint-b-planning.md) decision 9): US-41 shows the buses on the event's routes and how fresh their positions are, not timetables, and no longer names STCP | §5 |
 | O7 | Priority scale (`features.md` §5, AI-3) | ✅ **Closed** (15 November 2026, [record](../Meetings/2026-11-15-sprint-a-review-and-sprint-b-planning.md) decision 2): `Low`, `Medium`, `High`, `Critical`, with the meanings and examples of the record | §4.1 |

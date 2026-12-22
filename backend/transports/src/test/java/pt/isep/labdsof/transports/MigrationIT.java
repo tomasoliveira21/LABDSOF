@@ -15,7 +15,7 @@ import org.springframework.dao.DataIntegrityViolationException;
 class MigrationIT extends IntegrationTest {
 
   private static final List<String> EVENT_DATA_TABLES = List.of("transport_option", "transport_departure",
-      "membership_copy", "event_copy", "team_copy");
+      "membership_copy", "event_copy", "team_copy", "transport_stop_copy");
 
   @Test
   @DisplayName("193 AC-1 Flyway creates the schema of D4 in the transports database")
@@ -28,8 +28,8 @@ class MigrationIT extends IntegrationTest {
         WHERE table_schema = 'public' AND table_type = 'BASE TABLE'
         """).query(String.class).list())
         .containsExactlyInAnyOrder("transport_option", "transport_departure", "bus_vehicle", "bus_observation",
-            "source_import", "membership_copy", "event_copy", "team_copy", "processed_message",
-            "flyway_schema_history");
+            "source_import", "membership_copy", "event_copy", "team_copy", "transport_stop_copy",
+            "processed_message", "flyway_schema_history");
   }
 
   @Test
@@ -63,6 +63,17 @@ class MigrationIT extends IntegrationTest {
       membership version 0          | membership_copy_version     | INSERT INTO membership_copy (event_id, user_id, role, status, team_ids, version) VALUES (gen_random_uuid(), gen_random_uuid(), 'EventAdmin', 'Active', '{}', 0)
       team permission Bus.Drive     | team_copy_permissions       | INSERT INTO team_copy (team_id, event_id, permissions, deleted, version) VALUES (gen_random_uuid(), gen_random_uuid(), '{Transport.Edit,Bus.Drive}', false, 1)
       team version 0                | team_copy_version           | INSERT INTO team_copy (team_id, event_id, permissions, deleted, version) VALUES (gen_random_uuid(), gen_random_uuid(), '{}', false, 0)
+      stop x out of the map         | transport_stop_copy_x       | INSERT INTO transport_stop_copy (poi_id, event_id, map_version, name, x, y, deleted, version) VALUES (gen_random_uuid(), gen_random_uuid(), 1, 'Paragem', 1.5, 0.5, false, 1)
+      stop y out of the map         | transport_stop_copy_y       | INSERT INTO transport_stop_copy (poi_id, event_id, map_version, name, x, y, deleted, version) VALUES (gen_random_uuid(), gen_random_uuid(), 1, 'Paragem', 0.5, -0.5, false, 1)
+      stop with a blank name        | transport_stop_copy_name    | INSERT INTO transport_stop_copy (poi_id, event_id, map_version, name, x, y, deleted, version) VALUES (gen_random_uuid(), gen_random_uuid(), 1, '   ', 0.5, 0.5, false, 1)
+      stop map version 0            | transport_stop_copy_map_version | INSERT INTO transport_stop_copy (poi_id, event_id, map_version, name, x, y, deleted, version) VALUES (gen_random_uuid(), gen_random_uuid(), 0, 'Paragem', 0.5, 0.5, false, 1)
+      stop version 0                | transport_stop_copy_version | INSERT INTO transport_stop_copy (poi_id, event_id, map_version, name, x, y, deleted, version) VALUES (gen_random_uuid(), gen_random_uuid(), 1, 'Paragem', 0.5, 0.5, false, 0)
+      shuttle status Late           | transport_option_status     | INSERT INTO transport_option (option_id, event_id, mode, name, version, last_updated_at, last_updated_by, status, status_changed_at, status_changed_by) VALUES (gen_random_uuid(), gen_random_uuid(), 'Shuttle', 'Shuttle A', 1, now(), gen_random_uuid(), 'Late', now(), gen_random_uuid())
+      delay of 1441 minutes         | transport_option_delay_minutes | INSERT INTO transport_option (option_id, event_id, mode, name, version, last_updated_at, last_updated_by, status, delay_minutes, status_changed_at, status_changed_by) VALUES (gen_random_uuid(), gen_random_uuid(), 'Shuttle', 'Shuttle A', 1, now(), gen_random_uuid(), 'Delayed', 1441, now(), gen_random_uuid())
+      delayed with no minutes       | transport_option_status_fields | INSERT INTO transport_option (option_id, event_id, mode, name, version, last_updated_at, last_updated_by, status, status_changed_at, status_changed_by) VALUES (gen_random_uuid(), gen_random_uuid(), 'Shuttle', 'Shuttle A', 1, now(), gen_random_uuid(), 'Delayed', now(), gen_random_uuid())
+      a cancelled bus route         | transport_option_status_fields | INSERT INTO transport_option (option_id, event_id, mode, external_route, version, last_updated_at, last_updated_by, status, status_changed_at, status_changed_by) VALUES (gen_random_uuid(), gen_random_uuid(), 'ExternalBus', '500', 1, now(), gen_random_uuid(), 'Cancelled', now(), gen_random_uuid())
+      a status nobody decided       | transport_option_status_decided | INSERT INTO transport_option (option_id, event_id, mode, name, version, last_updated_at, last_updated_by, status) VALUES (gen_random_uuid(), gen_random_uuid(), 'Shuttle', 'Shuttle A', 1, now(), gen_random_uuid(), 'Cancelled')
+      a blank status note           | transport_option_status_note | INSERT INTO transport_option (option_id, event_id, mode, name, version, last_updated_at, last_updated_by, status, status_note, status_changed_at, status_changed_by) VALUES (gen_random_uuid(), gen_random_uuid(), 'Shuttle', 'Shuttle A', 1, now(), gen_random_uuid(), 'Cancelled', '   ', now(), gen_random_uuid())
       """)
   @DisplayName("193 AC-1 the database refuses values outside the agreed lists")
   void refusesValuesOutsideTheAgreedLists(String name, String constraint, String sql) {

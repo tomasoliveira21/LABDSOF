@@ -6,10 +6,11 @@ info:
     The event's transport options (shuttles and external bus routes), and the bus observations imported
     from the Porto Digital urban platform (API outline §5, ADR-008). Contract-first (C7): the server
     interfaces and DTOs are generated from this file. Sprint B endpoints only (spec #193 D6); every
-    operation answers 501 until its story (US-41, US-43; US-40 D9 moved the source status to US-43),
-    and their request and response shapes are proposals until then. The import of the source is a
-    scheduled job, never an endpoint. Every /api/v1 call needs a valid access token issued by Keycloak
-    to the web app (audience farol-api);
+    operation is answered since its story (US-41, US-43, US-37, US-38; US-40 D9 moved the source
+    status to US-43). No operation answers 501 any more: US-37 answers the shuttle body and the change
+    and the removal of an option, and US-38 its delay and its cancellation. The
+    import of the source is a scheduled job, never an endpoint. Every /api/v1 call needs a valid
+    access token issued by Keycloak to the web app (audience farol-api);
     /api/v1/status is the only diagnostic exception.
 servers:
   - url: /
@@ -69,7 +70,14 @@ paths:
       tags: [TransportSource]
       operationId: getTransportSourceStatus
       summary: Whether the Porto Digital source is available, and the last valid import (US-40, US-43)
-      description: For the backoffice warning; an EventAdmin or a member with Transport.Edit.
+      description: >-
+        For the backoffice warning. available is false when there is no valid import yet or the last one
+        is too old, or when a later import failed (US-43 D3); lastValidImportAt is left out before any
+        valid import; busRouteCount is how many external bus routes the event has, so the web app warns
+        only an event with bus routes (US-43 D4). An EventAdmin or a member with Transport.Edit reads
+        it, whatever the event's status except suspended; a member without Transport.Edit gets 403;
+        anyone else (not a member, a removed member), an unknown event and a suspended event get the
+        same 404 (US-43 D2, D9).
       responses:
         '200':
           description: The state of the source
@@ -95,11 +103,11 @@ paths:
       description: >-
         A shuttle has a name, its stops and departures; an external bus route has its route reference
         (the routeId of the Porto Digital vehicles), an optional name and its stops. Stops are
-        transport-stop points of interest of the event (API outline D8). Until US-37, only an external
-        bus route is accepted, without stops or departures (400); a shuttle answers 501. The route and
-        the name are trimmed; the same route twice in an event, a 21st route or a closed event answer
-        409. A user who is not a member, an unknown event and a suspended event get the same 404
-        (US-41 D2 to D4).
+        transport-stop points of interest of the event (API outline D8), which this service keeps a
+        copy of: a stop it does not know, or one that was removed, is 409, because the copy can lag
+        behind Events (US-37 D5). The route and the name are trimmed; the same route twice in an
+        event, a 21st route, a 21st shuttle or a closed event answer 409. A user who is not a member,
+        an unknown event and a suspended event get the same 404 (US-37 D4, D5, D8; US-41 D2 to D4).
       requestBody:
         required: true
         content:
@@ -128,8 +136,147 @@ paths:
           $ref: '#/components/responses/NotFound'
         '409':
           $ref: '#/components/responses/Conflict'
-        '501':
-          $ref: '#/components/responses/NotImplemented'
+  /api/v1/events/{eventId}/transport-options/{optionId}:
+    parameters:
+      - $ref: '#/components/parameters/EventId'
+      - $ref: '#/components/parameters/OptionId'
+    patch:
+      tags: [TransportOptions]
+      operationId: updateTransportOption
+      summary: Change a transport option's name, stops or departures (US-37); EventAdmin or Transport.Edit
+      description: >-
+        The option's whole new editable state, with the version the caller read: what the body leaves
+        out is cleared, so a missing stopPoiIds or departures clears them exactly as an empty list
+        does, and {"version": 1} on a shuttle leaves it with no stop and no departure (US-37 D6).
+        Only version is required. A version that is not the stored one is 409, so two members editing
+        the same option from one read cannot overwrite each other. departures belong to a shuttle
+        only (400 for a bus route); the mode and the external route never change (a route is removed
+        and added again). A stop the option does not already hold and Transports does not know yet is
+        409; a stop it already holds is kept whatever became of it in Events, so a stop removed there
+        never blocks a later change (D5). An option of another event, an unknown one and one already
+        removed get the same 404; a closed event is 409 (US-37 D6, D8). The status is not this
+        operation's to touch (US-38 D5): a delayed shuttle stays delayed, and the expectedAt of the
+        departures the body sends is worked out again from the stored delay, so changing a shuttle
+        never silently puts it back on time.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TransportOptionUpdate'
+      responses:
+        '200':
+          description: The option, with its new version
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TransportOption'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+    delete:
+      tags: [TransportOptions]
+      operationId: deleteTransportOption
+      summary: Remove a transport option and its departures (US-37); EventAdmin or Transport.Edit
+      description: >-
+        The option's departures go with it; the stops do not, since they are points of interest of
+        Events that other options may name. An option of another event, an unknown one and one already
+        removed get the same 404, so a second call is 404 and not 204; a closed event is 409
+        (US-37 D7, D8).
+      responses:
+        '204':
+          description: Removed
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /api/v1/events/{eventId}/transport-options/{optionId}/delay:
+    parameters:
+      - $ref: '#/components/parameters/EventId'
+      - $ref: '#/components/parameters/OptionId'
+    post:
+      tags: [TransportOptions]
+      operationId: delayShuttle
+      summary: Mark a shuttle delayed, or clear it with 0 (US-38); EventAdmin or Transport.Edit
+      description: >-
+        delayMinutes 1 to 1440 marks the shuttle delayed and sets each departure's expectedAt to its
+        scheduled time plus the delay; 0 clears the delay and, with it, a cancellation, so the shuttle
+        is scheduled again (US-38 D4). The change is stored with the time it was made and the member
+        who made it. The optional note is for the team and is never logged. A delay on a cancelled
+        shuttle is 409: clear it with 0 first, and that holds even for a cancellation committed while
+        this request was in flight. Shuttles only: a bus route is 400. An option of another
+        event, an unknown one and one already removed get the same 404; a closed event is 409. The
+        200 describes the stored shuttle, read again after the write, so it carries whatever a
+        concurrent PATCH left behind rather than the state this request read.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ShuttleDelay'
+      responses:
+        '200':
+          description: The shuttle, with its status and its departures
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TransportOption'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /api/v1/events/{eventId}/transport-options/{optionId}/cancel:
+    parameters:
+      - $ref: '#/components/parameters/EventId'
+      - $ref: '#/components/parameters/OptionId'
+    post:
+      tags: [TransportOptions]
+      operationId: cancelShuttle
+      summary: Mark a shuttle cancelled (US-38); EventAdmin or Transport.Edit
+      description: >-
+        Stored with the time it was made and the member who made it. Cancelling an already cancelled
+        shuttle is 200 and changes nothing but that record; a cancellation is undone with a delay of 0
+        (US-38 D4). The team's note is kept, since this operation carries no body to replace it: a
+        note set with an earlier delay still describes why the shuttle is cancelled. Shuttles only: a
+        bus route is 400. An option of another event, an unknown one and one already removed get the
+        same 404; a closed event is 409. The 200 describes the stored shuttle, read again after the
+        write.
+      responses:
+        '200':
+          description: The shuttle, with its status
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TransportOption'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
 components:
   securitySchemes:
     bearerAuth:
@@ -139,6 +286,13 @@ components:
   parameters:
     EventId:
       name: eventId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    OptionId:
+      name: optionId
       in: path
       required: true
       schema:
@@ -171,12 +325,6 @@ components:
             $ref: '#/components/schemas/Problem'
     Conflict:
       description: The event's state refuses the change (closed, the route already there, the limit reached)
-      content:
-        application/problem+json:
-          schema:
-            $ref: '#/components/schemas/Problem'
-    NotImplemented:
-      description: The operation arrives with a later story, named in the detail
       content:
         application/problem+json:
           schema:
@@ -276,14 +424,25 @@ components:
     TransportSourceStatus:
       type: object
       additionalProperties: false
-      required: [available]
+      required: [available, busRouteCount]
       properties:
         available:
           type: boolean
+          description: >-
+            True when the last import succeeded and ended no more than the freshness limit (5 min) ago
+            (US-43 D3)
         lastValidImportAt:
           type: string
           format: date-time
           description: Absent before the first valid import
+        busRouteCount:
+          type: integer
+          format: int32
+          minimum: 0
+          maximum: 20
+          description: >-
+            How many external bus routes the event has; the web app warns only when there is at least
+            one (US-43 D4)
     NewDeparture:
       type: object
       additionalProperties: false
@@ -296,6 +455,9 @@ components:
         scheduledAt:
           type: string
           format: date-time
+          description: >-
+            Between 2000-01-01T00:00:00Z and 9999-12-31T23:59:59Z; outside that window it is 400, not
+            a failure of the store (US-37 D4)
     Departure:
       type: object
       additionalProperties: false
@@ -343,14 +505,86 @@ components:
           description: Shuttles only
           items:
             $ref: '#/components/schemas/NewDeparture'
+    ShuttleStatus:
+      type: string
+      description: A shuttle runs as entered, is delayed by its minutes, or was cancelled (US-38 D1)
+      enum: [Scheduled, Delayed, Cancelled]
+    ShuttleDelay:
+      type: object
+      additionalProperties: false
+      required: [delayMinutes]
+      properties:
+        delayMinutes:
+          type: integer
+          minimum: 0
+          maximum: 1440
+          description: 0 clears the delay and a cancellation (US-38 D4)
+        note:
+          type: string
+          minLength: 1
+          maxLength: 200
+          description: >-
+            For the team, not the participant, and never logged. The length limits apply to the value
+            as sent; it is then trimmed, and a blank one is refused
+    TransportOptionUpdate:
+      type: object
+      additionalProperties: false
+      required: [version]
+      description: >-
+        The option's new editable state, not a set of changes: what is absent is cleared, since a
+        missing list and an empty one cannot be told apart (US-37 D6). The mode and the external
+        route never change. version is the one the caller read; another one answers 409.
+      properties:
+        version:
+          type: integer
+          format: int64
+          minimum: 1
+        name:
+          type: string
+          minLength: 1
+          maxLength: 100
+          description: >-
+            Required for a shuttle; for an external bus route, absent clears it. Trimmed, and a blank
+            one is refused, as on the POST
+        stopPoiIds:
+          type: array
+          maxItems: 20
+          items:
+            type: string
+            format: uuid
+        departures:
+          type: array
+          maxItems: 50
+          description: Shuttles only
+          items:
+            $ref: '#/components/schemas/NewDeparture'
     TransportOption:
       type: object
       additionalProperties: false
-      required: [optionId, mode, stopPoiIds, departures]
+      required: [optionId, mode, version, status, stopPoiIds, departures]
       properties:
         optionId:
           type: string
           format: uuid
+        version:
+          type: integer
+          format: int64
+          minimum: 1
+          description: What the PATCH must send back (US-37 D6)
+        status:
+          $ref: '#/components/schemas/ShuttleStatus'
+        delayMinutes:
+          type: integer
+          minimum: 1
+          maximum: 1440
+          description: Present only while the shuttle is delayed (US-38)
+        note:
+          type: string
+          description: The team's note on the last status change, if any (US-38 D3)
+        statusChangedAt:
+          type: string
+          format: date-time
+          description: When the status was last decided; absent while it has never been (US-38 AC-1)
         mode:
           $ref: '#/components/schemas/TransportMode'
         name:

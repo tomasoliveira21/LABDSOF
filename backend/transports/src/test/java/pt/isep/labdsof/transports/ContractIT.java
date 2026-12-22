@@ -36,8 +36,11 @@ import pt.isep.labdsof.transports.adapters.in.web.generated.model.NewDeparture;
 import pt.isep.labdsof.transports.adapters.in.web.generated.model.NewTransportOption;
 import pt.isep.labdsof.transports.adapters.in.web.generated.model.Problem;
 import pt.isep.labdsof.transports.adapters.in.web.generated.model.ServiceStatus;
+import pt.isep.labdsof.transports.adapters.in.web.generated.model.ShuttleDelay;
+import pt.isep.labdsof.transports.adapters.in.web.generated.model.ShuttleStatus;
 import pt.isep.labdsof.transports.adapters.in.web.generated.model.TransportMode;
 import pt.isep.labdsof.transports.adapters.in.web.generated.model.TransportOption;
+import pt.isep.labdsof.transports.adapters.in.web.generated.model.TransportOptionUpdate;
 import pt.isep.labdsof.transports.adapters.in.web.generated.model.TransportSourceStatus;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.json.JsonMapper;
@@ -74,14 +77,18 @@ class ContractIT extends IntegrationTest {
         enumCase(TransportMode.SHUTTLE, "Shuttle", TransportMode::fromValue),
         enumCase(TransportMode.EXTERNAL_BUS, "ExternalBus", TransportMode::fromValue),
         enumCase(ServiceStatus.ServiceEnum.TRANSPORTS, "transports", ServiceStatus.ServiceEnum::fromValue),
-        enumCase(ServiceStatus.StatusEnum.OK, "ok", ServiceStatus.StatusEnum::fromValue));
+        enumCase(ServiceStatus.StatusEnum.OK, "ok", ServiceStatus.StatusEnum::fromValue),
+        enumCase(ShuttleStatus.SCHEDULED, "Scheduled", ShuttleStatus::fromValue),
+        enumCase(ShuttleStatus.DELAYED, "Delayed", ShuttleStatus::fromValue),
+        enumCase(ShuttleStatus.CANCELLED, "Cancelled", ShuttleStatus::fromValue));
   }
 
   private static Stream<Arguments> enumTypes() {
     return Stream.of(
         Arguments.of(new EnumType(TransportMode.class, TransportMode::fromValue)),
         Arguments.of(new EnumType(ServiceStatus.ServiceEnum.class, ServiceStatus.ServiceEnum::fromValue)),
-        Arguments.of(new EnumType(ServiceStatus.StatusEnum.class, ServiceStatus.StatusEnum::fromValue)));
+        Arguments.of(new EnumType(ServiceStatus.StatusEnum.class, ServiceStatus.StatusEnum::fromValue)),
+        Arguments.of(new EnumType(ShuttleStatus.class, ShuttleStatus::fromValue)));
   }
 
   private static Arguments model(Object instance, String... properties) {
@@ -102,15 +109,19 @@ class ContractIT extends IntegrationTest {
         model(ROUTE, "externalRoute", "name", "busCount"),
         model(new BusObservations(POSITION, List.of(ROUTE), AT, false, List.of(BUS)),
             "venue", "routes", "dataAsOf", "stale", "buses"),
-        model(new TransportSourceStatus(true, AT), "available", "lastValidImportAt"),
+        model(new TransportSourceStatus(true, AT, 1), "available", "lastValidImportAt", "busRouteCount"),
         model(new NewDeparture("Trindade", AT), "destination", "scheduledAt"),
         model(DEPARTURE, "destination", "scheduledAt", "expectedAt"),
         model(new NewTransportOption(TransportMode.SHUTTLE, "Shuttle A", "205", List.of(ID),
             List.of(new NewDeparture("Trindade", AT))),
             "mode", "name", "externalRoute", "stopPoiIds", "departures"),
-        model(new TransportOption(OTHER, TransportMode.EXTERNAL_BUS, "Line 205", "205", List.of(ID),
-            List.of(DEPARTURE)),
-            "optionId", "mode", "name", "externalRoute", "stopPoiIds", "departures"),
+        model(new TransportOptionUpdate(2L, "Shuttle A", List.of(ID), List.of(new NewDeparture("Trindade", AT))),
+            "version", "name", "stopPoiIds", "departures"),
+        model(new ShuttleDelay(15, "driver on the way"), "delayMinutes", "note"),
+        model(new TransportOption(OTHER, 3L, ShuttleStatus.DELAYED, 15, "driver on the way", AT,
+            TransportMode.EXTERNAL_BUS, "Line 205", "205", List.of(ID), List.of(DEPARTURE)),
+            "optionId", "version", "status", "delayMinutes", "note", "statusChangedAt", "mode", "name",
+            "externalRoute", "stopPoiIds", "departures"),
         model(new Problem("about:blank", "Not found", 404, "No such thing", "/api/v1/x"),
             "type", "title", "status", "detail", "instance"));
   }
@@ -165,8 +176,13 @@ class ContractIT extends IntegrationTest {
     assertThat(new BusObservations(POSITION, null, null, true, null).routes()).isEmpty();
     assertThat(new NewTransportOption(TransportMode.EXTERNAL_BUS, null, "205", null, null).stopPoiIds()).isEmpty();
     assertThat(new NewTransportOption(TransportMode.EXTERNAL_BUS, null, "205", null, null).departures()).isEmpty();
-    assertThat(new TransportOption(ID, TransportMode.SHUTTLE, "A", null, null, null).stopPoiIds()).isEmpty();
-    assertThat(new TransportOption(ID, TransportMode.SHUTTLE, "A", null, null, null).departures()).isEmpty();
+    assertThat(new TransportOption(ID, 1L, ShuttleStatus.SCHEDULED, null, null, null, TransportMode.SHUTTLE, "A",
+        null, null, null).stopPoiIds()).isEmpty();
+    assertThat(new TransportOption(ID, 1L, ShuttleStatus.SCHEDULED, null, null, null, TransportMode.SHUTTLE, "A",
+        null, null, null).departures()).isEmpty();
+    // US-37 D6: the PATCH therefore reads a missing list as "cleared", not as "unchanged"
+    assertThat(new TransportOptionUpdate(1L, "A", null, null).stopPoiIds()).isEmpty();
+    assertThat(new TransportOptionUpdate(1L, "A", null, null).departures()).isEmpty();
   }
 
   @Test
@@ -216,36 +232,41 @@ class ContractIT extends IntegrationTest {
   }
 
   @Test
-  @DisplayName("193 AC-4 openapi.yaml holds the Sprint B endpoints of API outline 5")
+  @DisplayName("193 AC-4 openapi.yaml holds the endpoints of API outline 5 served up to US-37")
   void contractHoldsTheSprintBEndpoints() {
     assertThat(contractOperations()).containsExactlyInAnyOrder(
         "GET /api/v1/status",
         "GET /api/v1/events/{eventId}/bus-observations",
         "GET /api/v1/events/{eventId}/transport-source-status",
-        "POST /api/v1/events/{eventId}/transport-options");
+        "POST /api/v1/events/{eventId}/transport-options",
+        "PATCH /api/v1/events/{eventId}/transport-options/{optionId}",
+        "DELETE /api/v1/events/{eventId}/transport-options/{optionId}",
+        "POST /api/v1/events/{eventId}/transport-options/{optionId}/delay",
+        "POST /api/v1/events/{eventId}/transport-options/{optionId}/cancel");
   }
 
-  /** A valid request for one operation; {@code story} is the 501 story, null for the status. */
-  record SampleRequest(String method, String path, String body, String contentType, String story) {}
+  /** A valid request for one operation. */
+  record SampleRequest(String method, String path, String body, String contentType) {}
 
   private static final String JSON_TYPE = "application/json";
 
-  private static final Map<String, String> STORIES = Map.of(
-      "GET /api/v1/events/{eventId}/transport-source-status", "US-43");
-
   private static final Map<String, String> BODIES = Map.of(
-      "POST /api/v1/events/{eventId}/transport-options", "{\"mode\":\"ExternalBus\",\"externalRoute\":\"205\"}");
+      "POST /api/v1/events/{eventId}/transport-options", "{\"mode\":\"ExternalBus\",\"externalRoute\":\"205\"}",
+      "PATCH /api/v1/events/{eventId}/transport-options/{optionId}", "{\"version\":1,\"name\":\"Hospital\"}",
+      "POST /api/v1/events/{eventId}/transport-options/{optionId}/delay", "{\"delayMinutes\":15}");
 
-  /** The sample request of an operation ("METHOD path" of the contract), with a fresh event id. */
+  /** The sample request of an operation ("METHOD path" of the contract), with fresh ids. */
   static SampleRequest sampleRequest(String operation) {
     var method = operation.substring(0, operation.indexOf(' '));
-    var path = operation.substring(operation.indexOf(' ') + 1).replace("{eventId}", UUID.randomUUID().toString());
+    var path = operation.substring(operation.indexOf(' ') + 1).replace("{eventId}", UUID.randomUUID().toString())
+        .replace("{optionId}", UUID.randomUUID().toString());
     var body = BODIES.get(operation);
-    return new SampleRequest(method, path, body, body == null ? null : JSON_TYPE, STORIES.get(operation));
+    return new SampleRequest(method, path, body, body == null ? null : JSON_TYPE);
   }
 
-  private static Stream<String> laterStoryOperations() {
-    return contractOperations().stream().filter(STORIES::containsKey);
+  /** The operations on one event, every one behind the caller's access to it. */
+  private static Stream<String> eventOperations() {
+    return contractOperations().stream().filter(operation -> operation.contains("/events/{eventId}/"));
   }
 
   @Test
@@ -263,28 +284,22 @@ class ContractIT extends IntegrationTest {
   }
 
   @ParameterizedTest(name = "[{index}] {0}")
-  @MethodSource("laterStoryOperations")
-  @DisplayName("193 AC-4 every operation of a later story answers 501 Problem Details naming its story")
-  void laterStoriesAnswer501(String operation) {
+  @MethodSource("eventOperations")
+  @DisplayName("US-43 D9 every event operation of the contract reaches the access check: 404 for an unknown event")
+  void everyEventOperationReachesTheAccessCheck(String operation) {
     var sample = sampleRequest(operation);
     var headers = sample.contentType() == null ? new String[0] : new String[] {"Content-Type", sample.contentType()};
 
     var response = new ApiClient(port).send(sample.method(), sample.path(),
         "Bearer " + JWKS.valid(UUID.randomUUID().toString()), sample.body(), headers);
 
-    ApiClient.assertProblem(response, 501);
-    assertThat(ApiClient.json(response).get("detail")).isEqualTo("This operation arrives with " + sample.story() + ".");
-  }
-
-  @Test
-  @DisplayName("193 AC-4 one operation of the contract belongs to a later story (US-41 serves the other two)")
-  void laterStoriesAreTheContractOperationsButStatus() {
-    assertThat(laterStoryOperations().toList()).containsExactly("GET /api/v1/events/{eventId}/transport-source-status");
+    ApiClient.assertProblem(response, 404);
+    assertThat(ApiClient.json(response).get("detail")).isEqualTo("Event not found.");
   }
 
   @ParameterizedTest(name = "[{index}] {0} {1}")
   @CsvSource({"GET,/api/v1/nothing-here,404", "GET,/api/v1/events/{id}/transport-options,405",
-      "PATCH,/api/v1/events/{id}/transport-options/{id},404", "POST,/api/v1/events/{id}/bus-observations,405",
+      "PUT,/api/v1/events/{id}/transport-options/{id},405", "POST,/api/v1/events/{id}/bus-observations,405",
       "DELETE,/api/v1/status,405"})
   @DisplayName("193 AC-4 a path or method outside the contract answers 404 or 405 Problem Details")
   void pathsOutsideTheContractAreRefused(String method, String path, int status) {
@@ -296,7 +311,7 @@ class ContractIT extends IntegrationTest {
 
   @ParameterizedTest(name = "[{index}] {0}")
   @CsvSource({"GET,/bus-observations", "GET,/transport-source-status", "POST,/transport-options"})
-  @DisplayName("193 AC-2 a malformed event id is refused with 400 before the 501")
+  @DisplayName("193 AC-2 a malformed event id is refused with 400 before the access check")
   void malformedEventIdIsRefused(String method, String suffix) {
     var body = method.equals("POST") ? BODIES.get("POST /api/v1/events/{eventId}/transport-options") : null;
     var headers = body == null ? new String[0] : new String[] {"Content-Type", JSON_TYPE};
@@ -319,7 +334,7 @@ class ContractIT extends IntegrationTest {
       a departure without its time    | {"mode":"Shuttle","name":"A","departures":[{"destination":"Trindade"}]}
       not JSON                        | not json
       """)
-  @DisplayName("193 AC-4 an invalid transport option body is refused with 400 before the 501")
+  @DisplayName("193 AC-4 an invalid transport option body is refused with 400 before the access check")
   void invalidTransportOptionIsRefused(String name, String body) {
     var response = new ApiClient(port).send("POST", "/api/v1/events/" + UUID.randomUUID() + "/transport-options",
         "Bearer " + JWKS.valid(UUID.randomUUID().toString()), body.formatted("n".repeat(101)),

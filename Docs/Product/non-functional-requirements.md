@@ -131,14 +131,14 @@ Rule (#176, 3 December 2026; *proposed, to be confirmed by the team*): **Sprint 
 | NFR-08 | B; C for the warnings in the app | Transports [`SourceImportIT`][import], [`ResilienceIT`][tresil] | US-42 [#101], US-43 [#102] | Import tested; warnings not built |
 | NFR-09 | B | Reports [`OutboxIT`][outbox] (RabbitMQ down); [`TriageFallbackIT`][fallback] (AI down) | – | Verified on every PR |
 | NFR-10 | B | `OutboxIT` (Auth & Users, Events, Reports); `DeadLettersTest` and `LocalCopiesIT` (Auth & Users, Events, Transports) | – | Verified on every PR |
-| NFR-11 | B; C for the Keycloak keys | [`ResilienceTriageCircuitTest`][circuit], [`TriageFallbackIT`][fallback] (AI); [`ResilienceSettingsIT`][rsettings], [`ResilienceIT`][tresil] (Porto Digital) | [#283] (Keycloak keys) | AI and Porto Digital verified on every PR; Keycloak keys not tested |
+| NFR-11 | B; C for the Keycloak keys | [`ResilienceTriageCircuitTest`][circuit], [`TriageFallbackIT`][fallback] (AI); [`ResilienceSettingsIT`][rsettings], [`ResilienceIT`][tresil] (Porto Digital); `KeycloakKeysTest` in every service (Keycloak keys, [spec #283][s283] D2–D4) | [#306] (Keycloak keys, part of [#283]) | AI and Porto Digital verified on every PR; *21 December 2026:* Keycloak keys verified on every PR (connect 2 s, response 3 s, no retry; the JDK's one resend on a closed connection stays inside the 3 s, D3) |
 | NFR-12 | C | – (the create counter is not built) | [#282] | Not measured |
 | NFR-13 | C | – | [#271] (closed on 2 December 2026 with no evidence committed) | Not measured |
 | NFR-14 | B | `SecurityIT` (Auth & Users, Events, Reports, Transports); Reports [`EventAccessTest`][access] | – | Verified on every PR |
-| NFR-15 | B; C for the role change | `SecurityIT` and `SecurityProblemsTest`; CI smoke [`identity_smoke.py`][idsmoke], [`logout_smoke.py`][logout] | [#283] (role change ≤ 5 s) | Tokens verified; role change not tested |
+| NFR-15 | B; C for the role change | `SecurityIT` and `SecurityProblemsTest`; CI smoke [`identity_smoke.py`][idsmoke], [`logout_smoke.py`][logout]; CI smoke [`permission_change_smoke.py`][permsmoke] (role and permission changes, [spec #283][s283] D6) | [#306] (role change ≤ 5 s, part of [#283]) | Tokens verified; *21 December 2026:* five role and permission changes measured on every PR, each seen by another service in 0.1–0.6 s on the local stack (a member made RegularUser again is not built, US-15) |
 | NFR-16 | B | [`ChangeHistoryIT`][history] | – | Partly verified: `ChangeHistoryIT` runs on every PR; the database query after the suite is not run |
 | NFR-17 | B | Gateway [`RouteTableTest`][routes] (429 with `Retry-After`); Reports [`SubmitLimitTest`][limit] | [#282] (k6); US-48 [#106] | Limits verified on every PR; community-reports limit (US-48) not built |
-| NFR-18 | C | – | [#283] (gitleaks) | Not in CI |
+| NFR-18 | C | The `Secrets` job of `ci.yml`: gitleaks over the run's commits ([spec #283][s283] D1) | [#306] (gitleaks, part of [#283]) | *21 December 2026:* in CI on every run; the whole history has no secret (three false positives, in `.gitleaksignore`) |
 | NFR-19 | C | US-03: [`signup_smoke.py`](../../infra/tests/signup_smoke.py) (CI), `FarolTermsFormActionTest`, `MeIT` | US-03 [#86], US-05 [#88]; [#283] (clean-up jobs) | Partly built: no account without accepting the terms, and their version and time recorded (US-03, 17 December 2026); help-request consent, deletion and clean-up jobs not built |
 | NFR-20 | B | [`TriagePackageIT`][package] (the prompt and schema are the evaluated files); [evaluation package][eval] | – | Verified on every PR |
 | NFR-21 | B; C for the metric labels | `LoggingIT` (Auth & Users, Events, Transports: no token, e-mail or name in the logs); [evidence 148][e148] | [#283] (metric labels) | Logs verified on every PR in three services; metric labels not tested |
@@ -169,6 +169,7 @@ Rule (#176, 3 December 2026; *proposed, to be confirmed by the team*): **Sprint 
 | Unit and mutation | JUnit; PIT ≥ 80 % and JaCoCo ≥ 90 % ([quality gates][gates]) | `mvn verify`, every PR | Logic behind NFR-10, NFR-11, NFR-17 |
 | Integration | Testcontainers (PostgreSQL, RabbitMQ, same Flyway migrations), WireMock for the AI and Porto Digital | `mvn verify`, every PR | Resilience, security and data (NFR-07 to NFR-11, NFR-14 to NFR-17, NFR-20, NFR-21, NFR-27, NFR-31) |
 | Stack smoke | Compose and the Python scripts in [`infra/tests`][smoke] | CI, every PR | Deployment and identity (NFR-15, NFR-26, NFR-30, NFR-33) |
+| Secret scan | gitleaks in the `Secrets` job of `ci.yml` ([#306]) | CI, every PR, push, tag and manual run | NFR-18 |
 | Frontend unit | `node --test` ([`frontend/tests`][fetests]) | By hand (not in CI; tracked in [#283]) | Page logic only |
 | End-to-end and UI | **Playwright** (chosen in #176 on 3 December 2026, to be confirmed by the team): network throttling, Chromium and WebKit, `@axe-core/playwright` | CI, against the Compose stack ([#281]) | Browser timings and pages (NFR-01, NFR-02, NFR-04, NFR-24, NFR-25 automated part, NFR-32 partial) |
 | Load | k6, scenarios L1–L5 of [`architecture.md` §10.1][peak] | By hand on the demo laptop ([#282]) | NFR-02 and NFR-04 under load, NFR-05, NFR-06, NFR-12, NFR-17 |
@@ -189,6 +190,8 @@ Playwright is proposed, to be confirmed by the team, because one tool covers the
 [#281]: https://github.com/tomasoliveira21/LABDSOF/issues/281
 [#282]: https://github.com/tomasoliveira21/LABDSOF/issues/282
 [#283]: https://github.com/tomasoliveira21/LABDSOF/issues/283
+[#306]: https://github.com/tomasoliveira21/LABDSOF/issues/306
+[s283]: ../specs/283-remaining-nfr-checks.md
 [#284]: https://github.com/tomasoliveira21/LABDSOF/issues/284
 [PR #275]: https://github.com/tomasoliveira21/LABDSOF/pull/275
 [e2e]: ../Research/architecture-investigation/evaluation/runs/2026-11-21-e2e/manifest.json
@@ -203,6 +206,7 @@ Playwright is proposed, to be confirmed by the team, because one tool covers the
 [fetests]: ../../frontend/tests
 [idsmoke]: ../../infra/tests/identity_smoke.py
 [logout]: ../../infra/tests/logout_smoke.py
+[permsmoke]: ../../infra/tests/permission_change_smoke.py
 [live]: ../../backend/reports/src/test/java/pt/isep/labdsof/reports/LiveListIT.java
 [fallback]: ../../backend/reports/src/test/java/pt/isep/labdsof/reports/TriageFallbackIT.java
 [outbox]: ../../backend/reports/src/test/java/pt/isep/labdsof/reports/adapters/out/messaging/OutboxIT.java
