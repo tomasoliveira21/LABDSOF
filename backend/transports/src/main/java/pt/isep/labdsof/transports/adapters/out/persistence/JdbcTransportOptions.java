@@ -128,7 +128,7 @@ class JdbcTransportOptions implements TransportOptions {
         .param(EVENT_ID, updated.eventId())
         .update();
     insertDepartures(updated);
-    // The departures are new rows with no expectedAt, so a delayed shuttle would read as on time (US-39 D1 reads
+    // The departures are new rows with no expectedAt, so a delayed shuttle would read as on time (US-39 reads
     // expected_at instead of recomputing it). The row's own delay_minutes, under this lock, puts them back.
     applyDelayToDepartures(updated.eventId(), updated.optionId());
     return Write.DONE;
