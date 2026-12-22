@@ -57,6 +57,7 @@ class NameEventAdminServiceTest {
     var named = service.name(admin, event, sofia);
 
     assertThat(named.changed()).isTrue();
+    assertThat(ports.lockedAccounts).containsExactly(sofia); // US-05 D24
     assertThat(named.displayName()).isEqualTo("Sofia Organiser");
     assertThat(named.membership())
         .isEqualTo(new EventMembership(event, sofia, EventRole.EventAdmin, List.of(), 1));

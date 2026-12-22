@@ -85,7 +85,7 @@ public class HelpRequestService {
   @Transactional
   public Submitted submit(UUID eventId, String userId, UUID clientRequestId, String description,
       Location location) {
-    access(eventId, userId);
+    writeAccess(eventId, userId);
     // The lock first, then the clock: a submission that waited is stamped when it can commit (US-26 D3, G8 review)
     helpRequests.lockRequester(userId);
     var request = HelpRequest.submit(UUID.randomUUID(), eventId, userId, clientRequestId, description,
@@ -124,7 +124,7 @@ public class HelpRequestService {
     if (access.has(Permission.HELP_REQUESTS_TRIAGE)) {
       return new Read(request.withDefaultTeam(copies.teams(eventId)), true);
     }
-    if (request.requesterId().equals(userId)) {
+    if (userId.equals(request.requesterId())) {
       return new Read(request, false);
     }
     audit.refused(userId, eventId, clock.instant(), Refusal.NOT_VISIBLE);
@@ -190,7 +190,16 @@ public class HelpRequestService {
 
   /** The check of {@link #requireTriage}, for the use cases here, which already run in their own transaction. */
   private void triageAccess(UUID eventId, String userId) {
-    if (!access(eventId, userId).has(Permission.HELP_REQUESTS_TRIAGE)) {
+    checkTriage(access(eventId, userId), eventId, userId);
+  }
+
+  /** As {@link #triageAccess}, for a decision, which writes: the membership is read locked (spec US-05 D14). */
+  private void triageToWrite(UUID eventId, String userId) {
+    checkTriage(writeAccess(eventId, userId), eventId, userId);
+  }
+
+  private void checkTriage(EventAccess access, UUID eventId, String userId) {
+    if (!access.has(Permission.HELP_REQUESTS_TRIAGE)) {
       audit.refused(userId, eventId, clock.instant(), Refusal.MISSING_PERMISSION);
       throw new ForbiddenException();
     }
@@ -199,7 +208,7 @@ public class HelpRequestService {
   /** The control room takes the AI's suggestion as the request's values (US-35 AC-1, spec D1). */
   @Transactional
   public HelpRequest acceptSuggestion(UUID eventId, Actor actor, UUID requestId) {
-    triageAccess(eventId, actor.userId());
+    triageToWrite(eventId, actor.userId());
     var request = helpRequests.findForUpdate(eventId, requestId).orElseThrow(NotFoundException::new);
     var now = clock.instant();
     return decided(request, request.acceptSuggestion(now), actor, now);
@@ -208,7 +217,7 @@ public class HelpRequestService {
   /** The control room sets the category, the priority or both (US-35 AC-2, spec D2). */
   @Transactional
   public HelpRequest change(UUID eventId, Actor actor, UUID requestId, Category category, Priority priority) {
-    triageAccess(eventId, actor.userId());
+    triageToWrite(eventId, actor.userId());
     var request = helpRequests.findForUpdate(eventId, requestId).orElseThrow(NotFoundException::new);
     var now = clock.instant();
     return decided(request, request.change(category, priority, now), actor, now);
@@ -234,7 +243,7 @@ public class HelpRequestService {
   /** One status action under the decisions' locks (US-28 D3, US-30 D3), logged with metadata only (D8, D6). */
   private HelpRequest moveStatus(UUID eventId, Actor actor, UUID requestId,
       BiFunction<HelpRequest, Instant, HelpRequest.Decision> action) {
-    triageAccess(eventId, actor.userId());
+    triageToWrite(eventId, actor.userId());
     var request = helpRequests.findForUpdate(eventId, requestId).orElseThrow(NotFoundException::new);
     var now = clock.instant();
     var decision = action.apply(request, now);
@@ -251,7 +260,7 @@ public class HelpRequestService {
    */
   @Transactional
   public HelpRequest route(UUID eventId, Actor actor, UUID requestId, UUID teamId) {
-    triageAccess(eventId, actor.userId());
+    triageToWrite(eventId, actor.userId());
     var team = copies.teamForShare(eventId, teamId).orElse(null);
     var request = helpRequests.findForUpdate(eventId, requestId).orElseThrow(NotFoundException::new);
     var now = clock.instant();
@@ -327,10 +336,9 @@ public class HelpRequestService {
    * request and its task (US-32 D1, D4), after the caller's copy is locked for share (#278). Only HelpRequests.Respond (403); any other task, or a non-member, gets 404.
    */
   private FieldTask lockedTask(UUID eventId, Actor actor, UUID taskId) {
-    // The member's copy first, then the request, as a MembershipChanged locks them (#278): an acceptance never lands
-    // after the change that should have handed it back
-    var access = Members.access(copies.membershipForShare(eventId, actor.userId()), copies, audit, clock, eventId,
-        actor.userId());
+    // The member's copy read for share, then the request, as a MembershipChanged locks them (#278): an acceptance
+    // never lands after the change that should have handed it back
+    var access = writeAccess(eventId, actor.userId());
     if (!access.has(Permission.HELP_REQUESTS_RESPOND)) {
       audit.refused(actor.userId(), eventId, clock.instant(), Refusal.MISSING_PERMISSION);
       throw new ForbiddenException();
@@ -386,5 +394,9 @@ public class HelpRequestService {
 
   private EventAccess access(UUID eventId, String userId) {
     return Members.access(copies, audit, clock, eventId, userId);
+  }
+
+  private EventAccess writeAccess(UUID eventId, String userId) {
+    return Members.accessToWrite(copies, audit, clock, eventId, userId);
   }
 }

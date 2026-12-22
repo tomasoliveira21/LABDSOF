@@ -16,6 +16,8 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import pt.isep.labdsof.events.domain.AccountStatus;
+import pt.isep.labdsof.events.domain.AccountStatusChange;
 import pt.isep.labdsof.events.domain.Event;
 import pt.isep.labdsof.events.domain.EventStatus;
 import pt.isep.labdsof.events.domain.GlobalRole;
@@ -30,7 +32,7 @@ import pt.isep.labdsof.events.domain.VenueMapVersion;
 
 /** Fakes of the ports, so the use cases are tested without a database. */
 class InMemoryPorts implements Events, LocalCopies, ProcessedMessages, AccessAudit, Teams, Outbox,
-    TeamAudit, JoinCodes, EventAudit, VenueMaps, MapImages, MapFiles, MapAudit, GlobalRoles {
+    TeamAudit, JoinCodes, EventAudit, VenueMaps, MapImages, MapFiles, MapAudit, GlobalRoles, AccountStatuses {
 
   record Refused(UUID userId, UUID eventId, Instant at, Refusal refusal) {}
 
@@ -113,6 +115,11 @@ class InMemoryPorts implements Events, LocalCopies, ProcessedMessages, AccessAud
 
   /** US-06: the FarolAdmins the local copy of GlobalRoleChanged holds, and what it was asked to store. */
   final Map<UUID, GlobalRoleGrant> grants = new HashMap<>();
+
+  /** US-05 D3: the status copy, with the SQL's rules (by version, Deleted never goes back, the larger version kept). */
+  record StoredStatus(AccountStatus status, long version, Instant changedAt) {}
+
+  final Map<UUID, StoredStatus> statuses = new HashMap<>();
   final List<Event> inserted = new ArrayList<>();
   final List<Created> creations = new ArrayList<>();
   final List<PlatformRefused> platformRefusals = new ArrayList<>();
@@ -217,6 +224,40 @@ class InMemoryPorts implements Events, LocalCopies, ProcessedMessages, AccessAud
     }
     memberships.put(key, membership);
     return true;
+  }
+
+  @Override
+  public int deleteMemberships(UUID userId) {
+    var before = memberships.size();
+    memberships.keySet().removeIf(key -> key.get(1).equals(userId));
+    return before - memberships.size();
+  }
+
+  @Override
+  public int deleteGrants(UUID userId) {
+    return grants.remove(userId) == null ? 0 : 1;
+  }
+
+  @Override
+  public Optional<AccountStatus> find(UUID userId) {
+    return Optional.ofNullable(statuses.get(userId)).map(StoredStatus::status);
+  }
+
+  @Override
+  public boolean upsertIfNewer(AccountStatusChange change, Instant at) {
+    var stored = statuses.get(change.userId());
+    if (stored != null && (stored.version() >= change.version() || stored.status() == AccountStatus.Deleted)) {
+      return false;
+    }
+    statuses.put(change.userId(), new StoredStatus(change.status(), change.version(), at));
+    return true;
+  }
+
+  @Override
+  public void markDeleted(UUID userId, long version, Instant deletedAt) {
+    var stored = statuses.get(userId);
+    var kept = stored == null ? version : Math.max(stored.version(), version);
+    statuses.put(userId, new StoredStatus(AccountStatus.Deleted, kept, deletedAt));
   }
 
   @Override

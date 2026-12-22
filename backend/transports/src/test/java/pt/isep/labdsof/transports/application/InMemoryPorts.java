@@ -1,5 +1,6 @@
 package pt.isep.labdsof.transports.application;
 
+import java.time.Instant;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -9,15 +10,21 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
+import pt.isep.labdsof.transports.domain.AccountStatus;
+import pt.isep.labdsof.transports.domain.AccountStatusChange;
 import pt.isep.labdsof.transports.domain.EventCopy;
 import pt.isep.labdsof.transports.domain.Membership;
 import pt.isep.labdsof.transports.domain.Team;
 import pt.isep.labdsof.transports.domain.TransportStop;
 
 /** In-memory ports with the same rules as the SQL adapters, for the unit tests of the use cases. */
-final class InMemoryPorts implements LocalCopies, ProcessedMessages {
+final class InMemoryPorts implements LocalCopies, ProcessedMessages, AccountStatuses {
 
-  private final Set<UUID> processed = new HashSet<>();
+  record StoredStatus(AccountStatus status, long version, Instant changedAt) {}
+
+  final Map<UUID, StoredStatus> statuses = new HashMap<>();
+
+  final Set<UUID> processed = new HashSet<>();
   private final Map<List<UUID>, Membership> memberships = new HashMap<>();
   private final Map<UUID, EventCopy> events = new HashMap<>();
   private final Map<UUID, Team> teams = new HashMap<>();
@@ -85,6 +92,28 @@ final class InMemoryPorts implements LocalCopies, ProcessedMessages {
   }
 
   @Override
+  public int deleteMemberships(UUID userId) {
+    var before = memberships.size();
+    memberships.keySet().removeIf(key -> key.get(1).equals(userId));
+    return before - memberships.size();
+  }
+
+  @Override
+  public Optional<AccountStatus> find(UUID userId) {
+    return Optional.ofNullable(statuses.get(userId)).map(StoredStatus::status);
+  }
+
+  @Override
+  public boolean upsertIfNewer(AccountStatusChange change, Instant at) {
+    var stored = statuses.get(change.userId());
+    if (stored != null && (stored.version() >= change.version() || stored.status() == AccountStatus.Deleted)) {
+      return false;
+    }
+    statuses.put(change.userId(), new StoredStatus(change.status(), change.version(), at));
+    return true;
+  }
+
+  @Override
   public Set<UUID> liveStopIds(UUID eventId, Collection<UUID> poiIds) {
     return poiIds.stream()
         .map(stops::get)
@@ -97,5 +126,12 @@ final class InMemoryPorts implements LocalCopies, ProcessedMessages {
   @Override
   public Optional<TransportStop> stop(UUID poiId) {
     return Optional.ofNullable(stops.get(poiId));
+  }
+
+  @Override
+  public void markDeleted(UUID userId, long version, Instant deletedAt) {
+    var stored = statuses.get(userId);
+    var kept = stored == null ? version : Math.max(stored.version(), version);
+    statuses.put(userId, new StoredStatus(AccountStatus.Deleted, kept, deletedAt));
   }
 }

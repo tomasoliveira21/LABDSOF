@@ -15,6 +15,8 @@ paths:
         '200':
           description: >-
             The account's badges. ReportHistory counts confirmed reports across events.
+            EventReporter counts the same credits separately for each eventId.
+            A withdrawal changes only that event and the account total.
             The tier starts at Wood (1), Bronze (3), Silver (10), Gold (50), Platinum (100)
             or Diamond (500). Withdrawals lower the count. At zero this badge is absent.
           content:
@@ -25,6 +27,8 @@ paths:
                   $ref: '#/components/schemas/Badge'
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/AccountDisabled'
   /api/v1/me/badges/preferences:
     get:
       tags: [Badges]
@@ -39,6 +43,8 @@ paths:
                 $ref: '#/components/schemas/BadgePreferences'
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/AccountDisabled'
     put:
       tags: [Badges]
       operationId: putMyBadgePreferences
@@ -64,6 +70,8 @@ paths:
                 $ref: '#/components/schemas/Problem'
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/AccountDisabled'
 components:
   securitySchemes:
     bearerAuth:
@@ -72,11 +80,17 @@ components:
       bearerFormat: JWT
   responses:
     Unauthorized:
-      description: A valid Keycloak access token is required.
+      description: A valid Keycloak access token of an account that was not deleted is required.
       headers:
         WWW-Authenticate:
           schema:
             type: string
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+    AccountDisabled:
+      description: The account is disabled.
       content:
         application/problem+json:
           schema:

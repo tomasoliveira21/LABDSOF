@@ -13,16 +13,19 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ConfigurableApplicationContext;
 import org.springframework.dao.DataIntegrityViolationException;
+import pt.isep.labdsof.reports.application.CommunityReports;
 import pt.isep.labdsof.reports.application.HelpRequestService;
 import pt.isep.labdsof.reports.application.HelpRequests;
 import pt.isep.labdsof.reports.application.LocalCopies;
 import pt.isep.labdsof.reports.domain.Category;
+import pt.isep.labdsof.reports.domain.CommunityReport;
 import pt.isep.labdsof.reports.domain.HelpRequest;
 import pt.isep.labdsof.reports.domain.HelpRequestStatus;
 import pt.isep.labdsof.reports.domain.Location;
 import pt.isep.labdsof.reports.domain.Membership;
 import pt.isep.labdsof.reports.domain.NotTriagedReason;
 import pt.isep.labdsof.reports.domain.Priority;
+import pt.isep.labdsof.reports.domain.ReportType;
 import pt.isep.labdsof.reports.domain.TriageState;
 import pt.isep.labdsof.reports.domain.TriageSuggestion;
 
@@ -135,6 +138,62 @@ class PersistenceIT extends IntegrationTest {
         .query(Long.class).single()).isEqualTo(1);
     assertThat(jdbc.sql("SELECT count(*) FROM outbox WHERE body->>'eventId' = :e")
         .param("e", event.toString()).query(Long.class).single()).isEqualTo(1);
+  }
+
+  @Test
+  @DisplayName("US-05 D12 an anonymised request and report read back")
+  void anonymisedRowsReadBack(@Autowired HelpRequests requests, @Autowired CommunityReports reports) {
+    var now = java.time.Instant.now();
+    var request = HelpRequest.submit(UUID.randomUUID(), UUID.randomUUID(), "ana", UUID.randomUUID(),
+        "Friend fainted", POINT, now);
+    var report = CommunityReport.submit(UUID.randomUUID(), UUID.randomUUID(), "ana", UUID.randomUUID(),
+        ReportType.Hazard, POINT, now);
+    assertThat(requests.insertIfNew(request)).isTrue();
+    assertThat(reports.insertIfNew(report)).isTrue();
+
+    assertThat(jdbc.sql("""
+        UPDATE help_request SET requester_id = NULL, client_request_id = NULL, description = NULL,
+            map_version = NULL, x = NULL, y = NULL, status = 'Closed', requester_deleted_at = now()
+        WHERE id = :id
+        """).param("id", request.id()).update()).isEqualTo(1);
+    assertThat(jdbc.sql("""
+        UPDATE community_report SET reporter_id = NULL, client_request_id = NULL, map_version = NULL, x = NULL,
+            y = NULL, status = 'Expired', reporter_deleted_at = now()
+        WHERE id = :id
+        """).param("id", report.id()).update()).isEqualTo(1);
+
+    var readRequest = requests.find(request.eventId(), request.id()).orElseThrow();
+    assertThat(readRequest.isAnonymised()).isTrue();
+    assertThat(readRequest.description()).isNull();
+    assertThat(readRequest.location()).isNull();
+    assertThat(readRequest.status()).isEqualTo(HelpRequestStatus.Closed);
+    var readReport = reports.findReportForUpdate(report.eventId(), report.id()).orElseThrow();
+    assertThat(readReport.isAnonymised()).isTrue();
+    assertThat(readReport.location()).isNull();
+    assertThat(readReport.type()).isEqualTo(ReportType.Hazard);
+  }
+
+  @Test
+  @DisplayName("US-05 D12 the database refuses a half-anonymised row")
+  void halfAnonymisedRow(@Autowired HelpRequests requests, @Autowired CommunityReports reports) {
+    var now = java.time.Instant.now();
+    var request = HelpRequest.submit(UUID.randomUUID(), UUID.randomUUID(), "ana", UUID.randomUUID(),
+        "Friend fainted", POINT, now);
+    var report = CommunityReport.submit(UUID.randomUUID(), UUID.randomUUID(), "ana", UUID.randomUUID(),
+        ReportType.Hazard, POINT, now);
+    requests.insertIfNew(request);
+    reports.insertIfNew(report);
+
+    for (var update : Map.of(
+        "UPDATE help_request SET description = NULL WHERE id = :id", request.id(),
+        "UPDATE help_request SET requester_deleted_at = now() WHERE id = :id", request.id(),
+        "UPDATE help_request SET requester_id = NULL, client_request_id = NULL, description = NULL, "
+            + "map_version = NULL, x = NULL, y = NULL, requester_deleted_at = now() WHERE id = :id", request.id(),
+        "UPDATE community_report SET x = NULL WHERE id = :id", report.id(),
+        "UPDATE community_report SET reporter_deleted_at = now() WHERE id = :id", report.id()).entrySet()) {
+      var statement = jdbc.sql(update.getKey()).param("id", update.getValue());
+      assertThatThrownBy(statement::update).as(update.getKey()).isInstanceOf(DataIntegrityViolationException.class);
+    }
   }
 
   @Test

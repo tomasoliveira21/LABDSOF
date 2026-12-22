@@ -1,0 +1,21 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "user.deleted.schema.json",
+  "title": "UserDeleted, as Reports reads it",
+  "description": "Published by Auth & Users (farol.auth-users, routing key user.deleted), consumed from reports.auth-users-events. This is what Reports relies on; the producer's own contract wins where they differ. Reports tombstones the account and applies the deletion once per message (spec US-05 D7, D14). Unknown fields are ignored.",
+  "allOf": [{ "$ref": "../envelope.schema.json" }],
+  "properties": {
+    "type": { "const": "UserDeleted" },
+    "schemaVersion": { "const": 1 },
+    "producer": { "const": "auth-users" },
+    "payload": {
+      "type": "object",
+      "required": ["userId", "deletedAt", "version"],
+      "properties": {
+        "userId": { "type": "string", "format": "uuid", "description": "The account's sub, in canonical form" },
+        "deletedAt": { "type": "string", "format": "date-time" },
+        "version": { "type": "integer", "minimum": 1 }
+      }
+    }
+  }
+}

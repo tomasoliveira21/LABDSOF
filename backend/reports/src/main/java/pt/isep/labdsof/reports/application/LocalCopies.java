@@ -15,8 +15,10 @@ public interface LocalCopies {
   Optional<Membership> membership(UUID eventId, String userId);
 
   /**
-   * The member's copy, locked for share until the transaction ends: a MembershipChanged applied meanwhile waits for it,
-   * and one in flight is waited for and read (#278 review).
+   * As {@link #membership}, its copy locked for share until the transaction ends (SELECT ... FOR SHARE), for a use case
+   * that writes: it commits wholly before a UserDeleted's statements run, or waits for the deletion and finds no
+   * membership (spec US-05 D14); a MembershipChanged applied meanwhile waits for it, and one in flight is waited for and
+   * read (#278 review). Not in a read-only transaction, where PostgreSQL refuses a row lock.
    */
   Optional<Membership> membershipForShare(UUID eventId, String userId);
 
@@ -36,6 +38,20 @@ public interface LocalCopies {
 
   /** Inserts or replaces the copy; false when the copy already has this or a newer version. */
   boolean upsertIfNewer(Membership membership);
+
+  /**
+   * Locks the account's membership copies, in every event, until the transaction ends (SELECT ... FOR UPDATE), before
+   * the steps of a UserDeleted (spec US-05 D14): a write that holds one of them finishes first, and one that comes later
+   * waits for the deletion. Account-wide, as {@link #deleteMemberships}, and run only by the same handler.
+   */
+  void lockMemberships(String userId);
+
+  /**
+   * Deletes the account's membership copies, in every event (spec US-05 D14 step 7); the number deleted.
+   * Account-wide: a deliberate exception to ADR-003's per-event filter (decision 3), run only by the
+   * {@code UserDeleted} handler (decision 5), never from a member's request.
+   */
+  int deleteMemberships(String userId);
 
   /** Inserts or replaces the copy; false when the copy already has this or a newer version. */
   boolean upsertIfNewer(Team team);

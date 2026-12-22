@@ -40,8 +40,8 @@ class JdbcLocalCopies implements LocalCopies, ProcessedMessages {
   private static final String EVENT_ID_COLUMN = "event_id";
   private static final String STATUS = "status";
   private static final String TEAM_ID = "teamId";
-  private static final String VERSION = "version";
   private static final String USER_ID = "userId";
+  private static final String VERSION = "version";
 
   private final JdbcClient jdbc;
   private final JsonMapper json;
@@ -63,15 +63,6 @@ class JdbcLocalCopies implements LocalCopies, ProcessedMessages {
   @Override
   public Optional<Membership> membership(UUID eventId, String userId) {
     return jdbc.sql("SELECT * FROM membership_copy WHERE event_id = :eventId AND user_id = :userId")
-        .param(EVENT_ID, eventId)
-        .param(USER_ID, userId)
-        .query(JdbcLocalCopies::membership)
-        .optional();
-  }
-
-  @Override
-  public Optional<Membership> membershipForShare(UUID eventId, String userId) {
-    return jdbc.sql("SELECT * FROM membership_copy WHERE event_id = :eventId AND user_id = :userId FOR SHARE")
         .param(EVENT_ID, eventId)
         .param(USER_ID, userId)
         .query(JdbcLocalCopies::membership)
@@ -128,6 +119,26 @@ class JdbcLocalCopies implements LocalCopies, ProcessedMessages {
         .param("teamIds", m.teamIds().toArray(UUID[]::new))
         .param(VERSION, m.version())
         .update() == 1;
+  }
+
+  @Override
+  public Optional<Membership> membershipForShare(UUID eventId, String userId) {
+    return jdbc.sql("SELECT * FROM membership_copy WHERE event_id = :eventId AND user_id = :userId FOR SHARE")
+        .param(EVENT_ID, eventId)
+        .param(USER_ID, userId)
+        .query(JdbcLocalCopies::membership)
+        .optional();
+  }
+
+  @Override
+  public void lockMemberships(String userId) {
+    jdbc.sql("SELECT 1 FROM membership_copy WHERE user_id = :userId FOR UPDATE").param(USER_ID, userId).query()
+        .listOfRows();
+  }
+
+  @Override
+  public int deleteMemberships(String userId) {
+    return jdbc.sql("DELETE FROM membership_copy WHERE user_id = :userId").param(USER_ID, userId).update();
   }
 
   @Override

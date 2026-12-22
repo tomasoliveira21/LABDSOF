@@ -391,6 +391,7 @@ README §1 allows four issue types. Rule used in §8.3, from the split between p
 - Given I delete my account, then my personal data, memberships and badges are deleted, and my past reports stay only as anonymous statistics.
 - Given I deleted my account, when I try to log in with it, then I am refused.
 - Given I am the last EventAdmin of an event, when I try to delete my account, then I am asked to name another EventAdmin first.
+- Given my last login was more than 5 minutes ago, when I delete my account, then I am asked for my password first. *(21 December 2026, [spec](../specs/US-05-delete-my-account.md) D29)*
 
 ### F3 · Event management
 

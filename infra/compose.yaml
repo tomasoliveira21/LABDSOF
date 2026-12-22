@@ -80,6 +80,9 @@ services:
       # The account that becomes the first FarolAdmin once its e-mail is verified (#179). Optional: an empty value
       # grants nobody (spec D6), so it must not be `:?`, which fails interpolation for an empty value as well
       FAROL_BOOTSTRAP_FAROL_ADMIN_EMAIL: ${FAROL_BOOTSTRAP_FAROL_ADMIN_EMAIL:-}
+      # US-05: the Admin API, which deletes a user's login, on the internal address and with the realm's own client
+      FAROL_KEYCLOAK_URI: http://keycloak:8080
+      FAROL_AUTH_USERS_CLIENT_SECRET: ${FAROL_AUTH_USERS_CLIENT_SECRET:?set FAROL_AUTH_USERS_CLIENT_SECRET in infra/.env}
 
   events:
     <<: *spring

@@ -14,8 +14,10 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 import pt.isep.labdsof.authusers.application.MemberAudit.Refusal;
+import pt.isep.labdsof.authusers.domain.AccountStatus;
 import pt.isep.labdsof.authusers.domain.EventMembership;
 import pt.isep.labdsof.authusers.domain.EventRole;
+import pt.isep.labdsof.authusers.domain.UserAccount;
 
 /** US-18: adding a member of an event to one of its teams and removing them, with the ports faked (spec §4 F2). */
 class TeamMemberServiceTest {
@@ -25,17 +27,23 @@ class TeamMemberServiceTest {
   private final InMemoryPorts ports = new InMemoryPorts();
   private final Clock clock = Clock.fixed(NOW, ZoneOffset.UTC);
   private final TeamMemberService service = new TeamMemberService(new EventAdmins(ports, ports, clock), ports,
-      ports, ports, ports, clock);
+      ports, ports, ports, ports, clock);
   private final UUID event = UUID.randomUUID();
   private final UUID sofia = UUID.randomUUID();
   private final UUID rita = UUID.randomUUID();
   private final UUID nursing = UUID.randomUUID();
 
   private void admin(UUID userId) {
+    account(userId, AccountStatus.Active);
     ports.member(new EventMembership(event, userId, EventRole.EventAdmin, List.of(), 1));
   }
 
+  private void account(UUID userId, AccountStatus status) {
+    ports.accounts.put(userId, new UserAccount(userId, userId + "@farol.test", true, "Rita", status, 1, NOW, NOW));
+  }
+
   private EventMembership regular(UUID userId, UUID... teams) {
+    account(userId, AccountStatus.Active);
     var membership = new EventMembership(event, userId, EventRole.RegularUser, List.of(teams), 1);
     ports.member(membership);
     return membership;
@@ -63,6 +71,7 @@ class TeamMemberServiceTest {
       assertThat(assignment.at()).isEqualTo(NOW);
     });
     assertThat(ports.locked).containsExactly(rita); // the membership is locked before its version is raised (D7)
+    assertThat(ports.lockedAccounts).containsExactly(rita); // a deletion cannot begin under the change (US-05 D24)
     assertThat(ports.audited).singleElement().satisfies(line -> assertThat(line.added()).isTrue());
     assertThat(ports.outbox).singleElement().satisfies(published -> {
       assertThat(published.type()).isEqualTo("MembershipChanged");
@@ -166,10 +175,29 @@ class TeamMemberServiceTest {
   @DisplayName("US-18 AC-2 a user who is not a member of the event cannot be put in a team")
   void aUserWhoIsNotAMemberCannotBePutInATeam() {
     admin(sofia);
+    account(rita, AccountStatus.Active);
     ports.liveTeam(event, nursing);
 
     assertThatThrownBy(() -> service.add(sofia, event, rita, nursing))
         .isInstanceOf(EventNotFoundException.class);
+    assertThat(ports.assignments).isEmpty();
+    assertThat(ports.outbox).isEmpty();
+    assertThat(ports.refusals).containsExactly(
+        new InMemoryPorts.Refused(sofia, event, Refusal.NO_SUCH_MEMBER, NOW));
+  }
+
+  @ParameterizedTest(name = "{0}")
+  @EnumSource(value = AccountStatus.class, names = {"Disabled", "DeletionPending"})
+  @DisplayName("US-05 D24 a member whose account is not Active is not put in a team")
+  void aMemberWhoseAccountIsNotActiveIsNotPutInATeam(AccountStatus status) {
+    admin(sofia);
+    regular(rita);
+    account(rita, status);
+    ports.liveTeam(event, nursing);
+
+    assertThatThrownBy(() -> service.add(sofia, event, rita, nursing))
+        .isInstanceOf(EventNotFoundException.class);
+    assertThat(stored(rita).version()).isEqualTo(1);
     assertThat(ports.assignments).isEmpty();
     assertThat(ports.outbox).isEmpty();
     assertThat(ports.refusals).containsExactly(
