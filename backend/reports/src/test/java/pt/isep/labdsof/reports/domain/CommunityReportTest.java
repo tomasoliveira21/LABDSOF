@@ -70,15 +70,18 @@ class CommunityReportTest {
   @Test
   @DisplayName("US-05 D13 a report is whole or anonymised")
   void wholeOrAnonymised() {
-    assertThatThrownBy(() -> anonymised(UUID.randomUUID(), null, ReportStatus.Expired))
+    var id = UUID.randomUUID();
+    var event = UUID.randomUUID();
+    var client = UUID.randomUUID();
+    assertThatThrownBy(() -> anonymised(client, null, ReportStatus.Expired))
         .isInstanceOf(IllegalArgumentException.class).hasMessage("a report is whole or anonymised");
     assertThatThrownBy(() -> anonymised(null, POINT, ReportStatus.Expired))
         .isInstanceOf(IllegalArgumentException.class).hasMessage("a report is whole or anonymised");
     // With a reporter the existing checks still apply
-    assertThatThrownBy(() -> new CommunityReport(UUID.randomUUID(), UUID.randomUUID(), "ana", null,
+    assertThatThrownBy(() -> new CommunityReport(id, event, "ana", null,
         ReportType.Hazard, POINT, ReportStatus.Pending, NOW, NOW, null, 1))
         .isInstanceOf(NullPointerException.class);
-    assertThatThrownBy(() -> new CommunityReport(UUID.randomUUID(), UUID.randomUUID(), "ana", UUID.randomUUID(),
+    assertThatThrownBy(() -> new CommunityReport(id, event, "ana", client,
         ReportType.Hazard, null, ReportStatus.Pending, NOW, NOW, null, 1))
         .isInstanceOf(NullPointerException.class);
   }

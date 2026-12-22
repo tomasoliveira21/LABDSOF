@@ -24,6 +24,7 @@ class JdbcFieldTasks implements FieldTasks {
 
   private static final String EVENT_ID = "eventId";
   private static final String TASK_ID = "taskId";
+  private static final String USER_ID = "userId";
 
   /** A help-request task joined to its request, as {@link JdbcHelpRequests#map} reads it; the WHERE follows. */
   private static final String TASKS = "SELECT " + JdbcHelpRequests.COLUMNS + """
@@ -103,7 +104,7 @@ class JdbcFieldTasks implements FieldTasks {
         """)
         .param(EVENT_ID, eventId)
         .param(TASK_ID, taskId)
-        .param("userId", userId)
+        .param(USER_ID, userId)
         .param("at", Timestamp.from(at))
         .update();
     if (updated != 1) {
@@ -121,7 +122,7 @@ class JdbcFieldTasks implements FieldTasks {
         """)
         .param(EVENT_ID, eventId)
         .param(TASK_ID, taskId)
-        .param("userId", userId)
+        .param(USER_ID, userId)
         .param("at", Timestamp.from(at))
         .update();
     if (updated != 1) {
@@ -134,7 +135,7 @@ class JdbcFieldTasks implements FieldTasks {
   public List<FieldTask> acceptedBy(String userId) {
     // In every event: the account is deleted everywhere (spec US-05 D14 step 3)
     return jdbc.sql(TASKS + "  AND f.status = 'Accepted' AND f.accepted_by = :userId ORDER BY r.id")
-        .param("userId", userId)
+        .param(USER_ID, userId)
         .query(JdbcFieldTasks::map)
         .list();
   }

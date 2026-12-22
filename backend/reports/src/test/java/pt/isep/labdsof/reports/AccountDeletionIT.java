@@ -196,7 +196,7 @@ class AccountDeletionIT extends IntegrationTest {
   /** The statistics a request keeps (spec US-05 D12): its category, priority, team and submission time. */
   static void assertKeptStatistics(Map<String, Object> before, Map<String, Object> after) {
     for (var column : List.of("category", "priority", "routed_team_id", "submitted_at", "suggested_category")) {
-      assertThat(after.get(column)).as(column).isEqualTo(before.get(column));
+      assertThat(after).as(column).containsEntry(column, before.get(column));
     }
   }
 
@@ -258,8 +258,8 @@ class AccountDeletionIT extends IntegrationTest {
     // Already closed by the control room: only anonymised, its history and its times as they were
     assertThat(history(closed)).filteredOn(r -> "Closed".equals(r.get(2))).singleElement()
         .satisfies(r -> assertThat(r.get(3)).isEqualTo(operator));
-    assertThat(after.get(2).get("updated_at")).isEqualTo(before.get(2).get("updated_at"));
-    assertThat(after.get(2).get("version")).isEqualTo(before.get(2).get("version"));
+    assertThat(after.get(2)).containsEntry("updated_at", before.get(2).get("updated_at"))
+        .containsEntry("version", before.get(2).get("version"));
   }
 
   @Test
@@ -328,7 +328,7 @@ class AccountDeletionIT extends IntegrationTest {
     assertThat((Long) after.get("version")).isEqualTo((Long) before.get("version") + 1);
     for (var column : List.of("requester_id", "description", "map_version", "x", "y", "client_request_id",
         "submitted_at", "category", "priority")) {
-      assertThat(after.get(column)).as(column).isEqualTo(before.get(column));
+      assertThat(after).as(column).containsEntry(column, before.get(column));
     }
     assertThat(after).containsEntry("requester_id", other).containsEntry("description", "Friend fainted");
   }

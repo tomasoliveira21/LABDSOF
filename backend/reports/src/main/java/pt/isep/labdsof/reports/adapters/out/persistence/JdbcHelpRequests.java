@@ -228,7 +228,7 @@ class JdbcHelpRequests implements HelpRequests {
   public void saveDecision(HelpRequest r, Actor actor, List<HelpRequestChange> changes) {
     update(r, changes);
     for (var change : changes) {
-      record(r, actor.userId(), actor.name(), change);
+      insertChange(r, actor.userId(), actor.name(), change);
     }
   }
 
@@ -237,7 +237,7 @@ class JdbcHelpRequests implements HelpRequests {
     update(r, changes);
     // No one acted: the empty actor of a system change (API outline §7.1), and no name (spec US-05 D14, D17a)
     for (var change : changes) {
-      record(r, "", null, change);
+      insertChange(r, "", null, change);
     }
   }
 
@@ -324,7 +324,7 @@ class JdbcHelpRequests implements HelpRequests {
   }
 
   /** One history row of the decided request, at its updatedAt. */
-  private void record(HelpRequest r, String actorUserId, String actorName, HelpRequestChange change) {
+  private void insertChange(HelpRequest r, String actorUserId, String actorName, HelpRequestChange change) {
     jdbc.sql("""
         INSERT INTO help_request_change (request_id, event_id, actor_user_id, actor_name, changed_at, field,
             old_value, new_value)

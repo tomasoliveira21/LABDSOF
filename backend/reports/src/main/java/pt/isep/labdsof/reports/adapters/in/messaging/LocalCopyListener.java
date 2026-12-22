@@ -37,6 +37,7 @@ class LocalCopyListener {
 
   private static final Logger log = LoggerFactory.getLogger(LocalCopyListener.class);
   private static final String EVENT_ID = "eventId";
+  private static final String STATUS = "status";
   private static final String VERSION = "version";
 
   /** The envelope of API outline §7.1. */
@@ -150,14 +151,14 @@ class LocalCopyListener {
   private Membership membership(Envelope envelope) {
     var p = payload(envelope, MembershipPayload.class);
     return new Membership(required(envelope.eventId(), EVENT_ID), p.userId(), required(p.role(), "role"),
-        required(p.status(), "status"), items(p.teamIds(), "teamIds"),
+        required(p.status(), STATUS), items(p.teamIds(), "teamIds"),
         required(p.version(), VERSION));
   }
 
   private AccountStatusChange userStatus(Envelope envelope) {
     requireProducer(envelope, "auth-users");
     var p = payload(envelope, UserStatusPayload.class);
-    var status = required(p.status(), "status");
+    var status = required(p.status(), STATUS);
     if (status == AccountStatus.Deleted) {
       throw new IllegalArgumentException("status must be Active or Disabled");
     }
@@ -194,7 +195,7 @@ class LocalCopyListener {
 
   private EventState event(Envelope envelope) {
     var p = payload(envelope, EventPayload.class);
-    return new EventState(required(envelope.eventId(), EVENT_ID), required(p.status(), "status"),
+    return new EventState(required(envelope.eventId(), EVENT_ID), required(p.status(), STATUS),
         required(p.version(), VERSION));
   }
 

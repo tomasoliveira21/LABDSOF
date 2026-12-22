@@ -58,6 +58,8 @@ class HelpRequestTest {
   @Test
   @DisplayName("US-05 D13 a request is whole or anonymised")
   void wholeOrAnonymised() {
+    var id = UUID.randomUUID();
+    var event = UUID.randomUUID();
     var client = UUID.randomUUID();
     assertThatThrownBy(() -> anonymised(client, null, null, HelpRequestStatus.Closed))
         .isInstanceOf(IllegalArgumentException.class).hasMessage("a request is whole or anonymised");
@@ -70,10 +72,10 @@ class HelpRequestTest {
     // With a requester the existing checks still apply
     assertThatThrownBy(() -> submit(" "))
         .isInstanceOf(InvalidHelpRequestException.class);
-    assertThatThrownBy(() -> HelpRequest.submit(UUID.randomUUID(), UUID.randomUUID(), "ana", null, "help", POINT, NOW))
+    assertThatThrownBy(() -> HelpRequest.submit(id, event, "ana", null, "help", POINT, NOW))
         .isInstanceOf(NullPointerException.class);
-    assertThatThrownBy(() -> HelpRequest.submit(UUID.randomUUID(), UUID.randomUUID(), "ana", UUID.randomUUID(),
-        "help", null, NOW)).isInstanceOf(NullPointerException.class);
+    assertThatThrownBy(() -> HelpRequest.submit(id, event, "ana", client, "help", null, NOW))
+        .isInstanceOf(NullPointerException.class);
   }
 
   @Test
