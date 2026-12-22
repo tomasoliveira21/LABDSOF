@@ -34,6 +34,7 @@ import pt.isep.labdsof.reports.application.HelpRequestService;
 import pt.isep.labdsof.reports.application.NotFoundException;
 import pt.isep.labdsof.reports.application.TriageService;
 import pt.isep.labdsof.reports.domain.Actor;
+import pt.isep.labdsof.reports.domain.ActorKind;
 import pt.isep.labdsof.reports.domain.Category;
 import pt.isep.labdsof.reports.domain.FieldTask;
 import pt.isep.labdsof.reports.domain.HelpRequest;
@@ -72,7 +73,13 @@ class HelpRequestController {
   record LocationBody(
       @NotNull @Min(1) Integer mapVersion,
       @NotNull @DecimalMin("0") @DecimalMax("1") Double x,
-      @NotNull @DecimalMin("0") @DecimalMax("1") Double y) {}
+      @NotNull @DecimalMin("0") @DecimalMax("1") Double y) {
+
+    /** The point as a view shows it; null once the account of whoever made it was deleted (spec US-05 D13). */
+    static LocationBody of(Location location) {
+      return location == null ? null : new LocationBody(location.mapVersion(), location.x(), location.y());
+    }
+  }
 
   /** What the participant sees (US-24). */
   record ParticipantView(UUID id, String description, HelpRequestStatus status, Instant updatedAt) {}
@@ -180,7 +187,7 @@ class HelpRequestController {
 
   /** One entry as the contract publishes it, apart from the domain's HistoryEntry (review of #245). */
   record HistoryEntryView(String field, String oldValue, String newValue, String actorUserId, String actorName,
-      Instant changedAt) {}
+      ActorKind actorKind, Instant changedAt) {}
 
   @GetMapping(value = "/help-requests/{requestId}/history", produces = "application/json")
   HistoryView history(@PathVariable UUID eventId, @PathVariable UUID requestId, @AuthenticationPrincipal Jwt jwt) {
@@ -190,7 +197,7 @@ class HelpRequestController {
 
   private static HistoryEntryView entry(HistoryEntry e) {
     return new HistoryEntryView(e.field(), e.oldValue(), e.newValue(), e.actorUserId(), e.actorName(),
-        e.changedAt());
+        e.actorKind(), e.changedAt());
   }
 
   /**
@@ -237,7 +244,7 @@ class HelpRequestController {
     // Assist is the only purpose until community reports bring Verify and Fix (US-52)
     return new FieldTaskView(task.id(), "Assist", task.status(), task.teamId(),
         new TargetView("HelpRequest", r.id(), r.effectiveCategory(),
-            new LocationBody(r.location().mapVersion(), r.location().x(), r.location().y()), r.description()),
+            LocationBody.of(r.location()), r.description()),
         task.acceptedBy(), task.dispatchedAt(), task.updatedAt());
   }
 
@@ -300,8 +307,7 @@ class HelpRequestController {
 
   private static ControlRoomView controlRoom(HelpRequest r) {
     var t = r.triage();
-    return new ControlRoomView(r.id(), r.eventId(), r.category(),
-        new LocationBody(r.location().mapVersion(), r.location().x(), r.location().y()),
+    return new ControlRoomView(r.id(), r.eventId(), r.category(), LocationBody.of(r.location()),
         r.description(), r.priority(), r.status(), r.submittedAt(), r.updatedAt(), r.defaultTeamId(),
         r.routedTeamId(), new TriageView(t.state(), t.suggestedCategory(), t.suggestedPriority(),
             t.suggestedReason(), t.notTriagedReason()));

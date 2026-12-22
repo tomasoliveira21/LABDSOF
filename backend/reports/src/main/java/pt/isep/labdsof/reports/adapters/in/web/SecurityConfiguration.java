@@ -10,7 +10,13 @@ import org.springframework.http.HttpMethod;
 import org.springframework.security.config.Customizer;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.http.SessionCreationPolicy;
+import org.springframework.security.oauth2.server.resource.web.authentication.BearerTokenAuthenticationFilter;
 import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.web.servlet.util.matcher.PathPatternRequestMatcher;
+import org.springframework.security.web.util.matcher.OrRequestMatcher;
+import org.springframework.security.web.util.matcher.RequestMatcher;
+import pt.isep.labdsof.reports.application.AccountStatuses;
+import tools.jackson.databind.json.JsonMapper;
 
 /**
  * Resource server (ADR-006 decision 3, spec D10): signature, issuer, audience and expiry are checked by
@@ -18,6 +24,18 @@ import org.springframework.security.web.SecurityFilterChain;
  */
 @Configuration
 class SecurityConfiguration {
+
+  /**
+   * The paths that need no token. One definition for the authorization rule and for AccountStatusFilter (spec D5: status
+   * paths are not filtered), so the two cannot drift.
+   */
+  static final RequestMatcher PUBLIC_PATHS = new OrRequestMatcher(
+      PathPatternRequestMatcher.withDefaults().matcher(HttpMethod.GET, "/api/v1/status"),
+      PathPatternRequestMatcher.withDefaults().matcher(HttpMethod.GET, "/openapi.yaml"),
+      PathPatternRequestMatcher.withDefaults().matcher(HttpMethod.GET, "/swagger-ui.html"),
+      PathPatternRequestMatcher.withDefaults().matcher(HttpMethod.GET, "/swagger-ui/**"),
+      PathPatternRequestMatcher.withDefaults().matcher(HttpMethod.GET, "/v3/api-docs/swagger-config"),
+      PathPatternRequestMatcher.withDefaults().matcher("/error"));
 
   /**
    * #148: health and metrics for Prometheus, without a token. In Compose they are only on the management port 8081,
@@ -38,12 +56,11 @@ class SecurityConfiguration {
 
   @Bean
   @Order(2)
-  SecurityFilterChain api(HttpSecurity http) {
+  SecurityFilterChain api(HttpSecurity http, AccountStatuses statuses, JsonMapper json) {
     return http
+        .addFilterAfter(new AccountStatusFilter(statuses, json, PUBLIC_PATHS), BearerTokenAuthenticationFilter.class)
         .authorizeHttpRequests(auth -> auth
-            .requestMatchers(HttpMethod.GET, "/api/v1/status", "/openapi.yaml", "/swagger-ui.html",
-                "/swagger-ui/**", "/v3/api-docs/swagger-config").permitAll()
-            .requestMatchers("/error").permitAll()
+            .requestMatchers(PUBLIC_PATHS).permitAll()
             .anyRequest().authenticated())
         .oauth2ResourceServer(oauth -> oauth.jwt(Customizer.withDefaults()))
         .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))

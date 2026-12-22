@@ -44,9 +44,14 @@ public record OutgoingEvent(
   public static OutgoingEvent reportConfirmed(UUID messageId, CommunityReport report, String reviewerId) {
     return new OutgoingEvent(messageId, REPORTS_EXCHANGE, "report.confirmed", "ReportConfirmed",
         1, report.updatedAt(), report.eventId(), reviewerId,
-        Map.of("reportId", report.id().toString(), "reporterUserId", report.reporterId(),
+        Map.of("reportId", report.id().toString(), "reporterUserId", reporterOf(report),
             "type", report.type().name(), "confirmed", true, "confirmedAt", report.updatedAt().toString(),
             "version", report.version()));
+  }
+
+  /** The reporter's account, or empty once they deleted it: Badges ignores a report with no one to count it for. */
+  private static String reporterOf(CommunityReport report) {
+    return report.reporterId() == null ? "" : report.reporterId();
   }
 
   /**
@@ -56,7 +61,7 @@ public record OutgoingEvent(
   public static OutgoingEvent reportUnconfirmed(UUID messageId, CommunityReport report, String reviewerId) {
     return new OutgoingEvent(messageId, REPORTS_EXCHANGE, "report.unconfirmed", "ReportUnconfirmed",
         1, report.updatedAt(), report.eventId(), reviewerId,
-        Map.of("reportId", report.id().toString(), "reporterUserId", report.reporterId(),
+        Map.of("reportId", report.id().toString(), "reporterUserId", reporterOf(report),
             "type", report.type().name(), "confirmed", false, "revokedAt", report.updatedAt().toString(),
             "version", report.version()));
   }

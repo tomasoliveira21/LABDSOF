@@ -121,6 +121,26 @@ class JdbcLocalCopies implements LocalCopies, ProcessedMessages {
   }
 
   @Override
+  public Optional<Membership> membershipForShare(UUID eventId, String userId) {
+    return jdbc.sql("SELECT * FROM membership_copy WHERE event_id = :eventId AND user_id = :userId FOR SHARE")
+        .param(EVENT_ID, eventId)
+        .param("userId", userId)
+        .query(JdbcLocalCopies::membership)
+        .optional();
+  }
+
+  @Override
+  public void lockMemberships(String userId) {
+    jdbc.sql("SELECT 1 FROM membership_copy WHERE user_id = :userId FOR UPDATE").param("userId", userId).query()
+        .listOfRows();
+  }
+
+  @Override
+  public int deleteMemberships(String userId) {
+    return jdbc.sql("DELETE FROM membership_copy WHERE user_id = :userId").param("userId", userId).update();
+  }
+
+  @Override
   public boolean upsertIfNewer(Team t) {
     var permissions = t.permissions().stream()
         .map(p -> new StoredPermission(p.permission().wireName(), p.reportTypes().stream().sorted().toList()))

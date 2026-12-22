@@ -43,7 +43,7 @@ class ResolveFieldTaskIT extends IntegrationTest {
   final UUID controlRoom = UUID.randomUUID();
   final UUID nursing = UUID.randomUUID();
   final UUID security = UUID.randomUUID();
-  final String participant = "participant-" + UUID.randomUUID();
+  final String participant = UUID.randomUUID().toString();
   final String operator = "operator-" + UUID.randomUUID();
   final String nurse = "nurse-" + UUID.randomUUID();
   final String medic = "medic-" + UUID.randomUUID();
@@ -175,6 +175,22 @@ class ResolveFieldTaskIT extends IntegrationTest {
     assertThat(again.body()).isEqualTo(first.body());
     assertThat(taskRow(taskId)).containsEntry("version", 3L);
     assertThat(statusHistory(id)).hasSize(2);
+  }
+
+  @Test
+  @DisplayName("US-05 D13 a repeated resolve after the requester's deletion is refused, never an error")
+  void repeatAfterDeletion() throws Exception {
+    var id = accepted();
+    var taskId = task(id);
+    assertThat(resolve(taskId, JWKS.valid(nurse)).statusCode()).isEqualTo(200);
+
+    deleteAccount(participant, Instant.now());
+
+    // The request is Closed and anonymised, so the retry no longer answers the task (FieldTask.resolve): the
+    // anonymised target is never served by this path
+    var again = resolve(taskId, JWKS.valid(nurse));
+    assertThat(again.statusCode()).as(again.body()).isEqualTo(409);
+    assertThat(JsonPath.<String>read(again.body(), "$.detail")).isEqualTo("The task is no longer open");
   }
 
   @Test
