@@ -46,8 +46,9 @@ paths:
         Only the buses on the event's external routes near the venue, nearest first, with their
         distance to the venue, the event's routes with how many of their buses are shown, the venue
         (the centre of the map), the time of the data (dataAsOf) and stale: true when there is no
-        valid import yet or the last one is older than the freshness limit (5 min, ADR-008; US-41 D7,
-        which US-42 may refine). An EventAdmin reads a draft, published or closed event, a
+        valid import yet, when the last one is older than the freshness limit (5 min, ADR-008) or when a
+        later import failed: always the opposite of the source status's available (US-42 D2). The buses
+        are then those of the last valid import. An EventAdmin reads a draft, published or closed event, a
         RegularUser a published or closed one; anyone else, an unknown event and a suspended event
         get the same 404 (US-41 D5).
       responses:
@@ -440,7 +441,9 @@ components:
           description: The time of the last valid import; absent before the first one
         stale:
           type: boolean
-          description: True when the source is down or the data is older than the freshness limit
+          description: >-
+            True when the data may be out of date: no valid import yet, the last one older than the
+            freshness limit (5 min), or a later import that failed (US-42 D2)
         buses:
           type: array
           items:

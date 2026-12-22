@@ -71,6 +71,11 @@ class BusObservationsIT extends IntegrationTest {
     imports.record(new SourceImport(at.minusMillis(300), at, ImportOutcome.Succeeded, inUse.length, null));
   }
 
+  /** A run that ended at {@code at} with no answer. */
+  private void failed(Instant at) {
+    imports.record(new SourceImport(at.minusMillis(300), at, ImportOutcome.Unavailable, null, "HTTP 503"));
+  }
+
   private HttpResponse<String> get(UUID eventId, UUID userId) {
     return new ApiClient(port).send("GET", "/api/v1/events/" + eventId + "/bus-observations",
         "Bearer " + JWKS.valid(userId.toString()), null);
@@ -158,6 +163,38 @@ class BusObservationsIT extends IntegrationTest {
     assertThat(list(empty, "buses")).isEmpty();
     assertThat(waiting).doesNotContainKey("dataAsOf").containsEntry("stale", true);
     assertThat(list(waiting, "routes")).containsExactly(Map.of("externalRoute", "500", "busCount", 0));
+  }
+
+  @Test
+  @DisplayName("US-42 AC-1 no run for more than 5 min is out of date, with the last valid buses and their time")
+  void noRunForMoreThanTheLimit() {
+    var eventId = event(EventStatus.Published);
+    var at = Instant.now().truncatedTo(ChronoUnit.MILLIS).minusSeconds(301);
+    route(eventId, "500", null, at);
+    imported(at, bus("stcp:a", "1", "500", 41.1734, at.minusSeconds(30)));
+
+    var body = ApiClient.json(get(eventId, member(eventId, Role.RegularUser, Status.Active)));
+
+    assertThat(body).containsEntry("stale", true);
+    assertThat(Instant.parse((String) body.get("dataAsOf"))).isEqualTo(at);
+    assertThat(list(body, "buses")).extracting(b -> b.get("vehicleId")).containsExactly("stcp:a");
+  }
+
+  @Test
+  @DisplayName("US-42 D2 only failed runs are out of date with no time; a failure before the last valid import is "
+      + "ignored")
+  void failuresBeforeAnyValidImport() {
+    var eventId = event(EventStatus.Published);
+    var member = member(eventId, Role.RegularUser, Status.Active);
+    var now = Instant.now();
+    route(eventId, "500", null, now);
+    failed(now.minusSeconds(60));
+
+    assertThat(ApiClient.json(get(eventId, member))).containsEntry("stale", true).doesNotContainKey("dataAsOf");
+
+    imported(now.minusSeconds(30), bus("stcp:a", "1", "500", 41.1734, now.minusSeconds(40)));
+
+    assertThat(ApiClient.json(get(eventId, member))).containsEntry("stale", false).containsKey("dataAsOf");
   }
 
   @Test
