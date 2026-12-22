@@ -2,6 +2,21 @@
 
 All notable changes to the repository documentation. Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [Unreleased] · 2026-12-22 · See the event's shuttles (US-39, #100, António Guerra)
+
+**Why:** the team could add shuttles, delay them and cancel them (US-37, US-38), but no participant could see them. Now every member reads them, with each status and the time it was updated (NFR-24). Spec: [`Docs/specs/US-39-see-event-shuttles.md`](Docs/specs/US-39-see-event-shuttles.md).
+
+### Added
+- Transports: `GET /api/v1/events/{eventId}/transport-options`. A member gets the event's shuttles and bus routes in the order they were added, with every departure, any delay or cancellation, `lastUpdatedAt`, and the names of their stops; a stop removed in Events has no name in the answer. The team's note is sent only to who may change the event's transport. An EventAdmin reads a draft, published or closed event, a RegularUser a published or closed one; anyone else, an unknown event and a suspended event get the same `404`.
+- `TransportOptionListService`, `EventReadAccess` (the access check of a read, now shared with the buses, whose behaviour is unchanged), `TransportOptions.list` and `LocalCopies.liveStops`.
+- `TransportOptionListIT`, and a check in `infra/tests/transports_smoke.py`: the list with Rita's token answers `404` for an event she is not a member of.
+- `Docs/specs/US-39-see-event-shuttles.md` and the mockup `Docs/Product/mockups/US-39-event-shuttles.svg`.
+
+### Changed
+- `openapi.yaml`: the new operation, `TransportOptionList`, `TransportStopName` and the optional `lastUpdatedAt` of `TransportOption`, which only the list sends.
+- The API outline (§5, a dated note), `local-delivery.md` (the Transports API row and the Transports' checks line) and the mockups README.
+- No migration and no realm change: everything the list reads was already stored.
+
 ## [Unreleased] · 2026-12-22 · Delete my account: review of the web app (US-05, #88, António Guerra)
 
 **Why:** Tomás Oliveira's review of #322 found a deleted member's name still on screen, a user who could not change account while a deletion was pending, and events that could not be told apart. Spec: [`Docs/specs/US-05-delete-my-account.md`](Docs/specs/US-05-delete-my-account.md) D30 and §10.

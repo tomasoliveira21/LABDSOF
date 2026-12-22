@@ -101,4 +101,5 @@ The gates of the [specs README](README.md) apply to `backend/transports`, as in 
 
 ## 7. Handoff and changelog
 
-- **22 December 2026 · Spec.** Written before the code, from the design the owner approved the same day. Still open: the owner's confirmation of D7 and Tomás Oliveira's agreement to D1.
+- **22 December 2026 · Spec.** Written before the code, from the design the owner approved the same day. The owner confirmed D7 with the spec. Still open: Tomás Oliveira's agreement to D1.
+- **22 December 2026 · Backend.** Built: `TransportOptions.list` (the options with their stops, departures and last update in one statement), `LocalCopies.liveStops`, `EventReadAccess` (taken out of `BusObservationService`, whose behaviour is unchanged), `TransportOptionListService` and `listTransportOptions` in `TransportOptionsController`. Calls made while building: `TransportEditAccess` decides from the membership already read, so one answer never mixes two states of it; `EventTransport`, `ListedOption` and `StopName` are domain records; the `405` row of `ContractIT` moved from `GET` to `DELETE` on the path, since `GET` is served now. `mvn -f backend/transports/pom.xml verify`: 335 unit and 482 integration tests, none failing or skipped, JaCoCo 1499/1506 lines and 623/640 branches, PIT 312/325 mutations killed (96 %), none of the survivors in the code of this story.
