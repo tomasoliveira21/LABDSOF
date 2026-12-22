@@ -34,6 +34,7 @@ The gates of [#194](194-reports-postgres-outbox.md) §2 for `backend/reports`, u
 |---|---|---|
 | F1 | Port `FieldTasks.acceptedBy(eventId, userId)` and its adapter | `HandBackFieldTaskIT` |
 | F2 | `LocalCopyService.apply(Membership)` hands the tasks back (D1 to D5), sharing `returnToQueue` with a deleted team | `LocalCopyServiceTest` |
+| F2b | `accept` and `resolve` lock the member's copy for share before the request (`LocalCopies.membershipForShare`), found by the independent review | `HandBackFieldTaskIT` |
 | F3 | Documentation: the API outline (§7.4 note), `CHANGELOG.md`, this spec | `DocumentationIT` |
 
 ## 5. Edge-case matrix
@@ -51,4 +52,9 @@ The gates of [#194](194-reports-postgres-outbox.md) §2 for `backend/reports`, u
 
 ## 6. Handoff
 
-- (filled as the work goes)
+- **Test first:** `LocalCopyServiceTest` *leftTeam* and *removed* failed before F2 (nothing was handed back); `HandBackFieldTaskIT` *an acceptance waits for a membership change in flight* failed before F2b (the acceptance answered at once, while the change was still uncommitted). The other new tests check limits of the same code and passed from their first run.
+- **G1, G2:** `mvn verify` on `backend/reports`, 22 December 2026: 259 unit and 363 integration tests, none failed or skipped; JaCoCo 98.6 % lines, 96.6 % branches; PIT 380 of 380 killed. Baseline on `main` (`8b6723d`): 255 unit, 359 integration, 98.6 % / 96.6 %, PIT 372 of 372.
+- **G3, G4:** no endpoint and no contract changed (`MembershipChanged` keeps its schema); `ContractIT` passes.
+- **G5:** the local smoke on a fresh stack was started twice on 22 December 2026 and stopped both times while the stack was starting, because the machine ran out of memory (about 1.4 GB free). The same check steps run in the `ci` job of the pull request, which is the evidence for this gate.
+- **G6:** guard against `8b6723d`: no blocking finding, no warning; census 1811 → 1819 test declarations.
+- **G8:** an independent review of the whole diff found three points. (1, medium) An acceptance that read the member's copy before a `MembershipChanged` and committed after it left the task stuck again: fixed by F2b, test first. (2, low) The hand-back locked requests in dispatch order and a deleted team in id order, so the two could deadlock when Auth & Users and Events send at once: `acceptedBy` now returns request order (D2). (3, low, kept) If a request were deleted between the listing and the lock, `orElseThrow` would roll the membership change back and the message would go to the dead-letter queue; no code deletes a help request today, so it is left to the first change that deletes one.
