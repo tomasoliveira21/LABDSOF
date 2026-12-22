@@ -1,6 +1,7 @@
 package pt.isep.labdsof.transports.application;
 
 import java.time.Clock;
+import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 import org.slf4j.Logger;
@@ -13,6 +14,9 @@ import pt.isep.labdsof.transports.domain.EventStatus;
 import pt.isep.labdsof.transports.domain.NewBusRoute;
 import pt.isep.labdsof.transports.domain.NewShuttle;
 import pt.isep.labdsof.transports.domain.OptionChange;
+import pt.isep.labdsof.transports.domain.OptionStatus;
+import pt.isep.labdsof.transports.domain.ShuttleCancelledException;
+import pt.isep.labdsof.transports.domain.ShuttleDelay;
 import pt.isep.labdsof.transports.domain.StoredOption;
 import pt.isep.labdsof.transports.domain.TransportMode;
 
@@ -67,7 +71,7 @@ public class TransportOptionService {
           .log("Bus route added to the event");
     }
     return new StoredOption(stored.optionId(), eventId, TransportMode.ExternalBus, stored.name(),
-        stored.externalRoute(), route.stopPoiIds(), List.of(), 1);
+        stored.externalRoute(), route.stopPoiIds(), List.of(), 1, OptionStatus.scheduled());
   }
 
   /**
@@ -117,9 +121,12 @@ public class TransportOptionService {
       case GONE -> throw new TransportOptionNotFoundException();
       case CLOSED -> throw new EventClosedException();
       case EVENT_GONE -> throw new EventNotFoundException();
+      case CANCELLED -> throw new ShuttleCancelledException(); // setStatus only; a change never meets it
       case DONE -> logged(updated, userId, "changed");
     }
-    return updated;
+    // The stored row: the status is not this PATCH's to touch (US-38 D5), and the write recomputes the expected
+    // times from the shuttle's own delay, which `updated` knows nothing about
+    return options.find(eventId, optionId).orElseThrow(TransportOptionNotFoundException::new);
   }
 
   /**
@@ -134,8 +141,61 @@ public class TransportOptionService {
       case GONE, STALE -> throw new TransportOptionNotFoundException();
       case CLOSED -> throw new EventClosedException();
       case EVENT_GONE -> throw new EventNotFoundException();
+      case CANCELLED -> throw new ShuttleCancelledException(); // setStatus only; a removal never meets it
       case DONE -> logged(live, userId, "removed");
     }
+  }
+
+  /**
+   * US-38 AC-1 and AC-2: the shuttle delayed by {@code delay}, or scheduled again when it clears it.
+   *
+   * @throws EventNotFoundException, ForbiddenException, TransportOptionNotFoundException, EventClosedException,
+   *     InvalidTransportOptionException or ShuttleCancelledException
+   */
+  @Transactional
+  public StoredOption delay(UUID eventId, UUID userId, UUID optionId, ShuttleDelay delay) {
+    var at = clock.instant();
+    return statusWritten(editable(eventId, userId, optionId).delayed(delay, at), userId, at);
+  }
+
+  /**
+   * US-38 AC-1: the shuttle cancelled, with the time it was decided.
+   *
+   * @throws EventNotFoundException, ForbiddenException, TransportOptionNotFoundException, EventClosedException or
+   *     InvalidTransportOptionException
+   */
+  @Transactional
+  public StoredOption cancel(UUID eventId, UUID userId, UUID optionId) {
+    var at = clock.instant();
+    return statusWritten(editable(eventId, userId, optionId).cancelled(at), userId, at);
+  }
+
+  /** The status of US-38, stored with its author and its time, and logged without the team's note (D7). */
+  private StoredOption statusWritten(StoredOption shuttle, UUID userId, Instant at) {
+    switch (options.setStatus(shuttle, userId, at)) {
+      case GONE, STALE -> throw new TransportOptionNotFoundException();
+      case CLOSED -> throw new EventClosedException();
+      case EVENT_GONE -> throw new EventNotFoundException();
+      // D4: a cancellation committed between this delay's read and its lock; the domain's own check missed it
+      case CANCELLED -> throw new ShuttleCancelledException();
+      case DONE -> statusLogged(shuttle, userId);
+    }
+    // The stored row, not the object built before the lock: a PATCH may have replaced the departures in between,
+    // and the expected times are recomputed by the write itself
+    return options.find(shuttle.eventId(), shuttle.optionId()).orElseThrow(TransportOptionNotFoundException::new);
+  }
+
+  private void statusLogged(StoredOption shuttle, UUID userId) {
+    var line = log.atInfo()
+        .addKeyValue(EVENT_ID, shuttle.eventId().toString())
+        .addKeyValue(OPTION_ID, shuttle.optionId().toString())
+        .addKeyValue("status", shuttle.status().status().name())
+        .addKeyValue(USER_ID, userId.toString());
+    // Left out on a clear or a cancel, rather than logged as the string "null"
+    if (shuttle.status().delayMinutes() != null) {
+      line = line.addKeyValue("delayMinutes", shuttle.status().delayMinutes().toString());
+    }
+    line.log("Shuttle status written");
   }
 
   /** The option this caller may change: their access, the event's status, and an option of this event (D7, D8). */
