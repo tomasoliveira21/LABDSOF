@@ -1,10 +1,11 @@
-"""Smoke test of the friend requests (US-61): run against a stack started with `docker compose up --wait`.
+"""Smoke test of the friend requests (US-61) and of removing a friend (US-62): run against a stack started with
+`docker compose up --wait`.
 
 Signs up two random users, Rita and Miguel, and then, through the API gateway: Rita creates her friend link; Miguel
 opens it, sees her name and sends her a request; she declines it and neither lists the other (AC-2); he asks again and
-cannot accept his own request (AC-4); she accepts it and each is in the other's list (AC-1); a new link stops the old
-one (AC-3); Miguel deletes his account and her list is empty (AC-6). No answer of the friend operations carries an
-account id or an e-mail (AC-5).
+cannot accept his own request (AC-4); she accepts it and each is in the other's list (AC-1); he removes her and neither
+lists the other (US-62 AC-1), and they become friends again; a new link stops the old one (AC-3); Miguel deletes his
+account and her list is empty (AC-6). No answer of the friend operations carries an account id or an e-mail (AC-5).
 
 It writes two Keycloak users (Miguel deletes himself, Rita is deleted at the end through the Admin API; her Farol
 account stays). The seeded users are not used, so no demo user changes.
@@ -97,6 +98,16 @@ def main(env_path: str) -> int:
         idp.check(status == 204 and lists(rita) == only("friends", MIGUEL_NAME)
                   and lists(miguel) == only("friends", RITA_NAME),
                   f"US-61 AC-1 Rita accepts, and each is in the other's list ({status})")
+
+        status, _ = send("DELETE", f"friends?friendshipId={friendship_id}", miguel)
+        idp.check(status == 204 and lists(rita) == NOBODY and lists(miguel) == NOBODY,
+                  f"US-62 AC-1 Miguel removes Rita, and neither is in the other's list ({status})")
+        status, _ = send("DELETE", f"friends?friendshipId={friendship_id}", rita)
+        idp.check(status == 404, f"US-62 AC-1 there is nothing left for Rita to remove ({status})")
+        send("POST", "friend-requests", miguel, {"code": code})
+        status, _ = send("POST", f"friend-requests/{request_id(rita)}/accept", rita)
+        idp.check(status == 204 and lists(rita) == only("friends", MIGUEL_NAME),
+                  f"US-62 AC-1 Miguel asks again and Rita accepts ({status})")
 
         status, body = send("POST", "friend-link", rita)
         idp.check(status == 201 and body.get("code") not in (None, code),

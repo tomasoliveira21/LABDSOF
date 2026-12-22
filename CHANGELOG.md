@@ -2,6 +2,19 @@
 
 All notable changes to the repository documentation. Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [Unreleased] · 2026-12-22 · Remove a friend (US-62, #121, António Guerra)
+
+**Why:** a participant can now take someone out of their friends, which completes F18. Spec: [`Docs/specs/US-62-remove-a-friend.md`](Docs/specs/US-62-remove-a-friend.md).
+
+### Added
+- Auth & Users: `DELETE /api/v1/me/friends?friendshipId=`. Either of the two friends removes the friendship, which is deleted for both. No migration, and nothing is published.
+- Web app: *Remover* on each friend of the page **Amigos**, which asks first.
+- `infra/tests/friends_smoke.py` also removes a friend.
+
+### Changed
+- The id of a friendship goes in the query string and not in the path, as US-61 §6 had planned, so that the request logs do not join the two people.
+- The API outline, the domain model, the security and privacy assessment, `features.md`, the mockups README and spec US-61.
+
 ## [Unreleased] · 2026-12-22 · Friend requests (US-61, #120, António Guerra)
 
 **Why:** a participant can now find the people they know who use Farol and become friends with them (F18, US-61). Spec: [`Docs/specs/US-61-friend-requests.md`](Docs/specs/US-61-friend-requests.md).

@@ -291,7 +291,7 @@ stateDiagram-v2
 
 ### Friendship
 
-One row per pair of accounts ([spec US-61](../specs/US-61-friend-requests.md) D4 to D7 and D12, which decided these states; they are not part of the #198 proposals).
+One row per pair of accounts ([spec US-61](../specs/US-61-friend-requests.md) D4 to D7 and D12, and [spec US-62](../specs/US-62-remove-a-friend.md) D2 and D3, which decided these states; they are not part of the #198 proposals).
 
 ```mermaid
 stateDiagram-v2
@@ -299,7 +299,7 @@ stateDiagram-v2
     [*] --> Pending : request sent
     Pending --> Friends : accepted (US-61)
     Pending --> [*] : declined, or an account deleted
-    Friends --> [*] : an account deleted
+    Friends --> [*] : removed (US-62), or an account deleted
 ```
 
 | From | To | Trigger | Story or source |
@@ -307,7 +307,7 @@ stateDiagram-v2
 | No row | `Pending` | A user sends a request from another user's friend link | [US-61](https://github.com/tomasoliveira21/LABDSOF/issues/120) |
 | `Pending` | `Friends` | The person asked accepts, or sends a request back through the sender's link | [US-61](https://github.com/tomasoliveira21/LABDSOF/issues/120) |
 | `Pending` | Row deleted | The person asked declines, or one of the two accounts is deleted | [US-61](https://github.com/tomasoliveira21/LABDSOF/issues/120), [US-05](https://github.com/tomasoliveira21/LABDSOF/issues/88) |
-| `Friends` | Row deleted | One of the two accounts is deleted. Removing a friend is US-62, not built | [US-05](https://github.com/tomasoliveira21/LABDSOF/issues/88), [US-62](https://github.com/tomasoliveira21/LABDSOF/issues/121) |
+| `Friends` | Row deleted | Either of the two removes the other, or one of the two accounts is deleted | [US-62](https://github.com/tomasoliveira21/LABDSOF/issues/121), [US-05](https://github.com/tomasoliveira21/LABDSOF/issues/88) |
 
 ### EventStatus
 
