@@ -41,6 +41,13 @@ public final class Fixtures {
         "deleted":%s,"version":%d}""".formatted(teamId, list, deleted, version);
   }
 
+  /** PointOfInterestChanged (US-37 D2): {@code type} decides whether Transports keeps anything of it. */
+  public static String pointPayload(UUID poiId, String type, String name, boolean deleted, long version) {
+    return """
+        {"poiId":"%s","mapVersion":1,"type":"%s","name":"%s","position":{"x":0.25,"y":0.75},\
+        "deleted":%s,"version":%d}""".formatted(poiId, type, name, deleted, version);
+  }
+
   public static String membershipChanged(UUID messageId, UUID eventId, String payload) {
     return envelope(messageId, "MembershipChanged", "auth-users", eventId, payload);
   }
@@ -51,6 +58,10 @@ public final class Fixtures {
 
   public static String teamChanged(UUID messageId, UUID eventId, String payload) {
     return envelope(messageId, "TeamChanged", "events", eventId, payload);
+  }
+
+  public static String pointChanged(UUID messageId, UUID eventId, String payload) {
+    return envelope(messageId, "PointOfInterestChanged", "events", eventId, payload);
   }
 
   private static String quoted(UUID... ids) {
