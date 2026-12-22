@@ -5,11 +5,14 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.time.Clock;
 import java.time.Instant;
+import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import pt.isep.labdsof.reports.application.LocalCopyService.Outcome;
@@ -304,6 +307,49 @@ class LocalCopyServiceTest {
     assertThat(ports.requests).containsEntry(mine.id(), mine);
     assertThat(taskStatus(mine)).isEqualTo("Accepted");
     assertThat(ports.decisions).isEmpty();
+  }
+
+  @Test
+  @DisplayName("278 AC-1 a hand-back is stamped after it has waited for the request's lock")
+  void stampedAfterTheLock() {
+    var time = new AtomicReference<>(NOW);
+    var waits = new InMemoryPorts() {
+      @Override
+      public Optional<HelpRequest> findForUpdate(UUID eventId, UUID requestId) {
+        // Another transaction holds the request for 10 s, longer than the polls' overlap
+        time.updateAndGet(t -> t.plusSeconds(10));
+        return super.findForUpdate(eventId, requestId);
+      }
+    };
+    var clock = new Clock() {
+      @Override
+      public ZoneId getZone() {
+        return ZoneOffset.UTC;
+      }
+
+      @Override
+      public Clock withZone(ZoneId zone) {
+        return this;
+      }
+
+      @Override
+      public Instant instant() {
+        return time.get();
+      }
+    };
+    var slow = new LocalCopyService(waits, waits, waits, waits, clock);
+    var left = accepted(TEAM, "ana");
+    waits.requests.putAll(ports.requests);
+    waits.tasks.addAll(ports.tasks);
+
+    slow.apply(UUID.randomUUID(), ana(Status.Active, 1));
+    assertThat(waits.requests.get(left.id()).updatedAt()).isEqualTo(NOW.plusSeconds(10));
+
+    // A deleted team's requests too (US-29 D6)
+    var routed = routed(TEAM, HelpRequestStatus.Seen);
+    waits.requests.put(routed.id(), routed);
+    slow.apply(UUID.randomUUID(), new Team(TEAM, EVENT, "Nursing", List.of(), Set.of(), true, 1));
+    assertThat(waits.requests.get(routed.id()).updatedAt()).isEqualTo(NOW.plusSeconds(20));
   }
 
   @Test
