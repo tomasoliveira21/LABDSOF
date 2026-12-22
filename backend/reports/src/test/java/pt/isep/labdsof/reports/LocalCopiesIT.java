@@ -4,10 +4,12 @@ import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
 
+import ch.qos.logback.classic.Level;
 import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -23,6 +25,10 @@ import org.springframework.amqp.core.MessageProperties;
 import org.springframework.amqp.rabbit.core.RabbitTemplate;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
+import pt.isep.labdsof.reports.application.AccountStatuses;
+import pt.isep.labdsof.reports.application.LocalCopyService;
+import pt.isep.labdsof.reports.domain.AccountStatus;
+import pt.isep.labdsof.reports.domain.AccountStatusChange;
 import pt.isep.labdsof.reports.domain.Category;
 import pt.isep.labdsof.reports.domain.EventState;
 import pt.isep.labdsof.reports.domain.Membership;
@@ -33,6 +39,8 @@ import pt.isep.labdsof.reports.domain.Team;
 class LocalCopiesIT extends IntegrationTest {
 
   static final Duration WAIT = Duration.ofSeconds(15);
+
+  @org.springframework.beans.factory.annotation.Autowired AccountStatuses accounts;
 
   final RabbitTemplate admin = Infrastructure.adminTemplate();
   final UUID event = UUID.randomUUID();
@@ -61,13 +69,6 @@ class LocalCopiesIT extends IntegrationTest {
         """.formatted(teamId, name, version);
   }
 
-  void publish(String exchange, String routingKey, UUID messageId, String body) {
-    var properties = new MessageProperties();
-    properties.setMessageId(messageId.toString());
-    properties.setContentType(MessageProperties.CONTENT_TYPE_JSON);
-    admin.send(exchange, routingKey, new Message(body.getBytes(UTF_8), properties));
-  }
-
   void membershipChanged(UUID messageId, String payload) {
     publish("farol.auth-users", "membership.changed", messageId,
         envelope(messageId, "MembershipChanged", event, payload));
@@ -75,11 +76,6 @@ class LocalCopiesIT extends IntegrationTest {
 
   Optional<Membership> copy() {
     return copies.membership(event, user);
-  }
-
-  long processed(UUID messageId) {
-    return jdbc.sql("SELECT count(*) FROM processed_message WHERE message_id = :id").param("id", messageId)
-        .query(Long.class).single();
   }
 
   @Test
@@ -319,5 +315,213 @@ class LocalCopiesIT extends IntegrationTest {
     } finally {
       logger.detachAppender(appender);
     }
+  }
+
+  static String authUsersEnvelope(UUID messageId, String type, String payload) {
+    return """
+        {"messageId":"%s","type":"%s","schemaVersion":1,"occurredAt":"2027-05-08T23:14:05Z",
+         "producer":"auth-users","eventId":null,"actorUserId":"","payload":%s}
+        """.formatted(messageId, type, payload);
+  }
+
+  Optional<String> accountStatus(String userId) {
+    return jdbc.sql("SELECT status FROM account_status_copy WHERE user_id = :id").param("id", userId)
+        .query(String.class).optional();
+  }
+
+  /**
+   * The INFO lines of {@link LocalCopyService} for the message while {@code action} runs, found by the message's
+   * correlation id (US-05 AC-8).
+   */
+  static List<String> infoLines(UUID messageId, Runnable action) {
+    var logger = (Logger) LoggerFactory.getLogger(LocalCopyService.class);
+    var appender = new ListAppender<ILoggingEvent>();
+    appender.start();
+    logger.addAppender(appender);
+    try {
+      action.run();
+      return List.copyOf(appender.list).stream().filter(e -> e.getLevel() == Level.INFO)
+          .filter(e -> ("corr-" + messageId).equals(e.getMDCPropertyMap().get("correlationId")))
+          .map(ILoggingEvent::getFormattedMessage).toList();
+    } finally {
+      logger.detachAppender(appender);
+      appender.stop();
+    }
+  }
+
+  @Test
+  @DisplayName("US-05 AC-7 a UserStatusChanged reaches the copy")
+  void userStatusChanged() {
+    var account = UUID.randomUUID().toString();
+    var disabled = UUID.randomUUID();
+    var applied = infoLines(disabled, () -> {
+      publish("farol.auth-users", "user-status.changed", disabled, authUsersEnvelope(disabled, "UserStatusChanged",
+          "{\"userId\":\"%s\",\"status\":\"Disabled\",\"version\":2}".formatted(account)));
+      await().atMost(WAIT).until(() -> processed(disabled) == 1);
+    });
+    assertThat(accountStatus(account)).contains("Disabled");
+    // AC-8: the message, the userId and the status, with the message's correlation id (the filter of infoLines)
+    assertThat(applied).containsExactly(
+        "Applied UserStatusChanged " + disabled + ": account " + account + " is Disabled, version 2");
+
+    var older = UUID.randomUUID();
+    var stale = infoLines(older, () -> {
+      publish("farol.auth-users", "user-status.changed", older, authUsersEnvelope(older, "UserStatusChanged",
+          "{\"userId\":\"%s\",\"status\":\"Active\",\"version\":1}".formatted(account)));
+      await().atMost(WAIT).until(() -> processed(older) == 1);
+    });
+    assertThat(accountStatus(account)).contains("Disabled");
+    assertThat(stale).isEmpty();
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = {
+      "{\"userId\":\"not-a-uuid\",\"status\":\"Disabled\",\"version\":2}",
+      "{\"userId\":\"%1$s\",\"status\":\"Deleted\",\"version\":2}",
+      "{\"userId\":\"%1$s\",\"status\":null,\"version\":2}",
+      "{\"userId\":\"%1$s\",\"status\":\"Disabled\",\"version\":0}",
+      "{\"userId\":\"%1$s\",\"status\":\"Disabled\"}",
+      "{\"status\":\"Disabled\",\"version\":2}",
+      "{\"userId\":\"%2$s\",\"status\":\"Disabled\",\"version\":2}"
+  })
+  @DisplayName("US-05 D7 an invalid UserStatusChanged is dead-lettered")
+  void invalidUserStatusChanged(String payload) {
+    var account = UUID.randomUUID().toString();
+    var messageId = UUID.randomUUID();
+    // %2$s is a UUID in upper case: valid, but not canonical
+    var body = authUsersEnvelope(messageId, "UserStatusChanged", payload.formatted(account, account.toUpperCase()));
+    publish("farol.auth-users", "user-status.changed", messageId, body);
+
+    var deadLetter = await().atMost(WAIT).until(() -> receive("reports.auth-users-events.dlq", messageId),
+        Optional::isPresent).orElseThrow();
+    assertThat(new String(deadLetter.getBody(), UTF_8)).isEqualTo(body);
+    assertThat(processed(messageId)).isZero();
+    assertThat(accountStatus(account)).isEmpty();
+  }
+
+  @Test
+  @DisplayName("US-05 D7 a UserStatusChanged from another producer is dead-lettered")
+  void userStatusChangedOfAnotherProducer() {
+    var account = UUID.randomUUID().toString();
+    var messageId = UUID.randomUUID();
+    var body = authUsersEnvelope(messageId, "UserStatusChanged",
+        "{\"userId\":\"%s\",\"status\":\"Disabled\",\"version\":2}".formatted(account))
+        .replace("\"auth-users\"", "\"events\"");
+    publish("farol.auth-users", "user-status.changed", messageId, body);
+
+    assertThat(await().atMost(WAIT).until(() -> receive("reports.auth-users-events.dlq", messageId),
+        Optional::isPresent)).isPresent();
+    assertThat(accountStatus(account)).isEmpty();
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = {
+      "{\"userId\":\"not-a-uuid\",\"deletedAt\":\"2027-05-08T23:14:05Z\",\"version\":3}",
+      "{\"userId\":\"%2$s\",\"deletedAt\":\"2027-05-08T23:14:05Z\",\"version\":3}",
+      "{\"deletedAt\":\"2027-05-08T23:14:05Z\",\"version\":3}",
+      "{\"userId\":\"%1$s\",\"deletedAt\":\"yesterday\",\"version\":3}",
+      "{\"userId\":\"%1$s\",\"version\":3}",
+      "{\"userId\":\"%1$s\",\"deletedAt\":\"2027-05-08T23:14:05Z\",\"version\":0}",
+      "{\"userId\":\"%1$s\",\"deletedAt\":\"2027-05-08T23:14:05Z\"}",
+      "null"
+  })
+  @DisplayName("US-05 D7 an invalid UserDeleted is dead-lettered and changes nothing")
+  void invalidUserDeleted(String payload) {
+    var account = UUID.randomUUID().toString();
+    copies.upsertIfNewer(new Membership(event, account, Membership.Role.RegularUser, Membership.Status.Active,
+        Set.of(), 1));
+    var messageId = UUID.randomUUID();
+    // %2$s is a UUID in upper case: valid, but not canonical
+    var body = authUsersEnvelope(messageId, "UserDeleted", payload.formatted(account, account.toUpperCase()));
+    publish("farol.auth-users", "user.deleted", messageId, body);
+
+    var deadLetter = await().atMost(WAIT).until(() -> receive("reports.auth-users-events.dlq", messageId),
+        Optional::isPresent).orElseThrow();
+    assertThat(new String(deadLetter.getBody(), UTF_8)).isEqualTo(body);
+    assertThat(processed(messageId)).isZero();
+    assertThat(accountStatus(account)).isEmpty();
+    assertThat(copies.membership(event, account)).isPresent();
+  }
+
+  @Test
+  @DisplayName("US-05 D7 a UserDeleted from another producer is dead-lettered")
+  void userDeletedOfAnotherProducer() {
+    var account = UUID.randomUUID().toString();
+    var messageId = UUID.randomUUID();
+    var body = authUsersEnvelope(messageId, "UserDeleted",
+        "{\"userId\":\"%s\",\"deletedAt\":\"2027-05-08T23:14:05Z\",\"version\":3}".formatted(account))
+        .replace("\"auth-users\"", "\"events\"");
+    publish("farol.auth-users", "user.deleted", messageId, body);
+
+    assertThat(await().atMost(WAIT).until(() -> receive("reports.auth-users-events.dlq", messageId),
+        Optional::isPresent)).isPresent();
+    assertThat(accountStatus(account)).isEmpty();
+  }
+
+  @Test
+  @DisplayName("US-05 AC-5 a MembershipChanged after the deletion is dropped")
+  void membershipAfterDeletion() {
+    var account = UUID.randomUUID().toString();
+    copies.upsertIfNewer(new Membership(event, account, Membership.Role.RegularUser, Membership.Status.Active,
+        Set.of(), 1));
+    deleteAccount(account, Instant.parse("2027-05-08T23:14:05Z"));
+
+    var late = UUID.randomUUID(); // a retried or delayed one, with a later version
+    var lines = infoLines(late, () -> {
+      membershipChanged(late, """
+          {"userId":"%s","role":"EventAdmin","status":"Active","teamIds":[],"version":2}
+          """.formatted(account));
+      await().atMost(WAIT).until(() -> processed(late) == 1);
+    });
+
+    assertThat(jdbc.sql("SELECT count(*) FROM membership_copy WHERE user_id = :id").param("id", account)
+        .query(Long.class).single()).isZero();
+    // D4: dropped with one INFO line, with the message's correlation id (the filter of infoLines)
+    assertThat(lines).containsExactly(
+        "Dropped MembershipChanged " + late + " of deleted account " + account + ", version 2");
+  }
+
+  long accountVersion(String userId) {
+    return jdbc.sql("SELECT version FROM account_status_copy WHERE user_id = :id").param("id", userId)
+        .query(Long.class).single();
+  }
+
+  @Test
+  @DisplayName("US-05 D3 Deleted never goes back in the database")
+  void deletedNeverGoesBackInTheDatabase() {
+    var account = UUID.randomUUID().toString();
+    accounts.markDeleted(account, 3, java.time.Instant.parse("2027-05-08T23:14:05Z"));
+    var message = UUID.randomUUID();
+    var lines = infoLines(message, () -> {
+      publish("farol.auth-users", "user-status.changed", message, authUsersEnvelope(message, "UserStatusChanged",
+          "{\"userId\":\"%s\",\"status\":\"Active\",\"version\":9}".formatted(account)));
+      await().atMost(WAIT).until(() -> processed(message) == 1);
+    });
+
+    // D4: dropped with one INFO line
+    assertThat(lines).containsExactly(
+        "Dropped UserStatusChanged " + message + " of deleted account " + account + ", version 9");
+    assertThat(accountStatus(account)).contains("Deleted");
+    assertThat(accountVersion(account)).isEqualTo(3);
+    assertThat(accounts.upsertIfNewer(new AccountStatusChange(account, AccountStatus.Active, 10),
+        java.time.Instant.now())).isFalse();
+    assertThat(accounts.find(account)).contains(AccountStatus.Deleted);
+  }
+
+  @Test
+  @DisplayName("US-05 D3 markDeleted over an existing row keeps the larger version")
+  void markDeletedKeepsTheLargerVersion() {
+    var at = java.time.Instant.parse("2027-05-08T23:14:05Z");
+    var higherStored = UUID.randomUUID().toString();
+    assertThat(accounts.upsertIfNewer(new AccountStatusChange(higherStored, AccountStatus.Disabled, 5), at)).isTrue();
+    accounts.markDeleted(higherStored, 2, at);
+    assertThat(accounts.find(higherStored)).contains(AccountStatus.Deleted);
+    assertThat(accountVersion(higherStored)).isEqualTo(5);
+
+    var higherMessage = UUID.randomUUID().toString();
+    assertThat(accounts.upsertIfNewer(new AccountStatusChange(higherMessage, AccountStatus.Active, 2), at)).isTrue();
+    accounts.markDeleted(higherMessage, 7, at);
+    assertThat(accounts.find(higherMessage)).contains(AccountStatus.Deleted);
+    assertThat(accountVersion(higherMessage)).isEqualTo(7);
   }
 }

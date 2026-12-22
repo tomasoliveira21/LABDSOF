@@ -35,4 +35,4 @@ Run `mvn -f backend/badges/pom.xml verify` with Docker available. The integratio
 
 To check the UI, enable earning with synthetic accounts as above and open `/distintivos` as a participant. Have another account review three of the participant's reports across two events. Expect *Bronze* with three confirmed reports. Withdraw one confirmation and expect *Madeira* with two. Withdraw the rest and check that the badge disappears. The reviewer's own list should be unchanged.
 
-US-55 adds per-event badges. US-05 must erase preferences, progress and report credits, then ignore delayed events for deleted accounts.
+US-55 adds per-event badges. [US-05](US-05-delete-my-account.md) (part C, D20 and D21) erases the user's preferences, progress and report credits when the account is deleted, and ignores delayed decisions for a deleted account.

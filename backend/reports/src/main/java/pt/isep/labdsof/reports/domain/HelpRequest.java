@@ -30,21 +30,34 @@ public record HelpRequest(
   public HelpRequest {
     Objects.requireNonNull(id, "id");
     Objects.requireNonNull(eventId, "eventId");
-    Objects.requireNonNull(clientRequestId, "clientRequestId");
-    Objects.requireNonNull(location, "location");
     Objects.requireNonNull(status, "status");
     Objects.requireNonNull(triage, "triage");
     Objects.requireNonNull(submittedAt, "submittedAt");
     Objects.requireNonNull(updatedAt, "updatedAt");
-    if (requesterId == null || requesterId.isBlank()) {
-      throw new IllegalArgumentException("requesterId is required");
+    if (requesterId == null) {
+      // Anonymised when the account was deleted (spec US-05 D13): no content is left, and the request is Closed
+      if (clientRequestId != null || description != null || location != null
+          || status != HelpRequestStatus.Closed) {
+        throw new IllegalArgumentException("a request is whole or anonymised");
+      }
+    } else {
+      Objects.requireNonNull(clientRequestId, "clientRequestId");
+      Objects.requireNonNull(location, "location");
+      if (requesterId.isBlank()) {
+        throw new IllegalArgumentException("requesterId is required");
+      }
+      // Characters are code points, as varchar(500) and JSON Schema maxLength count them; PostgreSQL cannot hold NUL.
+      if (description == null || description.isBlank()
+          || description.codePointCount(0, description.length()) > MAX_DESCRIPTION
+          || description.indexOf('\u0000') >= 0) {
+        throw new InvalidHelpRequestException("description must have 1 to 500 characters");
+      }
     }
-    // Characters are code points, as varchar(500) and JSON Schema maxLength count them; PostgreSQL cannot hold NUL.
-    if (description == null || description.isBlank()
-        || description.codePointCount(0, description.length()) > MAX_DESCRIPTION
-        || description.indexOf('\u0000') >= 0) {
-      throw new InvalidHelpRequestException("description must have 1 to 500 characters");
-    }
+  }
+
+  /** Whether the requester's account was deleted and only the statistics are left (spec US-05 D13). */
+  public boolean isAnonymised() {
+    return requesterId == null;
   }
 
   /**

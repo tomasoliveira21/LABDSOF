@@ -4,7 +4,8 @@ import { Icon } from "../farol/icon";
 import DetailPanel, { EmptyPanel } from "./DetailPanel";
 import { RequestBadge } from "./RequestBadge";
 import { eventApi, writeApi } from "./api";
-import { categories, fallbackReasons, formatTime, labelOf, priorities, requestStatuses } from "./labels";
+import { actorOf, categories, descriptionOf, fallbackReasons, formatTime, labelOf, priorities, requestStatuses } from "./labels";
+import type { ActorKind } from "./labels";
 import type { ControlRequest, MapVersion, Team } from "./types";
 import { Feedback, Loading, Options } from "./ui";
 import { useAction, useApi } from "./useApi";
@@ -16,6 +17,7 @@ type HistoryItem = {
   newValue: string | null;
   actorUserId: string;
   actorName: string | null;
+  actorKind: ActorKind;
   changedAt: string;
 };
 type Items<T> = { items: T[] };
@@ -39,7 +41,7 @@ function History({ changes, teams }: { changes: HistoryItem[]; teams: Team[] }) 
         <span className="history-dot" />
         <div><strong>{fields[change.field]}</strong>: {value(change.field, change.oldValue)} → {value(change.field, change.newValue)}
           <small><time dateTime={change.changedAt}>{formatTime.format(new Date(change.changedAt))}</time>
-            {` · ${change.actorName ?? change.actorUserId}`}</small></div>
+            {` · ${actorOf(change)}`}</small></div>
       </li>)}
     </ol>}
   </section>;
@@ -50,7 +52,9 @@ function ControlDetail({ eventId, requestId, onRefresh, teams }: {
 }) {
   const path = `${eventApi(eventId)}/help-requests/${requestId}` as const;
   const detail = useApi<ControlRequest>(path, { period: 3_000 });
-  const history = useApi<Items<HistoryItem>>(`${path}/history`);
+  // Read again while the panel is open: a member of the history may delete the account (US-05 D17a), which changes no
+  // request. Slower than the detail, because the gateway counts every read of an account against one limit.
+  const history = useApi<Items<HistoryItem>>(`${path}/history`, { period: 10_000 });
   const action = useAction();
   const [pickedTeam, setPickedTeam] = useState<string>();
   const request = detail.data;
@@ -91,7 +95,7 @@ function ControlDetail({ eventId, requestId, onRefresh, teams }: {
     {request && <>
       <div className="request-heading"><span className="reference">{request.id.slice(0, 8).toUpperCase()}</span>
         <h2>Detalhe do pedido</h2><RequestBadge status={request.status} /></div>
-      <p className="request-description">{request.description}</p>
+      <p className="request-description">{descriptionOf(request.description)}</p>
       <dl className="member-ops-facts">
         <div><dt>Estado</dt><dd>{requestStatuses[request.status]}</dd></div>
         <div><dt>Categoria</dt><dd>{labelOf(categories, request.category)}</dd></div>
@@ -157,12 +161,12 @@ export default function ControlRoom({ eventId }: { eventId: string }) {
   const [controlView, setControlView] = useState<"queue" | "map">("queue");
   const [mapVersion, setMapVersion] = useState<number>();
   const requests = queue.data?.items ?? [];
-  const versions = [...new Set(requests.map(request => request.location.mapVersion))].sort((a, b) => b - a);
+  const versions = [...new Set(requests.flatMap(request => request.location ? [request.location.mapVersion] : []))].sort((a, b) => b - a);
   const currentVersion = mapVersion && versions.includes(mapVersion) ? mapVersion : versions[0] ?? currentMap.data?.version;
 
   function select(request: ControlRequest) {
     setSelected(request.id);
-    setMapVersion(request.location.mapVersion);
+    if (request.location) setMapVersion(request.location.mapVersion);
   }
 
   return <section aria-label="Sala de controlo">
@@ -187,7 +191,7 @@ export default function ControlRoom({ eventId }: { eventId: string }) {
               className={selected === request.id ? "request-selected" : undefined} aria-pressed={selected === request.id}
               onClick={() => select(request)}>
               <div className="row-ref"><span className="reference">{request.id.slice(0, 8).toUpperCase()}</span><RequestBadge status={request.status} /></div>
-              <strong>{request.description}</strong><span className="count">{labelOf(priorities, request.priority)}</span>
+              <strong>{descriptionOf(request.description)}</strong><span className="count">{labelOf(priorities, request.priority)}</span>
             </button>)}
           </div> : <EmptyPanel icon="check" title="Sem pedidos ativos" />}
         </section>
@@ -199,9 +203,9 @@ export default function ControlRoom({ eventId }: { eventId: string }) {
           </select></label>}
           {currentVersion !== undefined
             ? <VenueMapImage key={currentVersion} eventId={eventId} version={currentVersion} pins={requests
-                .filter(request => request.location.mapVersion === currentVersion)
-                .map(request => ({ ...request.location, id: request.id, label: request.description, icon: "alert",
-                  highlighted: selected === request.id }))}
+                .flatMap(request => request.location?.mapVersion === currentVersion ? [{ ...request.location,
+                  id: request.id, label: descriptionOf(request.description), icon: "alert",
+                  highlighted: selected === request.id }] : [])}
                 onSelect={id => setSelected(id)} />
             : <Feedback error={currentMap.error} retry={currentMap.refresh} />}
         </section>

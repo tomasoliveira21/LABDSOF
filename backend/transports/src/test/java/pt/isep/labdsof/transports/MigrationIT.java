@@ -29,7 +29,33 @@ class MigrationIT extends IntegrationTest {
         """).query(String.class).list())
         .containsExactlyInAnyOrder("transport_option", "transport_departure", "bus_vehicle", "bus_observation",
             "source_import", "membership_copy", "event_copy", "team_copy", "transport_stop_copy",
-            "processed_message", "flyway_schema_history");
+            "account_status_copy", "processed_message", "flyway_schema_history");
+  }
+
+  @Test
+  @DisplayName("US-05 D3 V5 adds account_status_copy, keyed by a uuid user_id, with its three statuses and a "
+      + "version of at least 1")
+  void accountStatusCopy() {
+    assertThat(jdbc.sql("SELECT success FROM flyway_schema_history WHERE version = '5'")
+        .query(Boolean.class).single()).isTrue();
+    assertThat(jdbc.sql("""
+        SELECT data_type FROM information_schema.columns
+        WHERE table_name = 'account_status_copy' AND column_name = 'user_id'
+        """).query(String.class).single()).isEqualTo("uuid");
+    for (var status : List.of("Active", "Disabled", "Deleted")) {
+      accountStatus(UUID.randomUUID(), status, 1);
+    }
+    refused("account_status_copy_status", () -> accountStatus(UUID.randomUUID(), "DeletionPending", 1));
+    refused("account_status_copy_version", () -> accountStatus(UUID.randomUUID(), "Active", 0));
+    var user = UUID.randomUUID();
+    accountStatus(user, "Disabled", 2);
+    refused("account_status_copy_pkey", () -> accountStatus(user, "Deleted", 3));
+  }
+
+  private void accountStatus(UUID user, String status, long version) {
+    jdbc.sql("""
+        INSERT INTO account_status_copy (user_id, status, version, changed_at) VALUES (:u, :s, :v, now())
+        """).param("u", user).param("s", status).param("v", version).update();
   }
 
   @Test

@@ -2,6 +2,96 @@
 
 All notable changes to the repository documentation. Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [Unreleased] · 2026-12-22 · Delete my account: review of the web app (US-05, #88, António Guerra)
+
+**Why:** Tomás Oliveira's review of #322 found a deleted member's name still on screen, a user who could not change account while a deletion was pending, and events that could not be told apart. Spec: [`Docs/specs/US-05-delete-my-account.md`](Docs/specs/US-05-delete-my-account.md) D30 and §10.
+
+### Changed
+- Web app: the control room reads the history of the open request again every 10 s, so the name of a member who deleted the account leaves the screen without closing the panel.
+- Web app: while an account's deletion is pending, the welcome page offers *Terminar sessão* in place of *Iniciar sessão* and *Criar conta*, so another account can log in on the same browser.
+- Web app: the refusal for the last EventAdmin adds the start of the event's id when the event has no name yet or shares its name with another one in the list.
+
+## [Unreleased] · 2026-12-21 · Delete my account: badge preferences (US-05, part of #88, António Guerra)
+
+**Why:** the badge preferences of US-56 (#309) reached `main` while US-05 was on its own branches, so a deletion left them behind. This closes that gap on the integration branch `feature/88-delete-my-account`. Spec: [`Docs/specs/US-05-delete-my-account.md`](Docs/specs/US-05-delete-my-account.md) §10.
+
+### Changed
+- Badges: `UserDeleted` also deletes the account's `badge_preferences` row, in the same transaction, and its log line gains the count `preferences`.
+- `PUT /api/v1/me/badges/preferences` answers `401` when the account was deleted while the request waited, and stores nothing.
+- `api-outline.md` §6, the security and privacy assessment §7, specs US-54 and US-56.
+
+## [Unreleased] · 2026-12-21 · Delete my account, part D: Auth & Users and the web app (US-05, part of #88, António Guerra)
+
+**Why:** a user can now delete their account, and their login and personal data leave Farol (US-05). This is part D of #88, the last one, on the integration branch `feature/88-delete-my-account`. Spec: [`Docs/specs/US-05-delete-my-account.md`](Docs/specs/US-05-delete-my-account.md) §8.
+
+### Added
+- Auth & Users: `DELETE /api/v1/me`. It refuses the last EventAdmin of an event and the last `FarolAdmin` (`422`), marks the account `DeletionPending`, deletes the user in Keycloak through the Admin API, and replaces the account and all that hangs from it with a tombstone. Publishes `UserStatusChanged` and `UserDeleted`. Flyway `V6__account_deletion.sql`.
+- A login more than 5 minutes old gets `401` with the RFC 9470 challenge, so the web app asks for the password first.
+- `AccountDeletionRetry`: when Keycloak does not answer, `DELETE /me` answers `202` and a scheduled job finishes the deletion, under the correlation id of the request. The request records its own attempt before it calls Keycloak, and no attempt is due again within 15 s, so the job never repeats a call that is still running.
+- `AccountStatusFilter` on Auth & Users: a disabled, pending or deleted account is refused on every operation. Members, teams, the naming of EventAdmins and the account lookup did not check it before.
+- Web app: *Eliminar conta* in the home page's account card, with a confirmation that says what is lost.
+- `infra/tests/delete_account_smoke.py` and its CI step; `identity_smoke.py` checks `auth_time` in the access token.
+
+### Changed
+- `infra/compose.yaml`: Auth & Users takes `FAROL_KEYCLOAK_URI` and `FAROL_AUTH_USERS_CLIENT_SECRET`. `infra/.env` needs no new variable.
+- Joining an event, naming an EventAdmin and adding a member to a team hold a shared lock on the account, and the writes of `GET /me` change only an `Active` one, so none of them writes to an account that is being deleted.
+- Web app: the control room and the field team's page show *Conteúdo eliminado* and no map point for a request whose author deleted the account, and the history shows *Sistema* or *Utilizador eliminado*.
+- `api-outline.md` §1.7 (problem types), §2 and §7.4, `domain-model.md`, the security and privacy assessment §7 and §12, `features.md` US-05, `non-functional-requirements.md` NFR-19, ADR-006 and `local-delivery.md`.
+
+## [Unreleased] · 2026-12-21 · Delete my account, part C: Badges (US-05, part of #88, António Guerra)
+
+**Why:** a deleted account must leave no badge or report credit in Badges, and a report decision that was still waiting must not bring one back (US-05). This is part C of #88, on the integration branch `feature/88-delete-my-account`; Auth & Users and the web app are part D. Spec: [`Docs/specs/US-05-delete-my-account.md`](Docs/specs/US-05-delete-my-account.md) §7.
+
+### Added
+- Badges: Flyway `V5__account_deletion.sql` with `account_status_copy`, the status copy and the tombstone of a deleted account, with the rules of Reports, Events and Transports.
+- `AccountListener` consumes `UserStatusChanged` and `UserDeleted` from `badges.auth-users-events` (schemas in `backend/badges/contracts/events/`, checked by `ConsumedContractIT`). `UserDeleted` deletes the account's badges and report credits, whether earning is enabled or not, under the account lock of the report decisions, with one `INFO` line of counts. An invalid message is dead-lettered as `Invalid account event`.
+- `AccountStatusFilter` on the `api` chain: a deleted account gets `401` and a disabled one `403`, with Auth & Users' problem texts; the status, the contract and the health probes are not filtered. The Badges contract lists the `403`.
+
+### Changed
+- `ReportHistory` drops a `ReportConfirmed` or `ReportUnconfirmed` whose reporter deleted the account.
+- `api-outline.md` §6 and §7.4, spec US-54 (rule R8) and the descriptions of the producer schemas.
+
+### Notes
+- The migration is `V5` because the open #309 (US-56) takes `V4`; a local Badges database that applied this `V5` is recreated once #309 is merged.
+- #309 adds `badge_preferences`, which a deletion must also take. Whichever of the two lands second adds it (spec §10, part C, note 2).
+
+## [Unreleased] · 2026-12-21 · Delete my account, part B: Events and Transports (US-05, part of #88, António Guerra)
+
+**Why:** a deleted account must leave no copy in Events and Transports, and a disabled or deleted account must be refused there at once (US-05). This is part B of #88, on the integration branch `feature/88-delete-my-account`; Badges and Auth & Users are parts C and D. Spec: [`Docs/specs/US-05-delete-my-account.md`](Docs/specs/US-05-delete-my-account.md) §6.
+
+### Added
+- Events and Transports: Flyway `V5__account_deletion.sql` with `account_status_copy`, the status copy and the tombstone of a deleted account, with Reports' rules (upserted by a newer version, `Deleted` never goes back).
+- Both consume `UserStatusChanged` and `UserDeleted` (consumed schemas in each `contracts/events/consumed/`); an invalid message, or one from another producer, is dead-lettered. `UserDeleted` deletes the user's membership copies in every event and, in Events, the copy of the `FarolAdmin` grant, with one `INFO` line of counts. A late `MembershipChanged`, `GlobalRoleChanged` (Events) or `UserStatusChanged` for a deleted user is dropped with one `INFO` line. `events.auth-users-events` and `transports.auth-users-events` have one consumer each (`concurrency = "1"`), which a `LocalCopyListenerTest` in each service checks.
+- `AccountStatusFilter` on each `api` chain: a deleted account gets `401` and a disabled one `403`, with Auth & Users' problem texts; `GET /api/v1/status` and `GET /openapi.yaml` are not filtered.
+
+### Changed
+- `otherTypesAreAcknowledged` in both `LocalCopiesIT` no longer lists the two types; specs #192, #193 and US-41 say they are handled (rule R8). The descriptions of the producer schemas name the Events and Transports queues.
+- `api-outline.md` §3, §5 and §7.4.
+
+### Notes
+- Transports' migration is `V5` because #303 and #304 take `V3` and `V4`. Both merged into `main` first, on 22 December 2026 (D19), and `main` was then merged into the integration branch. A local Transports database that applied this `V5` without them is recreated.
+- A transport option keeps the opaque `sub` of a deleted user in `last_updated_by`, and a shuttle in `status_changed_by` too, since US-38 (D10).
+- The order between `UserDeleted` and the late messages holds with one instance per service, as Farol is deployed. The spec's D4 says what a second instance needs first.
+
+## [Unreleased] · 2026-12-21 · Delete my account, part A: Reports (US-05, part of #88, António Guerra)
+
+**Why:** a user who deletes the account must leave no personal data in Reports, only the statistics of their requests and reports (US-05). This is part A of #88, for Reports; Events, Transports, Badges and Auth & Users are parts B, C and D, on the integration branch `feature/88-delete-my-account`. Spec: [`Docs/specs/US-05-delete-my-account.md`](Docs/specs/US-05-delete-my-account.md).
+
+### Added
+- Reports: Flyway `V12__account_deletion.sql` with `account_status_copy` (the status copy and the tombstone of a deleted account); the description, point and requester of a help request, and the point and reporter of a report, become nullable with `requester_deleted_at` and `reporter_deleted_at` and a check that a row is whole or anonymised.
+- Reports consumes `UserStatusChanged` and `UserDeleted` (schemas in `backend/auth-users/contracts/events/`, copied to `backend/reports/contracts/events/consumed/`); an invalid message is dead-lettered. A late `MembershipChanged` or `UserStatusChanged` for a deleted user is dropped with one `INFO` line, and an applied `UserStatusChanged` writes one too. `reports.auth-users-events` has one consumer (`concurrency = "1"`), so `UserDeleted` keeps its order against them.
+- `AccountDeletionService`: in one transaction, the user's open help requests are closed by the system, their accepted field tasks are cancelled and their requests go back to `Seen`, their requests and reports are anonymised, their `Pending` and `Confirmed` reports are stored as `Expired`, their name leaves both history tables, their membership copies are deleted and unpublished outbox rows lose `reporterUserId`. One `INFO` line gives the counts of each step. The user's membership copies are locked first, and every write of a member reads its copy locked, so a write that overlaps the deletion is anonymised with the rest or refused with `404`.
+- `AccountStatusFilter` on the `api` chain: a deleted account gets `401` and a disabled one `403`, with Auth & Users' problem texts; the status, OpenAPI, Swagger and `/error` paths are not filtered.
+
+### Changed
+- The control room's list and read, the reports list and a field task's target answer `null` for the description and the location of an anonymised row; a member without triage who reads an anonymised request gets `404`.
+- Each entry of a request's history gains `actorKind` (`Member`, `DeletedMember`, `System`). `ReportConfirmed` and `ReportUnconfirmed` carry an empty `reporterUserId` for an anonymised report; their schemas no longer say *not built yet*.
+- `api-outline.md` §4 and §7.4.
+
+### Notes
+- D16 (an anonymised report stored as `Expired`) was agreed in Bruno de Abreu Lopes's review; a `Confirmed` one leaves the confirmed-report statistics. The overlap with #278 (D15) is still open for him.
+- The comments in the applied migrations `V5` and `V11` that say removal *is not built* stay: Flyway checksums them.
+- The account-wide statements of the deletion are the one exception to ADR-003's per-event filter, run only by the `UserDeleted` handler. The known limits (a deadlock with a concurrent team deletion, which the retry heals, and no index on the per-account columns) are in the spec's §10.
 ## [Unreleased] · 2026-12-20 · Mark a shuttle delayed or cancelled (US-38, #99, Tiago Teixeira)
 
 **Why:** a shuttle that is late or will not come must be known to the team as such, with the time it was decided, before the participant can be told (US-39). Sprint C planning of 15 December 2026 puts US-37 and US-38 first. Spec: [`Docs/specs/US-38-shuttle-delayed-or-cancelled.md`](Docs/specs/US-38-shuttle-delayed-or-cancelled.md).

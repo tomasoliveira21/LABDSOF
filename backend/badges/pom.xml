@@ -78,6 +78,13 @@
       <artifactId>testcontainers-rabbitmq</artifactId>
       <scope>test</scope>
     </dependency>
+    <!-- ConsumedContractIT checks the account events against contracts/events (US-05 D7), as the other consumers -->
+    <dependency>
+      <groupId>com.networknt</groupId>
+      <artifactId>json-schema-validator</artifactId>
+      <version>1.5.9</version>
+      <scope>test</scope>
+    </dependency>
   </dependencies>
   <build>
     <finalName>badges</finalName>

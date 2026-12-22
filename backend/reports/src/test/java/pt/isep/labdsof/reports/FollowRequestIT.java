@@ -27,7 +27,7 @@ import pt.isep.labdsof.reports.domain.Membership.Role;
 class FollowRequestIT extends IntegrationTest {
 
   final UUID event = UUID.randomUUID();
-  final String participant = "participant-" + UUID.randomUUID();
+  final String participant = UUID.randomUUID().toString();
   final String other = "other-" + UUID.randomUUID();
 
   @BeforeEach
@@ -77,6 +77,15 @@ class FollowRequestIT extends IntegrationTest {
     assertThat(body).containsOnlyKeys("id", "description", "status", "updatedAt")
         .containsEntry("status", "Submitted").containsEntry("description", "Friend fainted near the bar");
     assertThat(Instant.parse((String) body.get("updatedAt"))).isAfter(before);
+  }
+
+  @Test
+  @DisplayName("US-05 D13 a member without triage reading an anonymised request gets 404")
+  void anonymisedRequest() throws Exception {
+    var id = submit(participant, "help");
+    deleteAccount(participant, Instant.now());
+
+    assertThat(get(path() + "/" + id, JWKS.valid(other)).statusCode()).isEqualTo(404);
   }
 
   @Test

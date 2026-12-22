@@ -59,7 +59,7 @@ public class ReportService {
    */
   @Transactional
   public Submitted submit(UUID eventId, String userId, UUID clientRequestId, ReportType type, Location location) {
-    Members.access(copies, audit, clock, eventId, userId);
+    Members.accessToWrite(copies, audit, clock, eventId, userId);
     // The lock first, then the clock: two submits cannot both pass the limit (US-48 D6)
     reports.lockReporter(eventId, userId);
     var saved = reports.findReport(eventId, userId, clientRequestId);
@@ -149,7 +149,7 @@ public class ReportService {
    * for a report of another type, as for one that does not exist, and for a non-member.
    */
   private CommunityReport lockedReport(UUID eventId, String userId, UUID reportId) {
-    var types = Members.access(copies, audit, clock, eventId, userId).reviewedTypes();
+    var types = Members.accessToWrite(copies, audit, clock, eventId, userId).reviewedTypes();
     if (types.isEmpty()) {
       audit.refused(userId, eventId, clock.instant(), Refusal.MISSING_PERMISSION);
       throw new ForbiddenException();

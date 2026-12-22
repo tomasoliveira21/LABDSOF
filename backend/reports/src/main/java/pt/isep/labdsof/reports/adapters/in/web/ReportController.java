@@ -94,8 +94,8 @@ class ReportController {
   }
 
   private static ReportView view(CommunityReport r) {
-    return new ReportView(r.id(), r.type(), new LocationBody(r.location().mapVersion(), r.location().x(),
-        r.location().y()), r.status(), r.submittedAt(), r.updatedAt(), r.expiresAt());
+    return new ReportView(r.id(), r.type(), LocationBody.of(r.location()), r.status(), r.submittedAt(),
+        r.updatedAt(), r.expiresAt());
   }
 
   /** L-3 (ADR-013, spec US-48 D4, D5): 429 with Retry-After in seconds; the page says when to report again. */

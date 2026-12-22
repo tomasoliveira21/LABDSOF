@@ -25,6 +25,8 @@ paths:
                   $ref: '#/components/schemas/Badge'
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/AccountDisabled'
   /api/v1/me/badges/preferences:
     get:
       tags: [Badges]
@@ -39,6 +41,8 @@ paths:
                 $ref: '#/components/schemas/BadgePreferences'
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/AccountDisabled'
     put:
       tags: [Badges]
       operationId: putMyBadgePreferences
@@ -64,6 +68,8 @@ paths:
                 $ref: '#/components/schemas/Problem'
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/AccountDisabled'
 components:
   securitySchemes:
     bearerAuth:
@@ -72,11 +78,17 @@ components:
       bearerFormat: JWT
   responses:
     Unauthorized:
-      description: A valid Keycloak access token is required.
+      description: A valid Keycloak access token of an account that was not deleted is required.
       headers:
         WWW-Authenticate:
           schema:
             type: string
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+    AccountDisabled:
+      description: The account is disabled.
       content:
         application/problem+json:
           schema:

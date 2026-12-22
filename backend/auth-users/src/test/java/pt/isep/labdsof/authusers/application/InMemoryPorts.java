@@ -16,16 +16,23 @@ import java.util.Optional;
 import java.util.OptionalLong;
 import java.util.Set;
 import java.util.UUID;
+import org.slf4j.MDC;
+import org.springframework.transaction.support.SimpleTransactionStatus;
+import org.springframework.transaction.support.TransactionCallback;
+import org.springframework.transaction.support.TransactionOperations;
+import pt.isep.labdsof.authusers.Correlation;
 import pt.isep.labdsof.authusers.application.EventCopies.Copy;
 import pt.isep.labdsof.authusers.application.MyMemberships.Status;
+import pt.isep.labdsof.authusers.domain.AccountStatus;
 import pt.isep.labdsof.authusers.domain.EventMembership;
+import pt.isep.labdsof.authusers.domain.EventRole;
 import pt.isep.labdsof.authusers.domain.GlobalRole;
 import pt.isep.labdsof.authusers.domain.TermsAcceptance;
 import pt.isep.labdsof.authusers.domain.UserAccount;
 
 /** Fakes of every port, for the use-case tests. */
 final class InMemoryPorts implements UserAccounts, Tombstones, GlobalRoleGrants, Outbox, EventMemberships,
-    TeamCopies, MemberAudit, AccountAudit, MyMemberships, EventCopies {
+    TeamCopies, MemberAudit, AccountAudit, MyMemberships, EventCopies, AccountDeletions, IdentityProviderUsers {
 
   /** What a test asserts about a team assignment that was stored (US-18 D8). */
   record Assignment(UUID eventId, UUID userId, UUID teamId, UUID actorUserId, Instant at, boolean added) {}
@@ -64,6 +71,12 @@ final class InMemoryPorts implements UserAccounts, Tombstones, GlobalRoleGrants,
   /** An e-mail lookup as US-06 D7 records it: the hash, never the address. */
   record Lookup(UUID actorUserId, String emailHash, boolean found, Instant at) {}
   final List<UUID> locked = new ArrayList<>();
+  /** The accounts read under a shared lock before they are given something new (US-05 D24). */
+  final List<UUID> lockedAccounts = new ArrayList<>();
+  /** When set, runs just before the next guarded write of GET /me, which then stores nothing (US-05 D24). */
+  Runnable deletionBeforeTheWrite;
+  /** When set, runs just after the next read of an account or a tombstone, as a deletion that ends there (US-05). */
+  Runnable deletionAfterTheRead;
   int emailUpdates;
   /** US-03 D8: every recordTerms attempted, and the terms the audit logged. */
   int termsWrites;
@@ -76,6 +89,23 @@ final class InMemoryPorts implements UserAccounts, Tombstones, GlobalRoleGrants,
   record Renamed(UUID userId, long version) {}
   final List<Renamed> renamedNames = new ArrayList<>();
   int insertAttempts;
+
+  /** A step of a deletion as the audit records it (US-05 AC-8): {@code number} is a count of events or attempts. */
+  record DeletionStep(String name, UUID userId, long number, Instant next, String reason) {}
+
+  final List<DeletionStep> deletionSteps = new ArrayList<>();
+  final Map<UUID, Pending> pendingDeletions = new HashMap<>();
+  final Map<UUID, Instant> nextAttempts = new HashMap<>();
+  final Map<UUID, Instant> tombstoneTimes = new HashMap<>();
+  /** Every event ever added, also those a deletion then removed, and the correlation id each was added under. */
+  final List<OutgoingEvent> outboxHistory = new ArrayList<>();
+  final List<String> outboxCorrelations = new ArrayList<>();
+  /** What Keycloak answers, and the users it was asked to delete. */
+  IdentityProviderUsers.Result identityAnswer = new IdentityProviderUsers.Deleted();
+  final List<UUID> identityDeletions = new ArrayList<>();
+  Runnable whenTheIdentityIsDeleted = () -> {};
+  Runnable whenTheAccountIsDeleted = () -> {};
+  final Transactions transactions = new Transactions();
   /** When set, the next insert loses the race: this account is stored as if another call just committed it. */
   UserAccount concurrentWinner;
   /** When set, the next rename loses the race: this account is stored as if another call just renamed it. */
@@ -89,7 +119,16 @@ final class InMemoryPorts implements UserAccounts, Tombstones, GlobalRoleGrants,
 
   @Override
   public Optional<UserAccount> findById(UUID userId) {
-    return Optional.ofNullable(accounts.get(userId));
+    var account = Optional.ofNullable(accounts.get(userId));
+    deletedAfterTheRead();
+    return account;
+  }
+
+  private void deletedAfterTheRead() {
+    if (deletionAfterTheRead != null) {
+      deletionAfterTheRead.run();
+      deletionAfterTheRead = null;
+    }
   }
 
   @Override
@@ -113,15 +152,38 @@ final class InMemoryPorts implements UserAccounts, Tombstones, GlobalRoleGrants,
     return accounts.putIfAbsent(account.userId(), account) == null;
   }
 
+  /** As a deletion that committed between the use case's read and this write: the guard refuses it (US-05 D24). */
+  private boolean deletedMeanwhile() {
+    if (deletionBeforeTheWrite == null) {
+      return false;
+    }
+    deletionBeforeTheWrite.run();
+    deletionBeforeTheWrite = null;
+    return true;
+  }
+
   @Override
-  public void updateEmail(UserAccount account) {
+  public Optional<UserAccount> lockShared(UUID userId) {
+    lockedAccounts.add(userId);
+    return findById(userId);
+  }
+
+  @Override
+  public boolean updateEmail(UserAccount account) {
+    if (deletedMeanwhile()) {
+      return false;
+    }
     emailUpdates++;
     accounts.put(account.userId(), account);
+    return true;
   }
 
   @Override
   public boolean recordTerms(UUID userId, TermsAcceptance terms, Instant updatedAt) {
     termsWrites++;
+    if (deletedMeanwhile()) {
+      return false;
+    }
     var account = accounts.get(userId);
     if (account == null || account.terms() != null) {
       return false;
@@ -132,6 +194,9 @@ final class InMemoryPorts implements UserAccounts, Tombstones, GlobalRoleGrants,
 
   @Override
   public OptionalLong rename(UUID userId, String displayName, Instant issuedAt, Instant updatedAt) {
+    if (deletedMeanwhile()) {
+      return OptionalLong.empty();
+    }
     if (renameWinner != null) {
       accounts.put(renameWinner.userId(), renameWinner);
       renameWinner = null;
@@ -168,7 +233,9 @@ final class InMemoryPorts implements UserAccounts, Tombstones, GlobalRoleGrants,
 
   @Override
   public boolean exists(UUID userId) {
-    return tombstones.contains(userId);
+    boolean exists = tombstones.contains(userId);
+    deletedAfterTheRead();
+    return exists;
   }
 
   @Override
@@ -184,6 +251,8 @@ final class InMemoryPorts implements UserAccounts, Tombstones, GlobalRoleGrants,
   @Override
   public void add(OutgoingEvent event) {
     outbox.add(event);
+    outboxHistory.add(event);
+    outboxCorrelations.add(MDC.get(Correlation.MDC_KEY));
   }
 
   @Override
@@ -318,6 +387,147 @@ final class InMemoryPorts implements UserAccounts, Tombstones, GlobalRoleGrants,
   @Override
   public void refused(UUID actorUserId, UUID eventId, Refusal refusal, Instant at) {
     refusals.add(new Refused(actorUserId, eventId, refusal, at));
+  }
+
+  // US-05
+
+  @Override
+  public Optional<UserAccount> lock(UUID userId) {
+    transactions.require();
+    return Optional.ofNullable(accounts.get(userId));
+  }
+
+  @Override
+  public List<LeftEvent> eventsLeftWithoutAdmin(UUID userId) {
+    transactions.require();
+    return memberships.values().stream()
+        .filter(mine -> mine.userId().equals(userId) && mine.role() == EventRole.EventAdmin)
+        .map(EventMembership::eventId)
+        .filter(eventId -> memberships.values().stream().noneMatch(other -> other.eventId().equals(eventId)
+            && other.role() == EventRole.EventAdmin && !other.userId().equals(userId) && isActive(other.userId())))
+        .map(eventId -> new LeftEvent(eventId, find(eventId).map(Copy::name).orElse(null)))
+        .sorted(Comparator.comparing(LeftEvent::name, Comparator.nullsLast(Comparator.naturalOrder())))
+        .toList();
+  }
+
+  @Override
+  public boolean isLastFarolAdmin(UUID userId) {
+    transactions.require();
+    return rolesOf(userId).contains(GlobalRole.FarolAdmin) && roles.keySet().stream().noneMatch(
+        other -> !other.equals(userId) && rolesOf(other).contains(GlobalRole.FarolAdmin) && isActive(other));
+  }
+
+  private boolean isActive(UUID userId) {
+    return accounts.get(userId).status() == AccountStatus.Active;
+  }
+
+  @Override
+  public void begin(UserAccount account) {
+    transactions.require();
+    accounts.put(account.userId(), account);
+    nextAttempts.put(account.userId(), account.updatedAt());
+    pendingDeletions.put(account.userId(),
+        new Pending(account.userId(), account.version(), 0, MDC.get(Correlation.MDC_KEY)));
+  }
+
+  @Override
+  public Optional<Pending> lockPending(UUID userId) {
+    transactions.require();
+    return Optional.ofNullable(pendingDeletions.get(userId));
+  }
+
+  @Override
+  public List<Pending> claimDue(int limit, Instant now) {
+    transactions.require();
+    return pendingDeletions.values().stream()
+        .filter(pending -> !nextAttempts.get(pending.userId()).isAfter(now)).limit(limit).toList();
+  }
+
+  @Override
+  public void recordAttempt(UUID userId, int attempts, Instant nextAttemptAt) {
+    transactions.require();
+    pendingDeletions.computeIfPresent(userId,
+        (id, pending) -> new Pending(id, pending.version(), attempts, pending.correlationId()));
+    nextAttempts.put(userId, nextAttemptAt);
+  }
+
+  @Override
+  public void delete(UUID userId, Instant deletedAt) {
+    transactions.require();
+    whenTheAccountIsDeleted.run();
+    accounts.remove(userId);
+    roles.remove(userId);
+    memberships.keySet().removeIf(key -> key.get(1).equals(userId));
+    pendingDeletions.remove(userId);
+    outbox.removeIf(event -> userId.toString().equals(event.payload().get("userId")));
+    tombstones.add(userId);
+    tombstoneTimes.put(userId, deletedAt);
+  }
+
+  @Override
+  public IdentityProviderUsers.Result delete(UUID userId) {
+    identityDeletions.add(userId);
+    whenTheIdentityIsDeleted.run();
+    return identityAnswer;
+  }
+
+  @Override
+  public void deletionRequested(UUID userId, long version) {
+    deletionSteps.add(new DeletionStep("requested", userId, version, null, null));
+  }
+
+  @Override
+  public void deletionRefused(UUID userId, DeletionRefusal refusal, int events) {
+    deletionSteps.add(new DeletionStep("refused " + refusal, userId, events, null, null));
+  }
+
+  @Override
+  public void identityDeleted(UUID userId, boolean alreadyGone) {
+    deletionSteps.add(
+        new DeletionStep(alreadyGone ? "identity-already-gone" : "identity-deleted", userId, 0, null, null));
+  }
+
+  @Override
+  public void deletionPostponed(UUID userId, int attempts, Instant nextAttemptAt, String reason) {
+    deletionSteps.add(new DeletionStep("postponed", userId, attempts, nextAttemptAt, reason));
+  }
+
+  @Override
+  public void deletionFinished(UUID userId, long version) {
+    deletionSteps.add(new DeletionStep("finished", userId, version, null, null));
+  }
+
+  /** Runs each transaction at once, and knows whether one is open and how many have committed. */
+  static final class Transactions implements TransactionOperations {
+
+    private boolean active;
+    private int committed;
+
+    boolean active() {
+      return active;
+    }
+
+    int committed() {
+      return committed;
+    }
+
+    void require() {
+      if (!active) {
+        throw new IllegalStateException("called outside a transaction");
+      }
+    }
+
+    @Override
+    public <T> T execute(TransactionCallback<T> action) {
+      active = true;
+      try {
+        var result = action.doInTransaction(new SimpleTransactionStatus());
+        committed++;
+        return result;
+      } finally {
+        active = false;
+      }
+    }
   }
 
   static final class MutableClock extends Clock {

@@ -1,0 +1,21 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "user-status.changed.schema.json",
+  "title": "UserStatusChanged, as Transports reads it",
+  "description": "Published by Auth & Users (farol.auth-users, routing key user-status.changed), consumed from transports.auth-users-events into the account status copy (spec US-05 D3, D7). Copied from Auth & Users (backend/auth-users/contracts/events); the producer's own contract wins where they differ. Full state with a version: Transports upserts its copy of the account's status and ignores a version not newer than the one it has, or any change for an account already deleted. A message without what this schema requires is dead-lettered with the reason. Unknown fields are ignored.",
+  "allOf": [{ "$ref": "../envelope.schema.json" }],
+  "properties": {
+    "type": { "const": "UserStatusChanged" },
+    "schemaVersion": { "const": 1 },
+    "producer": { "const": "auth-users" },
+    "payload": {
+      "type": "object",
+      "required": ["userId", "status", "version"],
+      "properties": {
+        "userId": { "type": "string", "format": "uuid", "description": "The account's sub, in canonical form" },
+        "status": { "enum": ["Active", "Disabled"] },
+        "version": { "type": "integer", "minimum": 1 }
+      }
+    }
+  }
+}

@@ -30,6 +30,8 @@ import pt.isep.labdsof.authusers.adapters.in.web.generated.model.AccountSummary;
 import pt.isep.labdsof.authusers.adapters.in.web.generated.model.EventRole;
 import pt.isep.labdsof.authusers.adapters.in.web.generated.model.EventStatus;
 import pt.isep.labdsof.authusers.adapters.in.web.generated.model.GlobalRole;
+import pt.isep.labdsof.authusers.adapters.in.web.generated.model.LastEventAdmin;
+import pt.isep.labdsof.authusers.adapters.in.web.generated.model.LeftEvent;
 import pt.isep.labdsof.authusers.adapters.in.web.generated.model.Me;
 import pt.isep.labdsof.authusers.adapters.in.web.generated.model.Member;
 import pt.isep.labdsof.authusers.adapters.in.web.generated.model.Membership;
@@ -110,6 +112,14 @@ class ContractIT extends IntegrationTest {
             Set.of("type", "title", "status", "detail", "instance"),
             "{\"type\":\"about:blank\",\"title\":\"Not found\",\"status\":404,"
                 + "\"detail\":\"No such thing\",\"instance\":\"/api/v1/x\""),
+        model(new LeftEvent(ID, "Festival"), Set.of("eventId", "name"),
+            "{\"eventId\":\"" + ID + "\",\"name\":\"Festival\""),
+        model(new LastEventAdmin("about:blank", "Unprocessable", 422, "Name another", "/api/v1/me",
+                List.of(new LeftEvent(ID, "Festival"))),
+            Set.of("type", "title", "status", "detail", "instance", "events"),
+            "{\"type\":\"about:blank\",\"title\":\"Unprocessable\",\"status\":422,"
+                + "\"detail\":\"Name another\",\"instance\":\"/api/v1/me\","
+                + "\"events\":[{\"eventId\":\"" + ID + "\",\"name\":\"Festival\"}]"),
         model(new ServiceStatus(ServiceStatus.ServiceEnum.authUsers, ServiceStatus.StatusEnum.ok),
             Set.of("service", "status"), "{\"service\":\"auth-users\",\"status\":\"ok\""));
   }
@@ -222,6 +232,7 @@ class ContractIT extends IntegrationTest {
     assertThat(contractOperations()).containsExactlyInAnyOrder(
         "GET /api/v1/status",
         "GET /api/v1/me",
+        "DELETE /api/v1/me",
         "GET /api/v1/me/memberships",
         "GET /api/v1/accounts",
         "GET /api/v1/events/{eventId}/members",

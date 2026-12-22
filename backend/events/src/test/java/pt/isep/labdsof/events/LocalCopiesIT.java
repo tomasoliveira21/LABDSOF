@@ -6,6 +6,7 @@ import static org.awaitility.Awaitility.await;
 
 import java.time.Duration;
 import java.util.Arrays;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
@@ -18,6 +19,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.amqp.core.Message;
 import org.springframework.amqp.core.MessageDeliveryMode;
 import org.springframework.amqp.core.MessageProperties;
@@ -26,15 +28,23 @@ import org.springframework.amqp.rabbit.connection.CachingConnectionFactory;
 import org.springframework.amqp.rabbit.core.RabbitAdmin;
 import org.springframework.amqp.rabbit.core.RabbitTemplate;
 import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.system.OutputCaptureExtension;
+import pt.isep.labdsof.events.application.GlobalRoles;
+import pt.isep.labdsof.events.domain.GlobalRole;
+import pt.isep.labdsof.events.domain.GlobalRoleGrant;
 import pt.isep.labdsof.events.domain.Membership;
 
-/** MembershipChanged reaches the membership copy through the real broker as the events user (spec D2, D3). */
+/**
+ * MembershipChanged, GlobalRoleChanged, UserStatusChanged and UserDeleted reach the copies through the real broker as
+ * the events user (spec D2, D3; spec US-05 D3, D4, D6, D7, D18).
+ */
 @ExtendWith(OutputCaptureExtension.class)
 class LocalCopiesIT extends IntegrationTest {
 
-  static final Duration WAIT = Duration.ofSeconds(15);
   static final String DLQ = "events.auth-users-events.dlq";
+
+  @Autowired GlobalRoles roles;
 
   final RabbitTemplate admin = Infrastructure.adminTemplate();
   final UUID event = UUID.randomUUID();
@@ -72,11 +82,6 @@ class LocalCopiesIT extends IntegrationTest {
 
   Optional<Membership> copy() {
     return copies.membership(event, user);
-  }
-
-  long processed(UUID messageId) {
-    return jdbc.sql("SELECT count(*) FROM processed_message WHERE message_id = :id").param("id", messageId)
-        .query(Long.class).single();
   }
 
   /** The dead letter with this messageId, skipping (and dropping) any other one left by earlier tests. */
@@ -284,10 +289,10 @@ class LocalCopiesIT extends IntegrationTest {
   }
 
   @ParameterizedTest(name = "{0}")
-  @CsvSource({"UserProfileChanged,user-profile.changed",
-      "UserStatusChanged,user-status.changed", "UserDeleted,user.deleted", "SomethingNew,membership.changed"})
+  @CsvSource({"UserProfileChanged,user-profile.changed", "SomethingNew,membership.changed"})
   @DisplayName("192 AC-6 the other Auth & Users events and unknown types are acknowledged and logged, not "
-      + "stored (GlobalRoleChanged left this list in US-06: it is handled now)")
+      + "stored (GlobalRoleChanged left this list in US-06, UserStatusChanged and UserDeleted in US-05 D8: they are "
+      + "handled now)")
   void otherTypesAreAcknowledged(String type, String routingKey, CapturedOutput output) {
     var messageId = UUID.randomUUID();
     publish(routingKey, messageId, envelope(messageId, type, null,
@@ -372,5 +377,218 @@ class LocalCopiesIT extends IntegrationTest {
         .singleElement().satisfies(line -> assertThat(line.get(Correlation.MDC_KEY)).isEqualTo(correlationId));
     assertThat(lines.stream().filter(line -> without.toString().equals(line.get("messageId"))).toList())
         .singleElement().satisfies(line -> assertThat(line).doesNotContainKey(Correlation.MDC_KEY));
+  }
+
+  /** The log lines of one message, awaited: the line is written once the message's transaction has committed. */
+  static List<Map<String, Object>> linesOf(CapturedOutput output, UUID messageId) {
+    await().atMost(WAIT).untilAsserted(() -> assertThat(logLines(output))
+        .anyMatch(line -> messageId.toString().equals(line.get("messageId"))));
+    return logLines(output).stream().filter(line -> messageId.toString().equals(line.get("messageId"))).toList();
+  }
+
+  /** The one INFO line of a message (spec US-05 AC-8), with the message's correlation id and nothing personal. */
+  static Map<String, Object> oneInfoLine(CapturedOutput output, UUID messageId) {
+    var lines = linesOf(output, messageId);
+    assertThat(lines).singleElement().satisfies(line -> {
+      assertThat(line.get("level")).isEqualTo("INFO");
+      assertThat(line.get(Correlation.MDC_KEY)).isEqualTo("corr-" + messageId);
+    });
+    return lines.getFirst();
+  }
+
+  Optional<String> accountStatus(UUID userId) {
+    return jdbc.sql("SELECT status FROM account_status_copy WHERE user_id = :id").param("id", userId)
+        .query(String.class).optional();
+  }
+
+  long membershipCopies(UUID userId) {
+    return jdbc.sql("SELECT count(*) FROM membership_copy WHERE user_id = :id").param("id", userId)
+        .query(Long.class).single();
+  }
+
+  void farolAdmin(UUID userId) {
+    roles.upsertIfNewer(new GlobalRoleGrant(userId, GlobalRole.FarolAdmin, true, 1));
+  }
+
+  @Test
+  @DisplayName("US-05 AC-1 a deleted member of two events and FarolAdmin loses every copy, with one INFO line of "
+      + "counts; another member's copies are untouched (AC-iso)")
+  void aDeletedUserLosesEveryCopy(CapturedOutput output) {
+    var second = UUID.randomUUID();
+    var other = UUID.randomUUID();
+    member(event, user, Membership.Role.EventAdmin, Membership.Status.Active, 1);
+    member(second, user, Membership.Role.RegularUser, Membership.Status.Active, 3);
+    farolAdmin(user);
+    member(event, other, Membership.Role.EventAdmin, Membership.Status.Active, 1);
+    farolAdmin(other);
+
+    var messageId = deleteAccount(user);
+
+    assertThat(membershipCopies(user)).isZero();
+    assertThat(roles.isFarolAdmin(user)).isFalse();
+    assertThat(accountStatus(user)).contains("Deleted");
+    assertThat(copies.membership(event, other)).isPresent();
+    assertThat(roles.isFarolAdmin(other)).isTrue();
+    assertThat(accountStatus(other)).isEmpty();
+    var line = oneInfoLine(output, messageId);
+    assertThat(line).containsEntry("message", "UserDeleted applied to the local copies")
+        .containsEntry("type", "UserDeleted").containsEntry("outcome", "APPLIED")
+        .containsEntry("userId", user.toString()).containsEntry("membershipCopies", 2)
+        .containsEntry("globalRoleCopies", 1);
+  }
+
+  @Test
+  @DisplayName("US-05 AC-5 a MembershipChanged after the deletion is dropped, with one INFO line")
+  void membershipAfterDeletion(CapturedOutput output) {
+    member(event, user, Membership.Role.RegularUser, Membership.Status.Active, 1);
+    deleteAccount(user);
+
+    var late = UUID.randomUUID(); // a retried or delayed one, with a later version
+    publish("membership.changed", late, envelope(late, "MembershipChanged", event,
+        membership("EventAdmin", "Active", 2)), "corr-" + late);
+
+    var line = oneInfoLine(output, late);
+    assertThat(copy()).isEmpty();
+    assertThat(processed(late)).isEqualTo(1);
+    assertThat(line).containsEntry("message", "Message about a deleted account dropped")
+        .containsEntry("type", "MembershipChanged").containsEntry("outcome", "DELETED_ACCOUNT")
+        .containsEntry("userId", user.toString()).containsEntry("version", 2);
+  }
+
+  @Test
+  @DisplayName("US-05 AC-5 a GlobalRoleChanged after the deletion is dropped, with one INFO line")
+  void grantAfterDeletion(CapturedOutput output) {
+    deleteAccount(user);
+
+    var late = UUID.randomUUID();
+    publish("global-role.changed", late, envelope(late, "GlobalRoleChanged", null,
+        "{\"userId\":\"%s\",\"role\":\"FarolAdmin\",\"granted\":true,\"version\":5}".formatted(user)),
+        "corr-" + late);
+
+    var line = oneInfoLine(output, late);
+    assertThat(roles.isFarolAdmin(user)).isFalse();
+    assertThat(line).containsEntry("message", "Message about a deleted account dropped")
+        .containsEntry("type", "GlobalRoleChanged").containsEntry("outcome", "DELETED_ACCOUNT")
+        .containsEntry("userId", user.toString()).containsEntry("version", 5);
+  }
+
+  @Test
+  @DisplayName("US-05 AC-7 a UserStatusChanged reaches the copy with one INFO line, and an older one changes "
+      + "nothing")
+  void userStatusChanged(CapturedOutput output) {
+    var disabled = changeAccountStatus(user, "Disabled", 2);
+
+    assertThat(accountStatus(user)).contains("Disabled");
+    assertThat(oneInfoLine(output, disabled))
+        .containsEntry("message", "UserStatusChanged applied to the account status copy")
+        .containsEntry("type", "UserStatusChanged").containsEntry("outcome", "APPLIED")
+        .containsEntry("userId", user.toString()).containsEntry("status", "Disabled").containsEntry("version", 2);
+
+    var older = changeAccountStatus(user, "Active", 1);
+
+    assertThat(accountStatus(user)).contains("Disabled");
+    assertThat(oneInfoLine(output, older)).containsEntry("outcome", "STALE");
+  }
+
+  @Test
+  @DisplayName("US-05 D3 a UserStatusChanged after the deletion is dropped: Deleted stays")
+  void userStatusAfterDeletion(CapturedOutput output) {
+    deleteAccount(user);
+
+    var late = changeAccountStatus(user, "Active", 9);
+
+    assertThat(accountStatus(user)).contains("Deleted");
+    assertThat(oneInfoLine(output, late)).containsEntry("message", "Message about a deleted account dropped")
+        .containsEntry("outcome", "DELETED_ACCOUNT").containsEntry("version", 9);
+  }
+
+  @Test
+  @DisplayName("US-05 D6 a second UserDeleted changes nothing")
+  void aSecondUserDeletedChangesNothing(CapturedOutput output) {
+    var messageId = deleteAccount(user);
+    member(event, user, Membership.Role.RegularUser, Membership.Status.Active, 1); // to see that nothing is deleted
+
+    publishAuthUsers("user.deleted", messageId, authUsersEnvelope(messageId, "UserDeleted", user,
+        "{\"userId\":\"%s\",\"deletedAt\":\"2027-05-09T10:00:00Z\",\"version\":5}".formatted(user)));
+    awaitQueueMovedOn();
+
+    assertThat(copy()).isPresent();
+    assertThat(processed(messageId)).isEqualTo(1);
+    await().atMost(WAIT).untilAsserted(() -> assertThat(linesOf(output, messageId))
+        .anyMatch(line -> "DUPLICATE".equals(line.get("outcome"))));
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = {
+      "{\"userId\":\"not-a-uuid\",\"status\":\"Disabled\",\"version\":2}",
+      "{\"userId\":\"%2$s\",\"status\":\"Disabled\",\"version\":2}",
+      "{\"userId\":\"%1$s\",\"status\":\"Deleted\",\"version\":2}",
+      "{\"userId\":\"%1$s\",\"status\":\"Gone\",\"version\":2}",
+      "{\"userId\":\"%1$s\",\"status\":null,\"version\":2}",
+      "{\"userId\":\"%1$s\",\"status\":\"Disabled\",\"version\":0}",
+      "{\"userId\":\"%1$s\",\"status\":\"Disabled\"}",
+      "{\"status\":\"Disabled\",\"version\":2}",
+      "null"
+  })
+  @DisplayName("US-05 D7 an invalid UserStatusChanged is dead-lettered and not retried")
+  void invalidUserStatusChanged(String payload) {
+    var messageId = UUID.randomUUID();
+    // %2$s is the user's UUID in upper case: valid, but not canonical
+    var body = authUsersEnvelope(messageId, "UserStatusChanged", user,
+        payload.formatted(user, user.toString().toUpperCase()));
+    publishAuthUsers("user-status.changed", messageId, body);
+
+    assertDeadLettered(messageId, body);
+    assertThat(accountStatus(user)).isEmpty();
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = {
+      "{\"userId\":\"not-a-uuid\",\"deletedAt\":\"2027-05-08T23:14:05Z\",\"version\":3}",
+      "{\"userId\":\"%2$s\",\"deletedAt\":\"2027-05-08T23:14:05Z\",\"version\":3}",
+      "{\"deletedAt\":\"2027-05-08T23:14:05Z\",\"version\":3}",
+      "{\"userId\":\"%1$s\",\"deletedAt\":\"yesterday\",\"version\":3}",
+      "{\"userId\":\"%1$s\",\"version\":3}",
+      "{\"userId\":\"%1$s\",\"deletedAt\":\"2027-05-08T23:14:05Z\",\"version\":0}",
+      "{\"userId\":\"%1$s\",\"deletedAt\":\"2027-05-08T23:14:05Z\"}",
+      "null"
+  })
+  @DisplayName("US-05 D7 an invalid UserDeleted is dead-lettered, not retried, and changes nothing")
+  void invalidUserDeleted(String payload) {
+    member(event, user, Membership.Role.RegularUser, Membership.Status.Active, 1);
+    var messageId = UUID.randomUUID();
+    var body = authUsersEnvelope(messageId, "UserDeleted", user,
+        payload.formatted(user, user.toString().toUpperCase()));
+    publishAuthUsers("user.deleted", messageId, body);
+
+    assertDeadLettered(messageId, body);
+    assertThat(accountStatus(user)).isEmpty();
+    assertThat(copy()).isPresent();
+  }
+
+  @ParameterizedTest(name = "{0}")
+  @CsvSource({"UserStatusChanged,user-status.changed,'{\"userId\":\"%s\",\"status\":\"Disabled\",\"version\":2}'",
+      "UserDeleted,user.deleted,'{\"userId\":\"%s\",\"deletedAt\":\"2027-05-08T23:14:05Z\",\"version\":3}'"})
+  @DisplayName("US-05 D7 a UserStatusChanged or UserDeleted from another producer is dead-lettered")
+  void accountEventOfAnotherProducer(String type, String routingKey, String payload) {
+    member(event, user, Membership.Role.RegularUser, Membership.Status.Active, 1);
+    var messageId = UUID.randomUUID();
+    var body = authUsersEnvelope(messageId, type, user, payload.formatted(user))
+        .replace("\"auth-users\"", "\"events\"");
+    publishAuthUsers(routingKey, messageId, body);
+
+    assertDeadLettered(messageId, body);
+    assertThat(accountStatus(user)).isEmpty();
+    assertThat(copy()).isPresent();
+  }
+
+  void assertDeadLettered(UUID messageId, String body) {
+    var deadLetter = await().atMost(WAIT).until(() -> receive(DLQ, messageId), Optional::isPresent)
+        .orElseThrow();
+    assertThat(new String(deadLetter.getBody(), UTF_8)).isEqualTo(body);
+    assertThat(deadLetter.getMessageProperties().<String>getHeader("x-farol-error")).matches("(?s)^[A-Za-z]+: .*");
+    assertThat(processed(messageId)).isZero();
+    awaitQueueMovedOn();
+    assertThat(receive(DLQ, messageId)).isEmpty();
   }
 }

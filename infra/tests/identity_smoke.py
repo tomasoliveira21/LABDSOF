@@ -169,6 +169,8 @@ def main(env_path: str) -> int:
         check(access.get("sub") == SEEDED_USERS["rita@farol.test"][1] and access.get("name") == "Rita Participante",
               "access token carries the fixed sub and the name")
         check(access.get("exp", 0) - access.get("iat", 0) == 300, "access token lives 5 minutes")
+        check(isinstance(access.get("auth_time"), int) and 0 <= access.get("iat", 0) - access["auth_time"] <= 60,
+              "access token carries auth_time, the time of the login (US-05 D29)")
         check("refresh_token" in tokens, "a refresh token is issued")
         # Refresh tokens are rotated: the first one cannot be used twice
         refresh = {"grant_type": "refresh_token", "client_id": WEB_CLIENT, "refresh_token": tokens["refresh_token"]}
