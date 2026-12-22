@@ -30,6 +30,32 @@ All notable changes to the repository documentation. Format based on [Keep a Cha
 - [ADR-007](Docs/Technical/adr/0007-venue-map-representation.md): decision 6 (the phone's location on a map version); the open point is closed.
 - Security and privacy assessment M-1, the domain model (`ReferencePoint`, `locationSource`, `locationAccuracyMetres`), the mockups README and the documentation index.
 
+## [Unreleased] · 2026-12-20 · Add shuttles and temporary stops (US-37, #98, Tiago Teixeira)
+
+**Why:** the event team must be able to enter the shuttles that take participants home, with their stops and departure times, before the participant can see them (US-39) and before a shuttle can be marked delayed (US-38). Sprint C planning of 15 December 2026 puts US-37 and US-38 before US-39 and US-42. Spec: [`Docs/specs/US-37-shuttles-and-stops.md`](Docs/specs/US-37-shuttles-and-stops.md).
+
+### Added
+- Transports: `POST /api/v1/events/{eventId}/transport-options` now accepts a **shuttle** (`mode: Shuttle`, a name, its stops and its departures) and no longer answers `501`; at most 20 shuttles per event, counted under the event's lock, as the bus routes are.
+- `PATCH` and `DELETE /api/v1/events/{eventId}/transport-options/{optionId}`: the `PATCH` carries the option's **new editable state** and the `version` the caller read — what it leaves out is cleared, and another version is `409 This option changed meanwhile; read it again`. The `DELETE` takes the option and its departures and leaves the stops, which belong to Events. An option of another event, an unknown one and one already removed are the same `404`; a closed event is `409`; the access of US-41 D3 is unchanged (EventAdmin or `Transport.Edit`, `404` for anyone else).
+- Flyway `V3`: `transport_stop_copy`, filled from **`PointOfInterestChanged`**, which Transports acknowledged and dropped until now. Only points of type `TransportStop` are kept, only a strictly newer version is applied, and a removal keeps the row with `deleted = true`. A stop a shuttle names that the copy does not hold, or holds as removed, is **`409`** and not `400`, because the copy can lag behind Events.
+- A bus route may now carry stops too (US-41 D2 refused them for want of anything to check them against).
+- `Docs/specs/US-37-shuttles-and-stops.md`; `backend/transports/contracts/events/consumed/point-of-interest.changed.schema.json`; four checks in `infra/tests/transports_smoke.py`.
+
+### Changed
+- The API outline (§5, a dated note), `local-delivery.md` and `openapi.yaml` (`TransportOptionUpdate`, `version` on `TransportOption`, the two new operations). **No operation answers `501` any more**: the `501` of the `POST` was to move to `transport-source-status`, but US-43 (#102) implemented that one on `main` meanwhile, so the response component is gone instead.
+- From the review of #303, by António Guerra and Bruno de Abreu Lopes:
+  - A `PATCH` now checks only the stops it **adds**. The body carries the option's whole state (D6), so a stop removed in Events after the option named it used to refuse every later `PATCH` of that option, with nothing the caller could send to get past it.
+  - A stop copy **never moves to another event**, as a team copy does not (#214 D7): the upsert is guarded on `event_id` and the attempt is a warning, not a silent reassignment.
+  - `"departures":[null]` is a `400 A departure is empty.` and no longer a `500`: the controller leaves a null element for the domain to refuse, since `@Valid` lets it through.
+  - A departure's `scheduledAt` must fall between 2000 and 9999; an expanded ISO year such as `+300000-01-01T00:00:00Z` was a `500` from PostgreSQL, whose `timestamptz` ends at 294276 AD.
+  - A stop's name is checked by **the producer's rule** (`trim()`, as Events uses), not `isBlank()`: a name of Unicode whitespace that Events stores and publishes was dead-lettered here, and every shuttle naming that stop was `409` for good.
+
+### Notes
+- **The transport stops placed before this change are not in the copy**: those messages were acknowledged and are gone from the broker. They come back when the point is moved or renamed in Events (`PATCH …/points-of-interest/{poiId}`, US-20), which republishes it with a newer version. No `down -v` is needed; Flyway's `V3` runs at start-up.
+- **A venue map upload has the same gap** (D3a, found in review): Events copies the live points onto the new map version with new ids but announces only `VenueMapVersionPublished`, with no `PointOfInterestChanged` per copy, although US-19 D8 promises one. So a shuttle naming a stop of a newly uploaded map is `409` until that point is moved or renamed. The fix belongs in Events and is filed as a follow-up on #98.
+- Not in it: the backoffice form (the web app's, and **#98 has no mockup**, raised on the issue), the participant's and the team's reading of the shuttles (US-39) and marking one delayed or cancelled (US-38).
+- Gates: `mvn -f backend/transports/pom.xml clean verify` green — 297 unit and 359 integration tests, JaCoCo and PIT above their thresholds (263 mutations, 96 % killed).
+
 ## [Unreleased] · 2026-12-21 · Individual badge preferences (US-56, #114)
 
 ### Added

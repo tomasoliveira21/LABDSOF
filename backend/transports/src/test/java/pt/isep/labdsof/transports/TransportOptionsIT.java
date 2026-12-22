@@ -178,8 +178,7 @@ class TransportOptionsIT extends IntegrationTest {
 
   @ParameterizedTest(name = "[{index}] {0}")
   @CsvSource(delimiter = '|', textBlock = """
-      stops          | {"mode":"ExternalBus","externalRoute":"500","stopPoiIds":["11111111-2222-3333-4444-555555555555"]} | Stops arrive with US-37.
-      departures     | {"mode":"ExternalBus","externalRoute":"500","departures":[{"destination":"Trindade","scheduledAt":"2027-05-08T23:14:05Z"}]} | Departures are for shuttles (US-37).
+      departures     |{"mode":"ExternalBus","externalRoute":"500","departures":[{"destination":"Trindade","scheduledAt":"2027-05-08T23:14:05Z"}]} | Departures are for shuttles (US-37).
       blank route    | {"mode":"ExternalBus","externalRoute":"   "} | The route is blank.
       no route       | {"mode":"ExternalBus"} | The route is blank.
       blank name     | {"mode":"ExternalBus","externalRoute":"500","name":"  "} | The name is blank.
@@ -188,7 +187,7 @@ class TransportOptionsIT extends IntegrationTest {
       unknown field  | {"mode":"ExternalBus","externalRoute":"500","version":2} |
       21 characters  | {"mode":"ExternalBus","externalRoute":"123456789012345678901"} |
       """)
-  @DisplayName("US-41 D2 stops, departures, a blank or missing route, a blank name, an unknown field and a "
+  @DisplayName("US-41 D2 departures, a blank or missing route, a blank name, an unknown field and a "
       + "21-character route get 400")
   void badRequests(String name, String body, String expectedDetail) {
     var eventId = event(EventStatus.Published);
@@ -202,25 +201,13 @@ class TransportOptionsIT extends IntegrationTest {
   }
 
   @Test
-  @DisplayName("US-41 D2 a shuttle answers 501 naming US-37")
-  void shuttle() {
-    var eventId = event(EventStatus.Published);
-
-    var response = post(eventId, member(eventId, Role.EventAdmin, Status.Active), "{\"mode\":\"Shuttle\",\"name\":\"A\"}");
-
-    ApiClient.assertProblem(response, 501);
-    assertThat(detail(response)).isEqualTo("This operation arrives with US-37.");
-  }
-
-  @Test
-  @DisplayName("US-41 D3 body checks come before access: a non-member sending stops gets 400, a shuttle 404")
+  @DisplayName("US-41 D3 body checks come before access: a non-member sending a blank route gets 400, else 404")
   void order() {
     var eventId = event(EventStatus.Published);
     var outsider = UUID.randomUUID();
 
-    ApiClient.assertProblem(post(eventId, outsider,
-        "{\"mode\":\"ExternalBus\",\"externalRoute\":\"500\",\"stopPoiIds\":[\"11111111-2222-3333-4444-555555555555\"]}"),
-        400);
+    ApiClient.assertProblem(post(eventId, outsider, "{\"mode\":\"ExternalBus\",\"externalRoute\":\"  \"}"), 400);
+    ApiClient.assertProblem(post(eventId, outsider, ROUTE_500), 404);
     ApiClient.assertProblem(post(eventId, outsider, "{\"mode\":\"Shuttle\",\"name\":\"A\"}"), 404);
   }
 

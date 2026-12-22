@@ -16,8 +16,8 @@ class NewBusRouteTest {
   @DisplayName("US-41 D2 the route and the name are trimmed")
   void trimmed() {
     assertThat(NewBusRoute.of(" 500 ", " Hospital S. João ", List.of(), false))
-        .isEqualTo(new NewBusRoute("500", "Hospital S. João"));
-    assertThat(NewBusRoute.of("500", null, null, false)).isEqualTo(new NewBusRoute("500", null));
+        .isEqualTo(new NewBusRoute("500", "Hospital S. João", List.of()));
+    assertThat(NewBusRoute.of("500", null, null, false)).isEqualTo(new NewBusRoute("500", null, List.of()));
   }
 
   @ParameterizedTest
@@ -58,10 +58,13 @@ class NewBusRouteTest {
   }
 
   @Test
-  @DisplayName("US-41 D2 stops arrive with US-37")
-  void stopsRefused() {
-    assertThatThrownBy(() -> NewBusRoute.of("500", null, List.of(UUID.randomUUID()), false))
-        .isInstanceOf(InvalidBusRouteException.class).hasMessage("Stops arrive with US-37.");
+  @DisplayName("US-37 D9 a bus route now carries its stops, and a repeated one is refused")
+  void stops() {
+    var stop = UUID.randomUUID();
+
+    assertThat(NewBusRoute.of("500", null, List.of(stop), false).stopPoiIds()).containsExactly(stop);
+    assertThatThrownBy(() -> NewBusRoute.of("500", null, List.of(stop, stop), false))
+        .isInstanceOf(InvalidTransportOptionException.class).hasMessage("A stop is repeated.");
   }
 
   @Test

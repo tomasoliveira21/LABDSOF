@@ -15,9 +15,13 @@ import pt.isep.labdsof.transports.application.BusRouteTakenException;
 import pt.isep.labdsof.transports.application.EventClosedException;
 import pt.isep.labdsof.transports.application.EventNotFoundException;
 import pt.isep.labdsof.transports.application.ForbiddenException;
-import pt.isep.labdsof.transports.application.ShuttleNotYetException;
-import pt.isep.labdsof.transports.domain.InvalidBusRouteException;
+import pt.isep.labdsof.transports.application.OptionChangedException;
+import pt.isep.labdsof.transports.application.ShuttleLimitException;
+import pt.isep.labdsof.transports.application.TransportOptionNotFoundException;
+import pt.isep.labdsof.transports.application.UnknownStopException;
+import pt.isep.labdsof.transports.domain.InvalidTransportOptionException;
 import pt.isep.labdsof.transports.domain.NewBusRoute;
+import pt.isep.labdsof.transports.domain.NewShuttle;
 
 /**
  * Problem Details for every error (spec D1, D10, API outline 1.7). The standard MVC exceptions, invalid bodies and path
@@ -52,15 +56,36 @@ class ProblemDetailsAdvice extends ResponseEntityExceptionHandler {
     return problem(HttpStatus.FORBIDDEN, "No permission in this event.");
   }
 
-  /** US-41 D2: the message is one of the fixed texts of {@code NewBusRoute}, never the request's content. */
-  @ExceptionHandler(InvalidBusRouteException.class)
-  ResponseEntity<ProblemDetail> invalidBusRoute(InvalidBusRouteException e) {
+  /**
+   * US-41 D2 and US-37 D4: the message is one of the fixed texts of the domain, never the request's content. The
+   * subclass for a bus route is handled by the same method.
+   */
+  @ExceptionHandler(InvalidTransportOptionException.class)
+  ResponseEntity<ProblemDetail> invalidTransportOption(InvalidTransportOptionException e) {
     return problem(HttpStatus.BAD_REQUEST, e.getMessage());
   }
 
-  @ExceptionHandler(ShuttleNotYetException.class)
-  ResponseEntity<ProblemDetail> shuttleNotYet() {
-    return problem(HttpStatus.NOT_IMPLEMENTED, "This operation arrives with US-37.");
+  /** US-37 D7: an unknown option, another event's option and one already removed answer alike. */
+  @ExceptionHandler(TransportOptionNotFoundException.class)
+  ResponseEntity<ProblemDetail> optionNotFound() {
+    return problem(HttpStatus.NOT_FOUND, "Transport option not found.");
+  }
+
+  /** US-37 D6: the caller read an older version of the option. */
+  @ExceptionHandler(OptionChangedException.class)
+  ResponseEntity<ProblemDetail> optionChanged() {
+    return problem(HttpStatus.CONFLICT, "This option changed meanwhile; read it again.");
+  }
+
+  /** US-37 D5: the stop may exist in Events and not be in this service's copy yet. */
+  @ExceptionHandler(UnknownStopException.class)
+  ResponseEntity<ProblemDetail> unknownStop() {
+    return problem(HttpStatus.CONFLICT, "A stop is not known in this event yet; try again.");
+  }
+
+  @ExceptionHandler(ShuttleLimitException.class)
+  ResponseEntity<ProblemDetail> shuttleLimit() {
+    return problem(HttpStatus.CONFLICT, "This event already has " + NewShuttle.MAX_PER_EVENT + " shuttles.");
   }
 
   @ExceptionHandler(EventClosedException.class)
