@@ -126,7 +126,7 @@ Rule (#176, 3 December 2026; *proposed, to be confirmed by the team*): **Sprint 
 | NFR-03 | C (the one-hour cohort of #269 is still in an open PR) | [end-to-end run of 21 November 2026][e2e] (36 min, serial) | [#269], [PR #275] | Measured, not met (0.924, not a one-hour cohort) |
 | NFR-04 | C | – | [#281], [#282] (L2); US-44 [#103] | Not measured |
 | NFR-05 | C | – | [#282] | Not measured |
-| NFR-06 | C | *22 December 2026 (#282 part 1):* `HelpRequestSlisIT` (the create time buckets reach Prometheus); the Grafana panel *creates saved within 2 s* | [#282] (k6 runs) | Metric built; not measured under load |
+| NFR-06 | C | *22 December 2026 (#282 part 1):* `HelpRequestSlisIT` (the create time buckets reach Prometheus, from Reports' ingress, the gateway not included); the Grafana panel *creates saved within 2 s* | [#282] (k6 runs) | Metric built; not measured under load |
 | NFR-07 | B | [`TriageFallbackIT`][fallback]; [end-to-end run][e2e] with the model stopped (72 of 72) | – | Verified on every PR and on the local stack |
 | NFR-08 | B; C for the warnings in the app | Transports [`SourceImportIT`][import], [`ResilienceIT`][tresil] | US-42 [#101], US-43 [#102] | Import tested; warnings not built |
 | NFR-09 | B | Reports [`OutboxIT`][outbox] (RabbitMQ down); [`TriageFallbackIT`][fallback] (AI down) | – | Verified on every PR |

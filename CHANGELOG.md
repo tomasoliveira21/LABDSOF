@@ -8,7 +8,7 @@ All notable changes to the repository documentation. Format based on [Keep a Cha
 
 ### Added
 - Reports publishes the buckets of its HTTP timer at 250 ms, 500 ms, 1 s, 2 s and 5 s, so Prometheus has the create time of `POST …/help-requests` (NFR-06) and its outcomes by status (NFR-12). No new meter (D1, *Proposed*).
-- Grafana: a row *Help-request SLIs* with *creates saved within 2 s* (15 min) and *successful creates* (`201` and `200` against `5xx`, over the dashboard's range).
+- Grafana: a row *Help-request SLIs* with *creates saved within 2 s* (15 min) and *successful creates* (`201` and `200` against `5xx`, since the stack started).
 
 ### Changed
 - `non-functional-requirements.md` §7: the rows of NFR-06 and NFR-12.

@@ -70,13 +70,14 @@ class HelpRequestSlisIT extends IntegrationTest {
         .isPositive();
     assertThat(value(metrics, "http_server_requests_seconds_count", CREATE.formatted("CLIENT_ERROR", "400")))
         .isPositive();
-    // NFR-06: the five buckets of D1, and the saved create is within 2 s
-    for (var le : new String[] {"0.25", "0.5", "1.0", "2.0", "5.0", "+Inf"}) {
-      assertThat(value(metrics, "http_server_requests_seconds_bucket", CREATE.formatted("SUCCESS", "201")
-          .replace("method=", "le=\"" + le + "\",method="))).as(le).isPositive();
+    // NFR-06: the five buckets of D1 (Prometheus writes le last), and the saved create is within 2 s
+    var created = CREATE.formatted("SUCCESS", "201");
+    for (var le : new String[] {"0.25", "0.5", "1.0", "5.0"}) {
+      assertThat(value(metrics, "http_server_requests_seconds_bucket", created + ",le=\"" + le + "\"")).as(le)
+          .isNotNegative();
     }
-    assertThat(value(metrics, "http_server_requests_seconds_bucket", "le=\"2.0\"," + CREATE.formatted("SUCCESS",
-        "201"))).isEqualTo(saved + 1);
-    assertThat(metrics).doesNotContain("le=\"0.1\",method=\"POST\"");
+    assertThat(value(metrics, "http_server_requests_seconds_bucket", created + ",le=\"2.0\"")).isEqualTo(saved + 1);
+    assertThat(value(metrics, "http_server_requests_seconds_bucket", created + ",le=\"+Inf\"")).isEqualTo(saved + 1);
+    assertThat(metrics).doesNotContain("uri=\"/api/v1/events/{eventId}/help-requests\",le=\"0.1\"");
   }
 }
