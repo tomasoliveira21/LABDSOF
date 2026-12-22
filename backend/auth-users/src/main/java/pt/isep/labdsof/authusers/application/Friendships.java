@@ -34,4 +34,7 @@ public interface Friendships {
 
   /** Deletes the request, on the same condition as {@link #accept} (D5, D7). */
   boolean decline(UUID friendshipId, UUID addresseeId);
+
+  /** Deletes the friendship; false when it is not one of this user's, or is still a request (US-62 D3). */
+  boolean remove(UUID friendshipId, UUID userId);
 }

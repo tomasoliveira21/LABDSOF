@@ -24,6 +24,7 @@ import org.springframework.security.oauth2.server.resource.InvalidBearerTokenExc
 import org.springframework.web.context.request.async.AsyncRequestNotUsableException;
 import pt.isep.labdsof.authusers.application.FriendLinkNotFoundException;
 import pt.isep.labdsof.authusers.application.FriendRequestNotFoundException;
+import pt.isep.labdsof.authusers.application.FriendshipNotFoundException;
 import pt.isep.labdsof.authusers.application.OwnFriendLinkException;
 
 @ExtendWith(OutputCaptureExtension.class)
@@ -50,6 +51,7 @@ class ProblemDetailsAdviceTest {
     assertProblem(advice.friendLinkNotFound(new FriendLinkNotFoundException()), 404, "Friend link not found.");
     assertProblem(advice.friendRequestNotFound(new FriendRequestNotFoundException()), 404,
         "Friend request not found.");
+    assertProblem(advice.friendshipNotFound(new FriendshipNotFoundException()), 404, "Friendship not found.");
     assertProblem(advice.ownFriendLink(new OwnFriendLinkException()), 422, "This is your own friend link.");
   }
 

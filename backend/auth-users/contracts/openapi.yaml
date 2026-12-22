@@ -292,6 +292,32 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/Forbidden'
+    delete:
+      tags: [Friends]
+      operationId: removeFriend
+      summary: Remove a friend (US-62)
+      description: >-
+        Either of the two removes the friendship, which is deleted for both; the other person is not told. A
+        friendship of others, a request still pending and a friendship already removed get the same 404 as an
+        unknown id. The id is in the query string, which the request log leaves out.
+      parameters:
+        - name: friendshipId
+          in: query
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '204':
+          description: We are no longer friends
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
   /api/v1/me/friend-link:
     post:
       tags: [Friends]

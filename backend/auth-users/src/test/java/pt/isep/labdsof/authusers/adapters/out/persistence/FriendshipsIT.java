@@ -19,6 +19,7 @@ import pt.isep.labdsof.authusers.application.FriendCodes;
 import pt.isep.labdsof.authusers.application.FriendLinks;
 import pt.isep.labdsof.authusers.application.FriendRequestNotFoundException;
 import pt.isep.labdsof.authusers.application.FriendService;
+import pt.isep.labdsof.authusers.application.FriendshipNotFoundException;
 import pt.isep.labdsof.authusers.application.Friendships;
 import pt.isep.labdsof.authusers.domain.Friendship;
 import pt.isep.labdsof.authusers.domain.Relation;
@@ -302,5 +303,79 @@ class FriendshipsIT extends IntegrationTest {
     })).isInstanceOf(ExecutionException.class).hasCauseExactlyInstanceOf(FriendRequestNotFoundException.class);
 
     assertThat(friendships.find(request.friendshipId())).contains(request);
+  }
+
+  @Test
+  @DisplayName("US-62 D3 remove needs one of the two people and a friendship")
+  void removeNeedsOneOfTheTwoAndAFriendship() {
+    var rita = person("Rita");
+    var bruno = person("Bruno");
+    var carla = person("Carla");
+    var pending = request(rita, carla, AT);
+    var asked = friends(rita, bruno).friendshipId();
+
+    assertThat(friendships.remove(asked, carla)).isFalse();
+    assertThat(friendships.remove(UUID.randomUUID(), rita)).isFalse();
+    assertThat(friendships.remove(pending.friendshipId(), rita)).isFalse();
+    assertThat(friendships.remove(pending.friendshipId(), carla)).isFalse();
+    assertThat(friendships.find(asked)).get().extracting(Friendship::isAccepted).isEqualTo(true);
+
+    assertThat(friendships.remove(asked, rita)).isTrue();
+    assertThat(friendships.find(asked)).isEmpty();
+    assertThat(friendships.remove(asked, rita)).isFalse();
+    assertThat(friendships.find(pending.friendshipId())).contains(pending);
+
+    var again = friends(rita, bruno).friendshipId();
+    assertThat(friendships.remove(again, bruno)).isTrue();
+    assertThat(friendships.find(again)).isEmpty();
+  }
+
+  @Test
+  @DisplayName("US-62 D4 of two friends who remove each other at once, the second is refused")
+  void ofTwoFriendsWhoRemoveEachOtherAtOnceTheSecondIsRefused() {
+    var rita = person("Rita");
+    var bruno = person("Bruno");
+    var id = friends(rita, bruno).friendshipId();
+
+    assertThatThrownBy(() -> waitingFor(() -> service.remove(rita, id), () -> {
+      service.remove(bruno, id);
+      return null;
+    })).isInstanceOf(ExecutionException.class).hasCauseExactlyInstanceOf(FriendshipNotFoundException.class);
+
+    assertThat(rowsOf(rita)).isZero();
+  }
+
+  @Test
+  @DisplayName("US-62 D5 asking again waits for the removal and makes a new request")
+  void askingAgainWaitsForTheRemovalAndMakesANewRequest() throws Exception {
+    var rita = person("Rita");
+    var bruno = person("Bruno");
+    var brunoCode = service.renewLink(bruno);
+    var removed = friends(rita, bruno).friendshipId();
+
+    var sent = waitingFor(() -> service.remove(bruno, removed), () -> service.send(rita, brunoCode));
+
+    assertThat(sent.created()).isTrue();
+    assertThat(rowsOf(rita)).isOne();
+    assertThat(friendships.between(rita, bruno)).get().satisfies(row -> {
+      assertThat(row.friendshipId()).isNotEqualTo(removed);
+      assertThat(row.awaits(bruno)).isTrue();
+    });
+  }
+
+  @Test
+  @DisplayName("US-62 D4 a removal waits for the deletion of the friend's account and is then refused")
+  void aRemovalWaitsForTheDeletionOfTheFriendsAccount() {
+    var rita = person("Rita");
+    var bruno = person("Bruno");
+    var id = friends(rita, bruno).friendshipId();
+
+    assertThatThrownBy(() -> waitingFor(
+        () -> jdbc.sql("DELETE FROM user_account WHERE user_id = :user").param("user", bruno).update(), () -> {
+          service.remove(rita, id);
+          return null;
+        })).isInstanceOf(ExecutionException.class).hasCauseExactlyInstanceOf(FriendshipNotFoundException.class);
+
+    assertThat(rowsOf(rita)).isZero();
   }
 }

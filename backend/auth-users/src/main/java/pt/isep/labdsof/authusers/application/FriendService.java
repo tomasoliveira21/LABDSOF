@@ -17,7 +17,7 @@ import pt.isep.labdsof.authusers.domain.Relation;
 import pt.isep.labdsof.authusers.domain.UserAccount;
 
 /**
- * Friend links, requests and friendships (US-61). A write that gives an account something new locks the accounts
+ * Friend links, requests and friendships (US-61, US-62). A write that gives an account something new locks the accounts
  * before any other row, {@code FOR SHARE} and in one fixed order (see {@code lockBoth}), and needs them
  * {@code Active} (D11). The transactions read committed, so each statement sees what was committed before it began.
  */
@@ -144,6 +144,17 @@ public class FriendService {
       throw noRequest(userId);
     }
     audit.declined(userId, now());
+  }
+
+  /** Ends a friendship of the caller, whoever asked. It gives nobody anything: no account is locked (US-62 D2, D4). */
+  @Transactional
+  public void remove(UUID userId, UUID friendshipId) {
+    requireActive(accounts.findById(userId));
+    if (!friendships.remove(friendshipId, userId)) {
+      audit.refused(userId, Refusal.FRIENDSHIP_UNAVAILABLE, now());
+      throw new FriendshipNotFoundException();
+    }
+    audit.removed(userId, now());
   }
 
   /**

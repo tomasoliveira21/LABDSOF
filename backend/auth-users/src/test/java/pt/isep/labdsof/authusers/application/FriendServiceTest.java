@@ -442,4 +442,76 @@ class FriendServiceTest {
 
     assertThat(friends.lines).containsExactly(line("linkCreated", dora), line("accepted", rita));
   }
+
+  /** Rita asked Bruno and he accepted; answers the friendship. */
+  private UUID ritaAndBrunoAreFriends() {
+    var request = ritaAsksBruno();
+    service.accept(bruno, request);
+    return request;
+  }
+
+  @Test
+  @DisplayName("US-62 AC-1 whoever of the two removes the friend, neither is in the other's list")
+  void whoeverRemovesNeitherIsInTheOthersList() {
+    for (var actor : List.of(rita, bruno)) {
+      var friendship = ritaAndBrunoAreFriends();
+      var other = ritaAsksCarla();
+      service.accept(carla, other);
+      forgetWhatHappened();
+
+      service.remove(actor, friendship);
+
+      assertThat(names(service.overview(rita).lists().friends())).containsExactly("Carla");
+      assertThat(service.overview(bruno).lists().friends()).isEmpty();
+      assertThat(friends.rows).containsOnlyKeys(other);
+      assertThat(friends.lines).containsExactly(line("removed", actor));
+      assertThat(ports.lockedAccounts).isEmpty();
+      friends.rows.clear();
+    }
+  }
+
+  @Test
+  @DisplayName("US-62 AC-2 a third account, an unknown id and a friendship already removed are the same refusal")
+  void onlyTheTwoFriendsRemoveTheirFriendship() {
+    var friendship = ritaAndBrunoAreFriends();
+
+    refusedAs(FriendshipNotFoundException.class, "FRIENDSHIP_UNAVAILABLE", carla,
+        () -> service.remove(carla, friendship));
+    refusedAs(FriendshipNotFoundException.class, "FRIENDSHIP_UNAVAILABLE", rita,
+        () -> service.remove(rita, UUID.randomUUID()));
+
+    service.remove(rita, friendship);
+    for (var actor : List.of(rita, bruno)) {
+      refusedAs(FriendshipNotFoundException.class, "FRIENDSHIP_UNAVAILABLE", actor,
+          () -> service.remove(actor, friendship));
+    }
+  }
+
+  @Test
+  @DisplayName("US-62 D3 a request still pending is not removed, by its sender or by the person asked")
+  void aPendingRequestIsNotRemoved() {
+    var request = ritaAsksBruno();
+
+    for (var actor : List.of(rita, bruno)) {
+      refusedAs(FriendshipNotFoundException.class, "FRIENDSHIP_UNAVAILABLE", actor,
+          () -> service.remove(actor, request));
+    }
+  }
+
+  @Test
+  @DisplayName("US-62 D1 an account that does not exist or is not Active removes nothing")
+  void aCallerWhoIsNotActiveRemovesNothing() {
+    var friendship = ritaAndBrunoAreFriends();
+    forgetWhatHappened();
+
+    assertThatThrownBy(() -> service.remove(UUID.randomUUID(), friendship))
+        .isExactlyInstanceOf(AccountUnavailableException.class);
+    status(rita, AccountStatus.DeletionPending);
+    assertThatThrownBy(() -> service.remove(rita, friendship))
+        .isExactlyInstanceOf(AccountDeletionPendingException.class);
+
+    assertThat(friends.rows).containsOnlyKeys(friendship);
+    assertThat(friends.lockedAtWrite).isEmpty();
+    assertThat(friends.lines).isEmpty();
+  }
 }

@@ -271,6 +271,7 @@ class ContractIT extends IntegrationTest {
         "PUT /api/v1/events/{eventId}/members/{userId}/teams/{teamId}",
         "DELETE /api/v1/events/{eventId}/members/{userId}/teams/{teamId}",
         "GET /api/v1/me/friends",
+        "DELETE /api/v1/me/friends",
         "POST /api/v1/me/friend-link",
         "GET /api/v1/me/friend-links",
         "POST /api/v1/me/friend-requests",

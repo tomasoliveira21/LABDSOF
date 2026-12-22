@@ -402,6 +402,45 @@ class LoggingIT extends IntegrationTest {
         .isNotEmpty().allSatisfy(line -> assertThat(line).doesNotContain(declinedId, acceptedId));
   }
 
+  @Test
+  @DisplayName("US-62 AC-3 a removal is one line with who and when, and no line joins the two people")
+  void aRemovalIsLoggedAndJoinsNobody(CapturedOutput output) {
+    var rita = UUID.randomUUID();
+    var bruno = UUID.randomUUID();
+    var ritaName = "Rita Removida " + rita;
+    var brunoName = "Bruno Removido " + bruno;
+    seedAccount(rita, ritaName);
+    seedAccount(bruno, brunoName);
+    var asked = JWKS.valid(rita.toString());
+    var sender = JWKS.valid(bruno.toString());
+    awaitedRequest(output, "POST", "/api/v1/me/friend-link", asked, null, 201);
+    var code = jdbc.sql("SELECT code FROM friend_link WHERE user_id = :id").param("id", rita)
+        .query(String.class).single();
+    awaitedRequest(output, "POST", "/api/v1/me/friend-requests", sender, "{\"code\":\"" + code + "\"}", 201);
+    var id = friendshipOf(bruno);
+    var accepted = awaitedRequest(output, "POST", "/api/v1/me/friend-requests/" + id + "/accept", asked, null, 204);
+
+    // The sender removes: the id is already in the log, in the path of the accept of the person asked
+    var path = "/api/v1/me/friends?friendshipId=" + id;
+    var removed = awaitedRequest(output, "DELETE", path, sender, null, 204);
+    var refused = awaitedRequest(output, "DELETE", path, sender, null, 404);
+
+    assertThat(linesAbout(output, removed)).singleElement().satisfies(line -> assertThat(line)
+        .containsOnlyKeys(LINE_KEYS.toArray(String[]::new)).containsEntry("level", "INFO")
+        .containsEntry("message", "Removed a friend (US-62)").containsEntry("actorUserId", bruno.toString()));
+    assertThat(linesAbout(output, refused)).singleElement().satisfies(line -> assertThat(line)
+        .containsEntry("level", "WARN").containsEntry("message", "Refused a call about friends (US-61)")
+        .containsEntry("refusal", "FRIENDSHIP_UNAVAILABLE").containsEntry("actorUserId", bruno.toString()));
+    assertThat(logLines(output).stream().filter(line -> line.toString().contains(id))
+        .map(line -> line.get("correlationId"))).isNotEmpty().containsOnly(accepted);
+    assertThat(output.getAll()).doesNotContain(ritaName, brunoName);
+  }
+
+  private static List<Map<String, Object>> linesAbout(CapturedOutput output, String correlationId) {
+    return logLines(output).stream().filter(line -> correlationId.equals(line.get("correlationId"))
+        && String.valueOf(line.get("logger_name")).endsWith(".LoggingFriendAudit")).toList();
+  }
+
   private String friendshipOf(UUID requester) {
     return jdbc.sql("SELECT friendship_id FROM friendship WHERE requester_id = :id").param("id", requester)
         .query(UUID.class).single().toString();
