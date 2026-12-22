@@ -1,5 +1,6 @@
 package pt.isep.labdsof.badges.adapters.out.persistence;
 
+import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.UUID;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -9,6 +10,8 @@ import pt.isep.labdsof.badges.application.ReportHistory;
 import pt.isep.labdsof.badges.domain.BadgeProgress;
 import pt.isep.labdsof.badges.domain.BadgeProgress.Tier;
 import pt.isep.labdsof.badges.domain.BadgeProgress.Track;
+import pt.isep.labdsof.badges.domain.BadgeSettings;
+import pt.isep.labdsof.badges.domain.BadgeSettings.Visibility;
 import pt.isep.labdsof.badges.domain.ReportCredit;
 
 @Repository
@@ -25,6 +28,7 @@ public class JdbcBadgeProgress implements ReportHistory.Store, AccountService.St
         SELECT track, event_id, qualifying_count, tier
         FROM badge_progress
         WHERE user_id = :userId
+          AND NOT EXISTS (SELECT 1 FROM badge_preferences WHERE user_id = :userId AND visibility = 'Hidden')
         ORDER BY track, event_id
         """)
         .param("userId", userId)
@@ -32,6 +36,35 @@ public class JdbcBadgeProgress implements ReportHistory.Store, AccountService.St
             Track.valueOf(row.getString("track")), row.getObject("event_id", UUID.class),
             row.getInt("qualifying_count"), Tier.valueOf(row.getString("tier"))))
         .list();
+  }
+
+  @Override
+  public BadgeSettings settings(UUID userId) {
+    return jdbc.sql("SELECT earning_since, visibility FROM badge_preferences WHERE user_id = ?")
+        .param(userId).query((rs, n) -> {
+          var since = rs.getObject("earning_since", OffsetDateTime.class);
+          return new BadgeSettings(since == null ? null : since.toInstant(), Visibility.valueOf(rs.getString("visibility")));
+        }).optional().orElse(BadgeSettings.DEFAULT);
+  }
+
+  @Override
+  public void saveSettings(UUID userId, boolean enabled, Visibility visibility) {
+    // Keep the original opt-in boundary across visibility changes and repeated PUTs.
+    jdbc.sql("""
+        INSERT INTO badge_preferences (user_id, earning_since, visibility)
+        VALUES (:user, CASE WHEN :enabled THEN clock_timestamp() END, :visibility)
+        ON CONFLICT (user_id) DO UPDATE SET visibility = excluded.visibility,
+          earning_since = CASE WHEN :enabled THEN coalesce(badge_preferences.earning_since, excluded.earning_since) END
+        """).param("user", userId).param("enabled", enabled).param("visibility", visibility.name()).update();
+  }
+
+  @Override
+  public boolean withdrawExisting(ReportCredit credit) {
+    return jdbc.sql("""
+        UPDATE report_credit SET confirmed = false, version = :version
+        WHERE report_id = :report AND event_id = :event AND user_id = :user AND version < :version
+        """).param("version", credit.version()).param("report", credit.reportId())
+        .param("event", credit.eventId()).param("user", credit.userId()).update() == 1;
   }
 
   @Override
@@ -87,5 +120,10 @@ public class JdbcBadgeProgress implements ReportHistory.Store, AccountService.St
   @Override
   public int deleteCredits(UUID userId) {
     return jdbc.sql("DELETE FROM report_credit WHERE user_id = ?").param(userId).update();
+  }
+
+  @Override
+  public int deletePreferences(UUID userId) {
+    return jdbc.sql("DELETE FROM badge_preferences WHERE user_id = ?").param(userId).update();
   }
 }

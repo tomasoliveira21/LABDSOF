@@ -1,7 +1,7 @@
 package pt.isep.labdsof.badges.application;
 
+import java.time.Instant;
 import java.util.UUID;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import pt.isep.labdsof.badges.domain.AccountStatus;
@@ -11,9 +11,9 @@ import pt.isep.labdsof.badges.domain.ReportCredit;
 @Service
 public class ReportHistory {
 
-  public interface Store {
+  public interface Store extends BadgePreferencesService.Store {
     boolean recordMessage(UUID messageId);
-    void lockAccount(UUID userId);
+    boolean withdrawExisting(ReportCredit credit);
     boolean applyIfNewer(ReportCredit credit);
     int confirmedCount(UUID userId);
     void saveHistory(UUID userId, int count, Tier tier);
@@ -25,32 +25,29 @@ public class ReportHistory {
 
   private final Store store;
   private final AccountStatuses accounts;
-  private final boolean earningEnabled;
 
-  public ReportHistory(Store store, AccountStatuses accounts,
-      @Value("${farol.badges.earning-enabled:false}") boolean earningEnabled) {
+  public ReportHistory(Store store, AccountStatuses accounts) {
     this.accounts = accounts;
-    this.earningEnabled = earningEnabled;
     this.store = store;
   }
 
   @Transactional
-  public Outcome apply(UUID messageId, ReportCredit credit) {
+  public Outcome apply(UUID messageId, ReportCredit credit, Instant decidedAt) {
     if (!store.recordMessage(messageId)) {
       return Outcome.DUPLICATE;
     }
-    // Until US-56, consume once without linking an account to a report unless explicitly enabled.
-    if (!earningEnabled) {
-      return Outcome.DISABLED;
-    }
-    // Different reports for the same account can arrive concurrently on different consumers.
     var userId = credit.userId();
     store.lockAccount(userId);
     // A decision can wait in badges.reports-events while UserDeleted arrives on another queue.
     if (accounts.find(userId).filter(AccountStatus.Deleted::equals).isPresent()) {
       return Outcome.DELETED_ACCOUNT;
     }
-    if (!store.applyIfNewer(credit)) {
+    if (!store.settings(userId).accepts(decidedAt)) {
+      // A paused account can lose an existing credit. Never create a new report link while paused.
+      if (credit.confirmed() || !store.withdrawExisting(credit)) {
+        return Outcome.DISABLED;
+      }
+    } else if (!store.applyIfNewer(credit)) {
       return Outcome.STALE;
     }
     int count = store.confirmedCount(userId);

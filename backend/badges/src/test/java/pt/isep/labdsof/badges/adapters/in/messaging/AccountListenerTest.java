@@ -48,7 +48,7 @@ class AccountListenerTest {
   void valid() {
     when(accounts.apply(any(), any(AccountStatusChange.class))).thenReturn(AccountService.Outcome.APPLIED);
     when(accounts.apply(any(), any(AccountDeletion.class)))
-        .thenReturn(new AccountService.Result(AccountService.Outcome.APPLIED, 0, 0));
+        .thenReturn(new AccountService.Result(AccountService.Outcome.APPLIED, 0, 0, 0));
 
     receive(AccountMessages.status(ID, USER, "Disabled", 2));
     receive(AccountMessages.deleted(ID, USER, 3));

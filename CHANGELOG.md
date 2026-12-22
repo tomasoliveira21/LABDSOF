@@ -2,6 +2,15 @@
 
 All notable changes to the repository documentation. Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [Unreleased] · 2026-12-21 · Delete my account: badge preferences (US-05, part of #88, António Guerra)
+
+**Why:** the badge preferences of US-56 (#309) reached `main` while US-05 was on its own branches, so a deletion left them behind. This closes that gap on the integration branch `feature/88-delete-my-account`. Spec: [`Docs/specs/US-05-delete-my-account.md`](Docs/specs/US-05-delete-my-account.md) §10.
+
+### Changed
+- Badges: `UserDeleted` also deletes the account's `badge_preferences` row, in the same transaction, and its log line gains the count `preferences`.
+- `PUT /api/v1/me/badges/preferences` answers `401` when the account was deleted while the request waited, and stores nothing.
+- `api-outline.md` §6, the security and privacy assessment §7, specs US-54 and US-56.
+
 ## [Unreleased] · 2026-12-21 · Delete my account, part D: Auth & Users and the web app (US-05, part of #88, António Guerra)
 
 **Why:** a user can now delete their account, and their login and personal data leave Farol (US-05). This is part D of #88, the last one, on the integration branch `feature/88-delete-my-account`. Spec: [`Docs/specs/US-05-delete-my-account.md`](Docs/specs/US-05-delete-my-account.md) §8.
@@ -74,6 +83,14 @@ All notable changes to the repository documentation. Format based on [Keep a Cha
 - D16 (an anonymised report stored as `Expired`) was agreed in Bruno de Abreu Lopes's review; a `Confirmed` one leaves the confirmed-report statistics. The overlap with #278 (D15) is still open for him.
 - The comments in the applied migrations `V5` and `V11` that say removal *is not built* stay: Flyway checksums them.
 - The account-wide statements of the deletion are the one exception to ADR-003's per-event filter, run only by the `UserDeleted` handler. The known limits (a deadlock with a concurrent team deletion, which the retry heals, and no index on the per-account columns) are in the spec's §10.
+
+## [Unreleased] · 2026-12-21 · Individual badge preferences (US-56, #114)
+
+### Added
+- Participants can start or pause earning and hide or show their private list in **Distintivos**. The authenticated preferences endpoints now read and save these choices. [Behaviour and checks](Docs/specs/US-56-badge-preferences.md).
+
+### Changed
+- Flyway V4 adds account preferences. The US-54 demo flag is retired. New credits require individual opt-in. Existing badges remain private and withdrawals still correct them during a pause.
 
 ## [Unreleased] · 2026-12-21 · Live event announcements (US-44, #103)
 

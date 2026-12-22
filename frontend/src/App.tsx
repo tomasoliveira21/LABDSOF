@@ -301,7 +301,7 @@ export default function App() {
           : pathname === adminLink.path ? platformAdmin ? <PlatformAdmin /> : <section className="member-card">
               <h1>Administração da plataforma</h1><p role="alert">Não tens acesso à administração da plataforma.</p>
             </section>
-          : pathname === "/distintivos" ? <Badges />
+          : pathname === "/distintivos" ? <Badges key={account.userId} />
           : pathname === "/sistema" ? <SystemStatus />
           : isEventPath(pathname) || pathname.startsWith("/join/") ? <section className="member-card">
               <a href="/eventos" className="event-back">← Os meus eventos</a>
@@ -315,6 +315,7 @@ export default function App() {
               <div className="account-actions">
                 <button type="button" onClick={() => void changeAccountPage("UPDATE_PROFILE")}>Editar perfil</button>
                 <button type="button" onClick={() => void changeAccountPage("UPDATE_PASSWORD")}>Alterar palavra-passe</button>
+                <a className="live-quiet badge-link" href="/distintivos">Preferências de distintivos</a>
                 <button type="button" ref={deleteButton} aria-expanded={Boolean(deleting)} onClick={() => {
                   setNotice("");
                   setDeleting(current => current ?? "asked");
