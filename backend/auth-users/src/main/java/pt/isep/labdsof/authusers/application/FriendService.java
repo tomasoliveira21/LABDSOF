@@ -146,7 +146,10 @@ public class FriendService {
     audit.declined(userId, now());
   }
 
-  /** Locks the caller and the other person, and answers the other one when they are {@code Active} (D8, D11). */
+  /**
+   * Locks the caller and the other person, and answers the other one when they are {@code Active} (D8, D11). The order
+   * is that of {@code UUID.compareTo}, signed, not PostgreSQL's: do not pair it with an {@code ORDER BY user_id}.
+   */
   private Optional<UserAccount> lockBoth(UUID userId, UUID otherId) {
     var locked = new HashMap<UUID, UserAccount>();
     Stream.of(userId, otherId).sorted()

@@ -373,6 +373,8 @@ class LoggingIT extends IntegrationTest {
     steps.add(new Step(awaitedRequest(output, "POST", requests + "/" + acceptedId + "/decline", owner, null, 404),
         rita, "WARN", refused, "REQUEST_UNAVAILABLE"));
     awaitedRequest(output, "GET", "/api/v1/me/friend-links?code=" + malformedCode, sender, null, 400);
+    // The same code in a body, which the refusal of the body must not repeat
+    awaitedRequest(output, "POST", requests, sender, "{\"code\":\"" + malformedCode + "\"}", 400);
 
     var about = logLines(output).stream()
         .filter(line -> String.valueOf(line.get("logger_name")).endsWith(".LoggingFriendAudit")).toList();
