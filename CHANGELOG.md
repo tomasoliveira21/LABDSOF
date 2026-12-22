@@ -21,6 +21,72 @@ All notable changes to the repository documentation. Format based on [Keep a Cha
 - Not in it: the backoffice form (the web app's, and **#98 has no mockup**, raised on the issue), the participant's and the team's reading of the shuttles (US-39) and marking one delayed or cancelled (US-38).
 - Gates: `mvn -f backend/transports/pom.xml verify` green — 279 unit and 329 integration tests, JaCoCo and PIT above their thresholds (244 mutations, 97 % killed).
 
+## [Unreleased] · 2026-12-21 · Individual badge preferences (US-56, #114)
+
+### Added
+- Participants can start or pause earning and hide or show their private list in **Distintivos**. The authenticated preferences endpoints now read and save these choices. [Behaviour and checks](Docs/specs/US-56-badge-preferences.md).
+
+### Changed
+- Flyway V4 adds account preferences. The US-54 demo flag is retired. New credits require individual opt-in. Existing badges remain private and withdrawals still correct them during a pause.
+
+## [Unreleased] · 2026-12-21 · Live event announcements (US-44, #103)
+
+### Added
+- EventAdmins and team members with `Announcements.Publish` can publish a timed notice in **Avisos**. Members see it on the open event page and can read all active notices with their publication times.
+- Events serves the authenticated feed and publication endpoints. Flyway V3 adds announcement storage and V4 assigns a publication order independent of the database clock. [Spec and checks](Docs/specs/US-44-publish-an-announcement.md).
+
+## [Unreleased] · 2026-12-21 · Secrets, Keycloak keys and role changes checked (#306, part of #283, António Guerra)
+
+**Why:** three NFR checks had no test: the secret scan (NFR-18), the Keycloak key-fetch timeouts (NFR-11) and a role or permission change applying in ≤ 5 s (NFR-15). They are the identity and security part of #283, tracked in its sub-issue #306. Spec: [`Docs/specs/283-remaining-nfr-checks.md`](Docs/specs/283-remaining-nfr-checks.md).
+
+### Added
+- CI: a `Secrets` job runs gitleaks (the official image, pinned by digest, values redacted) over a PR's commits, a push's commits, or the whole history on a tag or a manual run (NFR-18, ADR-010 point 9). `.gitleaksignore` holds the three false positives of the history, by fingerprint, each with its reason.
+- Every service (Auth & Users, Events, Reports, Transports, Badges and the gateway): `KeycloakKeys` fetches the Keycloak keys with a 2 s connect timeout, a 3 s response timeout and no retry (NFR-11, J1), where Spring Security waited 30 s for each. Boot's decoder and Spring Security's 5-minute cache of the keys are unchanged. `KeycloakKeysTest` checks it in each service against a local stand-in for Keycloak: a late answer, a `503`, a dropped connection and the cache.
+- `infra/tests/permission_change_smoke.py`, a CI step: on an event of its own, five role and permission changes (a permission given and taken away, the member taken out of the team and put back, the member named EventAdmin), each seen by another service within 5 s (NFR-15). It signs up two users and deletes them at the end. Measured on the local stack: 0.1 to 0.6 s.
+
+### Changed
+- `non-functional-requirements.md` §7 (NFR-11, NFR-15, NFR-18) and §8 (a secret-scan row), `architecture.md` §9.1 and the guide's J1 row (the Keycloak keys: the JDK's one resend inside the 3 s, and the cached keys kept only for their 5 minutes), ADR-010 (gitleaks runs) and `local-delivery.md` (the new smoke and job).
+- `infra/tests/events_smoke.py` counts the events and points of interest before and after its run, instead of expecting none, since the NFR-15 smoke creates an event of its own.
+
+### Notes
+- No migration and no realm change: `docker compose -f infra/compose.yaml up --build` is enough.
+- Not in it: NFR-21, NFR-19, NFR-29, NFR-34 and the frontend `node --test` step, which stay on #283 for their owners. Open points for the owner are in the spec's §6 (the JDK's resend, expired keys while Keycloak is down, a fetch of the keys for every unknown key id).
+
+## [Unreleased] · 2026-12-21 · Report history badge (US-54, #112)
+
+### Added
+- Badges consumes confirmed and withdrawn reports across events. Flyway V3 stores the latest decision per report and deduplicates messages. The private Report history badge moves up or down through six tiers and disappears at zero. [Spec and tests](Docs/specs/US-54-report-history-badge.md).
+- Integration tests exercise the production RabbitMQ bindings, PostgreSQL transactions, ordering, delayed broker setup, manual replay and account isolation through the authenticated endpoint.
+
+### Changed
+- The *Distintivos* page refreshes while visible and explains which reports count. Earning defaults to off until US-56 adds individual preferences. Set `FAROL_BADGES_EARNING_ENABLED=true` only for synthetic test accounts.
+
+## [Unreleased] · 2026-12-19 · Transport source down warning (US-43, #102, António Guerra)
+
+**Why:** when the Porto Digital source is down, the event's team must know before the participants do and tell them another way (US-43). Transports already records every import run, so it answers from that. Spec: [`Docs/specs/US-43-transport-source-down-warning.md`](Docs/specs/US-43-transport-source-down-warning.md).
+
+### Added
+- Transports: `GET /api/v1/events/{eventId}/transport-source-status` no longer answers `501`. An EventAdmin or a member with `Transport.Edit` gets `available`, `lastValidImportAt` (absent before the first valid import) and `busRouteCount`; `available` is `true` only when the last run succeeded and ended no more than 5 minutes ago. A member without the permission gets `403`; a non-member, an unknown event and a suspended event get the same `404`. Nothing is stored and an answered read writes no log line; refusals go through `AccessAudit`.
+- `SourceStatusService`, the domain record `SourceStatus`, `SourceImports.failedAfter` (served by the existing `source_import_latest` index) and `TransportEditAccess`, the access check now shared with adding a route (its behaviour is unchanged).
+- Web app: in an event's four team views (*Sala de controlo*, *Equipa no terreno*, *Equipas e membros*, *Configuração*), an EventAdmin or a member with `Transport.Edit` sees "Fonte de transportes indisponível." with the time of the last valid import ("Avisem os participantes por outro meio.") when the event has at least one bus route; it polls every 30 s and goes after the next valid import. Nothing shows on a refusal. Checked in the browser on the local stack (details in the spec's §7).
+- `SourceDownScenarioIT`: the D2 scenario end to end with WireMock (invalid body, `503`, timeout, circuit open, recovery), and `TransportSourceStatusIT`.
+- A check in `infra/tests/transports_smoke.py`: the source status with Rita's token answers `404` for an event she is not a member of.
+- `Docs/specs/US-43-transport-source-down-warning.md`.
+
+### Changed
+- `openapi.yaml`: `busRouteCount` is a required field of the status, and its descriptions state the rule; `NotYetImplementedException` is deleted, as no operation answers `501` any more (only a shuttle body does, until US-37).
+- The API outline (§5, the status row) and `local-delivery.md` (the Transports API row, the Transports' checks line and the D2 row of §8).
+
+### Notes
+- No migration and no realm change, so no `down -v`: `docker compose -f infra/compose.yaml up --build` is enough.
+- Not in it: why the source is down (the last run's reason stays in the logs and on the dashboard), and the participant's warning (US-42).
+
+## [Unreleased] · 2026-12-19 · Help request not sent (US-25, #97)
+
+### Changed
+- The participant sees *Pedido não enviado* on an offline first attempt. If a reply is lost, the form keeps the warning even when the gateway refuses a retry. *Reenviar* keeps the same request ID for unchanged content unless Reports rejects an ID conflict (409). Only a valid confirmation opens *Os meus pedidos*.
+- The help form shows first-aid pins and names from the loaded map on failure, or explains that no posts are marked. The zoom controls sit beside the map so they leave the pins visible. [Spec and tests](Docs/specs/US-25-help-request-not-sent.md).
+
 ## [Unreleased] · 2026-12-18 · Unconfirm a report (US-51, #109, Bruno de Abreu Lopes)
 
 **Why:** a report confirmed by mistake, or found to be false, must stop being shown and rewarded (F13, `features.md` §6.2 item 4), and Badges needs the unconfirmations to lower the count (US-54, US-55). Spec: [`Docs/specs/US-51-unconfirm-a-report.md`](Docs/specs/US-51-unconfirm-a-report.md).

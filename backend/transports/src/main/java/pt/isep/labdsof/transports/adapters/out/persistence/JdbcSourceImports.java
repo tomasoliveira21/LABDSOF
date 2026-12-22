@@ -38,4 +38,12 @@ class JdbcSourceImports implements SourceImports {
         SELECT finished_at FROM source_import WHERE outcome = 'Succeeded' ORDER BY finished_at DESC LIMIT 1
         """).query(Timestamp.class).optional().map(Timestamp::toInstant);
   }
+
+  @Override
+  public boolean failedAfter(Instant at) {
+    return jdbc.sql("""
+        SELECT EXISTS (SELECT 1 FROM source_import
+          WHERE outcome IN ('Invalid', 'Unavailable') AND finished_at > :at)
+        """).param("at", Timestamp.from(at)).query(Boolean.class).single();
+  }
 }

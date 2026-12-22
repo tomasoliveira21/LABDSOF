@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Icon } from "../farol/icon";
 import { VenuePresentation } from "../farol/presentation";
 import BusSection from "../transport/BusSection";
+import TransportSourceWarning from "../transport/TransportSourceWarning";
 import ControlRoom from "../operations/ControlRoom";
 import EventSetup from "../operations/EventSetup";
 import FieldTeam from "../operations/FieldTeam";
@@ -11,15 +12,17 @@ import { eventApi } from "../operations/api";
 import type { EventInfo } from "../operations/types";
 import { Feedback, Loading } from "../operations/ui";
 import { useApi } from "../operations/useApi";
+import Announcements from "./Announcements";
 import HelpRequests from "./HelpRequests";
 import { eventStatuses } from "./MembershipList";
 import type { Membership } from "./MembershipList";
 import type { EventView } from "./eventViews";
-import { participantViews } from "./eventViews";
+import { participantViews, staffViews } from "./eventViews";
 
 const headings: Record<EventView, { name: string; instruction: string }> = {
   map: { name: "Mapa do recinto", instruction: "Localiza entradas, serviços e pontos de apoio." },
-  notices: { name: "Avisos", instruction: "" },
+  notices: { name: "Avisos", instruction: "Consulta as informações da organização em tempo real." },
+  broadcast: { name: "Avisos", instruction: "Os avisos ficam visíveis para todos os participantes deste evento." },
   transports: { name: "Transportes", instruction: "Consulta os autocarros que passam junto ao recinto." },
   requests: { name: "Os meus pedidos", instruction: "Acompanha os pedidos enviados à equipa do evento." },
   venue: { name: "Recinto em 3D", instruction: "Explora a miniatura ilustrativa do recinto." },
@@ -60,17 +63,15 @@ export default function EventPage({ membership, view, userId, onView, onEventCha
       {canSubmit && Object.hasOwn(participantViews, view) && <button className="help-cta" type="button"
         onClick={() => {setSent(undefined); setHelpOpen(true);}}><Icon name="cross" size={21} /> Pedir ajuda</button>}
     </div>
+    {Object.hasOwn(staffViews, view) && <TransportSourceWarning eventId={eventId} />}
     {sent && view === "requests" && <div className="notification" role="status"><Icon name="check" size={19} />
       <span>Pedido enviado. Referência <code>{sent}</code>.</span>
       <button type="button" aria-label="Fechar confirmação" onClick={() => setSent(undefined)}><Icon name="x" size={18} /></button>
     </div>}
+    <Announcements key={`${userId}/${eventId}`} eventId={eventId} expanded={view === "notices" || view === "broadcast"}
+      open={() => onView(Object.hasOwn(staffViews, view) ? "broadcast" : "notices")} />
     {view === "map" && <VenueMap eventId={eventId} onVenue={() => onView("venue")} />}
     {view === "transports" && <BusSection eventId={eventId} />}
-    {view === "notices" && <div className="information-list">
-      <article><span className="information-icon"><Icon name="bell" /></span><div>
-        <h2>Avisos indisponíveis</h2><p>A publicação de avisos ainda não está disponível na aplicação.</p>
-      </div></article>
-    </div>}
     {view === "venue" && <section className="venue-page"><VenuePresentation /></section>}
     {view === "control" && <ControlRoom eventId={eventId} />}
     {view === "field" && <FieldTeam eventId={eventId} userId={userId} />}

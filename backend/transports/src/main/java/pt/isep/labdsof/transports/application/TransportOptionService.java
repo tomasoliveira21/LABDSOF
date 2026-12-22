@@ -2,23 +2,18 @@ package pt.isep.labdsof.transports.application;
 
 import java.time.Clock;
 import java.util.List;
-import java.util.Optional;
 import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import pt.isep.labdsof.transports.application.AccessAudit.Refusal;
 import pt.isep.labdsof.transports.domain.BusRoute;
-import pt.isep.labdsof.transports.domain.EventAccess;
 import pt.isep.labdsof.transports.domain.EventCopy;
 import pt.isep.labdsof.transports.domain.EventStatus;
-import pt.isep.labdsof.transports.domain.Membership;
 import pt.isep.labdsof.transports.domain.NewBusRoute;
 import pt.isep.labdsof.transports.domain.NewShuttle;
 import pt.isep.labdsof.transports.domain.OptionChange;
 import pt.isep.labdsof.transports.domain.StoredOption;
-import pt.isep.labdsof.transports.domain.Team;
 import pt.isep.labdsof.transports.domain.TransportMode;
 
 /**
@@ -168,24 +163,6 @@ public class TransportOptionService {
   }
 
   private EventCopy mayEditTransport(UUID eventId, UUID userId) {
-    var event = copies.event(eventId);
-    Optional<Membership> membership = copies.membership(eventId, userId);
-    List<Team> teams = membership
-        .map(m -> m.teamIds().stream().map(copies::team).flatMap(Optional::stream).toList())
-        .orElse(List.of());
-    return switch (EventAccess.canEditTransport(membership, event, teams)) {
-      case NOT_FOUND -> {
-        if (event.isPresent()) {
-          var refusal = EventAccess.isActiveMemberOf(eventId, membership) ? Refusal.NOT_VISIBLE : Refusal.NOT_A_MEMBER;
-          audit.refused(userId, eventId, clock.instant(), refusal);
-        }
-        throw new EventNotFoundException();
-      }
-      case FORBIDDEN -> {
-        audit.refused(userId, eventId, clock.instant(), Refusal.MISSING_PERMISSION);
-        throw new ForbiddenException();
-      }
-      case ALLOWED -> event.orElseThrow();
-    };
+    return TransportEditAccess.require(copies, audit, clock.instant(), eventId, userId);
   }
 }

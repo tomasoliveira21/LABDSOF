@@ -59,6 +59,11 @@ class MicrometerImportObserverTest {
       }
       return last;
     }
+
+    @Override
+    public boolean failedAfter(Instant at) {
+      return false;
+    }
   }
 
   private final MeterRegistry registry = new SimpleMeterRegistry();

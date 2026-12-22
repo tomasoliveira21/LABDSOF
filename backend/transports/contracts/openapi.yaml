@@ -6,10 +6,11 @@ info:
     The event's transport options (shuttles and external bus routes), and the bus observations imported
     from the Porto Digital urban platform (API outline §5, ADR-008). Contract-first (C7): the server
     interfaces and DTOs are generated from this file. Sprint B endpoints only (spec #193 D6); every
-    operation answers 501 until its story (US-41, US-43; US-40 D9 moved the source status to US-43),
-    and their request and response shapes are proposals until then. The import of the source is a
-    scheduled job, never an endpoint. Every /api/v1 call needs a valid access token issued by Keycloak
-    to the web app (audience farol-api);
+    operation is answered since its story (US-41, US-43, US-37; US-40 D9 moved the source status to
+    US-43). No operation answers 501 any more: US-37 answers the shuttle body and the change and the
+    removal of an option. The
+    import of the source is a scheduled job, never an endpoint. Every /api/v1 call needs a valid
+    access token issued by Keycloak to the web app (audience farol-api);
     /api/v1/status is the only diagnostic exception.
 servers:
   - url: /
@@ -69,7 +70,14 @@ paths:
       tags: [TransportSource]
       operationId: getTransportSourceStatus
       summary: Whether the Porto Digital source is available, and the last valid import (US-40, US-43)
-      description: For the backoffice warning; an EventAdmin or a member with Transport.Edit.
+      description: >-
+        For the backoffice warning. available is false when there is no valid import yet or the last one
+        is too old, or when a later import failed (US-43 D3); lastValidImportAt is left out before any
+        valid import; busRouteCount is how many external bus routes the event has, so the web app warns
+        only an event with bus routes (US-43 D4). An EventAdmin or a member with Transport.Edit reads
+        it, whatever the event's status except suspended; a member without Transport.Edit gets 403;
+        anyone else (not a member, a removed member), an unknown event and a suspended event get the
+        same 404 (US-43 D2, D9).
       responses:
         '200':
           description: The state of the source
@@ -85,8 +93,6 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
-        '501':
-          $ref: '#/components/responses/NotImplemented'
   /api/v1/events/{eventId}/transport-options:
     parameters:
       - $ref: '#/components/parameters/EventId'
@@ -242,12 +248,6 @@ components:
         application/problem+json:
           schema:
             $ref: '#/components/schemas/Problem'
-    NotImplemented:
-      description: The operation arrives with a later story, named in the detail
-      content:
-        application/problem+json:
-          schema:
-            $ref: '#/components/schemas/Problem'
   schemas:
     ServiceStatus:
       type: object
@@ -343,14 +343,25 @@ components:
     TransportSourceStatus:
       type: object
       additionalProperties: false
-      required: [available]
+      required: [available, busRouteCount]
       properties:
         available:
           type: boolean
+          description: >-
+            True when the last import succeeded and ended no more than the freshness limit (5 min) ago
+            (US-43 D3)
         lastValidImportAt:
           type: string
           format: date-time
           description: Absent before the first valid import
+        busRouteCount:
+          type: integer
+          format: int32
+          minimum: 0
+          maximum: 20
+          description: >-
+            How many external bus routes the event has; the web app warns only when there is at least
+            one (US-43 D4)
     NewDeparture:
       type: object
       additionalProperties: false

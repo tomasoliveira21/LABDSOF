@@ -9,6 +9,7 @@ export const participantViews = {
 export const staffViews = {
   control: { title: "Sala de controlo", icon: "monitor" },
   field: { title: "Equipa no terreno", icon: "shield" },
+  broadcast: { title: "Avisos", icon: "bell" },
   teams: { title: "Equipas e membros", icon: "user" },
   setup: { title: "Configuração", icon: "info" },
 } as const;

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import os
 import sys
 import uuid
@@ -26,6 +27,14 @@ def main(env_path: str) -> int:
         status, headers, body = auth.call(gateway, path, token, correlation)
         idp.check(status == 200 and body.strip() == "[]", "An account with no badge progress gets 200 with []")
         idp.check(headers.get("x-correlation-id") == correlation, "The Badges response returns the correlation ID")
+
+        preferences = path + "/preferences"
+        status, _, body = auth.call(gateway, preferences, token)
+        idp.check(status == 200 and json.loads(body) == {"earningEnabled": False, "visibility": "Private"},
+                  "US-56 starts with private badges and no earning for a new account")
+        status, headers, body = auth.send(gateway, "PUT", preferences, None,
+                                          '{"earningEnabled":true,"visibility":"Private"}')
+        idp.check(auth.is_problem(status, headers, body, 401), "US-56 rejects unauthenticated opt-in")
 
     for failure in idp.failures:
         print(f"::error::{failure}")
