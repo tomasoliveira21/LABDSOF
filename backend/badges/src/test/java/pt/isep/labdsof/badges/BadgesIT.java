@@ -22,36 +22,51 @@ import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Date;
+import java.util.Optional;
 import java.util.UUID;
+import java.util.concurrent.Callable;
 import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 import java.util.stream.IntStream;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.amqp.core.Message;
 import org.springframework.amqp.rabbit.core.RabbitTemplate;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 import org.testcontainers.utility.DockerImageName;
+import pt.isep.labdsof.badges.application.AccountService;
+import pt.isep.labdsof.badges.application.AccountStatuses;
 import pt.isep.labdsof.badges.application.ReportHistory;
+import pt.isep.labdsof.badges.domain.AccountDeletion;
+import pt.isep.labdsof.badges.domain.AccountStatus;
+import pt.isep.labdsof.badges.domain.AccountStatusChange;
 import pt.isep.labdsof.badges.domain.ReportCredit;
 import tools.jackson.databind.json.JsonMapper;
 
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
     properties = "farol.badges.earning-enabled=true")
+@ExtendWith(OutputCaptureExtension.class)
 class BadgesIT {
 
   private static final String ISSUER = "https://keycloak.example/realms/farol";
   private static final String BADGES = "/api/v1/me/badges";
+  private static final Instant DELETED_AT = Instant.parse("2027-05-08T23:14:05Z");
   private static final PostgreSQLContainer POSTGRES = new PostgreSQLContainer(DockerImageName.parse(
       "postgres:18.7-alpine3.24@sha256:b6972e1115a4ff8eba5d7f7d19184926d1e16d7d1136ae1e1a7ebf286da0f015")
       .asCompatibleSubstituteFor("postgres"))
@@ -64,6 +79,9 @@ class BadgesIT {
   @Autowired private JdbcClient jdbc;
   @Autowired private RabbitTemplate rabbit;
   @Autowired private ReportHistory history;
+  @Autowired private AccountStatuses statuses;
+  @Autowired private AccountService accounts;
+  @Autowired private PlatformTransactionManager transactions;
   @Autowired private JsonMapper json;
 
   @BeforeAll
@@ -162,7 +180,7 @@ class BadgesIT {
     assertThat(contract.body()).contains("/api/v1/me/badges/preferences:", "operationId: putMyBadgePreferences");
     assertThat(jdbc.sql("SELECT current_database()").query(String.class).single()).isEqualTo("badges");
     assertThat(jdbc.sql("SELECT installed_rank FROM flyway_schema_history WHERE success ORDER BY installed_rank")
-        .query(Integer.class).list()).containsExactly(1, 2, 3);
+        .query(Integer.class).list()).containsExactly(1, 2, 3, 4);
     assertThat(jdbc.sql("SELECT count(*) FROM outbox").query(Long.class).single()).isZero();
   }
 
@@ -287,7 +305,7 @@ class BadgesIT {
     var message = UUID.randomUUID();
     var user = UUID.randomUUID();
     var credit = new ReportCredit(UUID.randomUUID(), user, UUID.randomUUID(), 2, true);
-    assertThat(new ReportHistory(store, false).apply(message, credit)).isEqualTo(ReportHistory.Outcome.DISABLED);
+    assertThat(new ReportHistory(store, statuses, false).apply(message, credit)).isEqualTo(ReportHistory.Outcome.DISABLED);
     assertThat(history.apply(message, credit)).isEqualTo(ReportHistory.Outcome.DUPLICATE);
     assertThat(jdbc.sql("SELECT count(*) FROM report_credit WHERE user_id = ?").param(user)
         .query(Integer.class).single()).isZero();
@@ -322,6 +340,255 @@ class BadgesIT {
     assertThatThrownBy(() -> history.apply(message, invalid)).isInstanceOf(DataIntegrityViolationException.class);
     assertThat(history.apply(message, new ReportCredit(report, user, event, 2, true)))
         .isEqualTo(ReportHistory.Outcome.UPDATED);
+  }
+
+  @Test
+  @DisplayName("US-05 D3 an account's status is copied by version, and an account with no row has no status")
+  void statusIsCopiedByVersion() {
+    var user = UUID.randomUUID();
+    assertThat(statuses.find(user)).isEmpty();
+    assertThat(statuses.upsertIfNewer(new AccountStatusChange(user, AccountStatus.Disabled, 2), DELETED_AT)).isTrue();
+    assertThat(statuses.upsertIfNewer(new AccountStatusChange(user, AccountStatus.Active, 2), DELETED_AT)).isFalse();
+    assertThat(statuses.upsertIfNewer(new AccountStatusChange(user, AccountStatus.Active, 1), DELETED_AT)).isFalse();
+    assertThat(statuses.find(user)).contains(AccountStatus.Disabled);
+    assertThat(statuses.upsertIfNewer(new AccountStatusChange(user, AccountStatus.Active, 3), DELETED_AT)).isTrue();
+    assertThat(statuses.find(user)).contains(AccountStatus.Active);
+  }
+
+  @Test
+  @DisplayName("US-05 D3 Deleted never goes back, and the tombstone keeps the larger version and the time")
+  void deletedNeverGoesBack() {
+    var user = UUID.randomUUID();
+    statuses.upsertIfNewer(new AccountStatusChange(user, AccountStatus.Disabled, 5), DELETED_AT.minusSeconds(60));
+    statuses.markDeleted(user, 2, DELETED_AT);
+    assertThat(statuses.upsertIfNewer(new AccountStatusChange(user, AccountStatus.Active, 9), DELETED_AT)).isFalse();
+    assertThat(statuses.find(user)).contains(AccountStatus.Deleted);
+    assertThat(jdbc.sql("SELECT version || ' ' || (changed_at = ?::timestamptz) FROM account_status_copy WHERE user_id = ?")
+        .params(DELETED_AT.toString(), user).query(String.class).single()).isEqualTo("5 true");
+    statuses.markDeleted(user, 7, DELETED_AT);
+    assertThat(jdbc.sql("SELECT version FROM account_status_copy WHERE user_id = ?").param(user)
+        .query(Long.class).single()).isEqualTo(7);
+  }
+
+  @Test
+  @DisplayName("US-05 D3 the database refuses an unknown status and a version below 1")
+  void statusCopyIsChecked() {
+    for (var refused : new String[] {"'DeletionPending', 1", "'Active', 0"}) {
+      assertThatThrownBy(() -> jdbc.sql("INSERT INTO account_status_copy (user_id, status, version, changed_at) "
+          + "VALUES (gen_random_uuid(), " + refused + ", now())").update())
+          .as(refused).isInstanceOf(DataIntegrityViolationException.class);
+    }
+  }
+
+  @Test
+  @DisplayName("US-05 AC-1 a deleted reporter loses every badge and report credit; AC-iso other reporters keep theirs")
+  void deletionTakesOnlyTheUsersBadges() {
+    var user = UUID.randomUUID();
+    var other = UUID.randomUUID();
+    var event = UUID.randomUUID();
+    for (int i = 0; i < 3; i++) history.apply(UUID.randomUUID(), confirmed(user, event));
+    history.apply(UUID.randomUUID(), confirmed(other, event));
+    insertBadge(user, "EventReporter", event, 3, "Bronze");
+    insertBadge(other, "EventReporter", event, 1, "Wood");
+
+    assertThat(accounts.apply(UUID.randomUUID(), new AccountDeletion(user, DELETED_AT, 4)))
+        .isEqualTo(new AccountService.Result(AccountService.Outcome.APPLIED, 2, 3));
+
+    assertThat(rows("badge_progress", user)).isZero();
+    assertThat(rows("report_credit", user)).isZero();
+    assertThat(statuses.find(user)).contains(AccountStatus.Deleted);
+    assertThat(rows("badge_progress", other)).isEqualTo(2);
+    assertThat(rows("report_credit", other)).isEqualTo(1);
+    assertThat(statuses.find(other)).isEmpty();
+  }
+
+  @Test
+  @DisplayName("US-05 AC-5 a report decision that arrives after the deletion earns nothing, and is consumed once")
+  void decisionAfterDeletion() {
+    var user = UUID.randomUUID();
+    accounts.apply(UUID.randomUUID(), new AccountDeletion(user, DELETED_AT, 4));
+    var message = UUID.randomUUID();
+    var late = confirmed(user, UUID.randomUUID());
+
+    assertThat(history.apply(message, late)).isEqualTo(ReportHistory.Outcome.DELETED_ACCOUNT);
+
+    assertThat(rows("report_credit", user)).isZero();
+    assertThat(rows("badge_progress", user)).isZero();
+    assertThat(history.apply(message, late)).isEqualTo(ReportHistory.Outcome.DUPLICATE);
+  }
+
+  @Test
+  @DisplayName("US-05 D6 a second UserDeleted changes nothing")
+  void secondDeletion() {
+    var user = UUID.randomUUID();
+    var message = UUID.randomUUID();
+    accounts.apply(message, new AccountDeletion(user, DELETED_AT, 4));
+
+    assertThat(accounts.apply(message, new AccountDeletion(user, DELETED_AT.plusSeconds(60), 9)))
+        .isEqualTo(new AccountService.Result(AccountService.Outcome.DUPLICATE, 0, 0));
+
+    assertThat(jdbc.sql("SELECT version FROM account_status_copy WHERE user_id = ?").param(user)
+        .query(Long.class).single()).isEqualTo(4);
+  }
+
+  @Test
+  @DisplayName("US-05 D3 a UserStatusChanged is applied by version, and dropped once the account is deleted")
+  void statusChanges() {
+    var user = UUID.randomUUID();
+    var message = UUID.randomUUID();
+    assertThat(accounts.apply(message, new AccountStatusChange(user, AccountStatus.Disabled, 2)))
+        .isEqualTo(AccountService.Outcome.APPLIED);
+    assertThat(accounts.apply(message, new AccountStatusChange(user, AccountStatus.Active, 3)))
+        .isEqualTo(AccountService.Outcome.DUPLICATE);
+    assertThat(accounts.apply(UUID.randomUUID(), new AccountStatusChange(user, AccountStatus.Active, 1)))
+        .isEqualTo(AccountService.Outcome.STALE);
+    assertThat(statuses.find(user)).contains(AccountStatus.Disabled);
+
+    accounts.apply(UUID.randomUUID(), new AccountDeletion(user, DELETED_AT, 3));
+
+    assertThat(accounts.apply(UUID.randomUUID(), new AccountStatusChange(user, AccountStatus.Active, 9)))
+        .isEqualTo(AccountService.Outcome.DELETED_ACCOUNT);
+    assertThat(statuses.find(user)).contains(AccountStatus.Deleted);
+  }
+
+  @Test
+  @DisplayName("US-05 D20 with earning disabled, a deletion still takes the earlier credits and writes the tombstone")
+  void deletionWithEarningDisabled(@Autowired ReportHistory.Store store) {
+    var user = UUID.randomUUID();
+    history.apply(UUID.randomUUID(), confirmed(user, UUID.randomUUID()));
+    var disabled = new ReportHistory(store, statuses, false);
+    assertThat(disabled.apply(UUID.randomUUID(), confirmed(user, UUID.randomUUID())))
+        .isEqualTo(ReportHistory.Outcome.DISABLED);
+
+    assertThat(accounts.apply(UUID.randomUUID(), new AccountDeletion(user, DELETED_AT, 4)))
+        .isEqualTo(new AccountService.Result(AccountService.Outcome.APPLIED, 1, 1));
+
+    assertThat(statuses.find(user)).contains(AccountStatus.Deleted);
+  }
+
+  @Test
+  @DisplayName("US-05 D20 a deletion waits for a report decision in progress, then takes its credit")
+  void deletionAfterDecisionInProgress() throws Exception {
+    var user = UUID.randomUUID();
+
+    var result = whileFirstIsInProgress(() -> history.apply(UUID.randomUUID(), confirmed(user, UUID.randomUUID())),
+        () -> accounts.apply(UUID.randomUUID(), new AccountDeletion(user, DELETED_AT, 4)));
+
+    assertThat(result).isEqualTo(new AccountService.Result(AccountService.Outcome.APPLIED, 1, 1));
+    assertThat(rows("report_credit", user)).isZero();
+    assertThat(rows("badge_progress", user)).isZero();
+  }
+
+  @Test
+  @DisplayName("US-05 D21 a report decision waits for a deletion in progress, then is dropped")
+  void decisionAfterDeletionInProgress() throws Exception {
+    var user = UUID.randomUUID();
+
+    var outcome = whileFirstIsInProgress(
+        () -> accounts.apply(UUID.randomUUID(), new AccountDeletion(user, DELETED_AT, 4)),
+        () -> history.apply(UUID.randomUUID(), confirmed(user, UUID.randomUUID())));
+
+    assertThat(outcome).isEqualTo(ReportHistory.Outcome.DELETED_ACCOUNT);
+    assertThat(rows("report_credit", user)).isZero();
+    assertThat(rows("badge_progress", user)).isZero();
+  }
+
+  @Test
+  @DisplayName("US-05 AC-5 after UserDeleted the token is refused with 401 and a waiting confirmation earns nothing; "
+      + "AC-8 one log line has the userId, the counts and the correlation id")
+  void deletedAccountThroughTheBroker(CapturedOutput output) throws Exception {
+    var user = UUID.randomUUID();
+    ReportBroker.publish(UUID.randomUUID(), UUID.randomUUID(), user.toString(), UUID.randomUUID(), 2, true);
+    expectHistory(user.toString(), 1, "Wood");
+
+    var deletion = UUID.randomUUID();
+    ReportBroker.publishAccount("user.deleted", deletion, AccountMessages.deleted(deletion, user, 4));
+    await().atMost(Duration.ofSeconds(10)).until(() -> statuses.find(user).equals(Optional.of(AccountStatus.Deleted)));
+
+    var token = token(user.toString(), "farol-api", signingKey);
+    for (var path : new String[] {BADGES, BADGES + "/preferences"}) {
+      var refused = get(path, token);
+      assertThat(refused.statusCode()).as(path).isEqualTo(401);
+      assertThat(refused.headers().firstValue("WWW-Authenticate")).contains("Bearer error=\"invalid_token\"");
+      assertThat(refused.headers().firstValue("Content-Type")).contains("application/problem+json");
+      assertThat(refused.headers().firstValue("X-Correlation-Id")).isPresent();
+      var problem = json.readTree(refused.body());
+      assertThat(problem.get("detail").asString()).isEqualTo("The token does not identify an available account.");
+      assertThat(problem.get("instance").asString()).isEqualTo(path);
+    }
+
+    var late = UUID.randomUUID();
+    ReportBroker.publish(late, UUID.randomUUID(), user.toString(), UUID.randomUUID(), 2, true);
+    await().atMost(Duration.ofSeconds(10)).until(() -> jdbc.sql(
+        "SELECT count(*) FROM processed_message WHERE message_id = ?").param(late).query(Integer.class).single() == 1);
+    assertThat(rows("report_credit", user)).isZero();
+    assertThat(rows("badge_progress", user)).isZero();
+
+    await().atMost(Duration.ofSeconds(5)).untilAsserted(() -> assertThat(output.getAll().lines()
+        .filter(line -> line.contains("UserDeleted applied to the account's badges") && line.contains(user.toString())))
+        .singleElement().asString()
+        .contains("\"badges\":1", "\"reportCredits\":1", "\"correlationId\":\"account-" + deletion + "\""));
+  }
+
+  @Test
+  @DisplayName("US-05 AC-7 a disabled account is refused with 403 until it is enabled again; public paths stay open")
+  void disabledAccountThroughTheBroker() throws Exception {
+    var user = UUID.randomUUID();
+    var token = token(user.toString(), "farol-api", signingKey);
+    assertThat(get(BADGES, token).statusCode()).isEqualTo(200);
+
+    var disabled = UUID.randomUUID();
+    ReportBroker.publishAccount("user-status.changed", disabled, AccountMessages.status(disabled, user, "Disabled", 2));
+    await().atMost(Duration.ofSeconds(10)).until(() -> get(BADGES, token).statusCode() == 403);
+    var refused = get(BADGES, token);
+    assertThat(json.readTree(refused.body()).get("detail").asString()).isEqualTo("The account is disabled.");
+    assertThat(refused.headers().firstValue("WWW-Authenticate")).isEmpty();
+    for (var open : new String[] {"/api/v1/status", "/openapi.yaml", "/actuator/health/liveness",
+        "/actuator/health/readiness"}) {
+      assertThat(get(open, token).statusCode()).as(open).isEqualTo(200);
+    }
+
+    var enabled = UUID.randomUUID();
+    ReportBroker.publishAccount("user-status.changed", enabled, AccountMessages.status(enabled, user, "Active", 3));
+    await().atMost(Duration.ofSeconds(10)).until(() -> get(BADGES, token).statusCode() == 200);
+  }
+
+  @Test
+  @DisplayName("US-05 D7 an invalid account event goes to the dead-letter queue without retries")
+  void invalidAccountEvent() {
+    var user = UUID.randomUUID();
+    var bad = UUID.randomUUID();
+    ReportBroker.publishAccount("user.deleted", bad, AccountMessages.deleted(bad, user, 0));
+    var letter = rabbit.receive("badges.auth-users-events.dlq", 10_000);
+    assertThat(letter).isNotNull();
+    assertThat(letter.getMessageProperties().getMessageId()).isEqualTo(bad.toString());
+    assertThat(letter.getMessageProperties().getHeaders())
+        .containsEntry("x-farol-error", "Invalid account event")
+        .containsEntry("x-farol-exception", "IllegalArgumentException")
+        .containsEntry("x-original-routingKey", "user.deleted");
+    assertThat(statuses.find(user)).isEmpty();
+  }
+
+  /** Commits {@code first} only once {@code second}, on another connection, is waiting for the account's lock. */
+  private <T> T whileFirstIsInProgress(Runnable first, Callable<T> second) throws Exception {
+    try (var pool = Executors.newSingleThreadExecutor()) {
+      var waiting = new TransactionTemplate(transactions).execute(status -> {
+        first.run();
+        var started = pool.submit(second);
+        await().atMost(Duration.ofSeconds(10)).until(() -> jdbc.sql(
+            "SELECT count(*) FROM pg_locks WHERE locktype = 'advisory' AND NOT granted").query(Integer.class).single() == 1);
+        return started;
+      });
+      return waiting.get(10, TimeUnit.SECONDS);
+    }
+  }
+
+  private static ReportCredit confirmed(UUID user, UUID event) {
+    return new ReportCredit(UUID.randomUUID(), user, event, 2, true);
+  }
+
+  private int rows(String table, UUID user) {
+    return jdbc.sql("SELECT count(*) FROM " + table + " WHERE user_id = ?").param(user).query(Integer.class).single();
   }
 
   private void expectHistory(String owner, int count, String tier) throws Exception {

@@ -20,7 +20,6 @@ class DeadLetters implements MessageRecoverer {
 
   private static final String ERROR = "x-farol-error";
   private static final String EXCEPTION = "x-farol-exception";
-  private static final String INVALID = "Invalid report decision";
   private final RabbitTemplate rabbit;
 
   DeadLetters(RabbitTemplate rabbit) {
@@ -29,7 +28,7 @@ class DeadLetters implements MessageRecoverer {
 
   void invalid(Message message, Throwable cause) {
     var properties = message.getMessageProperties();
-    properties.setHeader(ERROR, INVALID);
+    properties.setHeader(ERROR, invalidText(message));
     properties.setHeader(EXCEPTION, cause.getClass().getSimpleName());
     send(message);
   }
@@ -37,12 +36,21 @@ class DeadLetters implements MessageRecoverer {
   @Override
   public void recover(Message message, Throwable cause) {
     var properties = message.getMessageProperties();
-    // Publishing an invalid decision can itself exhaust the listener's retries.
-    if (!INVALID.equals(properties.getHeader(ERROR))) {
-      properties.setHeader(ERROR, "Report processing failed after retries");
+    // Publishing an invalid message can itself exhaust the listener's retries.
+    if (!invalidText(message).equals(properties.getHeader(ERROR))) {
+      properties.setHeader(ERROR, isAccountEvent(message)
+          ? "Account event processing failed after retries" : "Report processing failed after retries");
       properties.setHeader(EXCEPTION, NestedExceptionUtils.getMostSpecificCause(cause).getClass().getSimpleName());
     }
     send(message);
+  }
+
+  private static String invalidText(Message message) {
+    return isAccountEvent(message) ? "Invalid account event" : "Invalid report decision";
+  }
+
+  private static boolean isAccountEvent(Message message) {
+    return AccountListener.QUEUE.equals(message.getMessageProperties().getConsumerQueue());
   }
 
   private void send(Message message) {
@@ -54,7 +62,7 @@ class DeadLetters implements MessageRecoverer {
     rabbit.send("farol.dead-letters", properties.getConsumerQueue() + ".dlq", message, correlation);
     try {
       if (!correlation.getFuture().get(5, TimeUnit.SECONDS).ack() || correlation.getReturned() != null) {
-        throw new AmqpException("Report dead letter was not stored");
+        throw new AmqpException("Dead letter was not stored");
       }
     } catch (InterruptedException e) {
       Thread.currentThread().interrupt();

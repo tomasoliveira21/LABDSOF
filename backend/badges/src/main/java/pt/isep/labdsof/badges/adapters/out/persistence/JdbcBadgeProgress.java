@@ -4,6 +4,7 @@ import java.util.List;
 import java.util.UUID;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
+import pt.isep.labdsof.badges.application.AccountService;
 import pt.isep.labdsof.badges.application.ReportHistory;
 import pt.isep.labdsof.badges.domain.BadgeProgress;
 import pt.isep.labdsof.badges.domain.BadgeProgress.Tier;
@@ -11,7 +12,7 @@ import pt.isep.labdsof.badges.domain.BadgeProgress.Track;
 import pt.isep.labdsof.badges.domain.ReportCredit;
 
 @Repository
-public class JdbcBadgeProgress implements ReportHistory.Store {
+public class JdbcBadgeProgress implements ReportHistory.Store, AccountService.Store {
 
   private final JdbcClient jdbc;
 
@@ -76,5 +77,15 @@ public class JdbcBadgeProgress implements ReportHistory.Store {
   @Override
   public void removeHistory(UUID userId) {
     jdbc.sql("DELETE FROM badge_progress WHERE user_id = ? AND track = 'ReportHistory'").param(userId).update();
+  }
+
+  @Override
+  public int deleteProgress(UUID userId) {
+    return jdbc.sql("DELETE FROM badge_progress WHERE user_id = ?").param(userId).update();
+  }
+
+  @Override
+  public int deleteCredits(UUID userId) {
+    return jdbc.sql("DELETE FROM report_credit WHERE user_id = ?").param(userId).update();
   }
 }
