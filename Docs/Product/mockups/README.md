@@ -42,5 +42,6 @@ The artboards use fictitious requests and locations. The QR flow uses the same u
 |---|---|
 | [US-23 AC-2 · Use the phone's location when asking for help](https://github.com/tomasoliveira21/LABDSOF/issues/251) | [Phone location](US-23-AC-2-phone-location.svg): permission, locating, found, refused or unavailable, too inaccurate (above 50 m), outside the venue, the control room's accuracy circle and the backoffice reference points ([record of 18 December 2026](../../Meetings/2026-12-18-phone-location-decisions.md)) |
 | [US-61 · Send and accept friend requests](https://github.com/tomasoliveira21/LABDSOF/issues/120) | [Friends and friend link](US-61-friends.svg) |
+| [US-62 · Remove a friend](https://github.com/tomasoliveira21/LABDSOF/issues/121) | [Removing a friend](US-62-remove-friend.svg) |
 
-In the mockup of US-61 the names and the link code are fictitious. Its artboards cover the page *Amigos* and the page a friend link opens ([US-61](../../specs/US-61-friend-requests.md) D14 and D15).
+In the mockups of US-61 and US-62 the names and the link code are fictitious. The artboards of US-61 cover the page *Amigos* and the page a friend link opens ([US-61](../../specs/US-61-friend-requests.md) D14 and D15); those of US-62 cover the section *Amigos* before, during and after a removal ([US-62](../../specs/US-62-remove-a-friend.md) D7).
