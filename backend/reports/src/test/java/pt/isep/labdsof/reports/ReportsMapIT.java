@@ -12,12 +12,12 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import javax.sql.DataSource;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.Timeout;
 import org.springframework.beans.factory.annotation.Autowired;
 import pt.isep.labdsof.reports.application.ReportService;
 import pt.isep.labdsof.reports.domain.EventState;
@@ -227,7 +227,6 @@ class ReportsMapIT extends IntegrationTest {
   }
 
   @Test
-  @Timeout(value = 20, unit = TimeUnit.SECONDS)
   @DisplayName("US-49 AC-2 the job skips a report a reviewer has locked")
   void skipsLocked() throws Exception {
     var id = confirmed("QueueAtEntrance");
@@ -238,10 +237,16 @@ class ReportsMapIT extends IntegrationTest {
         lock.setObject(1, UUID.fromString(id));
         lock.executeQuery().close();
       }
-      // A reviewer's decision holds the row: the job does not wait for it
-      service.expireDue();
-      assertThat(row(id)).containsEntry("status", "Confirmed");
-      connection.rollback();
+      // A reviewer's decision holds the row: the job does not wait for it. On another thread, so a job that waits
+      // fails the test instead of hanging the build: the rollback below frees it (review G8)
+      var executor = Executors.newSingleThreadExecutor();
+      try {
+        executor.submit(service::expireDue).get(5, TimeUnit.SECONDS);
+        assertThat(row(id)).containsEntry("status", "Confirmed");
+      } finally {
+        connection.rollback();
+        executor.shutdown();
+      }
     }
     service.expireDue();
     assertThat(row(id)).containsEntry("status", "Expired");

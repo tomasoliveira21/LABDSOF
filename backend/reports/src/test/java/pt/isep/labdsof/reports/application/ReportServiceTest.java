@@ -16,6 +16,9 @@ import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import pt.isep.labdsof.reports.application.AccessAudit.Refusal;
 import pt.isep.labdsof.reports.domain.Actor;
 import pt.isep.labdsof.reports.domain.CommunityReport;
@@ -576,7 +579,8 @@ class ReportServiceTest {
 
   @Test
   @DisplayName("US-49 AC-2 the job expires the reports whose time has passed")
-  void expireDue() {
+  @ExtendWith(OutputCaptureExtension.class)
+  void expireDue(CapturedOutput output) {
     var pending = report("rita", ReportType.QueueAtEntrance);
     var confirmed = confirmed(ReportType.CrowdedArea);
     var hazard = confirmed(ReportType.Hazard);
@@ -604,6 +608,8 @@ class ReportServiceTest {
         new InMemoryPorts.Review(confirmed.id(), null, firstMicros, ReportStatus.Confirmed, ReportStatus.Expired),
         new InMemoryPorts.Review(pending.id(), null, second, ReportStatus.Pending, ReportStatus.Expired));
     assertThat(ports.outbox).hasSize(events);
+    // One line for each run that expired something, none for the run that found nothing
+    assertThat(output.getAll().split(" reports expired", -1)).hasSize(3);
   }
 
   @Test
