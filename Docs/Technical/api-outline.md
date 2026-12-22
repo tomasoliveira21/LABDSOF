@@ -314,7 +314,7 @@ Owns the event's transport options (shuttles and external bus routes), their dep
 
 Stories: US-54 to US-57.
 
-Owns each account's badge progress and its badge preferences. Keeps what it needs from the confirmed reports (`ReportConfirmed`, `ReportUnconfirmed`), the check-ins (`CheckInRecorded`) and the events' names (`EventChanged`).
+Owns each account's badge progress and its badge preferences. Keeps what it needs from the confirmed reports (`ReportConfirmed`, `ReportUnconfirmed`), the check-ins (`CheckInRecorded`) and event identifiers. The browser obtains event names from the account’s memberships.
 
 | Method | Path | Purpose | Requires | Story |
 |---|---|---|---|---|
@@ -323,7 +323,8 @@ Owns each account's badge progress and its badge preferences. Keeps what it need
 | `PUT` | `/me/badges/preferences` | Change them (`{ earningEnabled, visibility }`); while earning is off, no new badges are earned | Authenticated | US-56 |
 
 - The counts and tiers are computed from the events above; there is no endpoint to change them. Unconfirming a report lowers the count and recalculates the tier (US-54, US-55).
-- [US-54](../specs/US-54-report-history-badge.md) implements *Report history*. With earning enabled, the authenticated account gets a single account-wide badge once it has at least one qualifying report. Withdrawing the last confirmation removes the badge. The event tracks belong to US-55 and US-57.
+- [US-54](../specs/US-54-report-history-badge.md) implements *Report history*. With earning enabled, the authenticated account gets a single account-wide badge once it has at least one qualifying report. Withdrawing the last confirmation removes the badge.
+- [US-55](../specs/US-55-event-reporter-badge.md) returns one *Event reporter* badge per qualifying event. Each carries its own `eventId`, count and tier. Withdrawing the last credit for an event removes that badge. Other events keep their progress.
 - [US-56](../specs/US-56-badge-preferences.md) implements the Badges option of O5. GET returns `{ earningEnabled: false, visibility: "Private" }` until saved. PUT replaces both fields. `Private` is owner-only. `Hidden` additionally suppresses the owner's list without erasing progress or changing the earning choice. Only decisions from the current opt-in period can add credit. Withdrawals still correct prior credit.
 - There is no endpoint for another user's badges: no Must or Should story shows them (D9). It comes with the story that needs it, e.g. friends (F18), and then respects `visibility`.
 - *21 December 2026 (#88, US-05 part C):* Badges applies `UserStatusChanged` and `UserDeleted` (§7.4). A deletion takes every badge and report credit of the account and its preferences (US-56), whether earning is enabled or not. On every path that needs a token (all but `GET /status`, `GET /openapi.yaml` and the health probes), a deleted account gets `401` (`WWW-Authenticate: Bearer error="invalid_token"`) and a disabled one `403`, with the problem texts of Auth & Users. A `PUT /me/badges/preferences` that was let in just before the deletion ended gets the same `401` and stores nothing. [Spec US-05](../specs/US-05-delete-my-account.md) D5, D20 to D22.
