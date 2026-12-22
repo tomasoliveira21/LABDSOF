@@ -1,27 +1,44 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { ApiError, writeApi } from "../operations/api";
 import { Feedback, Loading } from "../operations/ui";
 import { useAction, useApi } from "../operations/useApi";
-import { copyLink, friendLink, isGoneRequest } from "./friendsView";
-import type { Friend, MyFriends } from "./friendsView";
+import { copyLink, friendLink, isGoneRequest, isReplaced } from "./friendsView";
+import type { Friend, MyFriends, Replaced } from "./friendsView";
 import "./friends.css";
 
-/** US-61 D14. The page keeps no copy of what it reads: after every write it reads again. */
+/**
+ * US-61 D14. The page keeps no copy of the code: after every write it reads again, and until that read arrives
+ * it does not offer what the write replaced.
+ */
 export default function Friends() {
   const friends = useApi<MyFriends>("/api/v1/me/friends", { period: 30_000 });
   const link = useAction();
   const answers = useAction();
   const [gone, setGone] = useState(false);
   const data = friends.data;
+  const [replaced, setReplaced] = useState<Replaced<MyFriends>[]>([]);
+  // The read on the page now, which a write that ends later cannot get from the render of its click
+  const onPage = useRef(data);
+  onPage.current = data;
+
+  function readAfter(what: string) {
+    // Renders any read that has already landed and aborts the one on its way, which may be from before the write
+    flushSync(friends.refresh);
+    const read = onPage.current;
+    setReplaced(all => [...all, { what, read }]);
+  }
 
   function createLink() {
     void link.run(async () => {
       try {
         await writeApi("/api/v1/me/friend-link", "POST");
-      } finally {
-        // Aborts a read on its way, which may still carry the old code
+      } catch (failure) {
+        // The new link may exist all the same, if only the answer was lost
         friends.refresh();
+        throw failure;
       }
+      readAfter("link");
     });
   }
 
@@ -31,13 +48,17 @@ export default function Friends() {
       try {
         await writeApi(`/api/v1/me/friend-requests/${request.friendshipId}/${verb}`, "POST");
       } catch (failure) {
-        if (!(failure instanceof ApiError) || !isGoneRequest(failure.response.status)) throw failure;
+        if (!(failure instanceof ApiError) || !isGoneRequest(failure.response.status)) {
+          friends.refresh();
+          throw failure;
+        }
         setGone(true);
-      } finally {
-        friends.refresh();
       }
+      readAfter(request.friendshipId);
     });
   }
+
+  const received = data?.received.filter(request => !isReplaced(replaced, request.friendshipId, data)) ?? [];
 
   return <section className="member-card friends-page">
     <h1>Amigos</h1>
@@ -47,7 +68,8 @@ export default function Friends() {
       <div className="member-ops-section">
         <h2>O teu link</h2>
         <p>Quem tiver o teu link vê o teu nome e pode enviar-te um pedido.</p>
-        {data.linkCode
+        {isReplaced(replaced, "link", data) ? <Loading>A carregar o teu link…</Loading>
+          : data.linkCode
           ? <FriendLinkCard key={data.linkCode} code={data.linkCode} busy={link.busy} onReplace={createLink} />
           : <button type="button" className="member-primary" disabled={link.busy} onClick={createLink}>
               Criar o meu link
@@ -58,8 +80,8 @@ export default function Friends() {
         <h2>Pedidos recebidos</h2>
         <p>Aceita só pessoas que conheces: cada um escolhe o nome que mostra.</p>
         <Feedback error={gone ? "Este pedido já não existe." : answers.error} />
-        {data.received.length === 0 ? <p className="friends-empty">Não tens pedidos por responder.</p>
-          : <ul className="member-ops-list">{data.received.map(request => <li key={request.friendshipId}>
+        {received.length === 0 ? <p className="friends-empty">Não tens pedidos por responder.</p>
+          : <ul className="member-ops-list">{received.map(request => <li key={request.friendshipId}>
               <strong>{request.displayName}</strong>
               <div className="member-ops-actions">
                 <button type="button" className="member-primary" disabled={answers.busy}

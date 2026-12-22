@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { copyLink, friendCode, friendLink, isDeadLink, isGoneRequest, relationView } from "../src/friends/friendsView.ts";
+import { copyLink, friendCode, friendLink, isDeadLink, isGoneRequest, isReplaced, relationView } from "../src/friends/friendsView.ts";
 
 const code = "k3VbQ9xT2mLpR7a_-wNc1A";
 
@@ -46,4 +46,16 @@ test("US-61 D15 only 400 and 404 say the link stopped working", () => {
 test("US-61 D7 only 404 says the request is gone", () => {
   assert.equal(isGoneRequest(404), true);
   assert.deepEqual([0, 400, 401, 403, 422, 429, 500, 503].filter(isGoneRequest), []);
+});
+
+test("US-61 D14 what a write replaced is not offered until a newer read", () => {
+  // useApi keeps the same object when a read fails, and gives a new one when it works
+  const read = { linkCode: code };
+  const replaced = [{ what: "link", read }];
+  assert.equal(isReplaced(replaced, "link", read), true);
+  assert.equal(isReplaced(replaced, "link", { linkCode: code }), false);
+  assert.equal(isReplaced(replaced, "another", read), false);
+  assert.equal(isReplaced([], "link", read), false);
+  const newer = {};
+  assert.equal(isReplaced([...replaced, { what: "link", read: newer }], "link", newer), true);
 });

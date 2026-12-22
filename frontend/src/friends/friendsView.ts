@@ -47,3 +47,11 @@ export function isDeadLink(status: number) {
 export function isGoneRequest(status: number) {
   return status === 404;
 }
+
+/** What a write replaced ("link", or a friendshipId), and the read that was on the page when it worked. */
+export type Replaced<T> = { what: string; read: T | undefined };
+
+// US-61 D14: a failed read leaves the same object on the page, a newer one brings another
+export function isReplaced<T>(replaced: Replaced<T>[], what: string, data: T | undefined) {
+  return replaced.some(item => item.what === what && item.read === data);
+}
