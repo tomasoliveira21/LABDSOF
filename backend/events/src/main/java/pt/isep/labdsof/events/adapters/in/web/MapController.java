@@ -20,7 +20,7 @@ import pt.isep.labdsof.events.application.MapReader;
 import pt.isep.labdsof.events.application.MapService;
 import pt.isep.labdsof.events.application.PointService;
 import pt.isep.labdsof.events.domain.InvalidMapFileException;
-import pt.isep.labdsof.events.domain.InvalidPointException;
+import pt.isep.labdsof.events.domain.InvalidReferencePointsException;
 
 @RestController
 class MapController implements MapApi {
@@ -80,7 +80,7 @@ class MapController implements MapApi {
     var points = referencePoints.referencePoints().stream()
         .map(point -> {
           if (point == null) {
-            throw new InvalidPointException("a reference point must not be null");
+            throw new InvalidReferencePointsException("a reference point must not be null");
           }
           return pt.isep.labdsof.events.domain.ReferencePoint.of(point.position().x(), point.position().y(),
               point.latitude(), point.longitude());

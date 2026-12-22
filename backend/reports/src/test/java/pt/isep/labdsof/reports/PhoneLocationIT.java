@@ -1,6 +1,7 @@
 package pt.isep.labdsof.reports;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.jayway.jsonpath.JsonPath;
 import java.util.List;
@@ -8,6 +9,7 @@ import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.springframework.dao.DataIntegrityViolationException;
 import pt.isep.labdsof.reports.domain.Category;
 import pt.isep.labdsof.reports.domain.EventState;
 import pt.isep.labdsof.reports.domain.Membership.Role;
@@ -111,6 +113,19 @@ class PhoneLocationIT extends IntegrationTest {
         {"type":"CrowdedArea","location":{"mapVersion":3,"x":0.42,"y":0.77,"source":"Gps","accuracyMetres":12},
          "clientRequestId":"%s"}""".formatted(UUID.randomUUID()));
     assertThat(report.statusCode()).isEqualTo(400);
+  }
+
+  @Test
+  @DisplayName("US-23 AC-2 the database refuses a phone location without its accuracy")
+  void constraint() throws Exception {
+    event();
+    assertThat(post(requests(), JWKS.valid(rita), submitBody(UUID.randomUUID(), "Friend fainted")).statusCode())
+        .isEqualTo(201);
+    for (var bad : List.of("'Gps', NULL", "'Gps', 0", "'Gps', 51", "'Map', 12", "'Wifi', NULL")) {
+      var update = jdbc.sql("UPDATE help_request SET (location_source, location_accuracy_metres) = ROW(" + bad
+          + ") WHERE event_id = :event").param("event", event);
+      assertThatThrownBy(update::update).as(bad).isInstanceOf(DataIntegrityViolationException.class);
+    }
   }
 
   @Test

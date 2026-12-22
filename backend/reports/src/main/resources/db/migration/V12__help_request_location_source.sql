@@ -6,5 +6,5 @@ ALTER TABLE help_request
         CONSTRAINT help_request_location_source CHECK (location_source IN ('Map', 'Gps')),
     ADD COLUMN location_accuracy_metres integer
         CONSTRAINT help_request_location_accuracy CHECK (
-            (location_source = 'Gps' AND location_accuracy_metres BETWEEN 1 AND 50)
+            (location_source = 'Gps' AND location_accuracy_metres IS NOT NULL AND location_accuracy_metres BETWEEN 1 AND 50)
             OR (location_source = 'Map' AND location_accuracy_metres IS NULL));

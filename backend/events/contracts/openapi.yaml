@@ -395,7 +395,8 @@ paths:
         Each point is a place on the image and its latitude and longitude; the three fix the
         affine transform the phone pages use to put the phone's position on the map, in the
         browser (ADR-007 decision 6). They replace the version's points. Exactly three, not
-        almost on one line (spec US-23 AC-2 D3), else 400. The current version only: any
+        almost on one line, not mirrored (two swapped) and not too close together (spec US-23
+        AC-2 D3), else 400. The current version only: any
         other is 404 (US-20 D1). A new map version starts without them.
       requestBody:
         required: true

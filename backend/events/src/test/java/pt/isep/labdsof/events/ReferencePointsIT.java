@@ -170,6 +170,15 @@ class ReferencePointsIT extends IntegrationTest {
         THREE.replace("-8.6080}", "-8.6080,\"altitude\":12}"))) {
       ApiClient.assertProblem(set(event, 1, admin, body), 400);
     }
+    // The three that cannot place a phone have a detail of their own, not a point of interest's
+    var mirrored = THREE.replace("41.1762,\"longitude\":-8.6080", "41.1780,\"longitude\":-8.6056")
+        .replaceFirst("41.1780,\"longitude\":-8.6056", "41.1762,\"longitude\":-8.6080");
+    var close = THREE.replace("0.9", "0.12");
+    for (var body : List.of(onALine, mirrored, close)) {
+      var answer = set(event, 1, admin, body);
+      ApiClient.assertProblem(answer, 400);
+      assertThat(ApiClient.json(answer).get("detail")).asString().startsWith("Invalid reference points: ");
+    }
     assertThat(stored(event)).isZero();
   }
 

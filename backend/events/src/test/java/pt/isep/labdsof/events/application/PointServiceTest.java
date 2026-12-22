@@ -20,6 +20,7 @@ import pt.isep.labdsof.events.domain.DateRange;
 import pt.isep.labdsof.events.domain.Event;
 import pt.isep.labdsof.events.domain.EventStatus;
 import pt.isep.labdsof.events.domain.InvalidPointException;
+import pt.isep.labdsof.events.domain.InvalidReferencePointsException;
 import pt.isep.labdsof.events.domain.ReferencePoint;
 import pt.isep.labdsof.events.domain.ReferencePointTest;
 import pt.isep.labdsof.events.application.InMemoryPorts.ReferenceAudited;
@@ -409,7 +410,7 @@ class PointServiceTest {
     assertThatThrownBy(() -> service.setReferencePoints(memberWith(Permission.TRANSPORT_EDIT), event, 2, THREE))
         .isInstanceOf(ForbiddenException.class);
     assertThatThrownBy(() -> service.setReferencePoints(admin, event, 2, THREE.subList(0, 2)))
-        .isInstanceOf(InvalidPointException.class);
+        .isInstanceOf(InvalidReferencePointsException.class);
     assertThat(ports.referencePointsOf(event, 1)).isEmpty();
     assertThat(ports.referencePointsOf(event, 2)).isEmpty();
     assertThat(ports.referenceAudits).isEmpty();
