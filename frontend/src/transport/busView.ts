@@ -1,4 +1,4 @@
-/** The answer of GET /api/v1/events/{eventId}/bus-observations (Transports contract, US-41 D6). */
+/** The answer of GET /api/v1/events/{eventId}/bus-observations (Transports contract, US-41 D6, US-42 D2). */
 export type GeoPosition = { longitude: number; latitude: number };
 export type BusObservation = {
   vehicleId: string;
@@ -47,15 +47,42 @@ function routeLabel(route: string, name?: string) {
   return name ? `Linha ${route} (${name})` : `Linha ${route}`;
 }
 
-/** D11: one line per bus, nearest first as the API sends them, then one per route with no bus shown. */
+/**
+ * D11: one line per bus, nearest first as the API sends them, then one per route with no bus shown. While the data may
+ * be out of date, "agora" would be false, so such a route speaks of the last data (US-42 D6).
+ */
 export function busLines(view: BusObservations): string[] {
   const names = new Map(view.routes.map(route => [route.externalRoute, route.name]));
   const buses = view.buses.map(bus => routeLabel(bus.routeId, names.get(bus.routeId))
     + (bus.fleetVehicleId ? ` · autocarro ${bus.fleetVehicleId}` : "")
     + ` · a ${formatDistance(bus.distanceMetres)} · posição às ${formatTime(bus.observedAt)}`);
+  const when = view.stale ? "nos últimos dados" : "agora";
   const empty = view.routes.filter(route => route.busCount === 0)
-    .map(route => `${routeLabel(route.externalRoute, route.name)} · nenhum autocarro perto agora`);
+    .map(route => `${routeLabel(route.externalRoute, route.name)} · nenhum autocarro perto ${when}`);
   return [...buses, ...empty];
+}
+
+export type BusNotice = { time?: string; warning?: { title: string; detail: string } };
+
+/**
+ * US-42 D4, D5: from when the data is, and the warning while it may be out of date. Neither for an event with no bus
+ * route. The day is given when it is not the Lisbon day of `now`, the time of the render.
+ */
+export function busNotice(view: BusObservations, now: Date): BusNotice {
+  if (view.routes.length === 0) return {};
+  const notice: BusNotice = {};
+  const at = new Date(view.dataAsOf ?? NaN);
+  if (view.dataAsOf && !Number.isNaN(at.getTime())) {
+    const day = otherLisbonDay(at, now);
+    notice.time = day ? `Dados de ${day} às ${formatTime(view.dataAsOf)}` : `Dados das ${formatTime(view.dataAsOf)}`;
+  }
+  if (view.stale) {
+    notice.warning = {
+      title: "Informação em tempo real indisponível.",
+      detail: view.dataAsOf ? "As posições podem estar desatualizadas." : "Ainda não há dados dos autocarros.",
+    };
+  }
+  return notice;
 }
 
 /** D12: how many 404s before any answer the section waits out (about a minute) before saying the event is gone. */

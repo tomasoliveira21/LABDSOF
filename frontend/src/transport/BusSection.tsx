@@ -1,10 +1,14 @@
 import { useEffect, useRef, useState } from "react";
+import { Icon } from "../farol/icon";
 import { apiFetch } from "../session/client";
 import { startVisiblePolling } from "../session/polling";
 import BusMap from "./BusMap";
-import { busLines, initialSection, keepPolling, nextSection } from "./busView";
+import { busLines, busNotice, initialSection, keepPolling, nextSection } from "./busView";
 import type { BusObservations, SectionView } from "./busView";
 import "./transport.css";
+
+/** US-42 D5: who runs the buses. The source has one operator (US-40 D7 reads only its routes). */
+const OPERATOR_SITE = "https://stcp.pt/pt/";
 
 const messages: Partial<Record<SectionView["status"], string>> = {
   preparing: "A preparar os autocarros…",
@@ -18,6 +22,8 @@ const messages: Partial<Record<SectionView["status"], string>> = {
  * nextSection). The last list stays on screen while a poll fails; while the gateway asks to wait (429, 503) the
  * section says so and offers no retry; a 404 after an answer stops the polling, and before any answer it shows
  * "A preparar…" for up to six polls, since Transports' copy of a member who has just joined may still be arriving.
+ * US-42 D4, D5, D7: the time of the data is always shown, and a warning while it may be out of date; both stay with
+ * the last list. The time is outside the warning, so a screen reader is not told of every import.
  */
 export default function BusSection({ eventId }: { eventId: string }) {
   const [state, setState] = useState<SectionView>(initialSection);
@@ -47,7 +53,9 @@ export default function BusSection({ eventId }: { eventId: string }) {
     return () => stop();
   }, [eventId, attempt]);
 
-  const message = messages[state.status];
+  const notice = state.view ? busNotice(state.view, new Date()) : {};
+  // The warning already says that there is no data yet
+  const message = state.status === "noData" && notice.warning ? undefined : messages[state.status];
   return <section className="bus-section" aria-labelledby="buses-title">
     <h2 id="buses-title">Autocarros perto do recinto</h2>
     {state.status === "loading" && <p role="status">A carregar os autocarros…</p>}
@@ -60,6 +68,13 @@ export default function BusSection({ eventId }: { eventId: string }) {
         </button>
       </div>
       : <p role="status">Muitos pedidos neste momento; voltamos a tentar dentro de momentos.</p>)}
+    {notice.warning && <div className="notification bus-warning" role="status">
+      <Icon name="alert" size={19} />
+      <span><strong>{notice.warning.title}</strong> {notice.warning.detail}{" "}
+        <a href={OPERATOR_SITE} target="_blank" rel="noopener noreferrer">Consulta o site da STCP
+          <span aria-hidden="true"> ↗</span><span className="sr-only"> (abre num novo separador)</span></a></span>
+    </div>}
+    {notice.time && <p className="bus-time">{notice.time}</p>}
     {state.view && (state.status === "list" || state.status === "error") &&
       <BusMap venue={state.view.venue} buses={state.view.buses}/>}
     {state.view && (state.status === "list" || state.status === "error") &&
