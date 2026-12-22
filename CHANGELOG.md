@@ -16,7 +16,7 @@ All notable changes to the repository documentation. Format based on [Keep a Cha
 
 ### Notes
 - Part 2 (the permission prompt, the conversion in the browser, the fallback, the accuracy circle and the reference points page) closes #251.
-- The migrations are Events `V6` and Reports `V13`: US-05 (#322) took `V5` and `V12` first. A deleted account's help request keeps neither the source nor the accuracy (D13, *Proposed*).
+- The migrations are Events `V6` and Reports `V13`: US-05 (#322) took `V5` and `V12` first. A deleted account's help request keeps neither the source nor the accuracy (D13).
 
 ## [Unreleased] · 2026-12-18 · The phone's location is Ready (US-23 AC-2, #251, Bruno de Abreu Lopes)
 
@@ -29,6 +29,35 @@ All notable changes to the repository documentation. Format based on [Keep a Cha
 ### Changed
 - [ADR-007](Docs/Technical/adr/0007-venue-map-representation.md): decision 6 (the phone's location on a map version); the open point is closed.
 - Security and privacy assessment M-1, the domain model (`ReferencePoint`, `locationSource`, `locationAccuracyMetres`), the mockups README and the documentation index.
+
+## [Unreleased] · 2026-12-22 · Confirmed reports on the map (US-49, #107, Bruno de Abreu Lopes)
+
+**Why:** a confirmed report must reach every participant's map, so they avoid queues and broken services, and leave it when the time of its type is up (F12, `features.md` §6.1, §6.2 items 3 and 5). Spec: [`Docs/specs/US-49-confirmed-reports-on-the-map.md`](Docs/specs/US-49-confirmed-reports-on-the-map.md).
+
+### Added
+- Reports: the live list `GET …/reports` gives every member the event's `Confirmed` reports whose `expiresAt` has not passed, of any type, without the reporter (D1). No new endpoint.
+- Reports: an expiry job (`farol.reports.expiry-interval`, 30 s) stores `Expired` for every `Pending` or `Confirmed` report whose time has passed, with one change by the system and nothing published: an expired confirmed report keeps its badge credit (D3).
+- A report confirmed before it expired can still be unconfirmed once `Expired` (the domain model's `Expired → Unconfirmed`, *Proposed*, D4).
+
+### Changed
+- `openapi.yaml` (`listReports`), the API outline §4 and the domain model's `ReportStatus`.
+
+### Notes
+- The map page is the web app's: what it needs is on #107.
+
+## [Unreleased] · 2026-12-22 · Help-request SLIs, part 1 of #282 (#282, Bruno de Abreu Lopes)
+
+**Why:** NFR-06 (a help request saved within 2 s, p95) and NFR-12 (successful creates) had no metric, so the k6 runs of #282 could not measure them. Spec: [`Docs/specs/282-help-request-slis.md`](Docs/specs/282-help-request-slis.md).
+
+### Added
+- Reports publishes the buckets of its HTTP timer at 250 ms, 500 ms, 1 s, 2 s and 5 s, so Prometheus has the create time of `POST …/help-requests` (NFR-06) and its outcomes by status (NFR-12). No new meter (D1, *Proposed*).
+- Grafana: a row *Help-request SLIs* with *creates saved within 2 s* (15 min) and *successful creates* (`201` against `5xx`, since Reports started). Red below the target; *Insufficient sample* below 20 and 200 creates.
+
+### Changed
+- `non-functional-requirements.md` §7: the rows of NFR-06 and NFR-12.
+
+### Notes
+- Part 2 of #282, the k6 runs L1–L5 with their evidence, comes later on the demo laptop.
 
 ## [Unreleased] · 2026-12-22 · Event reporter badge (US-55, #113, Tomás Oliveira)
 
