@@ -56,7 +56,7 @@ class ReferencePointsIT extends IntegrationTest {
     return ApiClient.json(response);
   }
 
-  @SuppressWarnings("unchecked")
+  @SuppressWarnings("unchecked") // ApiClient.json reads the answer as untyped maps; this field is a list of them
   private static List<Map<String, Object>> points(Map<String, Object> mapVersion) {
     return (List<Map<String, Object>>) mapVersion.get("referencePoints");
   }
