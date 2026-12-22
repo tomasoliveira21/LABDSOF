@@ -16,6 +16,30 @@ All notable changes to the repository documentation. Format based on [Keep a Cha
 ### Notes
 - Part 2 of #282, the k6 runs L1–L5 with their evidence, comes later on the demo laptop.
 
+## [Unreleased] · 2026-12-20 · Mark a shuttle delayed or cancelled (US-38, #99, Tiago Teixeira)
+
+**Why:** a shuttle that is late or will not come must be known to the team as such, with the time it was decided, before the participant can be told (US-39). Sprint C planning of 15 December 2026 puts US-37 and US-38 first. Spec: [`Docs/specs/US-38-shuttle-delayed-or-cancelled.md`](Docs/specs/US-38-shuttle-delayed-or-cancelled.md).
+
+### Added
+- Transports: `POST /api/v1/events/{eventId}/transport-options/{optionId}/delay` and `…/cancel`, for an EventAdmin or a member with `Transport.Edit`. A delay of 1 to 1440 minutes marks the shuttle `Delayed` and writes each departure's `expectedAt` as its scheduled time plus the delay; **`delayMinutes: 0` clears the delay and a cancellation**, so a shuttle cancelled by mistake comes back without a third operation. Delaying a cancelled shuttle is `409` until it is cleared; cancelling an already cancelled one is `200` and records only that it was decided again. The optional note is the team's and is never logged.
+- Flyway `V4`: `status`, `delay_minutes`, `status_note`, `status_changed_at` and `status_changed_by` on `transport_option`, with the checks that only a delayed shuttle carries minutes, only a shuttle carries a status at all, and a status other than the default was decided by someone at a time. Every option stored before it reads as `Scheduled` without being touched.
+- `status`, `delayMinutes`, `note` and `statusChangedAt` on `TransportOption` in the contract, and the `ShuttleStatus` and `ShuttleDelay` schemas.
+- `Docs/specs/US-38-shuttle-delayed-or-cancelled.md`; three checks in `infra/tests/transports_smoke.py`.
+
+### Changed
+- The API outline (§5, a dated note), the domain model (`TransportOption`'s status), `local-delivery.md` and `openapi.yaml`.
+- From the review of #304, by António Guerra and Bruno de Abreu Lopes:
+  - **A `PATCH` of US-37 no longer wipes a delayed shuttle's expected times.** It deletes and reinserts the departures, which carry no `expectedAt`, so the shuttle read `Delayed` with every departure on time — and US-39 reads `expectedAt` instead of recomputing it. The stored delay is applied again under the same lock.
+  - **A delay can no longer undo a cancellation committed while it was in flight.** The check ran on the read taken before the `event_copy` lock; it is now in the `UPDATE` itself, and no rows means the `409` the contract promises.
+  - **The `200` of `/delay`, `/cancel` and the `PATCH` is the stored row**, read again after the write, not the object built before the lock.
+  - **`{"delayMinutes": 0.5}` and `{"delayMinutes": "0"}` are `400`.** Jackson truncated the float and read the string, and a `0` clears a cancellation — so either one un-cancelled a shuttle with a `200`. The web mapper now refuses both coercion shapes for every integer in a body.
+  - **Cancelling keeps the team's note** (`/cancel` carries no body to replace it), and the log leaves `delayMinutes` out on a clear or a cancel instead of writing the string `"null"`.
+
+### Notes
+- These two writes carry **no `version`** and leave the option's own version alone, unlike the `PATCH` of US-37: they state an intent about one field and the last one wins, with the record of who decided it and when. A bus route is neither delayed nor cancelled (`400`).
+- Not in it: showing the change to the participant or the team (US-39, #100) and the backoffice buttons, which the web app builds (what they need is on #99). No notification exists in the product.
+- Gates: `mvn -f backend/transports/pom.xml clean verify` green — 315 unit and 415 integration tests, JaCoCo and PIT above their thresholds (297 mutations, 96 % killed).
+
 ## [Unreleased] · 2026-12-20 · Add shuttles and temporary stops (US-37, #98, Tiago Teixeira)
 
 **Why:** the event team must be able to enter the shuttles that take participants home, with their stops and departure times, before the participant can see them (US-39) and before a shuttle can be marked delayed (US-38). Sprint C planning of 15 December 2026 puts US-37 and US-38 before US-39 and US-42. Spec: [`Docs/specs/US-37-shuttles-and-stops.md`](Docs/specs/US-37-shuttles-and-stops.md).

@@ -182,6 +182,11 @@ class SourceStatusServiceTest {
     }
 
     @Override
+    public Write setStatus(StoredOption shuttle, UUID by, Instant at) {
+      throw new UnsupportedOperationException();
+    }
+
+    @Override
     public List<BusRoute> busRoutes(UUID eventId) {
       return routes.stream().filter(r -> r.eventId().equals(eventId)).toList();
     }
