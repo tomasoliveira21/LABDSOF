@@ -2,6 +2,20 @@
 
 All notable changes to the repository documentation. Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [Unreleased] · 2026-12-22 · Help-request SLIs, part 1 of #282 (#282, Bruno de Abreu Lopes)
+
+**Why:** NFR-06 (a help request saved within 2 s, p95) and NFR-12 (successful creates) had no metric, so the k6 runs of #282 could not measure them. Spec: [`Docs/specs/282-help-request-slis.md`](Docs/specs/282-help-request-slis.md).
+
+### Added
+- Reports publishes the buckets of its HTTP timer at 250 ms, 500 ms, 1 s, 2 s and 5 s, so Prometheus has the create time of `POST …/help-requests` (NFR-06) and its outcomes by status (NFR-12). No new meter (D1, *Proposed*).
+- Grafana: a row *Help-request SLIs* with *creates saved within 2 s* (15 min) and *successful creates* (`201` and `200` against `5xx`, over the dashboard's range).
+
+### Changed
+- `non-functional-requirements.md` §7: the rows of NFR-06 and NFR-12.
+
+### Notes
+- Part 2 of #282, the k6 runs L1–L5 with their evidence, comes later on the demo laptop.
+
 ## [Unreleased] · 2026-12-21 · Individual badge preferences (US-56, #114)
 
 ### Added
