@@ -290,6 +290,7 @@ class AccountDeletionServiceTest {
     assertThat(ports.reviews).extracting(r -> r.reviewer().userId(), r -> r.reviewer().name())
         .containsExactly(tuple(ANA, null), tuple(RUI, "Rui Sousa"));
     assertThat(ports.memberships.values()).containsExactly(ruis);
+    assertThat(ports.calls).containsExactly("lock memberships " + ANA);
     var forgotten = new HashMap<>(anasReport.payload());
     forgotten.put("reporterUserId", "");
     assertThat(ports.outbox).containsExactly(new OutgoingEvent(anasReport.messageId(), anasReport.exchange(),
@@ -358,6 +359,8 @@ class AccountDeletionServiceTest {
     request(ANA, HelpRequestStatus.Closed, null);
     var ruis = request(RUI, HelpRequestStatus.OnTheWay, NURSING);
     task(ruis, "Accepted", ANA);
+    // A task out of step with its Closed request (G8 review of US-29): cancelled, but no request went back
+    task(request(RUI, HelpRequestStatus.Closed, NURSING), "Accepted", ANA);
     report(ANA, ReportStatus.Pending, 1);
     // Ana's names in three history rows of Rui's request and one review, two copies and one queued event
     var change = new HelpRequestChange("status", "Submitted", "Seen");
