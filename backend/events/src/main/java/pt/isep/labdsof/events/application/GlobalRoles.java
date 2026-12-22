@@ -15,4 +15,7 @@ public interface GlobalRoles {
 
   /** False when the copy already has this or a newer version (US-06 D2). */
   boolean upsertIfNewer(GlobalRoleGrant grant);
+
+  /** Deletes the account's platform role copies (spec US-05 D18), run only by the {@code UserDeleted} handler. */
+  int deleteGrants(UUID userId);
 }

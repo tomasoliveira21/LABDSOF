@@ -5,7 +5,7 @@ info:
   description: >-
     Events, teams with their permissions and help categories, venue map versions and points of
     interest (API outline §3). Contract-first (C7): the server interfaces and DTOs are generated
-    from this file. Sprint B endpoints only; #192 implements GET /events/{eventId}, US-16 the teams,
+    from this file. US-44 adds live announcements. #192 implements GET /events/{eventId}, US-16 the teams,
     US-17 their permissions, US-11 the publish, US-19 the map upload, US-06 and US-07 the create and
     the list, US-20 the points of interest and US-21 the two reads of the current map. One operation
     answers 501 now, GET /events/{eventId}/map-versions/{version}, until US-27 reads an older
@@ -20,6 +20,7 @@ tags:
   - name: Events
   - name: Teams
   - name: Map
+  - name: Announcements
 security:
   - bearerAuth: []
 paths:
@@ -474,6 +475,58 @@ paths:
           $ref: '#/components/responses/NotFound'
         '409':
           $ref: '#/components/responses/Conflict'
+  /api/v1/events/{eventId}/announcements:
+    parameters:
+      - $ref: '#/components/parameters/EventId'
+    get:
+      tags: [Announcements]
+      operationId: listAnnouncements
+      summary: Active announcements for a member, newest first (US-44)
+      parameters:
+        - name: after
+          in: query
+          description: Pass the previous cursor for this event. Omit for all active notices.
+          schema: { type: integer, format: int64, minimum: 0 }
+      responses:
+        '200':
+          description: Remove expired items from the local list using serverTime.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AnnouncementFeed'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    post:
+      tags: [Announcements]
+      operationId: publishAnnouncement
+      summary: Publish as an EventAdmin or a member with Announcements.Publish (US-44)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/NewAnnouncement'
+      responses:
+        '201':
+          description: Published in the event.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Announcement'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
 components:
   securitySchemes:
     bearerAuth:
@@ -793,6 +846,43 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/PointOfInterest'
+    NewAnnouncement:
+      type: object
+      additionalProperties: false
+      required: [message]
+      properties:
+        message:
+          type: string
+          minLength: 1
+          maxLength: 500
+          description: Nonblank plain text.
+        expiresAt:
+          type: string
+          format: date-time
+          description: If supplied, must be later than publication.
+    Announcement:
+      type: object
+      required: [announcementId, message, publishedAt]
+      properties:
+        announcementId: { type: string, format: uuid }
+        message: { type: string }
+        publishedAt: { type: string, format: date-time }
+        expiresAt: { type: string, format: date-time }
+    AnnouncementFeed:
+      type: object
+      required: [serverTime, cursor, canPublish, items]
+      properties:
+        serverTime: { type: string, format: date-time }
+        cursor:
+          type: string
+          description: Last publication position in this event, as decimal digits to preserve precision.
+        canPublish:
+          type: boolean
+          description: Whether this member may publish in this event now. POST checks again.
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Announcement'
     Problem:
       type: object
       description: RFC 9457 Problem Details

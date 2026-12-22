@@ -6,6 +6,7 @@ import org.springframework.boot.security.autoconfigure.web.servlet.SecurityFilte
 import org.springframework.boot.web.servlet.FilterRegistrationBean;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import pt.isep.labdsof.events.adapters.in.web.generated.model.Announcement;
 import pt.isep.labdsof.events.adapters.in.web.generated.model.Event;
 
 @Configuration
@@ -19,13 +20,10 @@ class WebConfiguration {
     return registration;
   }
 
-  /**
-   * The contract's joinLink is optional, not nullable: an event that is not Published is written without the key.
-   * Only the generated Event gets this, so the outbox envelope (same JsonMapper bean) keeps its nulls.
-   */
+  /** Omit absent join links and expiry times in HTTP responses. Keep outbox nulls unchanged. */
   @Bean
-  JsonMapperBuilderCustomizer eventWithoutNullJoinLink() {
-    return builder -> builder.addMixIn(Event.class, OmitNulls.class);
+  JsonMapperBuilderCustomizer omitOptionalFields() {
+    return builder -> builder.addMixIn(Event.class, OmitNulls.class).addMixIn(Announcement.class, OmitNulls.class);
   }
 
   @JsonInclude(JsonInclude.Include.NON_NULL)

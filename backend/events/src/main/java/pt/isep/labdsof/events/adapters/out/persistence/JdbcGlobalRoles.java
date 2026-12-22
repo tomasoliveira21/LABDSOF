@@ -48,4 +48,9 @@ class JdbcGlobalRoles implements GlobalRoles {
         .param("version", grant.version())
         .update() == 1;
   }
+
+  @Override
+  public int deleteGrants(UUID userId) {
+    return jdbc.sql("DELETE FROM global_role_copy WHERE user_id = :userId").param("userId", userId).update();
+  }
 }
