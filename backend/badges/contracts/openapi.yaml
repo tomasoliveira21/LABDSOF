@@ -13,7 +13,10 @@ paths:
       summary: List the authenticated account's earned badges
       responses:
         '200':
-          description: The account's badges. A new account has an empty list.
+          description: >-
+            The account's badges. ReportHistory counts confirmed reports across events.
+            The tier starts at Wood (1), Bronze (3), Silver (10), Gold (50), Platinum (100)
+            or Diamond (500). Withdrawals lower the count. At zero this badge is absent.
           content:
             application/json:
               schema:
@@ -36,8 +39,6 @@ paths:
                 $ref: '#/components/schemas/BadgePreferences'
         '401':
           $ref: '#/components/responses/Unauthorized'
-        '501':
-          $ref: '#/components/responses/PreferencesPending'
     put:
       tags: [Badges]
       operationId: putMyBadgePreferences
@@ -63,8 +64,6 @@ paths:
                 $ref: '#/components/schemas/Problem'
         '401':
           $ref: '#/components/responses/Unauthorized'
-        '501':
-          $ref: '#/components/responses/PreferencesPending'
 components:
   securitySchemes:
     bearerAuth:
@@ -78,12 +77,6 @@ components:
         WWW-Authenticate:
           schema:
             type: string
-      content:
-        application/problem+json:
-          schema:
-            $ref: '#/components/schemas/Problem'
-    PreferencesPending:
-      description: Preference behavior is deferred to US-56. Ownership is pending API outline decision O5.
       content:
         application/problem+json:
           schema:
@@ -119,9 +112,11 @@ components:
       properties:
         earningEnabled:
           type: boolean
+          description: Off by default. Re-enabling only counts new confirmations.
         visibility:
           type: string
-          description: Private by default. Sharing options will be defined with US-56.
+          enum: [Private, Hidden]
+          description: Private shows badges only to their owner. Hidden also hides them on the owner's list.
     Problem:
       type: object
       properties:

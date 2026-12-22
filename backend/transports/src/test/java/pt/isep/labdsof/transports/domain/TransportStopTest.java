@@ -63,6 +63,16 @@ class TransportStopTest {
   }
 
   @Test
+  @DisplayName("US-37 D2 a name of Unicode whitespace is kept, as Events' own trim() rule accepts it: a stricter "
+      + "check here would dead-letter a stop Events stored and published")
+  void producersBlankRule() {
+    assertThat(stop("　", 0.5, 0.5, 1, 1).name()).isEqualTo("　"); // ideographic space
+    assertThat(stop(" ", 0.5, 0.5, 1, 1).name()).isEqualTo(" "); // em space
+    // What trim() does strip is still blank here, exactly as it is in Events
+    assertThatThrownBy(() -> stop("\t\n ", 0.5, 0.5, 1, 1)).hasMessage("name must hold 1 to 100 characters");
+  }
+
+  @Test
   @DisplayName("US-37 D2 a name of 100 emoji is 100 code points, as PostgreSQL counts them")
   void codePoints() {
     var emoji = "🚏".repeat(100);

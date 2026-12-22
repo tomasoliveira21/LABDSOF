@@ -3,25 +3,20 @@ package pt.isep.labdsof.transports.application;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
-import java.util.Optional;
 import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import pt.isep.labdsof.transports.application.AccessAudit.Refusal;
 import pt.isep.labdsof.transports.domain.BusRoute;
-import pt.isep.labdsof.transports.domain.EventAccess;
 import pt.isep.labdsof.transports.domain.EventCopy;
 import pt.isep.labdsof.transports.domain.EventStatus;
-import pt.isep.labdsof.transports.domain.Membership;
 import pt.isep.labdsof.transports.domain.NewBusRoute;
 import pt.isep.labdsof.transports.domain.NewShuttle;
 import pt.isep.labdsof.transports.domain.OptionChange;
 import pt.isep.labdsof.transports.domain.OptionStatus;
 import pt.isep.labdsof.transports.domain.ShuttleDelay;
 import pt.isep.labdsof.transports.domain.StoredOption;
-import pt.isep.labdsof.transports.domain.Team;
 import pt.isep.labdsof.transports.domain.TransportMode;
 
 /**
@@ -116,7 +111,10 @@ public class TransportOptionService {
       throw new OptionChangedException(); // D6: the caller read an older version; the SQL guards the race itself
     }
     var updated = live.changed(checked);
-    requireLiveStops(eventId, updated.stopPoiIds());
+    // Only the stops this PATCH adds: the body carries the option's whole state (D6), so a stop removed in Events
+    // after the option named it would otherwise refuse every later PATCH of that option, with nothing the caller
+    // can send to get past it
+    requireLiveStops(eventId, added(live.stopPoiIds(), updated.stopPoiIds()));
     switch (options.change(updated, userId, clock.instant())) {
       case STALE -> throw new OptionChangedException();
       case GONE -> throw new TransportOptionNotFoundException();
@@ -195,9 +193,17 @@ public class TransportOptionService {
 
   /** D5: a stop the copy does not hold, or holds as removed, is a 409 — the copy can lag behind Events. */
   private void requireLiveStops(UUID eventId, List<UUID> stopPoiIds) {
+    if (stopPoiIds.isEmpty()) {
+      return; // No query for a PATCH that adds no stop
+    }
     if (!copies.liveStopIds(eventId, stopPoiIds).containsAll(stopPoiIds)) {
       throw new UnknownStopException();
     }
+  }
+
+  /** The stops of {@code wanted} the option does not already hold, in the order they were sent. */
+  private static List<UUID> added(List<UUID> held, List<UUID> wanted) {
+    return wanted.stream().filter(stop -> !held.contains(stop)).toList();
   }
 
   /** D10: one line per write that happened, never the stop names or the destinations. */
@@ -212,24 +218,6 @@ public class TransportOptionService {
   }
 
   private EventCopy mayEditTransport(UUID eventId, UUID userId) {
-    var event = copies.event(eventId);
-    Optional<Membership> membership = copies.membership(eventId, userId);
-    List<Team> teams = membership
-        .map(m -> m.teamIds().stream().map(copies::team).flatMap(Optional::stream).toList())
-        .orElse(List.of());
-    return switch (EventAccess.canEditTransport(membership, event, teams)) {
-      case NOT_FOUND -> {
-        if (event.isPresent()) {
-          var refusal = EventAccess.isActiveMemberOf(eventId, membership) ? Refusal.NOT_VISIBLE : Refusal.NOT_A_MEMBER;
-          audit.refused(userId, eventId, clock.instant(), refusal);
-        }
-        throw new EventNotFoundException();
-      }
-      case FORBIDDEN -> {
-        audit.refused(userId, eventId, clock.instant(), Refusal.MISSING_PERMISSION);
-        throw new ForbiddenException();
-      }
-      case ALLOWED -> event.orElseThrow();
-    };
+    return TransportEditAccess.require(copies, audit, clock.instant(), eventId, userId);
   }
 }

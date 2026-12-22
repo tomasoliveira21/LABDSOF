@@ -72,6 +72,19 @@ class JdbcLocalCopies implements LocalCopies, ProcessedMessages {
   }
 
   @Override
+  public Optional<TransportStop> stop(UUID poiId) {
+    return jdbc.sql("""
+        SELECT poi_id, event_id, map_version, name, x, y, deleted, version
+        FROM transport_stop_copy WHERE poi_id = :poiId
+        """)
+        .param("poiId", poiId)
+        .query((rs, row) -> new TransportStop(rs.getObject("poi_id", UUID.class),
+            rs.getObject("event_id", UUID.class), rs.getInt("map_version"), rs.getString("name"),
+            rs.getDouble("x"), rs.getDouble("y"), rs.getBoolean("deleted"), rs.getLong(VERSION)))
+        .optional();
+  }
+
+  @Override
   public boolean upsertIfNewer(Membership m) {
     return jdbc.sql("""
         INSERT INTO membership_copy (event_id, user_id, role, status, team_ids, version)
@@ -121,7 +134,11 @@ class JdbcLocalCopies implements LocalCopies, ProcessedMessages {
         .update() == 1;
   }
 
-  /** US-37 D2: a removed stop keeps its row, so it is read as gone instead of coming back with a late message. */
+  /**
+   * US-37 D2: a removed stop keeps its row, so it is read as gone instead of coming back with a late message. A stop
+   * never moves to another event either, as a team does not (#214 D7): a row of another event is left as it is, so a
+   * producer bug cannot hand one event's stop to another.
+   */
   @Override
   public boolean upsertIfNewer(TransportStop stop) {
     return jdbc.sql("""
@@ -131,6 +148,7 @@ class JdbcLocalCopies implements LocalCopies, ProcessedMessages {
           SET event_id = excluded.event_id, map_version = excluded.map_version, name = excluded.name,
               x = excluded.x, y = excluded.y, deleted = excluded.deleted, version = excluded.version
           WHERE transport_stop_copy.version < excluded.version
+            AND transport_stop_copy.event_id = excluded.event_id
         """)
         .param("poiId", stop.poiId())
         .param(EVENT_ID, stop.eventId())

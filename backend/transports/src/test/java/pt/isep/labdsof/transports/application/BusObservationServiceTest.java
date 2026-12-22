@@ -98,6 +98,11 @@ class BusObservationServiceTest {
         public Optional<Instant> lastSucceededAt() {
           return Optional.of(NOW.minusSeconds(20));
         }
+
+        @Override
+        public boolean failedAfter(Instant at) {
+          return false;
+        }
       },
       Clock.fixed(NOW, ZoneOffset.UTC), audit, "41.1724,-8.6841", Duration.ofMinutes(5));
 

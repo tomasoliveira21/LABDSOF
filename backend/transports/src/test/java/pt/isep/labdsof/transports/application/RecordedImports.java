@@ -34,4 +34,10 @@ public final class RecordedImports implements SourceImports {
     return recorded.stream().filter(i -> i.outcome() == ImportOutcome.Succeeded).map(SourceImport::finishedAt)
         .max(Instant::compareTo);
   }
+
+  @Override
+  public boolean failedAfter(Instant at) {
+    return recorded.stream().filter(i -> i.outcome() != ImportOutcome.Succeeded)
+        .anyMatch(i -> i.finishedAt().isAfter(at));
+  }
 }

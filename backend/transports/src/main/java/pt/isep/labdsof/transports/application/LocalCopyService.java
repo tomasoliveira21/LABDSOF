@@ -13,7 +13,8 @@ import pt.isep.labdsof.transports.domain.TransportStop;
 public class LocalCopyService {
 
   /**
-   * {@code OTHER_EVENT}: a TeamChanged for a team stored under another event (#214 D7), a producer bug.
+   * {@code OTHER_EVENT}: a TeamChanged or a PointOfInterestChanged for a copy stored under another event
+   * (#214 D7, US-37 D2), a producer bug.
    * {@code NOT_A_STOP}: a PointOfInterestChanged for a point Transports keeps nothing of (US-37 D2).
    */
   public enum Outcome { APPLIED, STALE, DUPLICATE, OTHER_EVENT, NOT_A_STOP }
@@ -59,6 +60,10 @@ public class LocalCopyService {
   public Outcome apply(UUID messageId, TransportStop stop) {
     if (!processed.markProcessed(messageId)) {
       return Outcome.DUPLICATE;
+    }
+    var stored = copies.stop(stop.poiId());
+    if (stored.isPresent() && !stored.get().eventId().equals(stop.eventId())) {
+      return Outcome.OTHER_EVENT; // A stop no more moves to another event than a team does (#214 D7)
     }
     return copies.upsertIfNewer(stop) ? Outcome.APPLIED : Outcome.STALE;
   }

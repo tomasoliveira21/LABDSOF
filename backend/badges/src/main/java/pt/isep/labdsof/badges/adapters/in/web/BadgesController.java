@@ -2,34 +2,34 @@ package pt.isep.labdsof.badges.adapters.in.web;
 
 import java.util.List;
 import java.util.UUID;
-import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 import org.springframework.web.bind.annotation.RestController;
-import org.springframework.web.server.ResponseStatusException;
 import pt.isep.labdsof.badges.adapters.in.web.generated.api.BadgesApi;
 import pt.isep.labdsof.badges.adapters.in.web.generated.model.Badge;
 import pt.isep.labdsof.badges.adapters.in.web.generated.model.BadgePreferences;
 import pt.isep.labdsof.badges.adapters.in.web.generated.model.BadgeTier;
 import pt.isep.labdsof.badges.adapters.in.web.generated.model.BadgeTrack;
 import pt.isep.labdsof.badges.adapters.out.persistence.JdbcBadgeProgress;
+import pt.isep.labdsof.badges.application.BadgePreferencesService;
+import pt.isep.labdsof.badges.domain.BadgeSettings;
 
 @RestController
 class BadgesController implements BadgesApi {
 
   private final JdbcBadgeProgress progress;
+  private final BadgePreferencesService preferences;
 
-  BadgesController(JdbcBadgeProgress progress) {
+  BadgesController(JdbcBadgeProgress progress, BadgePreferencesService preferences) {
+    this.preferences = preferences;
     this.progress = progress;
   }
 
   @Override
   public ResponseEntity<List<Badge>> listMyBadges() {
-    var authentication = (JwtAuthenticationToken) SecurityContextHolder.getContext().getAuthentication();
-    var userId = UUID.fromString(authentication.getToken().getSubject());
-    var badges = progress.findForAccount(userId).stream()
+    var badges = progress.findForAccount(currentUser()).stream()
         .map(badge -> new Badge(BadgeTrack.fromValue(badge.track().name()), badge.eventId(),
             badge.qualifyingCount(), BadgeTier.fromValue(badge.tier().name())))
         .toList();
@@ -38,15 +38,22 @@ class BadgesController implements BadgesApi {
 
   @Override
   public ResponseEntity<BadgePreferences> getMyBadgePreferences() {
-    throw preferencesPending();
+    return response(preferences.get(currentUser()));
   }
 
   @Override
-  public ResponseEntity<BadgePreferences> putMyBadgePreferences(BadgePreferences preferences) {
-    throw preferencesPending();
+  public ResponseEntity<BadgePreferences> putMyBadgePreferences(BadgePreferences request) {
+    var visibility = BadgeSettings.Visibility.valueOf(request.visibility().getValue());
+    return response(preferences.replace(currentUser(), request.earningEnabled(), visibility));
   }
 
-  private static ResponseStatusException preferencesPending() {
-    return new ResponseStatusException(HttpStatus.NOT_IMPLEMENTED, "Badge preferences are scheduled for US-56.");
+  private static ResponseEntity<BadgePreferences> response(BadgeSettings settings) {
+    return ResponseEntity.ok(new BadgePreferences(settings.earningEnabled(),
+        BadgePreferences.VisibilityEnum.fromValue(settings.visibility().name())));
+  }
+
+  private static UUID currentUser() {
+    var authentication = (JwtAuthenticationToken) SecurityContextHolder.getContext().getAuthentication();
+    return UUID.fromString(authentication.getToken().getSubject());
   }
 }

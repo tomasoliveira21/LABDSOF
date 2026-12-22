@@ -87,9 +87,13 @@ class LocalCopiesIT extends IntegrationTest {
   }
 
   UUID point(UUID poiId, String type, String name, boolean deleted, long version) {
+    return pointOf(event, poiId, type, name, deleted, version);
+  }
+
+  UUID pointOf(UUID eventId, UUID poiId, String type, String name, boolean deleted, long version) {
     var messageId = UUID.randomUUID();
     publish(EVENTS, "point-of-interest.changed", messageId,
-        pointChanged(messageId, event, pointPayload(poiId, type, name, deleted, version)));
+        pointChanged(messageId, eventId, pointPayload(poiId, type, name, deleted, version)));
     return messageId;
   }
 
@@ -257,6 +261,24 @@ class LocalCopiesIT extends IntegrationTest {
       assertThat(t.eventId()).isEqualTo(event);
       assertThat(t.permissions()).isEmpty();
     });
+    await().atMost(WAIT).untilAsserted(() -> assertThat(logLines(output)).anyMatch(line ->
+        elsewhere.toString().equals(line.get("messageId")) && "WARN".equals(line.get("level"))));
+  }
+
+  @Test
+  @DisplayName("US-37 D2 a stop copy never moves to another event either, and the attempt is logged as a warning")
+  void stopNeverMovesToAnotherEvent(CapturedOutput output) {
+    var poiId = UUID.randomUUID();
+    var first = point(poiId, "TransportStop", "Paragem Trindade", false, 1);
+    await().atMost(WAIT).until(() -> processed(first) == 1);
+    var otherEvent = UUID.randomUUID();
+
+    var elsewhere = pointOf(otherEvent, poiId, "TransportStop", "Paragem Boavista", false, 2);
+
+    await().atMost(WAIT).until(() -> processed(elsewhere) == 1);
+    assertThat(stopName(poiId)).isEqualTo("Paragem Trindade");
+    assertThat(copies.liveStopIds(event, Set.of(poiId))).containsExactly(poiId);
+    assertThat(copies.liveStopIds(otherEvent, Set.of(poiId))).isEmpty();
     await().atMost(WAIT).untilAsserted(() -> assertThat(logLines(output)).anyMatch(line ->
         elsewhere.toString().equals(line.get("messageId")) && "WARN".equals(line.get("level"))));
   }

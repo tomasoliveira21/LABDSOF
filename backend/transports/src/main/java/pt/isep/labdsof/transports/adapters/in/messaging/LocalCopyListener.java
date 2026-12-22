@@ -154,8 +154,8 @@ class LocalCopyListener {
         .addKeyValue(TYPE, envelope.type())
         .addKeyValue("outcome", outcome.name())
         .log(switch (outcome) {
-          // #214 D7: a producer bug
-          case OTHER_EVENT -> "TeamChanged for a team stored under another event; ignored";
+          // #214 D7, US-37 D2: a producer bug, for a team or for a transport stop
+          case OTHER_EVENT -> "Event for a copy stored under another event; ignored";
           // US-37 D2: only a transport stop is kept
           case NOT_A_STOP -> "Point of interest of another type; nothing kept";
           default -> "Event applied to the local copy";

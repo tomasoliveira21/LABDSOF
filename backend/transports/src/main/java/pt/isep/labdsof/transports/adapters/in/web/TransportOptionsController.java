@@ -81,10 +81,13 @@ class TransportOptionsController implements TransportOptionsApi {
   }
 
   private static List<pt.isep.labdsof.transports.domain.Departure> departures(List<NewDeparture> departures) {
+    // A null element is left as null for the domain to refuse with its own 400; @Valid lets it through, and reading
+    // destination() off it here would be a 500 instead
     return departures.stream()
-        .map(departure -> new pt.isep.labdsof.transports.domain.Departure(departure.destination(),
-            departure.scheduledAt() == null ? null : departure.scheduledAt().toInstant()))
-        .toList();
+        .map(departure -> departure == null ? null
+            : new pt.isep.labdsof.transports.domain.Departure(departure.destination(),
+                departure.scheduledAt() == null ? null : departure.scheduledAt().toInstant()))
+        .toList(); // Stream.toList, unlike Collectors.toUnmodifiableList, keeps a null element
   }
 
   private static TransportOption option(StoredOption stored) {

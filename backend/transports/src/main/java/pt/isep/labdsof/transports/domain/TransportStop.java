@@ -23,8 +23,10 @@ public record TransportStop(UUID poiId, UUID eventId, int mapVersion, String nam
     if (poiId == null || eventId == null) {
       throw new IllegalArgumentException("poiId and eventId are required");
     }
+    // The producer's own rule, never a stricter one: Events checks trim() and btrim(name) <> '' (PointOfInterest),
+    // so isBlank() here would dead-letter a name of Unicode whitespace that Events stored and published.
     // Counted in code points, as PostgreSQL's char_length does, so a name of emoji is not refused twice over
-    if (name == null || name.isBlank() || name.codePointCount(0, name.length()) > 100) {
+    if (name == null || name.trim().isEmpty() || name.codePointCount(0, name.length()) > 100) {
       throw new IllegalArgumentException("name must hold 1 to 100 characters");
     }
     if (mapVersion < 1 || version < 1) {

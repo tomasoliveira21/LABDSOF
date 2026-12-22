@@ -231,6 +231,9 @@ class ShuttleIT extends IntegrationTest {
       unknown field  | {"mode":"Shuttle","name":"A","version":2} |
       101 characters | {"mode":"Shuttle","name":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"} |
       no time        | {"mode":"Shuttle","name":"A","departures":[{"destination":"T"}]} |
+      null departure | {"mode":"Shuttle","name":"A","departures":[null]} | A departure is empty.
+      year 300000    | {"mode":"Shuttle","name":"A","departures":[{"destination":"T","scheduledAt":"+300000-01-01T00:00:00Z"}]} | A departure's time is out of range.
+      year 1970      | {"mode":"Shuttle","name":"A","departures":[{"destination":"T","scheduledAt":"1970-01-01T00:00:00Z"}]} | A departure's time is out of range.
       """)
   @DisplayName("US-37 D4 a shuttle that breaks a rule of the body gets 400")
   void badRequests(String name, String body, String expectedDetail) {
@@ -263,8 +266,25 @@ class ShuttleIT extends IntegrationTest {
   }
 
   @Test
-  @DisplayName("US-37 D6 a change that names a stop the copy no longer holds is refused")
-  void changeToRemovedStop() {
+  @DisplayName("US-37 D5 a change that adds a stop the copy does not hold is refused, and the option is untouched")
+  void changeAddingUnknownStop() {
+    var eventId = event(EventStatus.Published);
+    var admin = member(eventId, Role.EventAdmin, Status.Active);
+    var optionId = optionId(post(eventId, admin, shuttle("Shuttle", "", "")));
+
+    var response = patch(eventId, admin, optionId,
+        "{\"version\":1,\"name\":\"Shuttle\",\"stopPoiIds\":[\"" + UUID.randomUUID() + "\"]}");
+
+    ApiClient.assertProblem(response, 409);
+    assertThat(detail(response)).isEqualTo("A stop is not known in this event yet; try again.");
+    assertThat(jdbc.sql("SELECT version FROM transport_option WHERE option_id = :id").param("id", optionId)
+        .query(Integer.class).single()).isEqualTo(1);
+  }
+
+  @Test
+  @DisplayName("US-37 D5 a stop removed in Events after the option named it does not block a later change: the "
+      + "PATCH carries the whole state (D6), so only the stops it adds are checked")
+  void changeKeepingRemovedStop() {
     var eventId = event(EventStatus.Published);
     var admin = member(eventId, Role.EventAdmin, Status.Active);
     var stop = stop(eventId, false);
@@ -272,12 +292,34 @@ class ShuttleIT extends IntegrationTest {
     copies.upsertIfNewer(new TransportStop(stop, eventId, 1, "Paragem Trindade", 0.5, 0.5, true, 2));
 
     var response = patch(eventId, admin, optionId,
-        "{\"version\":1,\"name\":\"Shuttle\",\"stopPoiIds\":[\"" + stop + "\"]}");
+        "{\"version\":1,\"name\":\"Shuttle Boavista\",\"stopPoiIds\":[\"" + stop + "\"]}");
 
-    ApiClient.assertProblem(response, 409);
-    assertThat(detail(response)).isEqualTo("A stop is not known in this event yet; try again.");
-    assertThat(jdbc.sql("SELECT version FROM transport_option WHERE option_id = :id").param("id", optionId)
-        .query(Integer.class).single()).isEqualTo(1);
+    assertThat(response.statusCode()).isEqualTo(200);
+    assertThat(ApiClient.json(response)).containsEntry("name", "Shuttle Boavista").containsEntry("version", 2)
+        .containsEntry("stopPoiIds", List.of(stop.toString()));
+    // And a second one still goes through, so the option is never stuck
+    var again = patch(eventId, admin, optionId,
+        "{\"version\":2,\"name\":\"Shuttle Campanhã\",\"stopPoiIds\":[\"" + stop + "\"]}");
+    assertThat(again.statusCode()).isEqualTo(200);
+  }
+
+  @Test
+  @DisplayName("US-37 D5 a change that drops a removed stop and adds a live one is accepted")
+  void changeReplacingRemovedStop() {
+    var eventId = event(EventStatus.Published);
+    var admin = member(eventId, Role.EventAdmin, Status.Active);
+    var removed = stop(eventId, true);
+    var live = stop(eventId, false);
+    var optionId = optionId(post(eventId, admin, shuttle("Shuttle", "", "")));
+
+    var response = patch(eventId, admin, optionId,
+        "{\"version\":1,\"name\":\"Shuttle\",\"stopPoiIds\":[\"" + live + "\"]}");
+
+    assertThat(response.statusCode()).isEqualTo(200);
+    assertThat(ApiClient.json(response)).containsEntry("stopPoiIds", List.of(live.toString()));
+    var withRemoved = patch(eventId, admin, optionId,
+        "{\"version\":2,\"name\":\"Shuttle\",\"stopPoiIds\":[\"" + removed + "\"]}");
+    ApiClient.assertProblem(withRemoved, 409); // it never held that one
   }
 
   @ParameterizedTest(name = "[{index}] {0}")
@@ -286,6 +328,8 @@ class ShuttleIT extends IntegrationTest {
       version zero   | {"version":0,"name":"A"} |
       a mode         | {"version":1,"mode":"Shuttle","name":"A"} |
       a route        | {"version":1,"externalRoute":"500"} |
+      null departure | {"version":1,"name":"A","departures":[null]} | A departure is empty.
+      year 300000    | {"version":1,"name":"A","departures":[{"destination":"T","scheduledAt":"+300000-01-01T00:00:00Z"}]} | A departure's time is out of range.
       """)
   @DisplayName("US-37 D6 a change without its version, or carrying what never changes, gets 400 (the contract's "
       + "own check answers the first two, so their detail is the generic one)")
