@@ -2,6 +2,24 @@
 
 All notable changes to the repository documentation. Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [Unreleased] · 2026-12-21 · Delete my account, part D: Auth & Users and the web app (US-05, part of #88, António Guerra)
+
+**Why:** a user can now delete their account, and their login and personal data leave Farol (US-05). This is part D of #88, the last one, on the integration branch `feature/88-delete-my-account`. Spec: [`Docs/specs/US-05-delete-my-account.md`](Docs/specs/US-05-delete-my-account.md) §8.
+
+### Added
+- Auth & Users: `DELETE /api/v1/me`. It refuses the last EventAdmin of an event and the last `FarolAdmin` (`422`), marks the account `DeletionPending`, deletes the user in Keycloak through the Admin API, and replaces the account and all that hangs from it with a tombstone. Publishes `UserStatusChanged` and `UserDeleted`. Flyway `V6__account_deletion.sql`.
+- A login more than 5 minutes old gets `401` with the RFC 9470 challenge, so the web app asks for the password first.
+- `AccountDeletionRetry`: when Keycloak does not answer, `DELETE /me` answers `202` and a scheduled job finishes the deletion, under the correlation id of the request. The request records its own attempt before it calls Keycloak, and no attempt is due again within 15 s, so the job never repeats a call that is still running.
+- `AccountStatusFilter` on Auth & Users: a disabled, pending or deleted account is refused on every operation. Members, teams, the naming of EventAdmins and the account lookup did not check it before.
+- Web app: *Eliminar conta* in the home page's account card, with a confirmation that says what is lost.
+- `infra/tests/delete_account_smoke.py` and its CI step; `identity_smoke.py` checks `auth_time` in the access token.
+
+### Changed
+- `infra/compose.yaml`: Auth & Users takes `FAROL_KEYCLOAK_URI` and `FAROL_AUTH_USERS_CLIENT_SECRET`. `infra/.env` needs no new variable.
+- Joining an event, naming an EventAdmin and adding a member to a team hold a shared lock on the account, and the writes of `GET /me` change only an `Active` one, so none of them writes to an account that is being deleted.
+- Web app: the control room and the field team's page show *Conteúdo eliminado* and no map point for a request whose author deleted the account, and the history shows *Sistema* or *Utilizador eliminado*.
+- `api-outline.md` §1.7 (problem types), §2 and §7.4, `domain-model.md`, the security and privacy assessment §7 and §12, `features.md` US-05, `non-functional-requirements.md` NFR-19, ADR-006 and `local-delivery.md`.
+
 ## [Unreleased] · 2026-12-21 · Delete my account, part C: Badges (US-05, part of #88, António Guerra)
 
 **Why:** a deleted account must leave no badge or report credit in Badges, and a report decision that was still waiting must not bring one back (US-05). This is part C of #88, on the integration branch `feature/88-delete-my-account`; Auth & Users and the web app are part D. Spec: [`Docs/specs/US-05-delete-my-account.md`](Docs/specs/US-05-delete-my-account.md) §7.

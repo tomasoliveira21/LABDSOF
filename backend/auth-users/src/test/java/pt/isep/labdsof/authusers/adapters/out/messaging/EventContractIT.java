@@ -37,6 +37,8 @@ import pt.isep.labdsof.authusers.application.OutgoingEvent;
 import pt.isep.labdsof.authusers.domain.EventMembership;
 import pt.isep.labdsof.authusers.domain.EventRole;
 import pt.isep.labdsof.authusers.domain.GlobalRole;
+import pt.isep.labdsof.authusers.application.DeleteAccountService;
+import pt.isep.labdsof.authusers.application.DeleteAccountService.Outcome;
 import pt.isep.labdsof.authusers.domain.UserAccount;
 import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.node.ObjectNode;
@@ -51,12 +53,16 @@ class EventContractIT extends IntegrationTest {
   static final String PROFILE = "user-profile.changed.schema.json";
   static final String ROLE = "global-role.changed.schema.json";
   static final String MEMBERSHIP = "membership.changed.schema.json";
+  static final String STATUS = "user-status.changed.schema.json";
+  static final String DELETED = "user.deleted.schema.json";
   static final String ENVELOPE = "envelope.schema.json";
+  static final String BADGES_QUEUE = "badges.auth-users-events";
 
   @Autowired JdbcOutbox outbox;
   @Autowired RabbitTemplate rabbit;
   @Autowired TransactionTemplate tx;
   @Autowired JsonMapper json;
+  @Autowired DeleteAccountService deletion;
 
   @BeforeEach
   void cleanSlate() {
@@ -65,6 +71,7 @@ class EventContractIT extends IntegrationTest {
     var admin = new RabbitAdmin(ADMIN.getConnectionFactory());
     admin.purgeQueue(EVENTS_QUEUE, false);
     admin.purgeQueue(REPORTS_QUEUE, false);
+    admin.purgeQueue(BADGES_QUEUE, false);
   }
 
   static JsonSchema schema(String file) {
@@ -77,6 +84,8 @@ class EventContractIT extends IntegrationTest {
     return switch (type) {
       case "UserProfileChanged" -> PROFILE;
       case "MembershipChanged" -> MEMBERSHIP;
+      case "UserStatusChanged" -> STATUS;
+      case "UserDeleted" -> DELETED;
       default -> ROLE;
     };
   }
@@ -215,6 +224,39 @@ class EventContractIT extends IntegrationTest {
     var reports = drain(REPORTS_QUEUE);
     assertThat(reports).hasSize(1);
     assertThat(schema(MEMBERSHIP).validate(text(reports.get(0)), InputFormat.JSON)).isEmpty();
+  }
+
+  @Test
+  @DisplayName("US-05 D9 the UserStatusChanged and the UserDeleted of a deletion match their schemas, stored and sent")
+  void theEventsOfADeletionMatchTheirSchemas() {
+    var rita = UUID.randomUUID();
+    seedAccount(rita, "Rita Participante");
+    Infrastructure.KEYCLOAK.reset();
+    Infrastructure.KEYCLOAK.usersAnswer(503);
+    assertThat(deletion.delete(rita, Instant.now())).isEqualTo(Outcome.PENDING);
+    assertStoredAndSent(rita, "UserStatusChanged", "user-status.changed");
+
+    Infrastructure.KEYCLOAK.reset();
+    assertThat(deletion.delete(rita, null)).isEqualTo(Outcome.DELETED);
+    assertStoredAndSent(rita, "UserDeleted", "user.deleted");
+  }
+
+  /** All four consumers' queues take both events (#212, US-05 D2); two of them stand for the four here. */
+  private void assertStoredAndSent(UUID user, String type, String routingKey) {
+    var stored = storedBody(user, type);
+    assertThat(schema(schemaOf(type)).validate(stored, InputFormat.JSON)).as(type).isEmpty();
+    assertThat(schema(ENVELOPE).validate(stored, InputFormat.JSON)).as(type + " envelope").isEmpty();
+
+    assertThat(new OutboxPublisher(outbox, rabbit, tx, Clock.systemUTC(), 50, Duration.ofSeconds(2)).publishDue())
+        .isEqualTo(1);
+    for (var queue : List.of(REPORTS_QUEUE, BADGES_QUEUE)) {
+      assertThat(drain(queue)).as(queue).singleElement().satisfies(sent -> {
+        assertThat(sent.getMessageProperties().getType()).isEqualTo(type);
+        assertThat(sent.getMessageProperties().getReceivedRoutingKey()).isEqualTo(routingKey);
+        assertThat(schema(schemaOf(type)).validate(text(sent), InputFormat.JSON)).isEmpty();
+      });
+    }
+    drain(EVENTS_QUEUE);
   }
 
   static Arguments broken(String label, String type, String schemaFile, Consumer<ObjectNode> breakIt) {

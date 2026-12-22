@@ -36,7 +36,7 @@ public interface FieldTasks {
 
   /**
    * The tasks the member Accepted and has not ended, in every event, with their requests (spec US-05 D14 step 3).
-   * Account-wide: the one deliberate exception to ADR-003's per-event filter (decision 3), run only by the
+   * Account-wide: a deliberate exception to ADR-003's per-event filter (decision 3), run only by the
    * {@code UserDeleted} handler (decision 5), never from a member's request.
    */
   List<FieldTask> acceptedBy(String userId);

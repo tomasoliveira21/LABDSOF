@@ -92,6 +92,12 @@ public record UserAccount(UUID userId, String email, boolean emailVerified, Stri
         now.truncatedTo(ChronoUnit.MICROS), terms, displayNameAt);
   }
 
+  /** The account once its deletion has begun: a new version, because UserStatusChanged is published (US-05 D24). */
+  public UserAccount pendingDeletion(Instant now) {
+    return new UserAccount(userId, email, emailVerified, displayName, AccountStatus.DeletionPending, version + 1,
+        createdAt, now.truncatedTo(ChronoUnit.MICROS), terms, displayNameAt);
+  }
+
   /** Recording the terms publishes nothing either (D8), so the version stays. */
   public UserAccount withTerms(TermsAcceptance accepted, Instant now) {
     return new UserAccount(userId, email, emailVerified, displayName, status, version, createdAt,

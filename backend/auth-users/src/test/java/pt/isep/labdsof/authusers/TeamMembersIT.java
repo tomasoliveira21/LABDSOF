@@ -249,4 +249,22 @@ class TeamMembersIT extends IntegrationTest {
 
     ApiClient.assertProblem(response, 400);
   }
+
+  @Test
+  @DisplayName("US-05 D24 adding to a team waits for a deletion that has begun and then gets the 404 of a non-member")
+  void addingWaitsForADeletionThatHasBegun() throws Exception {
+    admin();
+    member();
+    seedTeam(event, nursing, false);
+
+    var response = waitingFor(() -> jdbc.sql("""
+        UPDATE user_account SET status = 'DeletionPending', version = 2 WHERE user_id = :id
+        """).param("id", rita).update(),
+        () -> new ApiClient(port).send("PUT", path(rita, nursing), "Bearer " + JWKS.valid(sofia.toString())));
+
+    ApiClient.assertProblem(response, 404);
+    assertThat(teamsOf(rita)).isEmpty();
+    assertThat(versionOf(rita)).isEqualTo(1);
+    assertThat(publishedFor(rita)).isEmpty();
+  }
 }

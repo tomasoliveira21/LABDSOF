@@ -49,7 +49,7 @@ public interface CommunityReports {
    * no longer be drawn, becomes Expired at {@code now}, when Reports applies the deletion, one version later, so the
    * reviewers' list drops it at their next poll however late the deletion arrives (D16); the others keep their status
    * and times. The number of reports anonymised.
-   * Account-wide: the one deliberate exception to ADR-003's per-event filter (decision 3), run only by the
+   * Account-wide: a deliberate exception to ADR-003's per-event filter (decision 3), run only by the
    * {@code UserDeleted} handler (decision 5), never from a member's request.
    */
   int anonymiseReporter(String reporterId, Instant deletedAt, Instant now);
@@ -57,7 +57,7 @@ public interface CommunityReports {
   /**
    * The member's name leaves the decisions on reports they recorded, which keep their user ID (spec US-05 D10, D14
    * step 6). The number of rows changed.
-   * Account-wide: the one deliberate exception to ADR-003's per-event filter (decision 3), run only by the
+   * Account-wide: a deliberate exception to ADR-003's per-event filter (decision 3), run only by the
    * {@code UserDeleted} handler (decision 5), never from a member's request.
    */
   int forgetActorName(String userId);

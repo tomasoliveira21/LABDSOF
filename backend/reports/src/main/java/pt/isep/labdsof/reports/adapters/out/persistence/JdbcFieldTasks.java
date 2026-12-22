@@ -16,7 +16,7 @@ import pt.isep.labdsof.reports.domain.FieldTask;
 /**
  * The field tasks (spec US-29 D4), a team's list of them (US-31 D2), their acceptance (US-32 D2, D4) and resolve
  * (US-33 D2, D4). Every statement is filtered by event (ADR-003 decision 3), but for {@link #acceptedBy}:
- * account-wide, the one deliberate exception, run only by the {@code UserDeleted} handler (decision 5), never from a
+ * account-wide, a deliberate exception, run only by the {@code UserDeleted} handler (decision 5), never from a
  * member's request.
  */
 @Repository

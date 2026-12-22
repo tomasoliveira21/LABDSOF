@@ -96,4 +96,39 @@ class OutgoingEventTest {
     assertThat(event.envelope()).containsEntry("type", "GlobalRoleChanged").containsEntry("actorUserId", "");
     assertThat(List.copyOf(event.envelope().keySet())).hasSize(8);
   }
+
+  @Test
+  @DisplayName("US-05 D9 UserStatusChanged says Active or Disabled, never that a deletion is pending")
+  void userStatusChangedSaysActiveOrDisabled() {
+    var pending = account.pendingDeletion(AT.plusSeconds(5));
+
+    var event = OutgoingEvent.userStatusChanged(MESSAGE, pending, USER.toString());
+
+    assertThat(event.exchange()).isEqualTo("farol.auth-users");
+    assertThat(event.routingKey()).isEqualTo("user-status.changed");
+    assertThat(event.type()).isEqualTo("UserStatusChanged");
+    assertThat(event.schemaVersion()).isEqualTo(1);
+    assertThat(event.occurredAt()).isEqualTo(AT.plusSeconds(5));
+    assertThat(event.eventId()).isNull();
+    assertThat(event.actorUserId()).isEqualTo(USER.toString());
+    assertThat(event.payload()).isEqualTo(Map.of("userId", USER.toString(), "status", "Disabled", "version", 2L));
+    assertThat(OutgoingEvent.userStatusChanged(MESSAGE, account, USER.toString()).payload())
+        .isEqualTo(Map.of("userId", USER.toString(), "status", "Active", "version", 1L));
+  }
+
+  @Test
+  @DisplayName("US-05 D9 UserDeleted carries the userId, the time and the version, and nothing else about the person")
+  void userDeletedCarriesTheTimeAndTheVersion() {
+    var event = OutgoingEvent.userDeleted(MESSAGE, USER, 3, AT);
+
+    assertThat(event.exchange()).isEqualTo("farol.auth-users");
+    assertThat(event.routingKey()).isEqualTo("user.deleted");
+    assertThat(event.type()).isEqualTo("UserDeleted");
+    assertThat(event.schemaVersion()).isEqualTo(1);
+    assertThat(event.occurredAt()).isEqualTo(AT);
+    assertThat(event.eventId()).isNull();
+    assertThat(event.actorUserId()).isEqualTo(USER.toString());
+    assertThat(event.payload())
+        .isEqualTo(Map.of("userId", USER.toString(), "deletedAt", AT.toString(), "version", 3L));
+  }
 }

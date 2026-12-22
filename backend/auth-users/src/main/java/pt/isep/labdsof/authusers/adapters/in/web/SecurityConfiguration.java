@@ -1,6 +1,7 @@
 package pt.isep.labdsof.authusers.adapters.in.web;
 
 import jakarta.servlet.DispatcherType;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.context.annotation.Bean;
 import org.springframework.boot.actuate.autoconfigure.web.server.ConditionalOnManagementPort;
 import org.springframework.boot.actuate.autoconfigure.web.server.ManagementPortType;
@@ -13,7 +14,13 @@ import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.oauth2.core.OAuth2TokenValidator;
 import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.security.oauth2.server.resource.web.authentication.BearerTokenAuthenticationFilter;
 import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.web.servlet.util.matcher.PathPatternRequestMatcher;
+import org.springframework.security.web.util.matcher.OrRequestMatcher;
+import org.springframework.security.web.util.matcher.RequestMatcher;
+import org.springframework.web.servlet.HandlerExceptionResolver;
+import pt.isep.labdsof.authusers.application.CallerService;
 
 /**
  * Resource server (ADR-006): Boot's JwtDecoder checks signature, issuer, audience and expiry; every
@@ -21,6 +28,12 @@ import org.springframework.security.web.SecurityFilterChain;
  */
 @Configuration
 class SecurityConfiguration {
+
+  private static final RequestMatcher PUBLIC = new OrRequestMatcher(
+      PathPatternRequestMatcher.withDefaults().matcher(HttpMethod.GET, "/api/v1/status"),
+      PathPatternRequestMatcher.withDefaults().matcher(HttpMethod.GET, "/openapi.yaml"));
+  private static final RequestMatcher DELETE_ME =
+      PathPatternRequestMatcher.withDefaults().matcher(HttpMethod.DELETE, "/api/v1/me");
 
   /**
    * #148: health and metrics for Prometheus, without a token. In Compose they are only on the management port 8081,
@@ -41,11 +54,15 @@ class SecurityConfiguration {
 
   @Bean
   @Order(2)
-  SecurityFilterChain api(HttpSecurity http, SecurityProblems problems) {
+  SecurityFilterChain api(HttpSecurity http, SecurityProblems problems, CallerService callers,
+      @Qualifier("handlerExceptionResolver") HandlerExceptionResolver answers) {
     return http
+        // US-05 D28: after the token is validated, so the filter sees the caller's sub
+        .addFilterAfter(new AccountStatusFilter(callers, answers, new OrRequestMatcher(PUBLIC, DELETE_ME)),
+            BearerTokenAuthenticationFilter.class)
         .authorizeHttpRequests(auth -> auth
             .dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
-            .requestMatchers(HttpMethod.GET, "/api/v1/status", "/openapi.yaml").permitAll()
+            .requestMatchers(PUBLIC).permitAll()
             .anyRequest().authenticated())
         .oauth2ResourceServer(oauth -> oauth.jwt(Customizer.withDefaults())
             .authenticationEntryPoint(problems).accessDeniedHandler(problems))

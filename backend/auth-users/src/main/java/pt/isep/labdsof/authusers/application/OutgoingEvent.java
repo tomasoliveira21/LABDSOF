@@ -5,6 +5,7 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
+import pt.isep.labdsof.authusers.domain.AccountStatus;
 import pt.isep.labdsof.authusers.domain.EventMembership;
 import pt.isep.labdsof.authusers.domain.GlobalRole;
 import pt.isep.labdsof.authusers.domain.UserAccount;
@@ -49,6 +50,25 @@ public record OutgoingEvent(UUID messageId, String exchange, String routingKey, 
         Map.of("userId", membership.userId().toString(), "role", membership.role().name(), "status", "Active",
             "teamIds", membership.teamIds().stream().map(UUID::toString).toList(),
             "version", membership.version()));
+  }
+
+  /**
+   * The account's status for the services that keep a copy of it (US-05 D9). They only refuse the account or not, so
+   * one whose deletion has begun is {@code Disabled} to them; {@link #userDeleted} says the rest.
+   */
+  public static OutgoingEvent userStatusChanged(UUID messageId, UserAccount account, String actorUserId) {
+    return new OutgoingEvent(messageId, EXCHANGE, "user-status.changed", "UserStatusChanged", 1,
+        account.updatedAt(), null, actorUserId,
+        Map.of("userId", account.userId().toString(),
+            "status", account.status() == AccountStatus.Active ? "Active" : "Disabled",
+            "version", account.version()));
+  }
+
+  /** The end of an account (US-05 D9). Always the user's own action, also when the retry job completes it. */
+  public static OutgoingEvent userDeleted(UUID messageId, UUID userId, long version, Instant deletedAt) {
+    return new OutgoingEvent(messageId, EXCHANGE, "user.deleted", "UserDeleted", 1, deletedAt, null,
+        userId.toString(),
+        Map.of("userId", userId.toString(), "deletedAt", deletedAt.toString(), "version", version));
   }
 
   /** The message body, in the order of §7.1. */
