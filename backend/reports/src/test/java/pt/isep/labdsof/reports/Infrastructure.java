@@ -66,6 +66,8 @@ public final class Infrastructure {
     // OutboxIT reads reports.reports-events: the triage consumer runs only in TriageIT's own process (spec US-34 D1)
     properties.put("farol.triage.enabled", "false");
     properties.put("farol.outbox.confirm-timeout", "2s");
+    // The expiry job would change the reports of the tests under them: ReportsMapIT runs it (spec US-49 D3)
+    properties.put("farol.reports.expiry-interval", "1h");
     // Short backoff keeps the retry tests fast; the production values are in application.properties.
     properties.put("spring.rabbitmq.listener.simple.retry.initial-interval", "50ms");
     properties.put("spring.rabbitmq.listener.simple.retry.max-interval", "200ms");

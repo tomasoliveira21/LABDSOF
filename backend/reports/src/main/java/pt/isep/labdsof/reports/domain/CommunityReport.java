@@ -64,13 +64,34 @@ public record CommunityReport(UUID id, UUID eventId, String reporterId, UUID cli
 
   /**
    * Confirmed becomes Unconfirmed at {@code at}, also after its expiry: it leaves the map and stops counting (spec US-51
-   * D3, D4).
+   * D3, D4). So does an Expired report when {@code confirmedBefore}: it was confirmed before its time was up (spec
+   * US-49 D4).
    */
-  public CommunityReport unconfirm(Instant at) {
+  public CommunityReport unconfirm(Instant at, boolean confirmedBefore) {
     if (status == ReportStatus.Pending) {
       throw new RequestConflictException("The report is not confirmed");
     }
-    return change(ReportStatus.Confirmed, ReportStatus.Unconfirmed, at, false);
+    var from = status == ReportStatus.Expired && confirmedBefore ? ReportStatus.Expired : ReportStatus.Confirmed;
+    return change(from, ReportStatus.Unconfirmed, at, false);
+  }
+
+  /** Whether the report is on everyone's map at {@code now}: Confirmed and before its expiry (spec US-49 D1). */
+  public boolean isOnMapAt(Instant now) {
+    return status == ReportStatus.Confirmed && !isDueAt(now);
+  }
+
+  /** Pending or Confirmed becomes Expired at {@code at}, from its expiry on; otherwise this report (US-49 D3). */
+  public CommunityReport expire(Instant at) {
+    if ((status != ReportStatus.Pending && status != ReportStatus.Confirmed) || !isDueAt(at)) {
+      return this;
+    }
+    return new CommunityReport(id, eventId, reporterId, clientRequestId, type, location, ReportStatus.Expired,
+        submittedAt, at, expiresAt, version + 1);
+  }
+
+  /** Whether the time of its type is up at {@code at}; never for a type without expiry. */
+  private boolean isDueAt(Instant at) {
+    return expiresAt != null && !expiresAt.isAfter(at);
   }
 
   /**
@@ -84,7 +105,7 @@ public record CommunityReport(UUID id, UUID eventId, String reporterId, UUID cli
     if (status != from) {
       throw new RequestConflictException("The report is already " + status);
     }
-    if (beforeExpiry && expiresAt != null && !expiresAt.isAfter(at)) {
+    if (beforeExpiry && isDueAt(at)) {
       throw new RequestConflictException("The report has expired");
     }
     return new CommunityReport(id, eventId, reporterId, clientRequestId, type, location, to, submittedAt, at,
