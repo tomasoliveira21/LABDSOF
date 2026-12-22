@@ -171,12 +171,12 @@ class ReviewReportIT extends IntegrationTest {
     var since = Instant.now().minusSeconds(1);
     Map<String, Object> confirmed = JsonPath.read(act(guard, id, "confirm").body(), "$");
 
-    // The reporter sees it Confirmed; the reviewers get it once more, to drop it; the map of the others is US-49
-    assertThat(list(rita, null)).containsExactly(confirmed);
-    assertThat(list(chief, since)).containsExactly(confirmed);
-    assertThat(list(chief, null)).isEmpty();
-    assertThat(list(chief, Instant.now().plusSeconds(60))).isEmpty();
-    assertThat(list(rui, since)).isEmpty();
+    // The reporter sees it Confirmed, and so does every member while it is on the map (US-49 D1)
+    for (var user : List.of(rita, chief, rui)) {
+      assertThat(list(user, since)).as(user).containsExactly(confirmed);
+      assertThat(list(user, null)).as(user).containsExactly(confirmed);
+      assertThat(list(user, Instant.now().plusSeconds(60))).as(user).containsExactly(confirmed);
+    }
   }
 
   /** Runs a Reports process with its publisher until the outbox is empty, as production does. */

@@ -2,6 +2,21 @@
 
 All notable changes to the repository documentation. Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [Unreleased] · 2026-12-22 · Confirmed reports on the map (US-49, #107, Bruno de Abreu Lopes)
+
+**Why:** a confirmed report must reach every participant's map, so they avoid queues and broken services, and leave it when the time of its type is up (F12, `features.md` §6.1, §6.2 items 3 and 5). Spec: [`Docs/specs/US-49-confirmed-reports-on-the-map.md`](Docs/specs/US-49-confirmed-reports-on-the-map.md).
+
+### Added
+- Reports: the live list `GET …/reports` gives every member the event's `Confirmed` reports whose `expiresAt` has not passed, of any type, without the reporter (D1). No new endpoint.
+- Reports: an expiry job (`farol.reports.expiry-interval`, 30 s) stores `Expired` for every `Pending` or `Confirmed` report whose time has passed, with one change by the system and nothing published: an expired confirmed report keeps its badge credit (D3).
+- A report confirmed before it expired can still be unconfirmed once `Expired` (the domain model's `Expired → Unconfirmed`, *Proposed*, D4).
+
+### Changed
+- `openapi.yaml` (`listReports`), the API outline §4 and the domain model's `ReportStatus`.
+
+### Notes
+- The map page is the web app's: what it needs is on #107.
+
 ## [Unreleased] · 2026-12-21 · Individual badge preferences (US-56, #114)
 
 ### Added
