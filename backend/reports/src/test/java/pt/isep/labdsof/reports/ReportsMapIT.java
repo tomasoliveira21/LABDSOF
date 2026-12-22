@@ -179,6 +179,36 @@ class ReportsMapIT extends IntegrationTest {
   }
 
   @Test
+  @DisplayName("US-49 AC-2 before the job, the reporter and a polling reviewer get the report as Expired")
+  void expiredBeforeTheJob() throws Exception {
+    var since = Instant.now().minusSeconds(60);
+    var id = confirmed("QueueAtEntrance");
+    due(id);
+
+    for (var items : List.of(list(rita, null), list(guard, since))) {
+      assertThat(items).singleElement().satisfies(item -> assertThat(item).containsEntry("id", id)
+          .containsEntry("status", "Expired"));
+    }
+    assertThat(row(id)).containsEntry("status", "Confirmed");
+  }
+
+  @Test
+  @DisplayName("US-49 AC-2 confirming again after the job answers 200 and publishes nothing more")
+  void repeatedConfirmAfterTheJob() throws Exception {
+    var id = confirmed("QueueAtEntrance");
+    due(id);
+    service.expireDue();
+
+    for (var reviewer : List.of(admin, guard)) {
+      var retry = act(reviewer, id, "confirm");
+      assertThat(retry.statusCode()).as(retry.body()).isEqualTo(200);
+      assertThat(JsonPath.<String>read(retry.body(), "$.status")).isEqualTo("Expired");
+    }
+    assertThat(changes(id)).hasSize(2);
+    assertThat(outbox(id)).containsExactly("ReportConfirmed");
+  }
+
+  @Test
   @DisplayName("US-49 AC-2 the job stores Expired with one change by the system and publishes nothing")
   void job() throws Exception {
     var confirmed = confirmed("QueueAtEntrance");

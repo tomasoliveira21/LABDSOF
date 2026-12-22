@@ -578,6 +578,47 @@ class ReportServiceTest {
   }
 
   @Test
+  @DisplayName("US-49 AC-2 before the job runs, its reporter and reviewers get a confirmed report past its time as Expired")
+  void expiredBeforeTheJob() {
+    var queue = confirmed(ReportType.QueueAtEntrance);
+    clock = Clock.fixed(queue.expiresAt(), ZoneOffset.UTC);
+
+    var expired = queue.expire(queue.expiresAt());
+    assertThat(service().list(EVENT, "rita", null).items()).containsExactly(expired);
+    assertThat(service().list(EVENT, "sara", NOW.minusSeconds(60)).items()).containsExactly(expired);
+    assertThat(expired.status()).isEqualTo(ReportStatus.Expired);
+    // Only the answer: the job is what stores it (D3)
+    assertThat(stored(queue.id())).isEqualTo(queue);
+  }
+
+  @Test
+  @DisplayName("US-49 AC-2 a repeated confirm still answers once the job has expired the report")
+  void repeatedConfirmAfterTheJob() {
+    var confirmed = confirmed(ReportType.QueueAtEntrance);
+    var never = report("rita", ReportType.QueueAtEntrance).id();
+    clock = Clock.fixed(confirmed.expiresAt().plusSeconds(60), ZoneOffset.UTC);
+    service().expireDue();
+    var expired = stored(confirmed.id());
+    var reviews = ports.reviews.size();
+
+    for (var reviewer : List.of("sara", "admin")) {
+      assertThat(service().confirm(EVENT, actor(reviewer), confirmed.id())).isEqualTo(expired);
+    }
+    assertThat(expired.status()).isEqualTo(ReportStatus.Expired);
+    assertThat(ports.reviews).hasSize(reviews);
+    assertThat(ports.outbox).hasSize(1);
+
+    // Never confirmed, or the other decision: still a conflict
+    var service = service();
+    var sara = actor("sara");
+    var id = confirmed.id();
+    assertThatThrownBy(() -> service.confirm(EVENT, sara, never)).isInstanceOf(RequestConflictException.class)
+        .hasMessage("The report is already Expired");
+    assertThatThrownBy(() -> service.reject(EVENT, sara, id)).isInstanceOf(RequestConflictException.class)
+        .hasMessage("The report is already Expired");
+  }
+
+  @Test
   @DisplayName("US-49 AC-2 the job expires the reports whose time has passed")
   @ExtendWith(OutputCaptureExtension.class)
   void expireDue(CapturedOutput output) {

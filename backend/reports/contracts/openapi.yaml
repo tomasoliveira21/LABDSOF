@@ -641,7 +641,9 @@ paths:
         list. Every answer is that whole list, as the caller's teams and membership are now; with updatedSince,
         it also has the reviewed reports that left Pending (US-50) and changed after it, so each is sent once
         more (spec US-47 D5). Replace the page's rows with each answer; the reviewers' queue keeps the Pending
-        ones and may offer Unconfirm on the Confirmed ones (spec US-49 D6); the map draws those that are Confirmed. In order of arrival. serverTime is 5 s before the server's time, to send as updatedSince next
+        ones and may offer Unconfirm on the Confirmed ones (spec US-49 D6); the map draws those that are Confirmed. A
+        confirmed report past its expiresAt is never answered as Confirmed: its reporter, and a reviewer who polls with
+        updatedSince, get it as Expired at once (spec US-49 D3). In order of arrival. serverTime is 5 s before the server's time, to send as updatedSince next
         time. The backoffice page polls every 10 s (decision 7 of 15 December 2026). No item names the reporter
         (D4). A report whose time has passed is stored as Expired by a job every 30 s (spec US-49 D3).
       x-farol-status: implemented
@@ -686,8 +688,8 @@ paths:
         with who and when, and ReportConfirmed is published for the reporter's badges
         (contracts/events/report.confirmed.schema.json, D6), unless the caller is the reporter: their own report is
         confirmed but earns them nothing (D11). Confirming a Confirmed report again answers 200 and
-        changes nothing, whoever sends it, so a retry is safe (D4). 409 when the report has another status (The
-        report is already Rejected) or is past its expiresAt (The report has expired) (D3): read the list again.
+        changes nothing, whoever sends it, so a retry is safe (D4); once the report has expired, the answer has it as
+        Expired (spec US-49 D3). 409 when the report has another status (The report is already Rejected) or is past its expiresAt (The report has expired) (D3): read the list again.
         The answer names neither the reporter nor the reviewer. The confirmed reports on everyone's map are US-49.
       x-farol-status: implemented
       responses:

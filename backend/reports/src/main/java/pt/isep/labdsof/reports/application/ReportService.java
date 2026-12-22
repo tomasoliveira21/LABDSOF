@@ -98,24 +98,30 @@ public class ReportService {
    * The live list (D3, D5): on every poll, the caller's own reports and the pending reports of the types they review
    * now, so a change of their teams or membership shows at once; a reviewed report past its expiry is left out. With
    * {@code since}, also the reviewed reports that left Pending and changed after it, so each is sent once more. Any
-   * member; a non-member gets 404.
+   * member; a non-member gets 404. A confirmed report past its time that the job has not stored yet is answered as
+   * Expired, so no page draws it (US-49 D3).
    */
   @Transactional(readOnly = true)
   public Changes list(UUID eventId, String userId, Instant since) {
     var access = Members.access(copies, audit, clock, eventId, userId);
     var now = clock.instant().truncatedTo(ChronoUnit.MICROS);
-    return new Changes(reports.visible(eventId, userId, access.reviewedTypes(), since, now),
-        now.minus(HelpRequestService.POLL_OVERLAP));
+    var items = reports.visible(eventId, userId, access.reviewedTypes(), since, now).stream()
+        .map(r -> r.status() == ReportStatus.Confirmed ? r.expire(now) : r).toList();
+    return new Changes(items, now.minus(HelpRequestService.POLL_OVERLAP));
   }
 
   /**
    * A reviewer of its type, or the EventAdmin, confirms a pending report: it counts for its reporter, whom Badges learns
    * from ReportConfirmed, published in the same transaction (spec US-50 D2 to D6). A reviewer's own report is confirmed
-   * but not published, so it earns them nothing (D11).
+   * but not published, so it earns them nothing (D11). Repeated once the job has expired the report, it still answers
+   * (D4, US-49 D3).
    */
   @Transactional
   public CommunityReport confirm(UUID eventId, Actor reviewer, UUID reportId) {
     var before = lockedReport(eventId, reviewer.userId(), reportId);
+    if (before.status() == ReportStatus.Expired && reports.wasConfirmed(eventId, reportId)) {
+      return before;
+    }
     var confirmed = before.confirm(clock.instant().truncatedTo(ChronoUnit.MICROS));
     if (saved(before, confirmed, reviewer) && !reviewer.userId().equals(confirmed.reporterId())) {
       outbox.add(OutgoingEvent.reportConfirmed(UUID.randomUUID(), confirmed, reviewer.userId()));
