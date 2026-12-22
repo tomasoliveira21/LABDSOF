@@ -22,6 +22,9 @@ public interface LocalCopies {
 
   Optional<Team> team(UUID teamId);
 
+  /** The stop copy whatever its event and whether or not it is deleted, to tell a producer bug from a late message. */
+  Optional<TransportStop> stop(UUID poiId);
+
   /**
    * Which of {@code poiIds} are stops of this event that are not deleted (US-37 D2, D5). The ids the copy does not
    * hold are simply missing from the answer: the caller turns that into the {@code 409} of D5.

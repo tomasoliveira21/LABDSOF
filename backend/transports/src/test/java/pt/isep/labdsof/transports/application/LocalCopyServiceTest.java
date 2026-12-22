@@ -94,6 +94,19 @@ class LocalCopyServiceTest {
   }
 
   @Test
+  @DisplayName("US-37 D2 a stop copy never moves to another event, as a team copy does not (#214 D7)")
+  void aStopNeverMovesToAnotherEvent() {
+    var poiId = UUID.randomUUID();
+    var stored = new TransportStop(poiId, EVENT, 1, "Paragem Trindade", 0.25, 0.75, false, 1);
+    service.apply(UUID.randomUUID(), stored);
+    var elsewhere = new TransportStop(poiId, UUID.randomUUID(), 1, "Paragem", 0.5, 0.5, false, 2);
+
+    assertThat(service.apply(UUID.randomUUID(), elsewhere)).isEqualTo(Outcome.OTHER_EVENT);
+    assertThat(ports.stop(poiId)).contains(stored);
+    assertThat(ports.liveStopIds(EVENT, Set.of(poiId))).containsExactly(poiId);
+  }
+
+  @Test
   @DisplayName("193 AC-5 a new membership is applied")
   void aNewMembershipIsApplied() {
     assertThat(service.apply(UUID.randomUUID(), membership(Role.RegularUser, 1))).isEqualTo(Outcome.APPLIED);

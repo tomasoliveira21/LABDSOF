@@ -1,5 +1,6 @@
 package pt.isep.labdsof.transports.domain;
 
+import java.time.Instant;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
@@ -14,6 +15,14 @@ final class OptionFields {
   /** D4: the stops and departures one option may hold; the contract bounds them too, this holds if it changes. */
   static final int MAX_STOPS = 20;
   static final int MAX_DEPARTURES = 50;
+
+  /**
+   * The window a departure's time must fall in. The contract only says {@code date-time}, and Jackson accepts an
+   * expanded ISO year such as {@code +300000-01-01T00:00:00Z}, which PostgreSQL's {@code timestamptz} cannot store
+   * (it ends at 294276 AD) — a 500 from the INSERT instead of a 400 from here.
+   */
+  static final Instant EARLIEST_DEPARTURE = Instant.parse("2000-01-01T00:00:00Z");
+  static final Instant LATEST_DEPARTURE = Instant.parse("9999-12-31T23:59:59Z");
 
   private OptionFields() {}
 
@@ -74,6 +83,9 @@ final class OptionFields {
     var scheduledAt = departure.scheduledAt();
     if (scheduledAt == null) {
       throw new InvalidTransportOptionException("A departure has no time.");
+    }
+    if (scheduledAt.isBefore(EARLIEST_DEPARTURE) || scheduledAt.isAfter(LATEST_DEPARTURE)) {
+      throw new InvalidTransportOptionException("A departure's time is out of range.");
     }
     if (!seen.add(destination + "@" + scheduledAt)) {
       throw new InvalidTransportOptionException("A departure is repeated.");

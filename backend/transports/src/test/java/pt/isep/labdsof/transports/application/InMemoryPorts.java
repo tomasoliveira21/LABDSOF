@@ -77,7 +77,7 @@ final class InMemoryPorts implements LocalCopies, ProcessedMessages {
   @Override
   public boolean upsertIfNewer(TransportStop stop) {
     var held = stops.get(stop.poiId());
-    if (held != null && held.version() >= stop.version()) {
+    if (held != null && (held.version() >= stop.version() || !held.eventId().equals(stop.eventId()))) {
       return false;
     }
     stops.put(stop.poiId(), stop);
@@ -93,8 +93,9 @@ final class InMemoryPorts implements LocalCopies, ProcessedMessages {
         .collect(Collectors.toUnmodifiableSet());
   }
 
-  /** What the copy holds, for the assertions of the use-case tests. */
-  Optional<TransportStop> stop(UUID poiId) {
+  /** What the copy holds, for the use case's own guard and for the assertions of the use-case tests. */
+  @Override
+  public Optional<TransportStop> stop(UUID poiId) {
     return Optional.ofNullable(stops.get(poiId));
   }
 }

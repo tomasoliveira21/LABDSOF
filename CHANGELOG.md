@@ -14,12 +14,19 @@ All notable changes to the repository documentation. Format based on [Keep a Cha
 - `Docs/specs/US-37-shuttles-and-stops.md`; `backend/transports/contracts/events/consumed/point-of-interest.changed.schema.json`; four checks in `infra/tests/transports_smoke.py`.
 
 ### Changed
-- The API outline (§5, a dated note), `local-delivery.md` and `openapi.yaml` (`TransportOptionUpdate`, `version` on `TransportOption`, the two new operations; the `501` of the `POST` moved to the operation that still answers it, `transport-source-status`).
+- The API outline (§5, a dated note), `local-delivery.md` and `openapi.yaml` (`TransportOptionUpdate`, `version` on `TransportOption`, the two new operations). **No operation answers `501` any more**: the `501` of the `POST` was to move to `transport-source-status`, but US-43 (#102) implemented that one on `main` meanwhile, so the response component is gone instead.
+- From the review of #303, by António Guerra and Bruno de Abreu Lopes:
+  - A `PATCH` now checks only the stops it **adds**. The body carries the option's whole state (D6), so a stop removed in Events after the option named it used to refuse every later `PATCH` of that option, with nothing the caller could send to get past it.
+  - A stop copy **never moves to another event**, as a team copy does not (#214 D7): the upsert is guarded on `event_id` and the attempt is a warning, not a silent reassignment.
+  - `"departures":[null]` is a `400 A departure is empty.` and no longer a `500`: the controller leaves a null element for the domain to refuse, since `@Valid` lets it through.
+  - A departure's `scheduledAt` must fall between 2000 and 9999; an expanded ISO year such as `+300000-01-01T00:00:00Z` was a `500` from PostgreSQL, whose `timestamptz` ends at 294276 AD.
+  - A stop's name is checked by **the producer's rule** (`trim()`, as Events uses), not `isBlank()`: a name of Unicode whitespace that Events stores and publishes was dead-lettered here, and every shuttle naming that stop was `409` for good.
 
 ### Notes
 - **The transport stops placed before this change are not in the copy**: those messages were acknowledged and are gone from the broker. They come back when the point is moved or renamed in Events (`PATCH …/points-of-interest/{poiId}`, US-20), which republishes it with a newer version. No `down -v` is needed; Flyway's `V3` runs at start-up.
+- **A venue map upload has the same gap** (D3a, found in review): Events copies the live points onto the new map version with new ids but announces only `VenueMapVersionPublished`, with no `PointOfInterestChanged` per copy, although US-19 D8 promises one. So a shuttle naming a stop of a newly uploaded map is `409` until that point is moved or renamed. The fix belongs in Events and is filed as a follow-up on #98.
 - Not in it: the backoffice form (the web app's, and **#98 has no mockup**, raised on the issue), the participant's and the team's reading of the shuttles (US-39) and marking one delayed or cancelled (US-38).
-- Gates: `mvn -f backend/transports/pom.xml verify` green — 279 unit and 329 integration tests, JaCoCo and PIT above their thresholds (244 mutations, 97 % killed).
+- Gates: `mvn -f backend/transports/pom.xml clean verify` green — 297 unit and 359 integration tests, JaCoCo and PIT above their thresholds (263 mutations, 96 % killed).
 
 ## [Unreleased] · 2026-12-21 · Individual badge preferences (US-56, #114)
 

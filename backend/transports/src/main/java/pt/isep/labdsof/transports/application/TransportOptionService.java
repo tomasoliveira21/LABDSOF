@@ -108,7 +108,10 @@ public class TransportOptionService {
       throw new OptionChangedException(); // D6: the caller read an older version; the SQL guards the race itself
     }
     var updated = live.changed(checked);
-    requireLiveStops(eventId, updated.stopPoiIds());
+    // Only the stops this PATCH adds: the body carries the option's whole state (D6), so a stop removed in Events
+    // after the option named it would otherwise refuse every later PATCH of that option, with nothing the caller
+    // can send to get past it
+    requireLiveStops(eventId, added(live.stopPoiIds(), updated.stopPoiIds()));
     switch (options.change(updated, userId, clock.instant())) {
       case STALE -> throw new OptionChangedException();
       case GONE -> throw new TransportOptionNotFoundException();
@@ -146,9 +149,17 @@ public class TransportOptionService {
 
   /** D5: a stop the copy does not hold, or holds as removed, is a 409 — the copy can lag behind Events. */
   private void requireLiveStops(UUID eventId, List<UUID> stopPoiIds) {
+    if (stopPoiIds.isEmpty()) {
+      return; // No query for a PATCH that adds no stop
+    }
     if (!copies.liveStopIds(eventId, stopPoiIds).containsAll(stopPoiIds)) {
       throw new UnknownStopException();
     }
+  }
+
+  /** The stops of {@code wanted} the option does not already hold, in the order they were sent. */
+  private static List<UUID> added(List<UUID> held, List<UUID> wanted) {
+    return wanted.stream().filter(stop -> !held.contains(stop)).toList();
   }
 
   /** D10: one line per write that happened, never the stop names or the destinations. */

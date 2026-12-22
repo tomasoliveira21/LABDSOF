@@ -145,12 +145,16 @@ paths:
       operationId: updateTransportOption
       summary: Change a transport option's name, stops or departures (US-37); EventAdmin or Transport.Edit
       description: >-
-        At least one of name, stopPoiIds and departures, and the version the caller read. A version
-        that is not the stored one is 409, so two members editing the same option from one read cannot
-        overwrite each other. departures belong to a shuttle only (400 for a bus route); the mode and
-        the external route never change (a route is removed and added again). An empty stopPoiIds or
-        departures clears them. An option of another event, an unknown one and one already removed
-        get the same 404; a closed event is 409 (US-37 D6, D8).
+        The option's whole new editable state, with the version the caller read: what the body leaves
+        out is cleared, so a missing stopPoiIds or departures clears them exactly as an empty list
+        does, and {"version": 1} on a shuttle leaves it with no stop and no departure (US-37 D6).
+        Only version is required. A version that is not the stored one is 409, so two members editing
+        the same option from one read cannot overwrite each other. departures belong to a shuttle
+        only (400 for a bus route); the mode and the external route never change (a route is removed
+        and added again). A stop the option does not already hold and Transports does not know yet is
+        409; a stop it already holds is kept whatever became of it in Events, so a stop removed there
+        never blocks a later change (D5). An option of another event, an unknown one and one already
+        removed get the same 404; a closed event is 409 (US-37 D6, D8).
       requestBody:
         required: true
         content:
@@ -374,6 +378,9 @@ components:
         scheduledAt:
           type: string
           format: date-time
+          description: >-
+            Between 2000-01-01T00:00:00Z and 9999-12-31T23:59:59Z; outside that window it is 400, not
+            a failure of the store (US-37 D4)
     Departure:
       type: object
       additionalProperties: false

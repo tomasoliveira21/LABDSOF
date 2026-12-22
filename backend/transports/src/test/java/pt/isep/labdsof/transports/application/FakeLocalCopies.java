@@ -19,6 +19,7 @@ final class FakeLocalCopies implements LocalCopies {
   Optional<Membership> membership = Optional.empty();
   Optional<EventCopy> event = Optional.empty();
   final Map<UUID, Team> teams = new HashMap<>();
+  final Map<UUID, TransportStop> stops = new HashMap<>();
   final Set<UUID> liveStops = new HashSet<>();
 
   @Override
@@ -34,6 +35,11 @@ final class FakeLocalCopies implements LocalCopies {
   @Override
   public Optional<Team> team(UUID teamId) {
     return Optional.ofNullable(teams.get(teamId));
+  }
+
+  @Override
+  public Optional<TransportStop> stop(UUID poiId) {
+    return Optional.ofNullable(stops.get(poiId));
   }
 
   @Override
