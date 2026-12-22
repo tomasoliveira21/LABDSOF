@@ -252,4 +252,20 @@ class MigrationIT extends IntegrationTest {
     return jdbc.sql("SELECT data_type FROM information_schema.columns WHERE table_name = :t AND column_name = :c")
         .param("t", table).param("c", column).query(String.class).single();
   }
+
+  @Test
+  @DisplayName("US-05 D24 V6 adds the state of a pending deletion, empty for every account, and indexes the due ones")
+  void v6AddsTheStateOfAPendingDeletion() {
+    assertThat(jdbc.sql("SELECT success FROM flyway_schema_history WHERE version = '6'")
+        .query(Boolean.class).single()).isTrue();
+    var user = UUID.randomUUID();
+    insertAccount(user, "Ana", "Active");
+    assertThat(jdbc.sql("""
+        SELECT deletion_requested_at, deletion_attempts, deletion_next_attempt_at, deletion_correlation_id
+        FROM user_account WHERE user_id = :id
+        """).param("id", user).query().singleRow().values()).containsOnlyNulls();
+    assertThat(jdbc.sql("SELECT indexdef FROM pg_indexes WHERE indexname = 'user_account_deletion_due'")
+        .query(String.class).single())
+        .contains("(deletion_next_attempt_at)").contains("WHERE (status = 'DeletionPending'::text)");
+  }
 }

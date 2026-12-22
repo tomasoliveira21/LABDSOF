@@ -434,4 +434,59 @@ class MeIT extends IntegrationTest {
     assertThat(emailOf(user)).isEqualTo("old@farol.test");
     assertThat(outboxRows(user)).isZero();
   }
+
+  @Test
+  @DisplayName("US-05 D24 a GET /me that read the account before the deletion began writes nothing and gets 401")
+  void aCallThatRacesTheDeletionWritesNothing() throws Exception {
+    var user = UUID.randomUUID();
+    insertAccount(user, "old@farol.test", "Active");
+    var token = namedAt(user, "New Name", secondsAgo(1));
+
+    var response = waitingFor(() -> jdbc.sql("""
+        UPDATE user_account SET status = 'DeletionPending', version = 2 WHERE user_id = :id
+        """).param("id", user).update(), () -> me(token));
+
+    SecurityIT.assertRefused(response, user + "@farol.test");
+    var row = jdbc.sql("SELECT email, display_name, version FROM user_account WHERE user_id = :id")
+        .param("id", user).query().singleRow();
+    assertThat(row.get("email")).isEqualTo("old@farol.test");
+    assertThat(row.get("display_name")).isEqualTo("Ana");
+    assertThat(row.get("version")).isEqualTo(2L);
+    assertThat(outboxRows(user)).isZero();
+  }
+
+  @Test
+  @DisplayName("US-05 D24 the database writes no e-mail, terms or name to an account that is not Active")
+  void databaseWritesNothingToAnAccountThatIsNotActive() {
+    for (var status : List.of("DeletionPending", "Disabled")) {
+      var user = UUID.randomUUID();
+      insertAccount(user, "old@farol.test", status);
+      var now = java.time.Instant.now();
+      var account = accounts.findById(user).orElseThrow();
+
+      assertThat(accounts.updateEmail(account.withEmail(user + "@farol.test", true, now))).isFalse();
+      assertThat(accounts.recordTerms(user, new pt.isep.labdsof.authusers.domain.TermsAcceptance("2026-12-16", now),
+          now)).isFalse();
+      assertThat(accounts.rename(user, "Nova", now, now)).isEmpty();
+
+      assertThat(accounts.findById(user)).contains(account);
+    }
+  }
+
+  @Test
+  @DisplayName("US-05 AC-5 a GET /me that waited for the end of the deletion gets 401 and creates no account again")
+  void aCallThatWaitedForTheDeletionCreatesNoAccount() throws Exception {
+    var user = UUID.randomUUID();
+    insertAccount(user, "old@farol.test", "Active");
+    var token = namedAt(user, "New Name", secondsAgo(1));
+
+    var response = waitingFor(() -> {
+      jdbc.sql("DELETE FROM user_account WHERE user_id = :id").param("id", user).update();
+      jdbc.sql("INSERT INTO user_tombstone (user_id, deleted_at) VALUES (:id, now())").param("id", user).update();
+    }, () -> me(token));
+
+    SecurityIT.assertRefused(response, user + "@farol.test");
+    assertThat(accountRows(user)).isZero();
+    assertThat(outboxRows(user)).isZero();
+  }
 }

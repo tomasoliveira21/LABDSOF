@@ -673,4 +673,17 @@ class ReportServiceTest {
     assertThatThrownBy(() -> service.unconfirm(EVENT, sara, id)).isInstanceOf(RequestConflictException.class)
         .hasMessage("The report is already Expired");
   }
+
+  @Test
+  @DisplayName("US-05 D13 an event for an anonymised report has an empty reporter")
+  void anonymisedReporter() {
+    var whole = report("rita", ReportType.QueueAtEntrance);
+    var anonymised = new CommunityReport(whole.id(), whole.eventId(), null, null, whole.type(), null,
+        ReportStatus.Confirmed, whole.submittedAt(), NOW, whole.expiresAt(), 2);
+
+    assertThat(OutgoingEvent.reportConfirmed(UUID.randomUUID(), anonymised, "sara").payload())
+        .containsEntry("reporterUserId", "");
+    assertThat(OutgoingEvent.reportUnconfirmed(UUID.randomUUID(), anonymised, "sara").payload())
+        .containsEntry("reporterUserId", "");
+  }
 }

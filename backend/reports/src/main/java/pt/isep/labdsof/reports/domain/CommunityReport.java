@@ -16,15 +16,27 @@ public record CommunityReport(UUID id, UUID eventId, String reporterId, UUID cli
   public CommunityReport {
     Objects.requireNonNull(id, "id");
     Objects.requireNonNull(eventId, "eventId");
-    Objects.requireNonNull(clientRequestId, "clientRequestId");
     Objects.requireNonNull(type, "type");
-    Objects.requireNonNull(location, "location");
     Objects.requireNonNull(status, "status");
     Objects.requireNonNull(submittedAt, "submittedAt");
     Objects.requireNonNull(updatedAt, "updatedAt");
-    if (reporterId == null || reporterId.isBlank()) {
-      throw new IllegalArgumentException("reporterId is required");
+    if (reporterId == null) {
+      // Anonymised when the account was deleted (spec US-05 D13): no content is left, in any status
+      if (clientRequestId != null || location != null) {
+        throw new IllegalArgumentException("a report is whole or anonymised");
+      }
+    } else {
+      Objects.requireNonNull(clientRequestId, "clientRequestId");
+      Objects.requireNonNull(location, "location");
+      if (reporterId.isBlank()) {
+        throw new IllegalArgumentException("reporterId is required");
+      }
     }
+  }
+
+  /** Whether the reporter's account was deleted and only the statistics are left (spec US-05 D13). */
+  public boolean isAnonymised() {
+    return reporterId == null;
   }
 
   /** A new report: Pending, with the expiry of its type (D2). */

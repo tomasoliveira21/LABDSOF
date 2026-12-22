@@ -85,7 +85,7 @@ The gates of the [specs README](README.md) apply to `backend/transports`, as in 
 - Stops of a route and shuttles (US-20, US-37); changing or removing a route (US-37); a team form for routes (proposed on #98).
 - The stale warning and "Data from HH:MM" on the page (US-42); the source-down warning for the team (US-43).
 - The participant's own location, the direction of a bus, predicted arrivals: the source gives positions only (O6).
-- Refusing a disabled account at once: `UserStatusChanged` is still only logged by Transports (#193 D3); the token's expiry applies until its story.
+- Refusing a disabled account at once: `UserStatusChanged` is still only logged by Transports (#193 D3); the token's expiry applies until its story. Built since by [US-05](US-05-delete-my-account.md) D19: Transports' `AccountStatusFilter` answers a disabled account `403` and a deleted one `401`.
 - The CSP header on the web container (assessment action 11); this story only adds what the policy must allow (D13).
 
 ## 7. Handoff and changelog

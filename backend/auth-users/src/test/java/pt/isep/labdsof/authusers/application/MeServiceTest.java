@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.time.Duration;
 import java.time.Instant;
+import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.DisplayName;
@@ -671,6 +672,59 @@ class MeServiceTest {
     assertThat(ports.termsRecords).isEmpty();
   }
 
+  @Test
+  @DisplayName("US-05 D24 a call whose e-mail, terms or name write finds the deletion begun is refused and writes nothing")
+  void aWriteThatFindsTheDeletionBegunIsRefused() {
+    var later = START_MICROS.plusSeconds(30);
+    var calls = List.of(
+        identity("changed@farol.test", true, "Ana"), identityWithTerms(TERMS), identity("New", later));
+    for (var call : calls) {
+      stored("ana@farol.test", AccountStatus.Active);
+      var pending = new java.util.concurrent.atomic.AtomicReference<UserAccount>();
+      ports.deletionBeforeTheWrite = () -> pending.set(stored("ana@farol.test", AccountStatus.DeletionPending));
+
+      assertThatThrownBy(() -> service.me(call)).isInstanceOf(AccountUnavailableException.class);
+
+      assertThat(ports.deletionBeforeTheWrite).as("the write was attempted").isNull();
+      assertThat(ports.accounts.get(USER)).isEqualTo(pending.get());
+    }
+    assertThat(ports.outbox).isEmpty();
+    assertThat(ports.termsRecords).isEmpty();
+    assertThat(ports.renamedNames).isEmpty();
+  }
+
+  @Test
+  @DisplayName("US-05 AC-5 a deletion that ends between the call's two reads never brings the account back")
+  void aDeletionThatEndsBetweenTheReadsBringsNothingBack() {
+    stored("ana@farol.test", AccountStatus.Active);
+    ports.deletionAfterTheRead = () -> {
+      ports.accounts.clear();
+      ports.tombstones.add(USER);
+    };
+
+    service.me(identity("ana@farol.test", true, "Ana"));
+
+    assertThat(ports.insertAttempts).isZero();
+    assertThat(ports.accounts).isEmpty();
+    assertThat(ports.outbox).isEmpty();
+  }
+
+  @Test
+  @DisplayName("US-05 AC-5 a call whose write finds the account already deleted is refused and creates nothing")
+  void aWriteThatFindsTheAccountDeletedIsRefused() {
+    stored("ana@farol.test", AccountStatus.Active);
+    ports.deletionBeforeTheWrite = () -> {
+      ports.accounts.clear();
+      ports.tombstones.add(USER);
+    };
+
+    assertThatThrownBy(() -> service.me(identity("changed@farol.test", true, "Ana")))
+        .isInstanceOf(AccountUnavailableException.class);
+
+    assertThat(ports.accounts).isEmpty();
+    assertThat(ports.outbox).isEmpty();
+  }
+
   /** The accounts port when another call wrote the terms between the read and the write. */
   private record UserAccountsThatLoseTerms(InMemoryPorts delegate) implements UserAccounts {
     @Override
@@ -689,8 +743,13 @@ class MeServiceTest {
     }
 
     @Override
-    public void updateEmail(UserAccount account) {
-      delegate.updateEmail(account);
+    public boolean updateEmail(UserAccount account) {
+      return delegate.updateEmail(account);
+    }
+
+    @Override
+    public java.util.Optional<UserAccount> lockShared(UUID userId) {
+      return delegate.lockShared(userId);
     }
 
     @Override

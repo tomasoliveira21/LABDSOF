@@ -26,10 +26,12 @@ export type Position = Point & { mapVersion: number };
 export type PointOfInterest = { poiId: string; type: keyof typeof poiTypes; name: string; position: Point };
 export type MapVersion = { version: number; uploadedAt: string; pointsOfInterest: PointOfInterest[] };
 export type ParticipantRequest = { id: string; description: string; status: RequestStatus; updatedAt: string };
-export type ControlRequest = ParticipantRequest & {
+export type ControlRequest = Omit<ParticipantRequest, "description"> & {
+  /** Null, as the location, once the author deleted the account (US-05). */
+  description: string | null;
   category: Category | null;
   priority: Priority | null;
-  location: Position;
+  location: Position | null;
   defaultTeamId: string | null;
   routedTeamId: string | null;
   triage: {
@@ -45,6 +47,6 @@ export type FieldTask = {
   status: keyof typeof taskStatuses;
   teamId: string;
   acceptedBy: string | null;
-  target: { id: string; description: string; category: Category | null; location: Position };
+  target: { id: string; description: string | null; category: Category | null; location: Position | null };
   updatedAt: string;
 };

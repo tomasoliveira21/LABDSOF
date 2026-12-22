@@ -40,6 +40,7 @@ class JdbcLocalCopies implements LocalCopies, ProcessedMessages {
   private static final String EVENT_ID_COLUMN = "event_id";
   private static final String STATUS = "status";
   private static final String TEAM_ID = "teamId";
+  private static final String USER_ID = "userId";
   private static final String VERSION = "version";
 
   private final JdbcClient jdbc;
@@ -63,7 +64,7 @@ class JdbcLocalCopies implements LocalCopies, ProcessedMessages {
   public Optional<Membership> membership(UUID eventId, String userId) {
     return jdbc.sql("SELECT * FROM membership_copy WHERE event_id = :eventId AND user_id = :userId")
         .param(EVENT_ID, eventId)
-        .param("userId", userId)
+        .param(USER_ID, userId)
         .query(JdbcLocalCopies::membership)
         .optional();
   }
@@ -112,12 +113,32 @@ class JdbcLocalCopies implements LocalCopies, ProcessedMessages {
           WHERE membership_copy.version < excluded.version
         """)
         .param(EVENT_ID, m.eventId())
-        .param("userId", m.userId())
+        .param(USER_ID, m.userId())
         .param("role", m.role().name())
         .param(STATUS, m.status().name())
         .param("teamIds", m.teamIds().toArray(UUID[]::new))
         .param(VERSION, m.version())
         .update() == 1;
+  }
+
+  @Override
+  public Optional<Membership> membershipForShare(UUID eventId, String userId) {
+    return jdbc.sql("SELECT * FROM membership_copy WHERE event_id = :eventId AND user_id = :userId FOR SHARE")
+        .param(EVENT_ID, eventId)
+        .param(USER_ID, userId)
+        .query(JdbcLocalCopies::membership)
+        .optional();
+  }
+
+  @Override
+  public void lockMemberships(String userId) {
+    jdbc.sql("SELECT 1 FROM membership_copy WHERE user_id = :userId FOR UPDATE").param(USER_ID, userId).query()
+        .listOfRows();
+  }
+
+  @Override
+  public int deleteMemberships(String userId) {
+    return jdbc.sql("DELETE FROM membership_copy WHERE user_id = :userId").param(USER_ID, userId).update();
   }
 
   @Override
