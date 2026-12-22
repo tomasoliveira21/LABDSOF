@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { friendCode, friendLink, relationView } from "../src/friends/friendsView.ts";
+import { copyLink, friendCode, friendLink, isDeadLink, isGoneRequest, relationView } from "../src/friends/friendsView.ts";
 
 const code = "k3VbQ9xT2mLpR7a_-wNc1A";
 
@@ -24,4 +24,26 @@ test("US-61 D15 each relation has its text and its action", () => {
   assert.deepEqual(relationView("RequestSent"), { text: "Já enviaste um pedido. Está à espera de resposta." });
   assert.deepEqual(relationView("Friends"), { text: "Já são amigos." });
   assert.deepEqual(relationView("Own"), { text: "Este é o teu link. Partilha-o com quem conheces." });
+});
+
+test("US-61 D14 a link that cannot be copied can still be selected by hand", async () => {
+  const link = friendLink(code, "http://192.168.1.10:3000");
+  const failed = { error: "Não foi possível copiar. Seleciona o endereço e copia-o." };
+  const written = [];
+  const works = { writeText: async text => { written.push(text); } };
+  const refuses = { writeText: async () => { throw new Error("NotAllowedError"); } };
+  assert.deepEqual(await copyLink(link, works), { notice: "Link copiado." });
+  assert.deepEqual(written, [link]);
+  assert.deepEqual(await copyLink(link, undefined), failed);
+  assert.deepEqual(await copyLink(link, refuses), failed);
+});
+
+test("US-61 D15 only 400 and 404 say the link stopped working", () => {
+  assert.deepEqual([400, 404].map(isDeadLink), [true, true]);
+  assert.deepEqual([0, 401, 403, 422, 429, 500, 503].filter(isDeadLink), []);
+});
+
+test("US-61 D7 only 404 says the request is gone", () => {
+  assert.equal(isGoneRequest(404), true);
+  assert.deepEqual([0, 400, 401, 403, 422, 429, 500, 503].filter(isGoneRequest), []);
 });

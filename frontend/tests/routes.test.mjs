@@ -21,7 +21,8 @@ test("login allows the known pages and preserves the event view and invitation q
 
 test("callback falls back to home for unknown paths, absolute URLs and host-relative URLs", () => {
   for (const path of ["/missing", "/callback", "/events/invalid", "/join/invalid", "//example.test/staff",
-    "/\\example.test/staff", "https://example.test/eventos", origin + "/staff", " /staff", "/%2f%2fexample.test"]) {
+    "/\\example.test/staff", "https://example.test/eventos", origin + "/staff", " /staff", "/%2f%2fexample.test",
+    "//example.test/amigos", "https://example.test/amigos/convite#x"]) {
     assert.equal(canReturnTo(path), false, path);
     assert.equal(postLoginPath(path), "/", path);
   }

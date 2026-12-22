@@ -24,3 +24,26 @@ const relations: Record<FriendRelation, { text: string; action?: string }> = {
 export function relationView(relation: FriendRelation) {
   return relations[relation];
 }
+
+/** On plain http a browser has no clipboard, which is not a failure of the service (US-61 D14). */
+export async function copyLink(link: string, clipboard: { writeText(text: string): Promise<void> } | undefined) {
+  try {
+    if (clipboard) {
+      await clipboard.writeText(link);
+      return { notice: "Link copiado." };
+    }
+  } catch {
+    // Refused: the same answer as no clipboard
+  }
+  return { error: "Não foi possível copiar. Seleciona o endereço e copia-o." };
+}
+
+// US-61 D15: a code the service does not accept, or one that opens nothing
+export function isDeadLink(status: number) {
+  return status === 400 || status === 404;
+}
+
+// US-61 D7: answered on another device, or its sender is gone
+export function isGoneRequest(status: number) {
+  return status === 404;
+}
