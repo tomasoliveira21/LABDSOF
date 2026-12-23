@@ -14,7 +14,7 @@
 | # | Acceptance criterion | Tests (name starts with `US-42 AC-<n>`) |
 |---|---|---|
 | AC-1 | Given the transport source is unavailable or its data is older than the freshness limit, then I see the last valid information with "Data from HH:MM" and a warning, and event shuttles are still shown *(issue)* | `BusViewTest`, `BusObservationServiceTest`, `BusObservationsIT`, `SourceDownScenarioIT`, `busView.test.mjs` |
-| AC-2 | Given the source comes back, then the warning disappears after the next valid import *(issue)* | `BusViewTest`, `SourceDownScenarioIT`, `busView.test.mjs` |
+| AC-2 | Given the source comes back, then the warning disappears after the next valid import *(issue)* | `BusObservationsIT`, `SourceDownScenarioIT`, `busView.test.mjs` |
 
 **The rest of the Definition of Done:** who may read the buses does not change (US-41 D5), and its tests stay (`US-41 AC-3` and `US-14 AC-1` in `BusObservationsIT`). An answered read still writes no line of its own and a refusal is audited (US-41 D15, US-14).
 
