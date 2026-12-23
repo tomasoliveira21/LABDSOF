@@ -255,7 +255,7 @@ def main(env_path: str, project: str | None = None) -> int:
     idp.check(is_problem(status, headers, body, 404) and problem(body).get("detail") == NOT_FOUND,
               "POST announcements of an unrelated event gets the same 404 (US-44)")
 
-    target = f"{announcements}/{uuid.uuid4()}"
+    target = f"{announcements}/{uuid.uuid4()}?version=1"
     for method, payload in (("PATCH", '{"message":"Gate 2"}'), ("DELETE", None)):
         status, headers, body = send_json(gateway, method, target, rita, payload)
         idp.check(is_problem(status, headers, body, 404) and problem(body).get("detail") == NOT_FOUND,

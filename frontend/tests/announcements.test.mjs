@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { accessDenied, announcementBody, bannerItems, editBody, feedPath, localExpiry, mergeFeed } from "../src/session/announcementFeed.ts";
+import { nextPollDelay } from "../src/session/polling.ts";
+import { accessDenied, announcementBody, bannerItems, changeWarning, editBody, feedPath, localExpiry, mergeFeed } from "../src/session/announcementFeed.ts";
 
-const first = { announcementId: "a", message: "Entrada 3 fechada", publishedAt: "2026-12-21T18:00:00Z" };
+const first = { announcementId: "a", version: 1, message: "Entrada 3 fechada", publishedAt: "2026-12-21T18:00:00Z" };
 const second = { ...first, announcementId: "b", message: "Usa a entrada 1", publishedAt: "2026-12-21T18:00:15Z" };
 const serverTime = "2026-12-21T18:00:17.345678Z";
 
@@ -28,10 +29,10 @@ test("US-44 send plain text and optional expiry without client-assigned author o
 
 test("US-44 participants on the map see all notices published between two polls", () => {
   const items = [second, first];
-  assert.deepEqual(bannerItems(items, 2, true), [second]);
-  assert.deepEqual(bannerItems(items, 2, false), items);
-  assert.deepEqual(bannerItems(items, 0, false), [second]);
-  assert.deepEqual(bannerItems([], 0, false), []);
+  assert.deepEqual(bannerItems(items, items, true), [second]);
+  assert.deepEqual(bannerItems(items, items, false), items);
+  assert.deepEqual(bannerItems(items, [], false), [second]);
+  assert.deepEqual(bannerItems([], [], false), []);
 });
 
 test("US-44 only access refusals stop polling until an explicit retry", () => {
@@ -46,14 +47,37 @@ test("US-44 a cursor survives an empty feed and full 64-bit precision", () => {
   assert.equal(feedPath(path, "9007199254740993"), path + "?after=9007199254740993");
 });
 
-test("US-45 edits replace the original in place by ID and removals drop only that notice", () => {
-  const edited = { ...first, message: "Entrada reaberta", editedAt: serverTime };
-  const removed = { announcementId: first.announcementId, removed: true };
+test("US-45 AC-1 edits replace the original in place by ID and removals drop only that notice", () => {
+  // The maximum normal delay leaves four seconds of the 15 s target for the request and rendering.
+  assert.ok(nextPollDelay(undefined, 0, 1) <= 11_000);
+  const edited = { ...first, version: 2, message: "Entrada reaberta", editedAt: serverTime };
+  const removedIds = [first.announcementId];
   const items = mergeFeed([second, first], { serverTime, items: [edited] });
-  assert.deepEqual(items, [edited, second]);
-  assert.deepEqual(mergeFeed(items, { serverTime, items: [removed] }), [second]);
-  assert.deepEqual(mergeFeed([], { serverTime, items: [removed] }), []);
-  assert.deepEqual(mergeFeed([first], { serverTime, items: [second, removed] }), [second]);
+  assert.deepEqual(items, [second, edited]);
+  assert.deepEqual(bannerItems(items, [edited], false), [second, edited]);
+  assert.deepEqual(bannerItems(items, [], false), [second]);
+  assert.deepEqual(bannerItems(items, items, true), [second]);
+  assert.deepEqual(mergeFeed(items, { serverTime, items: [], removedIds }), [second]);
+  assert.deepEqual(mergeFeed([], { serverTime, items: [], removedIds }), []);
+  assert.deepEqual(mergeFeed([first], { serverTime, items: [second], removedIds }), [second]);
+});
+
+test("US-45 a mixed delta preserves publication order even after a clock rollback", () => {
+  const newest = { ...first, announcementId: "c", publishedAt: "2026-12-20T12:00:00Z" };
+  const edited = { ...first, version: 2, message: "Corrigido" };
+  const update = { serverTime, items: [newest, edited] };
+  const items = mergeFeed([second, first], update);
+  assert.deepEqual(items, [newest, second, edited]);
+  assert.deepEqual(bannerItems(items, update.items, false), [newest, edited]);
+  assert.deepEqual(mergeFeed(items, update), items);
+});
+
+test("US-45 only the original active version can be saved while editing", () => {
+  assert.equal(changeWarning(true, first, { ...first }), "");
+  assert.match(changeWarning(true, first, { ...first, version: 2 }), /alterado/);
+  assert.match(changeWarning(true, first, undefined), /já não está ativo/);
+  assert.match(changeWarning(false, first, first), /Já não podes/);
+  assert.match(changeWarning(false, first, undefined), /Já não podes/);
 });
 
 test("US-45 editing preserves a precise expiry unless it was explicitly cleared or changed", () => {

@@ -64,13 +64,17 @@ class AnnouncementServiceTest {
   void changesUseTheServerClockAndCannotRestoreARemovedNotice() {
     join(Role.EventAdmin, true);
     var id = service.publish(user, event, "Entry 1", null).announcementId();
-    var result = service.edit(user, event, id, "Entry 2", NOW.plusSeconds(15), false);
-    assertThat(result).isEqualTo(new Announcement(id, "Entry 2", NOW, NOW.plusSeconds(15), NOW));
+    var result = service.edit(user, event, id, 1, "Entry 2", NOW.plusSeconds(15), false);
+    assertThat(result).isEqualTo(new Announcement(id, "Entry 2", NOW, NOW.plusSeconds(15), NOW, 2));
+    assertThatThrownBy(() -> service.edit(user, event, id, 1, "Late", null, false))
+        .isInstanceOf(AnnouncementChangedConcurrentlyException.class);
+    assertThatThrownBy(() -> service.remove(user, event, id, 1))
+        .isInstanceOf(AnnouncementChangedConcurrentlyException.class);
     assertThat(store.saved).isEqualTo(result);
-    assertThat(service.remove(user, event, id)).isEqualTo(NOW);
+    assertThat(service.remove(user, event, id, 2)).isEqualTo(NOW);
     assertThat(store.saved).isNull();
-    assertThatThrownBy(() -> service.remove(user, event, id)).isInstanceOf(AnnouncementNotFoundException.class);
-    assertThatThrownBy(() -> service.edit(user, event, id, "Entry 3", null, false))
+    assertThatThrownBy(() -> service.remove(user, event, id, 2)).isInstanceOf(AnnouncementNotFoundException.class);
+    assertThatThrownBy(() -> service.edit(user, event, id, 1, "Entry 3", null, false))
         .isInstanceOf(AnnouncementNotFoundException.class);
   }
 
@@ -100,10 +104,8 @@ class AnnouncementServiceTest {
       saved = notice;
     }
 
-    @Override public boolean remove(UUID eventId, UUID id, Instant now) {
-      if (findActive(eventId, id, now).isEmpty()) return false;
+    @Override public void remove(UUID eventId, UUID id, Instant now) {
       saved = null;
-      return true;
     }
 
     @Override public List<Change> changes(UUID id, Long since, Boundary before) {

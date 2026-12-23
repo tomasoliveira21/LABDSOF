@@ -20,5 +20,5 @@ public interface Announcements {
   void insert(UUID eventId, Announcement notice);
   Optional<Announcement> findActive(UUID eventId, UUID id, Instant now);
   void update(UUID eventId, Announcement notice);
-  boolean remove(UUID eventId, UUID id, Instant now);
+  void remove(UUID eventId, UUID id, Instant now);
 }

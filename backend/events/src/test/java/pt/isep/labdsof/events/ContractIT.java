@@ -30,7 +30,6 @@ import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerMapping;
 import org.yaml.snakeyaml.Yaml;
 import pt.isep.labdsof.events.adapters.in.web.generated.model.Announcement;
-import pt.isep.labdsof.events.adapters.in.web.generated.model.AnnouncementChange;
 import pt.isep.labdsof.events.adapters.in.web.generated.model.AnnouncementFeed;
 import pt.isep.labdsof.events.adapters.in.web.generated.model.DateRange;
 import pt.isep.labdsof.events.adapters.in.web.generated.model.EditAnnouncement;
@@ -145,12 +144,12 @@ class ContractIT extends IntegrationTest {
   private static Stream<Arguments> models() {
     return Stream.of(
         model(new ServiceStatus(ServiceStatus.ServiceEnum.EVENTS, ServiceStatus.StatusEnum.OK), "service", "status"),
-        model(new Announcement(ID, "Gate 1", UPLOADED, UPLOADED.plusHours(1), UPLOADED.plusMinutes(1)),
-            "announcementId", "message", "publishedAt", "expiresAt", "editedAt"),
-        model(new AnnouncementChange(ID, null, null, null, null, true), "announcementId", "removed"),
+        model(new Announcement(ID, "Gate 1", UPLOADED, UPLOADED.plusHours(1), UPLOADED.plusMinutes(1), 2),
+            "announcementId", "message", "publishedAt", "expiresAt", "editedAt", "version"),
         model(new EditAnnouncement("Gate 2", UPLOADED, false), "message", "expiresAt", "clearExpiry"),
         model(new NewAnnouncement("Gate 1", UPLOADED), "message", "expiresAt"),
-        model(new AnnouncementFeed(UPLOADED, "0", true, List.of()), "serverTime", "cursor", "canPublish", "items"),
+        model(new AnnouncementFeed(UPLOADED, "1", true, List.of(), List.of(ID)),
+            "serverTime", "cursor", "canPublish", "items", "removedIds"),
         model(DATES, "start", "end"),
         model(new NewEvent("Queima das Fitas", "FAP", DATES, "Semana academica"),
             "name", "organiserName", "dates", "description"),
@@ -345,7 +344,7 @@ class ContractIT extends IntegrationTest {
     var method = operation.substring(0, operation.indexOf(' '));
     var path = operation.substring(operation.indexOf(' ') + 1)
         .replace("{eventId}", UUID.randomUUID().toString()).replace("{teamId}", UUID.randomUUID().toString())
-        .replace("{announcementId}", UUID.randomUUID().toString())
+        .replace("{announcementId}", UUID.randomUUID() + "?version=1")
         .replace("{poiId}", UUID.randomUUID().toString()).replace("{version}", "1");
     if (operation.equals("POST /api/v1/events/{eventId}/map-versions")) {
       return new SampleRequest(method, path, MULTIPART_BODY, MULTIPART_TYPE, STORIES.get(operation));

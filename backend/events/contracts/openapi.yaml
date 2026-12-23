@@ -481,7 +481,7 @@ paths:
     get:
       tags: [Announcements]
       operationId: listAnnouncements
-      summary: Active notices or changes since the cursor, latest change first (US-44, US-45)
+      summary: Active notices or changes since the cursor, newest publication first (US-44, US-45)
       parameters:
         - name: after
           in: query
@@ -489,7 +489,7 @@ paths:
           schema: { type: integer, format: int64, minimum: 0 }
       responses:
         '200':
-          description: Replace items by ID, discard removal markers and drop expired items using serverTime.
+          description: Replace items by ID, discard removedIds and drop expired items using serverTime.
           content:
             application/json:
               schema:
@@ -534,6 +534,11 @@ paths:
         in: path
         required: true
         schema: { type: string, format: uuid }
+      - name: version
+        in: query
+        required: true
+        description: Version read when opening the notice. A stale version returns 409.
+        schema: { type: integer, format: int32, minimum: 1 }
     patch:
       tags: [Announcements]
       operationId: editAnnouncement
@@ -567,7 +572,7 @@ paths:
       summary: Remove an active announcement with Announcements.Publish (US-45)
       responses:
         '204':
-          description: Removed. Subsequent changes include a removal marker for earlier cursors.
+          description: Removed. Subsequent changes include this ID in removedIds for earlier cursors.
         '400':
           $ref: '#/components/responses/BadRequest'
         '401':
@@ -926,27 +931,17 @@ components:
           description: Set to true to remove the expiry. Cannot be combined with expiresAt.
     Announcement:
       type: object
-      required: [announcementId, message, publishedAt]
+      required: [announcementId, message, publishedAt, version]
       properties:
         announcementId: { type: string, format: uuid }
         message: { type: string }
         publishedAt: { type: string, format: date-time }
         expiresAt: { type: string, format: date-time }
         editedAt: { type: string, format: date-time }
-    AnnouncementChange:
-      type: object
-      description: An active announcement, or only announcementId and removed=true in a delta.
-      required: [announcementId]
-      properties:
-        announcementId: { type: string, format: uuid }
-        message: { type: string }
-        publishedAt: { type: string, format: date-time }
-        expiresAt: { type: string, format: date-time }
-        editedAt: { type: string, format: date-time }
-        removed: { type: boolean }
+        version: { type: integer, format: int32, minimum: 1 }
     AnnouncementFeed:
       type: object
-      required: [serverTime, cursor, canPublish, items]
+      required: [serverTime, cursor, canPublish, items, removedIds]
       properties:
         serverTime: { type: string, format: date-time }
         cursor:
@@ -958,7 +953,11 @@ components:
         items:
           type: array
           items:
-            $ref: '#/components/schemas/AnnouncementChange'
+            $ref: '#/components/schemas/Announcement'
+        removedIds:
+          type: array
+          description: Removed or expired changes since the cursor. Empty on full reads.
+          items: { type: string, format: uuid }
     Problem:
       type: object
       description: RFC 9457 Problem Details

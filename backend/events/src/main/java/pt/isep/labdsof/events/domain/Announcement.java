@@ -4,10 +4,11 @@ import java.time.Instant;
 import java.util.UUID;
 
 /** An official plain-text notice in one event. The server assigns both identity and publication time. */
-public record Announcement(UUID announcementId, String message, Instant publishedAt, Instant expiresAt, Instant editedAt) {
+public record Announcement(UUID announcementId, String message, Instant publishedAt, Instant expiresAt,
+                           Instant editedAt, int version) {
 
   public Announcement(UUID announcementId, String message, Instant publishedAt, Instant expiresAt) {
-    this(announcementId, message, publishedAt, expiresAt, null);
+    this(announcementId, message, publishedAt, expiresAt, null, 1);
   }
 
   public Announcement edit(String text, Instant expiry, boolean clearExpiry, Instant now) {
@@ -15,7 +16,7 @@ public record Announcement(UUID announcementId, String message, Instant publishe
       throw new InvalidAnnouncementException();
     }
     var end = clearExpiry || expiry != null ? expiry : expiresAt;
-    return new Announcement(announcementId, text, publishedAt, end, now);
+    return new Announcement(announcementId, text, publishedAt, end, now, version + 1);
   }
 
   public Announcement {

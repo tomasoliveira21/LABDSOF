@@ -43,21 +43,30 @@ public class AnnouncementService {
   }
 
   @Transactional
-  public Announcement edit(UUID user, UUID event, UUID id, String message, Instant expiresAt, boolean clearExpiry) {
+  public Announcement edit(UUID user, UUID event, UUID id, int version, String message, Instant expiresAt,
+                           boolean clearExpiry) {
     var now = beginChange(user, event);
-    var existing = announcements.findActive(event, id, now).orElseThrow(AnnouncementNotFoundException::new);
+    var existing = current(event, id, now, version);
     var edited = existing.edit(message, micros(expiresAt), clearExpiry, now);
     announcements.update(event, edited);
     return edited;
   }
 
   @Transactional
-  public Instant remove(UUID user, UUID event, UUID id) {
+  public Instant remove(UUID user, UUID event, UUID id, int version) {
     var now = beginChange(user, event);
-    if (!announcements.remove(event, id, now)) {
-      throw new AnnouncementNotFoundException();
-    }
+    current(event, id, now, version);
+    announcements.remove(event, id, now);
     return now;
+  }
+
+  // Check under the same event lock as the write, after checking access and visibility.
+  private Announcement current(UUID event, UUID id, Instant now, int version) {
+    var notice = announcements.findActive(event, id, now).orElseThrow(AnnouncementNotFoundException::new);
+    if (notice.version() != version) {
+      throw new AnnouncementChangedConcurrentlyException();
+    }
+    return notice;
   }
 
   private Instant beginChange(UUID user, UUID event) {

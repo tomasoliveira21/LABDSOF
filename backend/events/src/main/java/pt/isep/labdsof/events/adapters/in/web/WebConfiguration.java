@@ -7,7 +7,6 @@ import org.springframework.boot.web.servlet.FilterRegistrationBean;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import pt.isep.labdsof.events.adapters.in.web.generated.model.Announcement;
-import pt.isep.labdsof.events.adapters.in.web.generated.model.AnnouncementChange;
 import pt.isep.labdsof.events.adapters.in.web.generated.model.Event;
 
 @Configuration
@@ -24,8 +23,7 @@ class WebConfiguration {
   /** Omit absent join links and expiry times in HTTP responses. Keep outbox nulls unchanged. */
   @Bean
   JsonMapperBuilderCustomizer omitOptionalFields() {
-    return builder -> builder.addMixIn(Event.class, OmitNulls.class).addMixIn(Announcement.class, OmitNulls.class)
-        .addMixIn(AnnouncementChange.class, OmitNulls.class);
+    return builder -> builder.addMixIn(Event.class, OmitNulls.class).addMixIn(Announcement.class, OmitNulls.class);
   }
 
   @JsonInclude(JsonInclude.Include.NON_NULL)

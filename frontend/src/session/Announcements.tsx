@@ -1,17 +1,17 @@
-import { useEffect, useState } from "react";
+import { Activity, useEffect, useState } from "react";
 import { Icon } from "../farol/icon";
 import { ApiError, errorMessage, eventApi, jsonApi, writeApi } from "../operations/api";
 import type { ApiPath } from "../operations/api";
 import { formatTime } from "../operations/labels";
 import { Feedback, Loading } from "../operations/ui";
 import { useAction } from "../operations/useApi";
-import { accessDenied, announcementBody, bannerItems, editBody, feedPath, isNotice, localExpiry, mergeFeed } from "./announcementFeed";
+import { accessDenied, announcementBody, bannerItems, changeWarning, editBody, feedPath, localExpiry, mergeFeed } from "./announcementFeed";
 import type { Announcement, AnnouncementFeed } from "./announcementFeed";
 import { startVisiblePolling } from "./polling";
 
 function useAnnouncements(path: ApiPath) {
-  const [feed, setFeed] = useState<Omit<AnnouncementFeed, "items"> & {
-    items: Announcement[]; banners: Announcement[]; received: number;
+  const [feed, setFeed] = useState<AnnouncementFeed & {
+    banners: Announcement[]; received: number;
   }>();
   const [error, setError] = useState("");
   const [revision, setRevision] = useState(0);
@@ -24,7 +24,7 @@ function useAnnouncements(path: ApiPath) {
         const update = await jsonApi<AnnouncementFeed>(feedPath(path, cursor), { signal, cache: "no-store" });
         if (signal.aborted) return;
         items = mergeFeed(items, update);
-        const banners = bannerItems(items, update.items.filter(isNotice).length, cursor === undefined);
+        const banners = bannerItems(items, update.items, cursor === undefined);
         cursor = update.cursor;
         setFeed({ ...update, items, banners, received: performance.now() });
         setError("");
@@ -73,7 +73,8 @@ async function writeNotice(path: ApiPath, method: "POST" | "PATCH" | "DELETE", b
       throw new ApiError(failure.response, "Verifica a mensagem e usa uma data futura para o fim do aviso.");
     }
     if (failure instanceof ApiError && failure.response.status === 409) {
-      throw new ApiError(failure.response, "O evento já não aceita alterações.");
+      throw new ApiError(failure.response, method === "POST" ? "O evento já não aceita alterações."
+        : "O aviso mudou ou o evento já não aceita alterações. Verifica a lista antes de continuar.");
     }
     throw failure;
   }
@@ -129,60 +130,50 @@ function NoticeTime({ item }: { item: Announcement }) {
   </small>;
 }
 
-type ChangeProps = NoticeActions & { item: Announcement };
+type PendingChange = { item: Announcement; mode: "edit" | "remove" };
 
-function ManageAnnouncement(props: ChangeProps) {
-  const [mode, setMode] = useState<"edit" | "remove">();
-  if (mode) return <ChangeForm {...props} mode={mode} close={() => setMode(undefined)} />;
-  if (!props.canPublish) return null;
-  return <div className="notice-actions">
-    <button type="button" className="live-quiet" onClick={() => setMode("edit")}>Editar</button>
-    <button type="button" className="live-quiet" onClick={() => setMode("remove")}>Remover</button>
-  </div>;
-}
-
-function ChangeForm({ path, item, canPublish, done, mode, close }: ChangeProps & {
-  mode: "edit" | "remove"; close: () => void;
+function ChangeForm({ path, item, current, canPublish, done, mode, close, refresh }: NoticeActions & PendingChange & {
+  current?: Announcement; close: () => void; refresh: () => void;
 }) {
-  const [original] = useState(item);
   const [message, setMessage] = useState(item.message);
   const [expiry, setExpiry] = useState(localExpiry(item.expiresAt));
   const action = useAction();
   const editing = mode === "edit";
-  const changed = original.editedAt !== item.editedAt;
-  const disabled = action.busy || !canPublish || changed || (editing && !message.trim());
+  const warning = changeWarning(canPublish, item, current);
+  const disabled = action.busy || Boolean(warning) || (editing && !message.trim());
 
   async function submit() {
     if (disabled) return;
-    const target = `${path}/${item.announcementId}` as const;
+    const target = `${path}/${item.announcementId}?version=${item.version}` as const;
     const success = await action.run(() => editing
-      ? writeNotice(target, "PATCH", editBody(original, message, expiry))
+      ? writeNotice(target, "PATCH", editBody(item, message, expiry))
       : writeNotice(target, "DELETE"));
     if (success) {
       close();
       done(editing ? "Aviso atualizado." : "Aviso removido.");
+    } else {
+      refresh();
     }
   }
 
-  return <form className="member-ops-form" onSubmit={event => { event.preventDefault(); void submit(); }}>
+  return <form className="member-card member-ops-form" onSubmit={event => { event.preventDefault(); void submit(); }}>
     {editing ? <>
       <label>Editar mensagem
-        <textarea required maxLength={500} rows={3} value={message} disabled={action.busy}
+        <textarea autoFocus required maxLength={500} rows={3} value={message} disabled={action.busy}
           onChange={event => setMessage(event.target.value)} />
       </label>
       <label>Alterar fim do aviso (opcional)
         <input type="datetime-local" value={expiry} disabled={action.busy} onChange={event => setExpiry(event.target.value)} />
       </label>
-    </> : <p>Remover este aviso para todos os participantes?</p>}
-    {changed && <p role="alert">Este aviso foi alterado. Cancela e volta a abrir para usar a versão mais recente.</p>}
-    {!canPublish && <p role="alert">Já não podes alterar avisos neste evento.</p>}
+    </> : <p className="member-ops-description">Remover este aviso para todos os participantes? «{item.message}»</p>}
+    {warning && <p role="alert">{warning}{editing && " Podes copiar a mensagem antes de cancelar."}</p>}
     <div className="notice-actions">
       <button type="submit" className={editing ? "member-primary" : "member-ops-danger"} disabled={disabled}>
         {editing ? "Guardar alterações" : "Confirmar remoção"}
       </button>
-      <button type="button" className="live-quiet" disabled={action.busy} onClick={close}>Cancelar</button>
+      <button type="button" className="live-quiet" autoFocus={!editing} disabled={action.busy} onClick={close}>Cancelar</button>
     </div>
-    <Feedback error={action.error} />
+    <Feedback error={warning ? undefined : action.error} />
   </form>;
 }
 
@@ -192,6 +183,7 @@ export default function Announcements({ eventId, expanded, open }: {
   const path = `${eventApi(eventId)}/announcements` as const;
   const { feed, error, refresh } = useAnnouncements(path);
   const latest = feed?.items[0];
+  const [pending, setPending] = useState<PendingChange>();
   const [notice, setNotice] = useState("");
 
   useEffect(() => {
@@ -205,7 +197,7 @@ export default function Announcements({ eventId, expanded, open }: {
     refresh();
   }
 
-  if (!expanded) return <div aria-live="polite">
+  const banners = !expanded && <div aria-live="polite">
     {feed?.banners.map(item => <button key={item.announcementId} type="button" className="announcement-banner" onClick={open}>
       <Icon name="bell" size={20} />
       <span className="member-ops-description"><NoticeTime item={item} />{item.message}</span>
@@ -214,10 +206,13 @@ export default function Announcements({ eventId, expanded, open }: {
     {error && <p className="live-map-empty">Não foi possível atualizar os avisos.</p>}
   </div>;
 
-  return <div className="announcements">
+  const notices = <div className="announcements">
     <PublishAnnouncement path={path} done={changed} canPublish={Boolean(feed?.canPublish)} />
     {!feed && !error && <Loading>A carregar avisos…</Loading>}
     <Feedback error={error} notice={notice} retry={refresh} />
+    {pending && <ChangeForm {...pending} path={path} canPublish={Boolean(feed?.canPublish)}
+      current={feed?.items.find(item => item.announcementId === pending.item.announcementId)}
+      done={changed} refresh={refresh} close={() => setPending(undefined)} />}
     <div aria-live="polite" className="information-list">
       {feed && !latest && <article><span className="information-icon"><Icon name="bell" /></span>
         <div><h2>Sem avisos ativos</h2><p>Os novos avisos aparecem aqui automaticamente.</p></div>
@@ -226,9 +221,18 @@ export default function Announcements({ eventId, expanded, open }: {
         <span className="information-icon"><Icon name="bell" /></span>
         <div className="member-ops-description">
           <NoticeTime item={item} /><p>{item.message}</p>
-          <ManageAnnouncement path={path} item={item} canPublish={feed.canPublish} done={changed} />
+          {feed.canPublish && !pending && <div className="notice-actions">
+            <button type="button" className="live-quiet" onClick={() => setPending({ item, mode: "edit" })}>Editar</button>
+            <button type="button" className="live-quiet" onClick={() => setPending({ item, mode: "remove" })}>Remover</button>
+          </div>}
         </div>
       </article>)}
     </div>
   </div>;
+
+  // Keep the draft mounted when the editor switches to the map to check a location.
+  return <>
+    {banners}
+    {(expanded || pending) && <Activity mode={expanded ? "visible" : "hidden"}>{notices}</Activity>}
+  </>;
 }
