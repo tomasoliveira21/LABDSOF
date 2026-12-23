@@ -68,7 +68,11 @@ function useAnnouncements(path: ApiPath) {
 async function writeNotice(path: ApiPath, method: "POST" | "PATCH" | "DELETE", body?: unknown) {
   try {
     await writeApi(path, method, body);
+    return "saved";
   } catch (failure) {
+    if (method !== "POST" && failure instanceof ApiError && failure.response.status === 404) {
+      return "inactive";
+    }
     if (failure instanceof ApiError && failure.response.status === 400) {
       throw new ApiError(failure.response, "Verifica a mensagem e usa uma data futura para o fim do aviso.");
     }
@@ -138,6 +142,7 @@ function ChangeForm({ path, item, current, canPublish, done, mode, close, refres
   const [message, setMessage] = useState(item.message);
   const [expiry, setExpiry] = useState(localExpiry(item.expiresAt));
   const action = useAction();
+  const [inactive, setInactive] = useState(false);
   const editing = mode === "edit";
   const warning = changeWarning(canPublish, item, current);
   const disabled = action.busy || Boolean(warning) || (editing && !message.trim());
@@ -145,16 +150,29 @@ function ChangeForm({ path, item, current, canPublish, done, mode, close, refres
   async function submit() {
     if (disabled) return;
     const target = `${path}/${item.announcementId}?version=${item.version}` as const;
-    const success = await action.run(() => editing
-      ? writeNotice(target, "PATCH", editBody(item, message, expiry))
-      : writeNotice(target, "DELETE"));
-    if (success) {
+    const success = await action.run(async () => {
+      const result = editing
+        ? await writeNotice(target, "PATCH", editBody(item, message, expiry))
+        : await writeNotice(target, "DELETE");
+      if (result === "inactive" && editing) {
+        setInactive(true);
+        refresh();
+        return;
+      }
       close();
-      done(editing ? "Aviso atualizado." : "Aviso removido.");
-    } else {
-      refresh();
-    }
+      if (result === "inactive") done("Este aviso já não está ativo.");
+      else done(editing ? "Aviso atualizado." : "Aviso removido.");
+    });
+    if (!success) refresh();
   }
+
+  if (inactive) return <section className="member-card member-ops-form">
+    <p role="alert">Este aviso já não está ativo. Podes copiar a mensagem antes de fechar.</p>
+    <label>Mensagem não guardada
+      <textarea readOnly rows={3} value={message} />
+    </label>
+    <button type="button" className="live-quiet" onClick={close}>Fechar</button>
+  </section>;
 
   return <form className="member-card member-ops-form" onSubmit={event => { event.preventDefault(); void submit(); }}>
     {editing ? <>
