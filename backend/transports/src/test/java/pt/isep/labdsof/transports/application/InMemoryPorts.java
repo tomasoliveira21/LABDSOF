@@ -2,6 +2,7 @@ package pt.isep.labdsof.transports.application;
 
 import java.time.Instant;
 import java.util.Collection;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -14,6 +15,7 @@ import pt.isep.labdsof.transports.domain.AccountStatus;
 import pt.isep.labdsof.transports.domain.AccountStatusChange;
 import pt.isep.labdsof.transports.domain.EventCopy;
 import pt.isep.labdsof.transports.domain.Membership;
+import pt.isep.labdsof.transports.domain.StopName;
 import pt.isep.labdsof.transports.domain.Team;
 import pt.isep.labdsof.transports.domain.TransportStop;
 
@@ -120,6 +122,15 @@ final class InMemoryPorts implements LocalCopies, ProcessedMessages, AccountStat
         .filter(stop -> stop != null && stop.eventId().equals(eventId) && !stop.deleted())
         .map(TransportStop::poiId)
         .collect(Collectors.toUnmodifiableSet());
+  }
+
+  @Override
+  public List<StopName> liveStops(UUID eventId, Collection<UUID> poiIds) {
+    return stops.values().stream()
+        .filter(stop -> stop.eventId().equals(eventId) && !stop.deleted() && poiIds.contains(stop.poiId()))
+        .map(stop -> new StopName(stop.poiId(), stop.name()))
+        .sorted(Comparator.comparing(StopName::name).thenComparing(StopName::poiId))
+        .toList();
   }
 
   /** What the copy holds, for the use case's own guard and for the assertions of the use-case tests. */

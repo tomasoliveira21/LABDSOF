@@ -1,13 +1,8 @@
-import { formatTime } from "./busView.ts";
+import { formatTime, otherLisbonDay } from "./busView.ts";
 
 /** The answer of GET /api/v1/events/{eventId}/transport-source-status (Transports contract, US-43). */
 export type TransportSourceStatus = { available: boolean; lastValidImportAt?: string; busRouteCount: number };
 export type SourceWarning = { title: string; detail: string };
-
-const day = new Intl.DateTimeFormat("pt-PT", { day: "2-digit", month: "2-digit", timeZone: "Europe/Lisbon" });
-const lisbonDate = new Intl.DateTimeFormat("pt-PT", {
-  year: "numeric", month: "2-digit", day: "2-digit", timeZone: "Europe/Lisbon",
-});
 
 const ADVICE = "Avisem os participantes por outro meio.";
 
@@ -24,8 +19,8 @@ export function sourceWarning(status: TransportSourceStatus | undefined, now: Da
   }
   const last = new Date(status.lastValidImportAt);
   if (Number.isNaN(last.getTime())) return { title, detail: ADVICE };
-  const sameDay = lisbonDate.format(last) === lisbonDate.format(now);
+  const day = otherLisbonDay(last, now);
   const time = `às ${formatTime(status.lastValidImportAt)}`;
-  const when = sameDay ? time : `de ${day.format(last)} ${time}`;
+  const when = day ? `de ${day} ${time}` : time;
   return { title, detail: `Últimos dados válidos ${when}. ${ADVICE}` };
 }

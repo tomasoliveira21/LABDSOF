@@ -17,6 +17,38 @@ All notable changes to the repository documentation. Format based on [Keep a Cha
 - Web app: *Saltar para o conteúdo* moves the focus without changing the address.
 - The API outline, the domain model, `architecture.md`, the security and privacy assessment, `features.md`, the mockups README, specs US-03 and US-05.
 
+## [Unreleased] · 2026-12-22 · Out-of-date transport warning (US-42, #101, António Guerra)
+
+**Why:** when the bus source failed, the team was warned (US-43) but a participant went on seeing old positions as if they were current: the answer only said so after 5 minutes, and the page never did. Spec: [`Docs/specs/US-42-out-of-date-transport-warning.md`](Docs/specs/US-42-out-of-date-transport-warning.md).
+
+### Added
+- Web app: *Autocarros perto do recinto* always shows the time of its data ("Dados das 22:14", with the day when it is not today's). While the data may be out of date, it shows a warning with a link to STCP's site and keeps the last valid buses; the shuttles above do not change. Without any valid import, the warning says that there is no data yet. An event with no bus route shows no warning.
+- `CurrentSource` in Transports: the one rule behind the team's warning and the participant's.
+- Tests of scenario D2 as a participant in `SourceDownScenarioIT`, and of the texts in `busView.test.mjs`.
+- `Docs/specs/US-42-out-of-date-transport-warning.md` and the mockup `Docs/Product/mockups/US-42-out-of-date-transport.svg`.
+
+### Changed
+- `GET /api/v1/events/{eventId}/bus-observations`: `stale` is `true` from the first import that fails after the last valid one, not only without a valid import or after 5 minutes. No field, migration or setting changes; `openapi.yaml` describes the rule.
+- Web app: while the data may be out of date, a route with no bus reads "nenhum autocarro perto nos últimos dados" instead of "agora".
+- `architecture.md` §9.2 and §9.3 (both warnings follow the same import, so the team no longer knows first), `local-delivery.md`, NFR-08 in the NFRs §7, a dated note in the US-41 spec and the mockups README.
+
+## [Unreleased] · 2026-12-22 · See the event's shuttles (US-39, #100, António Guerra)
+
+**Why:** the team could add shuttles, delay them and cancel them (US-37, US-38), but no participant could see them. Now every member reads them, with each status and the time it was updated (NFR-24). Spec: [`Docs/specs/US-39-see-event-shuttles.md`](Docs/specs/US-39-see-event-shuttles.md).
+
+### Added
+- Transports: `GET /api/v1/events/{eventId}/transport-options`. A member gets the event's shuttles and bus routes in the order they were added, with every departure, any delay or cancellation, `lastUpdatedAt`, and the names of their stops; a stop removed in Events has no name in the answer. The team's note is sent only to who may change the event's transport. An EventAdmin reads a draft, published or closed event, a RegularUser a published or closed one; anyone else, an unknown event and a suspended event get the same `404`.
+- `TransportOptionListService`, `EventReadAccess` (the access check of a read, now shared with the buses, whose behaviour is unchanged), `TransportOptions.list` and `LocalCopies.liveStops`.
+- Web app: *Shuttles do evento* in the event's *Transportes* view, above the buses. Each shuttle shows its stops, its next departures and a status line that always has a time ("Atrasado 15 min · atualizado às 22:40"); a delayed departure shows both times, and a cancelled shuttle shows none. It is read every 30 s in a request of its own, so it stays when the bus source is down, and a failed poll keeps the last list under *Não foi possível carregar os shuttles.* with *Tentar novamente*. A member removed while on the page reads *Este evento não está disponível.*, with no retry. Checked in the browser on the local stack (details in the spec's §7).
+- `TransportOptionListIT`, `shuttleView.test.mjs`, and a check in `infra/tests/transports_smoke.py`: the list with Rita's token answers `404` for an event she is not a member of.
+- `Docs/specs/US-39-see-event-shuttles.md` and the mockup `Docs/Product/mockups/US-39-event-shuttles.svg`.
+
+### Changed
+- `openapi.yaml`: the new operation, `TransportOptionList`, `TransportStopName` and the optional `lastUpdatedAt` of `TransportOption`, which only the list sends.
+- The API outline (§5, a dated note), `local-delivery.md` (the Transports API row and the Transports' checks line) and the mockups README.
+- Web app: the instruction of *Transportes* names the shuttles too, and the *Tentar novamente* button of the buses has the size of the others in the app.
+- No migration and no realm change: everything the list reads was already stored.
+
 ## [Unreleased] · 2026-12-22 · The phone's location, part 1 (US-23 AC-2, #251, Bruno de Abreu Lopes)
 
 **Why:** the pages that use the phone's location (part 2 of #251) need the map version's reference points from Events and a help-request location that says where it came from. Spec: [`Docs/specs/US-23-AC-2-phone-location.md`](Docs/specs/US-23-AC-2-phone-location.md).

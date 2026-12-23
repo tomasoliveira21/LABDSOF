@@ -5,6 +5,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import pt.isep.labdsof.transports.domain.BusRoute;
+import pt.isep.labdsof.transports.domain.ListedOption;
 import pt.isep.labdsof.transports.domain.StoredOption;
 
 /** Port: an event's transport options — its external bus routes (spec US-41 D2, D4) and its shuttles (US-37). */
@@ -60,6 +61,13 @@ public interface TransportOptions {
    * {@code 409} of D4 would never happen. A delay that is not a clear against a cancelled row is {@code CANCELLED}.
    */
   Write setStatus(StoredOption shuttle, UUID by, Instant at);
+
+  /**
+   * Every option of the event, in the order they were added, each with all its departures by scheduled time and then
+   * destination (US-39 D2, D5). Read in one statement, so a delay and the expected times it wrote always come from the
+   * same moment, and the cost does not grow with the number of options (D8).
+   */
+  List<ListedOption> list(UUID eventId);
 
   /** The event's external bus routes, in the order they were added. */
   List<BusRoute> busRoutes(UUID eventId);

@@ -19,6 +19,7 @@ import pt.isep.labdsof.transports.domain.BusRoute;
 import pt.isep.labdsof.transports.domain.BusView.RouteSummary;
 import pt.isep.labdsof.transports.domain.EventCopy;
 import pt.isep.labdsof.transports.domain.EventStatus;
+import pt.isep.labdsof.transports.domain.ListedOption;
 import pt.isep.labdsof.transports.domain.Membership;
 import pt.isep.labdsof.transports.domain.Membership.Role;
 import pt.isep.labdsof.transports.domain.Membership.Status;
@@ -36,6 +37,12 @@ class BusObservationServiceTest {
   private static final ObservedBus BUS =
       new ObservedBus("stcp:3412", "STCP", "3412", "500", -8.6841, 41.1734, NOW.minusSeconds(57));
 
+  /** The import record: when the last valid import ended, and when a run failed (null: none did). */
+  private Optional<Instant> lastSucceededAt = Optional.of(NOW.minusSeconds(20));
+  private Instant failedAt;
+  /** What happens while the buses are being read. */
+  private Runnable whileReadingTheBuses = () -> {};
+
   private final FakeAccessAudit audit = new FakeAccessAudit();
   private final FakeLocalCopies copies = new FakeLocalCopies();
   private final BusObservationService service = new BusObservationService(copies,
@@ -50,7 +57,12 @@ class BusObservationServiceTest {
           return eventId.equals(EVENT) ? List.of(ROUTE) : List.of();
         }
 
-        // Reading the buses touches none of the writes of US-37
+        // Reading the buses touches none of the writes of US-37, nor the list of US-39
+
+        @Override
+        public List<ListedOption> list(UUID eventId) {
+          throw new UnsupportedOperationException();
+        }
 
         @Override
         public Added addShuttle(StoredOption shuttle, UUID by, Instant at, int limit) {
@@ -85,6 +97,7 @@ class BusObservationServiceTest {
 
         @Override
         public List<ObservedBus> inUse() {
+          whileReadingTheBuses.run();
           return List.of(BUS);
         }
       },
@@ -96,12 +109,12 @@ class BusObservationServiceTest {
 
         @Override
         public Optional<Instant> lastSucceededAt() {
-          return Optional.of(NOW.minusSeconds(20));
+          return lastSucceededAt;
         }
 
         @Override
         public boolean failedAfter(Instant at) {
-          return false;
+          return failedAt != null && failedAt.isAfter(at);
         }
       },
       Clock.fixed(NOW, ZoneOffset.UTC), audit, "41.1724,-8.6841", Duration.ofMinutes(5));
@@ -126,6 +139,40 @@ class BusObservationServiceTest {
     });
     assertThat(view.dataAsOf()).contains(NOW.minusSeconds(20));
     assertThat(view.stale()).isFalse();
+  }
+
+  @Test
+  @DisplayName("US-42 AC-1 a run that failed after the last valid import is out of date for the participant")
+  void failedSinceTheLastValidImport() {
+    given(EventStatus.Published, Role.RegularUser, Status.Active);
+    failedAt = NOW.minusSeconds(5);
+
+    var view = service.view(EVENT, USER);
+
+    assertThat(view.stale()).isTrue();
+    assertThat(view.dataAsOf()).contains(NOW.minusSeconds(20));
+    assertThat(view.buses()).singleElement().satisfies(shown -> assertThat(shown.bus()).isEqualTo(BUS));
+  }
+
+  @Test
+  @DisplayName("US-42 AC-1 no valid import yet is out of date, with no time")
+  void noValidImportYet() {
+    given(EventStatus.Published, Role.RegularUser, Status.Active);
+    lastSucceededAt = Optional.empty();
+
+    var view = service.view(EVENT, USER);
+
+    assertThat(view.stale()).isTrue();
+    assertThat(view.dataAsOf()).isEmpty();
+  }
+
+  @Test
+  @DisplayName("US-42 D3 an import that ends during the read never gives old buses a new time")
+  void importEndsDuringTheRead() {
+    given(EventStatus.Published, Role.RegularUser, Status.Active);
+    whileReadingTheBuses = () -> lastSucceededAt = Optional.of(NOW);
+
+    assertThat(service.view(EVENT, USER).dataAsOf()).contains(NOW.minusSeconds(20));
   }
 
   @Test
