@@ -27,6 +27,12 @@ Use the [domain lifecycles](../../Technical/domain-model.md#states-and-transitio
 | [US-23 · Ask for help on the map](https://github.com/tomasoliveira21/LABDSOF/issues/71) | [Ask for help](US-23-ask-for-help.svg) |
 | [US-24 · Follow a help request](https://github.com/tomasoliveira21/LABDSOF/issues/72) | [Follow a help request](US-24-follow-request.svg) |
 
+### Sprint C participant mockups
+
+| Story | Phone artboards |
+|---|---|
+| [US-39 · See the event's shuttles](https://github.com/tomasoliveira21/LABDSOF/issues/100) | [See the event's shuttles](US-39-event-shuttles.svg) |
+
 The artboards use fictitious requests and locations. The QR flow uses the same unavailable-link message for draft, suspended, closed and invalid links so it does not disclose event details. The help form uses manual map placement for Sprint B.
 
 ### Sprint C mockups

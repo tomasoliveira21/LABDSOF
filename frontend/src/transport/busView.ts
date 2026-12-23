@@ -22,6 +22,10 @@ export type SectionState = "list" | "noRoutes" | "noData" | "error" | "gone";
 
 const kilometres = new Intl.NumberFormat("pt-PT", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
 const clock = new Intl.DateTimeFormat("pt-PT", { hour: "2-digit", minute: "2-digit", timeZone: "Europe/Lisbon" });
+const dayAndMonth = new Intl.DateTimeFormat("pt-PT", { day: "2-digit", month: "2-digit", timeZone: "Europe/Lisbon" });
+const lisbonDate = new Intl.DateTimeFormat("pt-PT", {
+  year: "numeric", month: "2-digit", day: "2-digit", timeZone: "Europe/Lisbon",
+});
 
 /** D11: under 1 km in metres rounded to 10 m, otherwise in km with one decimal. */
 export function formatDistance(metres: number): string {
@@ -32,6 +36,11 @@ export function formatDistance(metres: number): string {
 /** D11: the time of a position, HH:MM in Lisbon. */
 export function formatTime(iso: string): string {
   return clock.format(new Date(iso));
+}
+
+/** The day of `at`, DD/MM, when it is not the Lisbon calendar date of `reference` (US-43 D7, US-39 D10). */
+export function otherLisbonDay(at: Date, reference: Date): string | undefined {
+  return lisbonDate.format(at) === lisbonDate.format(reference) ? undefined : dayAndMonth.format(at);
 }
 
 function routeLabel(route: string, name?: string) {

@@ -6,9 +6,7 @@ import java.util.UUID;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import pt.isep.labdsof.transports.application.AccessAudit.Refusal;
 import pt.isep.labdsof.transports.domain.BusView;
-import pt.isep.labdsof.transports.domain.EventAccess;
 import pt.isep.labdsof.transports.domain.Venue;
 
 /** What a member sees of the event's buses (spec US-41 D5 to D8): computed on each request, nothing stored. */
@@ -40,15 +38,7 @@ public class BusObservationService {
   /** @throws EventNotFoundException when the caller may not read the event (D5, AC-3) */
   @Transactional(readOnly = true)
   public BusView view(UUID eventId, UUID userId) {
-    var membership = copies.membership(eventId, userId);
-    var event = copies.event(eventId);
-    if (!EventAccess.canRead(membership, event)) {
-      if (event.isPresent()) {
-        var refusal = EventAccess.isActiveMemberOf(eventId, membership) ? Refusal.NOT_VISIBLE : Refusal.NOT_A_MEMBER;
-        audit.refused(userId, eventId, clock.instant(), refusal);
-      }
-      throw new EventNotFoundException();
-    }
+    EventReadAccess.require(copies, audit, clock.instant(), eventId, userId);
     return BusView.of(venue, options.busRoutes(eventId), buses.inUse(), imports.lastSucceededAt(), clock.instant(),
         freshness);
   }

@@ -1,11 +1,13 @@
 package pt.isep.labdsof.transports.application;
 
 import java.util.Collection;
+import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import pt.isep.labdsof.transports.domain.EventCopy;
 import pt.isep.labdsof.transports.domain.Membership;
+import pt.isep.labdsof.transports.domain.StopName;
 import pt.isep.labdsof.transports.domain.Team;
 import pt.isep.labdsof.transports.domain.TransportStop;
 
@@ -30,6 +32,11 @@ public interface LocalCopies {
    * hold are simply missing from the answer: the caller turns that into the {@code 409} of D5.
    */
   Set<UUID> liveStopIds(UUID eventId, Collection<UUID> poiIds);
+
+  /**
+   * The names of those of {@code poiIds} that are stops of this event and not deleted, by name and then id (US-39 D6).
+   */
+  List<StopName> liveStops(UUID eventId, Collection<UUID> poiIds);
 
   /** False when the copy already has this or a newer version. */
   boolean upsertIfNewer(Membership membership);

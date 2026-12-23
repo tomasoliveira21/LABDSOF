@@ -1,13 +1,13 @@
 """Smoke test of Transports in the running stack (#193): run after `docker compose up --wait`.
 
 Checks, through the API gateway, that Transports validates real Keycloak tokens (ADR-006): no token and a tampered
-token get 401 Problem Details; Rita's real token is accepted, and the operations of US-41 and US-43 reach
-Transports' access check: reading the buses, adding a route and reading the source status answer 404 for an event
-Rita is not a member of (US-41 D14, US-43 D9; this smoke writes nothing, so the full path is in the integration
-tests); a malformed event id gets 400; the X-Correlation-Id comes back. Then it checks inside the stack that the
-`transports` schema comes from Flyway, that the scheduled job has read the recorded buses through WireMock and
-recorded a successful import (spec D5, D8), that the buses of that import are stored (US-40), and that
-Transports consumes both of its queues as the `transports` broker user (spec D3).
+token get 401 Problem Details; Rita's real token is accepted, and the operations of US-39, US-41 and US-43 reach
+Transports' access check: reading the buses, reading the shuttles and routes, adding a route and reading the source
+status answer 404 for an event Rita is not a member of (US-39 D12, US-41 D14, US-43 D9; this smoke writes nothing, so
+the full path is in the integration tests); a malformed event id gets 400; the X-Correlation-Id comes back. Then it
+checks inside the stack that the `transports` schema comes from Flyway, that the scheduled job has read the recorded
+buses through WireMock and recorded a successful import (spec D5, D8), that the buses of that import are stored
+(US-40), and that Transports consumes both of its queues as the `transports` broker user (spec D3).
 
 The smoke writes nothing itself: the only rows are the job's own import records, so a rerun gives the same result.
 
@@ -135,6 +135,10 @@ def main(env_path: str, project: str | None = None) -> int:
               "the X-Correlation-Id sent through the gateway comes back")
 
     route = f"/api/v1/events/{uuid.uuid4()}/transport-options"
+    status, headers, body = smoke.call(gateway, route, rita)
+    idp.check(smoke.is_problem(status, headers, body, 404) and smoke.problem(body).get("detail") == NOT_FOUND,
+              "US-39 D12 GET /api/v1/events/{id}/transport-options with Rita's Keycloak token reaches the access "
+              "check: 404 for an event she is not a member of" + ("" if status == 404 else f" (got {status})"))
     status, headers, body = post_json(gateway, route, rita, {"mode": "ExternalBus", "externalRoute": "500"})
     idp.check(smoke.is_problem(status, headers, body, 404) and smoke.problem(body).get("detail") == NOT_FOUND,
               "POST /api/v1/events/{id}/transport-options with Rita's Keycloak token reaches the access check: 404 "
