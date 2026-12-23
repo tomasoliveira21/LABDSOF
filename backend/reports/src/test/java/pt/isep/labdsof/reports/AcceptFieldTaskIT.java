@@ -127,7 +127,11 @@ class AcceptFieldTaskIT extends IntegrationTest {
     assertThat(JsonPath.<Map<String, Object>>read(response.body(), "$.target")).containsOnlyKeys("kind", "id",
         "category", "location", "description").containsEntry("kind", "HelpRequest").containsEntry("id", id)
         .containsEntry("category", null).containsEntry("description", "Friend fainted")
-        .containsEntry("location", Map.of("mapVersion", 3, "x", 0.42, "y", 0.77));
+        .containsKey("location");
+    // #251: marked on the map, so the source is Map and there is no accuracy
+    assertThat(JsonPath.<Map<String, Object>>read(response.body(), "$.target.location"))
+        .containsAllEntriesOf(Map.of("mapVersion", 3, "x", 0.42, "y", 0.77, "source", "Map"))
+        .containsEntry("accuracyMetres", null);
     var row = taskRow(taskId);
     assertThat(row).containsEntry("status", "Accepted").containsEntry("accepted_by", nurse)
         .containsEntry("version", 2L);

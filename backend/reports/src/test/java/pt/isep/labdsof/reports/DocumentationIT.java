@@ -6,6 +6,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -211,6 +212,17 @@ class DocumentationIT {
   }
 
   @Test
+  @DisplayName("US-23 AC-2 the changelog and the API outline have the phone's location, and every test its spec names exists")
+  void phoneLocationSpecNamesRealTests() throws Exception {
+    assertThat(Files.readString(ROOT.resolve("CHANGELOG.md")))
+        .contains("The phone's location, part 1 (US-23 AC-2, #251, Bruno de Abreu Lopes)");
+    assertThat(Files.readString(ROOT.resolve("Docs/Technical/api-outline.md")))
+        .contains("22 December 2026 (#251, US-23 AC-2)");
+    specNamesRealTests(ROOT.resolve("Docs/specs/US-23-AC-2-phone-location.md"), "US-23", 14, 2,
+        ROOT.resolve("backend/events/src/test/java"));
+  }
+
+  @Test
   @DisplayName("278 AC-1 the changelog and the API outline have the hand-back, and every test its spec names exists")
   void handBackSpecNamesRealTests() throws Exception {
     assertThat(Files.readString(ROOT.resolve("CHANGELOG.md")))
@@ -252,16 +264,20 @@ class DocumentationIT {
     specNamesRealTests(ROOT.resolve("Docs/specs/US-48-report-rate-limit.md"), "US-48", 7, 1);
   }
 
-  static void specNamesRealTests(Path spec, String prefix, int atLeast, int criteria) throws Exception {
-    String tests;
-    try (var files = Files.walk(Path.of("src/test/java"))) {
-      tests = files.filter(f -> f.toString().endsWith(".java")).map(f -> {
-        try {
-          return Files.readString(f);
-        } catch (java.io.IOException e) {
-          throw new IllegalStateException(e);
-        }
-      }).collect(Collectors.joining("\n"));
+  /** {@code otherTests}: the test folders of the other services a spec also names tests of (#251: Events). */
+  static void specNamesRealTests(Path spec, String prefix, int atLeast, int criteria, Path... otherTests)
+      throws Exception {
+    var tests = new StringBuilder();
+    for (var root : Stream.concat(Stream.of(Path.of("src/test/java")), Stream.of(otherTests)).toList()) {
+      try (var files = Files.walk(root)) {
+        tests.append(files.filter(f -> f.toString().endsWith(".java")).map(f -> {
+          try {
+            return Files.readString(f);
+          } catch (java.io.IOException e) {
+            throw new IllegalStateException(e);
+          }
+        }).collect(Collectors.joining("\n")));
+      }
     }
     var named = Pattern.compile("`(" + prefix + " AC-\\d [^`]+)`").matcher(Files.readString(spec));
     int count = 0;

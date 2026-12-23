@@ -3,6 +3,9 @@ package pt.isep.labdsof.events.application;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.UUID;
+import pt.isep.labdsof.events.domain.VenueMapVersion;
+import pt.isep.labdsof.events.domain.ReferencePoint;
+import java.util.List;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import pt.isep.labdsof.events.domain.Permission;
@@ -73,6 +76,23 @@ public class PointService {
     var at = clock.instant();
     var live = editable(userId, eventId, mapVersion, poiId);
     stored(live.asDeleted(), userId, at, "removed");
+  }
+
+  /**
+   * #251 (ADR-007 decision 6): the three reference points of the current version, in place of any it had, with
+   * the access rules of a point (spec US-23 AC-2 D1): {@code Map.Edit} on an open event, the current version only.
+   * Nothing is published (D6); one line is written, with no coordinate (D7). Answers the version as the pages see it.
+   */
+  @Transactional
+  public VenueMapVersion setReferencePoints(UUID userId, UUID eventId, int mapVersion, List<ReferencePoint> points) {
+    var at = clock.instant();
+    editor(userId, eventId, null);
+    currentVersion(userId, eventId, mapVersion);
+    var checked = ReferencePoint.checked(points);
+    maps.setReferencePoints(eventId, mapVersion, checked, userId, at);
+    audit.referencePointsSet(userId, eventId, at, mapVersion);
+    var version = maps.current(eventId).orElseThrow(EventNotFoundException::new);
+    return version.with(maps.livePointsOf(eventId, mapVersion)).withReferencePoints(checked);
   }
 
   /**

@@ -17,6 +17,34 @@ All notable changes to the repository documentation. Format based on [Keep a Cha
 - Web app: *Saltar para o conteúdo* moves the focus without changing the address.
 - The API outline, the domain model, `architecture.md`, the security and privacy assessment, `features.md`, the mockups README, specs US-03 and US-05.
 
+## [Unreleased] · 2026-12-22 · The phone's location, part 1 (US-23 AC-2, #251, Bruno de Abreu Lopes)
+
+**Why:** the pages that use the phone's location (part 2 of #251) need the map version's reference points from Events and a help-request location that says where it came from. Spec: [`Docs/specs/US-23-AC-2-phone-location.md`](Docs/specs/US-23-AC-2-phone-location.md).
+
+### Added
+- Events: `PUT /api/v1/events/{eventId}/map-versions/{version}/reference-points` (`Map.Edit`, the current version only) sets the version's three reference points; every `MapVersion` carries `referencePoints`. Three points almost on one line, mirrored (two swapped) or too close together are `400` (D3, *Proposed*). Flyway `V6` adds `map_reference_point`.
+- Reports: a help request's `location` takes `source` (`Map` or `Gps`; none is `Map`) and, for `Gps`, `accuracyMetres` from 1 to 50 (D8, D9, *Proposed*). The control room and the field team see both. Flyway `V13` adds the two columns; every existing request is `Map`.
+
+### Changed
+- Reports refuses a fraction where the contract has an integer (`12.5` was read as `12`).
+- API outline §3 and §4.1.
+
+### Notes
+- Part 2 (the permission prompt, the conversion in the browser, the fallback, the accuracy circle and the reference points page) closes #251.
+- The migrations are Events `V6` and Reports `V13`: US-05 (#322) took `V5` and `V12` first. A deleted account's help request keeps neither the source nor the accuracy (D13).
+
+## [Unreleased] · 2026-12-18 · The phone's location is Ready (US-23 AC-2, #251, Bruno de Abreu Lopes)
+
+**Why:** #251 was not *Ready*: decision 5 of 15 December 2026 chose three reference points and an affine transform, but the rest of the design, the mockups, ADR-007 and assessment M-1 were still open.
+
+### Added
+- `Docs/Meetings/2026-12-18-phone-location-decisions.md`: eight decisions by the story's owner, for the team's review in the pull request of #251: the conversion runs in the browser and only the point, the accuracy and the source are sent; accuracy above 50 m or a point outside the map image falls back to the map point; new map versions start without reference points; `Map.Edit` sets them; one story and one pull request; the control room sees an accuracy circle.
+- `Docs/Product/mockups/US-23-AC-2-phone-location.svg`: every state of the participant's flow, the control room's view and the backoffice reference points.
+
+### Changed
+- [ADR-007](Docs/Technical/adr/0007-venue-map-representation.md): decision 6 (the phone's location on a map version); the open point is closed.
+- Security and privacy assessment M-1, the domain model (`ReferencePoint`, `locationSource`, `locationAccuracyMetres`), the mockups README and the documentation index.
+
 ## [Unreleased] · 2026-12-22 · Hand back a field task when its member leaves the team (#278, Bruno de Abreu Lopes)
 
 **Why:** a help request whose member left the team while the task was `Accepted` stayed `OnTheWay`: teammates got `409` and a route was refused, so the only way out was a close (review of PR #265). Spec: [`Docs/specs/278-hand-back-field-task.md`](Docs/specs/278-hand-back-field-task.md).

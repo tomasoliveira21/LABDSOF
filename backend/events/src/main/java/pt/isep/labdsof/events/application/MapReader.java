@@ -23,7 +23,8 @@ public class MapReader {
   public VenueMapVersion current(UUID user, UUID event) {
     events.of(user, event);
     var version = maps.current(event).orElseThrow(EventNotFoundException::new);
-    return version.with(maps.livePointsOf(event, version.version()));
+    return version.with(maps.livePointsOf(event, version.version()))
+        .withReferencePoints(maps.referencePointsOf(event, version.version()));
   }
 
   @Transactional(readOnly = true)

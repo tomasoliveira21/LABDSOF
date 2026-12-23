@@ -98,22 +98,22 @@ class VenueMapVersionTest {
   @ValueSource(strings = {"", "   "})
   @DisplayName("US-19 AC-1 a version always names its file")
   void theFileIsNeverBlank(String file) {
-    assertThatThrownBy(() -> new VenueMapVersion(EVENT, 1, file, MapSourceType.PNG, 1, AT, SOFIA, List.of()))
+    assertThatThrownBy(() -> new VenueMapVersion(EVENT, 1, file, MapSourceType.PNG, 1, AT, SOFIA, List.of(), List.of()))
         .isInstanceOf(IllegalArgumentException.class).hasMessage("imageFile must not be blank");
   }
 
   @Test
   @DisplayName("US-19 AC-1 a version always names its event, its type, its time and who uploaded it")
   void theRequiredValuesAreRequired() {
-    assertThatThrownBy(() -> new VenueMapVersion(null, 1, "f.png", MapSourceType.PNG, 1, AT, SOFIA, List.of()))
+    assertThatThrownBy(() -> new VenueMapVersion(null, 1, "f.png", MapSourceType.PNG, 1, AT, SOFIA, List.of(), List.of()))
         .isInstanceOf(NullPointerException.class).hasMessage("eventId");
-    assertThatThrownBy(() -> new VenueMapVersion(EVENT, 1, "f.png", null, 1, AT, SOFIA, List.of()))
+    assertThatThrownBy(() -> new VenueMapVersion(EVENT, 1, "f.png", null, 1, AT, SOFIA, List.of(), List.of()))
         .isInstanceOf(NullPointerException.class).hasMessage("sourceType");
-    assertThatThrownBy(() -> new VenueMapVersion(EVENT, 1, "f.png", MapSourceType.PNG, 1, null, SOFIA, List.of()))
+    assertThatThrownBy(() -> new VenueMapVersion(EVENT, 1, "f.png", MapSourceType.PNG, 1, null, SOFIA, List.of(), List.of()))
         .isInstanceOf(NullPointerException.class).hasMessage("uploadedAt");
-    assertThatThrownBy(() -> new VenueMapVersion(EVENT, 1, "f.png", MapSourceType.PNG, 1, AT, null, List.of()))
+    assertThatThrownBy(() -> new VenueMapVersion(EVENT, 1, "f.png", MapSourceType.PNG, 1, AT, null, List.of(), List.of()))
         .isInstanceOf(NullPointerException.class).hasMessage("uploadedBy");
-    assertThatThrownBy(() -> new VenueMapVersion(EVENT, 1, null, MapSourceType.PNG, 1, AT, SOFIA, List.of()))
+    assertThatThrownBy(() -> new VenueMapVersion(EVENT, 1, null, MapSourceType.PNG, 1, AT, SOFIA, List.of(), List.of()))
         .isInstanceOf(NullPointerException.class).hasMessage("imageFile");
   }
 
