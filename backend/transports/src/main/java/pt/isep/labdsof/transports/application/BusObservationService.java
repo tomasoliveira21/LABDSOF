@@ -9,7 +9,7 @@ import org.springframework.transaction.annotation.Transactional;
 import pt.isep.labdsof.transports.domain.BusView;
 import pt.isep.labdsof.transports.domain.Venue;
 
-/** What a member sees of the event's buses (spec US-41 D5 to D8): computed on each request, nothing stored. */
+/** What a member sees of the event's buses (spec US-41 D5 to D8, US-42): computed on each request, nothing stored. */
 @Service
 public class BusObservationService {
 
@@ -38,8 +38,12 @@ public class BusObservationService {
   /** @throws EventNotFoundException when the caller may not read the event (D5, AC-3) */
   @Transactional(readOnly = true)
   public BusView view(UUID eventId, UUID userId) {
-    EventReadAccess.require(copies, audit, clock.instant(), eventId, userId);
-    return BusView.of(venue, options.busRoutes(eventId), buses.inUse(), imports.lastSucceededAt(), clock.instant(),
-        freshness);
+    var now = clock.instant();
+    EventReadAccess.require(copies, audit, now, eventId, userId);
+    var routes = options.busRoutes(eventId);
+    // The time before the buses: an import that ends in between gives newer buses, never old ones under a new time
+    // (US-42 D3)
+    var source = CurrentSource.read(imports, routes.size(), now, freshness);
+    return BusView.of(venue, routes, buses.inUse(), source);
   }
 }
