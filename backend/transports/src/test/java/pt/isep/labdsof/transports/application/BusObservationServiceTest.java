@@ -75,6 +75,11 @@ class BusObservationServiceTest {
         }
 
         @Override
+        public Optional<StoredOption> findForWriting(UUID eventId, UUID optionId) {
+          throw new UnsupportedOperationException();
+        }
+
+        @Override
         public Write change(StoredOption updated, UUID by, Instant at) {
           throw new UnsupportedOperationException();
         }

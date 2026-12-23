@@ -37,6 +37,7 @@ import pt.isep.labdsof.transports.domain.ShuttleStatus;
 import pt.isep.labdsof.transports.domain.StoredOption;
 import pt.isep.labdsof.transports.domain.Team;
 import pt.isep.labdsof.transports.domain.TransportMode;
+import pt.isep.labdsof.transports.domain.UnknownDepartureException;
 
 class TransportOptionServiceTest {
 
@@ -318,7 +319,8 @@ class TransportOptionServiceTest {
     options.stored = new StoredOption(OPTION, EVENT, TransportMode.Shuttle, "Shuttle", null, List.of(),
         List.of(new Departure("Trindade", NOW)), 1, OptionStatus.scheduled());
 
-    var delayed = service.delay(EVENT, USER, OPTION, ShuttleDelay.of(15, "driver on the way"));
+    var delayed = service.delay(EVENT, USER, OPTION,
+        ShuttleDelay.of(15, List.of(new Departure("Trindade", NOW)), "driver on the way"));
 
     assertThat(delayed.status().status()).isEqualTo(ShuttleStatus.Delayed);
     assertThat(delayed.status().changedAt()).isEqualTo(NOW);
@@ -332,10 +334,22 @@ class TransportOptionServiceTest {
   }
 
   @Test
+  @DisplayName("#331 D3 a departure the shuttle does not have refuses the delay, and nothing is written")
+  void unknownDeparture() {
+    given(EventStatus.Published, Role.EventAdmin);
+    options.stored = new StoredOption(OPTION, EVENT, TransportMode.Shuttle, "Shuttle", null, List.of(),
+        List.of(new Departure("Trindade", NOW)), 1, OptionStatus.scheduled());
+    var delay = ShuttleDelay.of(15, List.of(new Departure("Trindade", NOW), new Departure("Boavista", NOW)), null);
+
+    assertThatThrownBy(() -> service.delay(EVENT, USER, OPTION, delay)).isInstanceOf(UnknownDepartureException.class);
+    assertThat(options.statusWritten).isEmpty();
+  }
+
+  @Test
   @DisplayName("US-38 D2, D4, D6 a bus route, a cancelled shuttle, an unknown option and a closed event are refused")
   void shuttleStatusRefusals() {
     given(EventStatus.Published, Role.EventAdmin);
-    var delay = ShuttleDelay.of(15, null);
+    var delay = ShuttleDelay.of(15, List.of(new Departure("Trindade", NOW)), null);
 
     assertThatThrownBy(() -> service.delay(EVENT, USER, OPTION, delay))
         .isInstanceOf(TransportOptionNotFoundException.class);
@@ -404,6 +418,11 @@ class TransportOptionServiceTest {
     public Optional<StoredOption> find(UUID eventId, UUID optionId) {
       return Optional.ofNullable(stored)
           .filter(option -> option.eventId().equals(eventId) && option.optionId().equals(optionId));
+    }
+
+    @Override
+    public Optional<StoredOption> findForWriting(UUID eventId, UUID optionId) {
+      return find(eventId, optionId);
     }
 
     @Override
