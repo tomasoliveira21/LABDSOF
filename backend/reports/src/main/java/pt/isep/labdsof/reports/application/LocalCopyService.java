@@ -10,6 +10,8 @@ import org.springframework.transaction.annotation.Transactional;
 import pt.isep.labdsof.reports.domain.AccountStatus;
 import pt.isep.labdsof.reports.domain.AccountStatusChange;
 import pt.isep.labdsof.reports.domain.EventState;
+import pt.isep.labdsof.reports.domain.FieldTask;
+import pt.isep.labdsof.reports.domain.HelpRequest;
 import pt.isep.labdsof.reports.domain.Membership;
 import pt.isep.labdsof.reports.domain.Permission;
 import pt.isep.labdsof.reports.domain.Team;
@@ -17,7 +19,8 @@ import pt.isep.labdsof.reports.domain.Team;
 /**
  * Applies MembershipChanged, UserStatusChanged (spec US-05 D3), TeamChanged and EventChanged (spec US-47 D6) to the
  * local copies: idempotent and by version (ADR-004). A team that is deleted, or no longer has HelpRequests.Respond, sends the requests routed to it back to the control room's queue and
- * cancels their tasks (US-29 D6, US-16; US-31 G8 review: no phone would list them).
+ * cancels their tasks (US-29 D6, US-16; US-31 G8 review: no phone would list them). A member who leaves a team hands
+ * back the tasks they accepted in it, the same way (#278).
  */
 @Service
 public class LocalCopyService {
@@ -53,7 +56,31 @@ public class LocalCopyService {
       dropped("MembershipChanged", messageId, membership.userId(), membership.version());
       return Outcome.DELETED_ACCOUNT;
     }
-    return copies.upsertIfNewer(membership) ? Outcome.APPLIED : Outcome.STALE;
+    if (!copies.upsertIfNewer(membership)) {
+      return Outcome.STALE;
+    }
+    handBackTasks(membership);
+    return Outcome.APPLIED;
+  }
+
+  /**
+   * #278 (decision 4 of 15 December 2026, option (a); spec 278 D1 to D5): each task the member Accepted in a team they
+   * are no longer in goes back to the queue, as a deleted team's. The request is locked, then the task read again (the
+   * route's order, US-29 D5): a task that ended since it was listed is left alone.
+   */
+  private void handBackTasks(Membership member) {
+    fieldTasks.acceptedBy(member.eventId(), member.userId()).stream()
+        .filter(listed -> member.status() != Membership.Status.Active || !member.teamIds().contains(listed.teamId()))
+        .forEach(listed -> handBack(member, listed));
+  }
+
+  private void handBack(Membership member, FieldTask listed) {
+    var request = helpRequests.findForUpdate(member.eventId(), listed.request().id()).orElseThrow();
+    if (fieldTasks.findTask(member.eventId(), listed.id()).orElseThrow().status() == FieldTask.Status.Accepted) {
+      returnToQueue(request, listed.teamId());
+      log.info("Task {} of team {} in event {} handed back: its member left the team", listed.id(), listed.teamId(),
+          member.eventId());
+    }
   }
 
   /**
@@ -116,17 +143,24 @@ public class LocalCopyService {
    * left with a team that cannot answer it (G8 review); a request routed elsewhere since it was listed is left alone.
    */
   private void returnToQueue(Team team) {
-    var now = clock.instant();
     for (var id : helpRequests.routedTo(team.eventId(), team.teamId())) {
       var request = helpRequests.findForUpdate(team.eventId(), id).orElseThrow();
-      if (!team.teamId().equals(request.routedTeamId())) {
-        continue;
+      if (team.teamId().equals(request.routedTeamId())) {
+        returnToQueue(request, team.teamId());
       }
-      var returned = request.returnFrom(team.teamId(), now);
-      if (returned != request) {
-        helpRequests.saveDecision(returned, null, List.of());
-      }
-      fieldTasks.cancelLive(team.eventId(), id, now);
     }
+  }
+
+  /**
+   * The locked request leaves the team for the control room's queue, and its live task is cancelled (US-29 D6). The
+   * clock is read here, after the wait for the lock, so the polls' overlap still covers updatedAt (as US-50 D5).
+   */
+  private void returnToQueue(HelpRequest request, UUID teamId) {
+    var now = clock.instant();
+    var returned = request.returnFrom(teamId, now);
+    if (returned != request) {
+      helpRequests.saveDecision(returned, null, List.of());
+    }
+    fieldTasks.cancelLive(request.eventId(), request.id(), now);
   }
 }
