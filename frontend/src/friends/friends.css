@@ -11,7 +11,13 @@
   font-family: var(--mono); font-size: .85rem; overflow-wrap: anywhere; user-select: all;
 }
 .friends-question { padding: .7rem .8rem; border: 1px solid var(--accent); border-radius: .6rem; background: var(--soft); }
-.friends-sent { display: flex; justify-content: space-between; align-items: baseline; gap: .7rem; }
-.friends-sent strong { min-width: 0; }
+.friends-sent, .friends-friend {
+  display: flex; justify-content: space-between; align-items: baseline; gap: .7rem;
+}
+.friends-sent strong, .friends-friend strong { min-width: 0; }
 .friends-sent small { flex: 0 0 auto; }
+.member-ops-list > .friends-friend > button { flex: 0 0 auto; margin-top: 0; }
+/* US-62: the question is as wide as the friend, under the name */
+.friends-friend:has(.friends-question) { display: block; }
+.friends-friend .friends-question { margin-top: .5rem; }
 .friends-page .member-ops-actions { margin-top: .5rem; }

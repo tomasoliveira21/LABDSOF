@@ -63,6 +63,18 @@ class FriendsIT extends IntegrationTest {
     return call("POST", REQUESTS + "/" + friendshipId + "/decline", user, null);
   }
 
+  private HttpResponse<String> remove(UUID user, String friendshipId) {
+    return call("DELETE", FRIENDS + "?friendshipId=" + friendshipId, user, null);
+  }
+
+  /** Bruno asks Rita through her link and she accepts; answers the friendship. */
+  private String makeFriends(String ritaCode) {
+    send(bruno, ritaCode);
+    var friendshipId = firstId(rita, "received");
+    assertThat(accept(rita, friendshipId).statusCode()).isEqualTo(204);
+    return friendshipId;
+  }
+
   private JsonNode mine(UUID user) {
     return body(call("GET", FRIENDS, user, null), 200);
   }
@@ -378,7 +390,7 @@ class FriendsIT extends IntegrationTest {
     assertThat(lists.has("linkCode")).isFalse();
     assertEmptyLists(stranger);
     for (var response : List.of(call("POST", LINK, stranger, null), open(stranger, code), send(stranger, code),
-        accept(stranger, request), decline(stranger, request))) {
+        accept(stranger, request), decline(stranger, request), remove(stranger, request))) {
       ApiClient.assertProblem(response, 401, code);
     }
   }
@@ -419,5 +431,101 @@ class FriendsIT extends IntegrationTest {
     var entries = (List<Map<String, Object>>) ApiClient.json(response).get(list);
     assertThat(entries).hasSize(1);
     return entries.get(0);
+  }
+
+  @Test
+  @DisplayName("US-62 AC-1 whoever of the two removes the friend, neither is in the other's list, and the rest stays")
+  void aRemovedFriendIsInNeitherList() {
+    seedPeople();
+    var code = createLink(rita);
+    send(carla, code);
+    accept(rita, firstId(rita, "received"));
+    var withCarla = rows(rita, carla);
+
+    for (var actor : List.of(rita, bruno)) {
+      var response = remove(actor, makeFriends(code));
+
+      assertThat(response.statusCode()).isEqualTo(204);
+      assertThat(response.body()).isEmpty();
+      assertThat(names(rita, "friends")).containsExactly("Carla Estranha");
+      assertEmptyLists(bruno);
+      assertThat(rows(rita, bruno)).isEmpty();
+      assertPerson(open(bruno, code), 200, "Rita Participante", "None");
+    }
+    assertThat(rows(rita, carla)).isEqualTo(withCarla);
+  }
+
+  @Test
+  @DisplayName("US-62 AC-2 a third account gets the same 404 as an unknown id or a second removal, and nothing changes")
+  void onlyTheTwoFriendsRemoveTheirFriendship() {
+    seedPeople();
+    var friendshipId = makeFriends(createLink(rita));
+    var before = rows(rita, bruno);
+
+    for (var response : List.of(remove(carla, friendshipId), remove(rita, UUID.randomUUID().toString()))) {
+      ApiClient.assertProblem(response, 404);
+      assertThat(ApiClient.json(response).get("detail")).isEqualTo("Friendship not found.");
+    }
+    assertThat(rows(rita, bruno)).isEqualTo(before).hasSize(1);
+
+    assertThat(remove(bruno, friendshipId).statusCode()).isEqualTo(204);
+    for (var user : List.of(rita, bruno)) {
+      ApiClient.assertProblem(remove(user, friendshipId), 404);
+    }
+  }
+
+  @Test
+  @DisplayName("US-62 D3 a request still pending is a 404 for its sender and for the person asked, and stays")
+  void aPendingRequestIsNotRemoved() {
+    seedPeople();
+    send(bruno, createLink(rita));
+    var request = firstId(rita, "received");
+    var before = rows(rita, bruno);
+
+    for (var user : List.of(rita, bruno)) {
+      ApiClient.assertProblem(remove(user, request), 404);
+    }
+
+    assertThat(rows(rita, bruno)).isEqualTo(before).hasSize(1);
+  }
+
+  @Test
+  @DisplayName("US-62 D1 no id, or one that is not a UUID, is a 400 that changes nothing")
+  void aMissingOrMalformedIdIsRefused() {
+    seedPeople();
+    makeFriends(createLink(rita));
+
+    ApiClient.assertProblem(call("DELETE", FRIENDS, rita, null), 400);
+    ApiClient.assertProblem(remove(rita, ""), 400);
+    ApiClient.assertProblem(remove(rita, "not-a-uuid"), 400);
+
+    assertThat(names(rita, "friends")).containsExactly("Bruno Amigo");
+  }
+
+  @Test
+  @DisplayName("US-62 D5 a removed friend can ask again with a link that works, and has to be accepted")
+  void aRemovedFriendCanAskAgain() {
+    seedPeople();
+    var code = createLink(rita);
+    var removed = makeFriends(code);
+    remove(rita, removed);
+
+    assertPerson(send(bruno, code), 201, "Rita Participante", "RequestSent");
+
+    assertThat(firstId(rita, "received")).isNotEqualTo(removed);
+    assertThat(names(rita, "friends")).isEmpty();
+  }
+
+  @ParameterizedTest(name = "[{index}] {0}")
+  @ValueSource(strings = {"DeletionPending", "Disabled"})
+  @DisplayName("US-62 D3 a friend whose account is not Active can be removed with an id read before")
+  void aFriendWhoIsNotActiveCanBeRemoved(String status) {
+    seedPeople();
+    var friendshipId = makeFriends(createLink(rita));
+    setStatus(bruno, status);
+
+    assertThat(remove(rita, friendshipId).statusCode()).isEqualTo(204);
+
+    assertThat(rows(rita, bruno)).isEmpty();
   }
 }

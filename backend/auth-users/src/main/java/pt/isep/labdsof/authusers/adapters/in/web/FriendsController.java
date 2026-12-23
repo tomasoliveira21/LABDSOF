@@ -15,8 +15,8 @@ import pt.isep.labdsof.authusers.application.FriendService;
 import pt.isep.labdsof.authusers.application.Friendships;
 
 /**
- * Friend links, requests and friendships, all of the token's account (US-61 D10). Unlike the other controllers it
- * writes no log line: the request line and {@code FriendAudit} are all there is about friends (D17).
+ * Friend links, requests and friendships, all of the token's account (US-61 D10, US-62 D1). Unlike the other
+ * controllers it writes no log line: the request line and {@code FriendAudit} are all there is about friends (D17).
  */
 @RestController
 class FriendsController implements FriendsApi {
@@ -60,6 +60,12 @@ class FriendsController implements FriendsApi {
   @Override
   public ResponseEntity<Void> declineFriendRequest(UUID friendshipId) {
     service.decline(caller(), friendshipId);
+    return ResponseEntity.noContent().build();
+  }
+
+  @Override
+  public ResponseEntity<Void> removeFriend(UUID friendshipId) {
+    service.remove(caller(), friendshipId);
     return ResponseEntity.noContent().build();
   }
 

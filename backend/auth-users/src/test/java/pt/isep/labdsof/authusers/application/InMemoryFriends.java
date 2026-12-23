@@ -13,7 +13,7 @@ import java.util.function.Predicate;
 import pt.isep.labdsof.authusers.domain.AccountStatus;
 import pt.isep.labdsof.authusers.domain.Friendship;
 
-/** Fakes of the four ports of US-61; the names and states of the people come from {@link InMemoryPorts}. */
+/** Fakes of the four ports of US-61 and US-62; the names and states of the people come from {@link InMemoryPorts}. */
 final class InMemoryFriends implements Friendships, FriendLinks, FriendCodes, FriendAudit {
 
   /** A line of the audit: what happened, or the refusal, with who and when. */
@@ -131,6 +131,14 @@ final class InMemoryFriends implements Friendships, FriendLinks, FriendCodes, Fr
     return row != null && row.awaits(addresseeId) && rows.remove(friendshipId) != null;
   }
 
+  @Override
+  public boolean remove(UUID friendshipId, UUID userId) {
+    wrote();
+    var row = rows.get(friendshipId);
+    return row != null && row.isAccepted() && List.of(row.requesterId(), row.addresseeId()).contains(userId)
+        && rows.remove(friendshipId) != null;
+  }
+
   private void wrote() {
     lockedAtWrite.add(List.copyOf(ports.lockedAccounts));
   }
@@ -153,6 +161,11 @@ final class InMemoryFriends implements Friendships, FriendLinks, FriendCodes, Fr
   @Override
   public void declined(UUID actorUserId, Instant at) {
     lines.add(new Line("declined", actorUserId, at));
+  }
+
+  @Override
+  public void removed(UUID actorUserId, Instant at) {
+    lines.add(new Line("removed", actorUserId, at));
   }
 
   @Override

@@ -20,6 +20,7 @@ import pt.isep.labdsof.authusers.application.DeleteAccountService;
 import pt.isep.labdsof.authusers.application.EventNotFoundException;
 import pt.isep.labdsof.authusers.application.FriendLinkNotFoundException;
 import pt.isep.labdsof.authusers.application.FriendRequestNotFoundException;
+import pt.isep.labdsof.authusers.application.FriendshipNotFoundException;
 import pt.isep.labdsof.authusers.application.LastEventAdminException;
 import pt.isep.labdsof.authusers.application.LastFarolAdminException;
 import pt.isep.labdsof.authusers.application.MissingEmailException;
@@ -137,6 +138,13 @@ class ProblemDetailsAdvice extends ResponseEntityExceptionHandler {
   ResponseEntity<ProblemDetail> friendRequestNotFound(FriendRequestNotFoundException e) {
     return ResponseEntity.status(HttpStatus.NOT_FOUND)
         .body(ProblemDetail.forStatusAndDetail(HttpStatus.NOT_FOUND, "Friend request not found."));
+  }
+
+  /** The same 404 for a friendship of others, a request still pending and an id that is gone (US-62 D3). */
+  @ExceptionHandler(FriendshipNotFoundException.class)
+  ResponseEntity<ProblemDetail> friendshipNotFound(FriendshipNotFoundException e) {
+    return ResponseEntity.status(HttpStatus.NOT_FOUND)
+        .body(ProblemDetail.forStatusAndDetail(HttpStatus.NOT_FOUND, "Friendship not found."));
   }
 
   @ExceptionHandler(OwnFriendLinkException.class)

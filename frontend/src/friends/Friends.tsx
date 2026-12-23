@@ -1,21 +1,25 @@
 import { useEffect, useRef, useState } from "react";
+import type { ReactNode } from "react";
 import { flushSync } from "react-dom";
 import { ApiError, writeApi } from "../operations/api";
+import type { ApiPath } from "../operations/api";
 import { Feedback, Loading } from "../operations/ui";
 import { useAction, useApi } from "../operations/useApi";
-import { copyLink, friendLink, isGoneRequest, isReplaced } from "./friendsView";
+import { copyLink, friendLink, isGone, isReplaced, removal } from "./friendsView";
 import type { Friend, MyFriends, Replaced } from "./friendsView";
 import "./friends.css";
 
 /**
- * US-61 D14. The page keeps no copy of the code: after every write it reads again, and until that read arrives
- * it does not offer what the write replaced.
+ * US-61 D14, US-62 D7. The page keeps no copy of the code: after every write it reads again, and until that read
+ * arrives it does not offer what the write replaced.
  */
 export default function Friends() {
   const friends = useApi<MyFriends>("/api/v1/me/friends", { period: 30_000 });
   const link = useAction();
   const answers = useAction();
   const [gone, setGone] = useState(false);
+  const removals = useAction();
+  const [ended, setEnded] = useState(false);
   const data = friends.data;
   const [replaced, setReplaced] = useState<Replaced<MyFriends>[]>([]);
   // The read on the page now, which a write that ends later cannot get from the render of its click
@@ -42,23 +46,35 @@ export default function Friends() {
     }, "Link criado.");
   }
 
-  function answer(request: Friend, verb: "accept" | "decline") {
-    setGone(false);
-    void answers.run(async () => {
-      try {
-        await writeApi(`/api/v1/me/friend-requests/${request.friendshipId}/${verb}`, "POST");
-      } catch (failure) {
-        if (!(failure instanceof ApiError) || !isGoneRequest(failure.response.status)) {
-          friends.refresh();
-          throw failure;
-        }
-        setGone(true);
+  /** A write that takes one row out of its list. A row already gone is no failure: the page only says so. */
+  async function takeOut(row: Friend, path: ApiPath, method: "POST" | "DELETE", onGone: () => void) {
+    try {
+      await writeApi(path, method);
+    } catch (failure) {
+      if (!(failure instanceof ApiError) || !isGone(failure.response.status)) {
+        friends.refresh();
+        throw failure;
       }
-      readAfter(request.friendshipId);
-    }, verb === "accept" ? "Pedido aceite." : "Pedido recusado.");
+      onGone();
+    }
+    readAfter(row.friendshipId);
   }
 
-  const received = data?.received.filter(request => !isReplaced(replaced, request.friendshipId, data)) ?? [];
+  function answer(request: Friend, verb: "accept" | "decline") {
+    setGone(false);
+    void answers.run(() => takeOut(request, `/api/v1/me/friend-requests/${request.friendshipId}/${verb}`, "POST",
+      () => setGone(true)), verb === "accept" ? "Pedido aceite." : "Pedido recusado.");
+  }
+
+  function remove(friend: Friend) {
+    setEnded(false);
+    void removals.run(() => takeOut(friend, removal(friend), "DELETE", () => setEnded(true)), "Amizade removida.");
+  }
+
+  const notReplaced = (row: Friend) => !isReplaced(replaced, row.friendshipId, data);
+  const received = data?.received.filter(notReplaced) ?? [];
+  // An accepted request keeps its id, but its friend comes only with a newer read, which ends the replacement
+  const current = data?.friends.filter(notReplaced) ?? [];
 
   return <section className="member-card friends-page">
     <h1>Amigos</h1>
@@ -105,9 +121,16 @@ export default function Friends() {
       </div>
       <div className="member-ops-section">
         <h2>Amigos</h2>
-        {data.friends.length === 0 ? <p className="friends-empty">Ainda não tens amigos no Farol.</p>
-          : <ul className="member-ops-list">{data.friends.map(friend => <li key={friend.friendshipId}>
+        <Feedback error={ended ? "Esta amizade já não existe." : removals.error}
+          notice={ended ? undefined : removals.notice} />
+        {current.length === 0 ? <p className="friends-empty">Ainda não tens amigos no Farol.</p>
+          : <ul className="member-ops-list">{current.map(friend => <li key={friend.friendshipId}
+              className="friends-friend">
               <strong>{friend.displayName}</strong>
+              <AskFirst action="Remover" label={`Remover ${friend.displayName} dos amigos`} confirm="Remover amigo"
+                busy={removals.busy} onConfirm={() => remove(friend)}>
+                {friend.displayName} deixa de aparecer na tua lista e tu deixas de aparecer na lista dessa pessoa.
+              </AskFirst>
             </li>)}</ul>}
       </div>
     </>}
@@ -119,7 +142,6 @@ function FriendLinkCard({ code, busy, onReplace }: { code: string; busy: boolean
   const [image, setImage] = useState<string>();
   const [failed, setFailed] = useState(false);
   const [copied, setCopied] = useState<{ notice?: string; error?: string }>({});
-  const [question, setQuestion] = useState<"asked" | "cancelled">();
   const url = friendLink(code, window.location.origin);
 
   useEffect(() => {
@@ -144,16 +166,30 @@ function FriendLinkCard({ code, busy, onReplace }: { code: string; busy: boolean
     <Feedback {...copied} />
     {image && <img src={image} alt="Código QR do teu link de amizade" width={192} height={192} />}
     {failed && <p>O código QR não está disponível. O link continua a funcionar.</p>}
-    {question === "asked" ? <div className="friends-question">
-      <p>O link atual deixa de funcionar. Os teus amigos e os teus pedidos ficam.</p>
-      <div className="member-ops-actions">
-        <button type="button" autoFocus onClick={() => setQuestion("cancelled")}>Cancelar</button>
-        <button type="button" className="member-primary" disabled={busy} onClick={() => {
-          setQuestion(undefined);
-          onReplace();
-        }}>Gerar novo link</button>
-      </div>
-    </div> : <button type="button" disabled={busy} autoFocus={question === "cancelled"}
-      onClick={() => setQuestion("asked")}>Gerar novo link</button>}
+    <AskFirst action="Gerar novo link" confirm="Gerar novo link" busy={busy} onConfirm={onReplace}>
+      O link atual deixa de funcionar. Os teus amigos e os teus pedidos ficam.
+    </AskFirst>
+  </div>;
+}
+
+/** A button that asks before it acts. The focus follows: to *Cancelar*, and back to the button after it. */
+function AskFirst({ action, label, confirm, busy, onConfirm, children }: {
+  action: string; label?: string; confirm: string; busy: boolean; onConfirm: () => void; children: ReactNode;
+}) {
+  const [question, setQuestion] = useState<"asked" | "cancelled">();
+
+  if (question !== "asked") {
+    return <button type="button" disabled={busy} aria-label={label} autoFocus={question === "cancelled"}
+      onClick={() => setQuestion("asked")}>{action}</button>;
+  }
+  return <div className="friends-question">
+    <p>{children}</p>
+    <div className="member-ops-actions">
+      <button type="button" autoFocus onClick={() => setQuestion("cancelled")}>Cancelar</button>
+      <button type="button" className="member-primary" disabled={busy} onClick={() => {
+        setQuestion(undefined);
+        onConfirm();
+      }}>{confirm}</button>
+    </div>
   </div>;
 }

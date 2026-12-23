@@ -121,7 +121,7 @@ It only adds tables, so the previous version of the service runs on the new sche
 
 ## 6. Out of scope
 
-- Removing a friend (US-62, #121), with `DELETE /me/friends/{friendshipId}`. Until it is built, a friendship ends only with one of the accounts.
+- Removing a friend: built in [US-62](US-62-remove-a-friend.md) (#121), with the id in the query string and not in the path, as planned here at first (its D1).
 - Withdrawing a request already sent, and turning the link off without a new one: replacing it and not sharing the new one has the same effect.
 - Blocking a person. A new link stops whoever has only the old one.
 - What friends could do with each other: chat (F19, *Won't*), location, events in common, badges (outline D9).

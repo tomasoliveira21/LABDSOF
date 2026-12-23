@@ -707,7 +707,7 @@ README §1 allows four issue types. Rule used in §8.3, from the split between p
 
 **US-62** · As a **participant**, I want to remove a friend, so that I control who is in my list.
 *Persona:* P1 · *Depends on:* US-61
-- Given I remove a friend, then we no longer appear in each other's list.
+- Given I remove a friend, then we no longer appear in each other's list. *(22 December 2026, [spec](../specs/US-62-remove-a-friend.md) D2 and D5: either of the two removes the other, who is not told and can ask again through a link that works)*
 
 ## 8. Sprint goals and initial release plan
 
@@ -815,7 +815,7 @@ Result of the rules on 24 October 2026: **P0** 28, **P1** 28, **P2** 7; **XS** 1
 | US-59 · Set entrance status (Should) | #118 | Back Office | C |
 | US-60 · See entrance status (Should) | #119 | Front Office | C |
 | US-61 · Send and accept friend requests (Could) | #120 | Front Office | C |
-| US-62 · Remove a friend (Could) | #121 | Front Office | — |
+| US-62 · Remove a friend (Could) | #121 | Front Office | C |
 
 ### 8.4 What still blocks *Ready*
 

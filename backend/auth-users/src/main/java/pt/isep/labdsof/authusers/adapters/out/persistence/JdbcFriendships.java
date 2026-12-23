@@ -107,6 +107,16 @@ class JdbcFriendships implements Friendships {
         .update() == 1;
   }
 
+  @Override
+  public boolean remove(UUID friendshipId, UUID userId) {
+    return jdbc.sql("""
+        DELETE FROM friendship
+        WHERE friendship_id = :id AND accepted_at IS NOT NULL AND :user IN (requester_id, addressee_id)
+        """)
+        .param("id", friendshipId).param("user", userId)
+        .update() == 1;
+  }
+
   private static Friendship friendship(ResultSet row, int number) throws SQLException {
     var acceptedAt = row.getTimestamp("accepted_at");
     return new Friendship(row.getObject("friendship_id", UUID.class), row.getObject("requester_id", UUID.class),

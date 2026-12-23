@@ -12,7 +12,7 @@
 
 ### 1.1 Scope
 
-- **Must** and **Should** features (F1–F10, F12–F16). The **Could** features (F11, F17, F18) are listed by name in §9; of F18, sending and accepting friend requests (US-61) is outlined in §2.
+- **Must** and **Should** features (F1–F10, F12–F16). The **Could** features (F11, F17, F18) are listed by name in §9; F18 (US-61 and US-62) is outlined in §2.
 - Per endpoint: method, path, purpose, the role or permission required, and the story. Request and response fields only for the core flow (help request, triage, field tasks).
 - No service calls another service's REST API: services talk only through events (guide C4, [ADR-004](adr/0004-service-communication.md)).
 - Not in this outline: Reports' diagnostic `GET /api/v1/status`, outside the product API. The synthetic `/api/v1/demo/help-requests` of the Sprint A walking skeleton (#166) was removed on 16 November 2026 (#194); Reports' [`openapi.yaml`](../../backend/reports/contracts/openapi.yaml) now holds the Sprint B endpoints of §4.
@@ -81,6 +81,7 @@ See [AccountStatus](domain-model.md#accountstatus) and [MembershipStatus](domain
 | `POST` | `/me/friend-requests` | Ask the owner of the link (`{ code }`): `201` when it creates a request, `200` otherwise. A request that person had sent me is accepted by it. `404` for a link that opens nothing, `422` for my own link | Authenticated | US-61 |
 | `POST` | `/me/friend-requests/{friendshipId}/accept` | Accept a request sent to me: `204`, also when repeated. `404` for anyone but the person asked | Authenticated | US-61 |
 | `POST` | `/me/friend-requests/{friendshipId}/decline` | Decline a request sent to me, which deletes it: `204`. `404` for anyone but the person asked, and once it is answered | Authenticated | US-61 |
+| `DELETE` | `/me/friends?friendshipId=` | Remove a friend, for both of us: `204`. `404` for a friendship that is not mine, a request still pending and a friendship already removed; `400` for a missing or malformed id | Authenticated | US-62 |
 
 - The first EventAdmin of a new event (US-06) is named with the same `POST /events/{eventId}/members`, right after the event is created in Events (D3). The event reaches Auth & Users through `EventChanged`; until then the call returns `404` and the web app retries. If it never succeeds, the event shows no EventAdmin in the FarolAdmin's list (US-07), who names one there (US-08).
 - E-mails are not verified (ADR-006), so before naming an account EventAdmin the FarolAdmin confirms with the organisation, outside Farol, that it is theirs (assessment AC-9).
@@ -92,6 +93,7 @@ See [AccountStatus](domain-model.md#accountstatus) and [MembershipStatus](domain
   5. Each consumer deletes or anonymises what it keeps (§7.4) and keeps its own tombstone.
 - *21 December 2026 (#88, US-05 part D):* `DELETE /me` is built, with the flow above ([spec](../specs/US-05-delete-my-account.md) §8). An account whose deletion is pending gets `401` with the type `account-deletion-pending` from every other endpoint, a deleted one a plain `401` and a disabled one `403`. A scheduled job tries a pending deletion again, 2 s later at first and then less often, up to once a minute, until Keycloak answers. Friendships do not exist yet: the story that adds them adds their deletion.
 - *22 December 2026 (#120, US-61):* friend links, requests and friendships have the six `/me` operations above ([spec](../specs/US-61-friend-requests.md) D1 to D17). A link's code goes in the query string or the body, never in the path, so the request logs do not hold it (D9). Nothing is published. Step 4 of the deletion takes the link and the friendships of both sides with the account (D12).
+- *22 December 2026 (#121, US-62):* either of two friends removes the friendship, which is deleted ([spec](../specs/US-62-remove-a-friend.md) D1 to D6). The id goes in the query string: the request logs hold the path, where the accept already leaves it, and the two lines together would tell who was a friend of whom.
 - **Tombstone:** Keycloak's `sub` is a UUID that is never reused and, once the account is gone, points to no one. It refuses a token issued before the deletion (still valid for up to 5 min) and makes late events about that `sub` (e.g. a retried `MembershipChanged`) be ignored, so no deleted copy comes back.
 - Publishes `MembershipChanged`, `GlobalRoleChanged`, `UserProfileChanged`, `UserStatusChanged` and `UserDeleted` (§7).
 
@@ -480,6 +482,7 @@ Every Must and Should story (US-01 to US-58, except the Could US-46) has at leas
 | US-57 | `GET /me/badges` | `CheckInRecorded` |
 | US-58 | `POST …/check-ins/me` | — |
 | US-61 | `GET /me/friends`, `POST /me/friend-link`, `GET /me/friend-links`, `POST /me/friend-requests`, `POST /me/friend-requests/{friendshipId}/accept`, `POST /me/friend-requests/{friendshipId}/decline` | — |
+| US-62 | `DELETE /me/friends` | — |
 
 - **US-14** (isolation) is also covered by the conventions: `{eventId}` in every event path (§1.2), the per-event check from local copies (§1.5) and `404` for non-members (§1.7). The integration test per service is in guide D3.
 - **US-25** (request not sent) is mostly in the app; the API only makes the resend safe with `clientRequestId`.
@@ -493,7 +496,6 @@ Not outlined; listed by name only.
 
 - F11 · Weak-network mode (US-46)
 - F17 · Entrance status (US-59, US-60)
-- F18 · Friends: removing a friend (US-62). Sending and accepting requests (US-61) is in §2
 
 ## 10. Decisions to take
 

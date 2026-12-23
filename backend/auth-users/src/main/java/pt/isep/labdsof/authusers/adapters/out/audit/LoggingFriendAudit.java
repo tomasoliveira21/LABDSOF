@@ -38,6 +38,11 @@ class LoggingFriendAudit implements FriendAudit {
   }
 
   @Override
+  public void removed(UUID actorUserId, Instant at) {
+    by(log.atInfo(), actorUserId, at).log("Removed a friend (US-62)");
+  }
+
+  @Override
   public void refused(UUID actorUserId, Refusal refusal, Instant at) {
     by(log.atWarn(), actorUserId, at)
         .addKeyValue("refusal", refusal.name())
