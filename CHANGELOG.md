@@ -2,6 +2,12 @@
 
 All notable changes to the repository documentation. Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [Unreleased] · 2026-12-23 · Check in at the venue (US-58, #116, Tomás Oliveira)
+
+### Added
+- [Venue check-in](Docs/specs/US-58-check-in-at-the-venue.md) for event members. An EventAdmin can display or download the separate venue QR under **Configuração**.
+- Events V8 records one attendance per member and event during the local event dates. The first scan publishes `CheckInRecorded` for US-57. Account deletion removes the attendance records.
+
 ## [Unreleased] · 2026-12-23 · Edit or remove an announcement (US-45, #104, Tomás Oliveira)
 
 ### Added

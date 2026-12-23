@@ -1,0 +1,79 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1160" height="772" viewBox="0 0 1160 772" role="img" aria-labelledby="title desc">
+  <title id="title">US-58 · Presença no recinto</title>
+  <desc id="desc">Configuração do QR de presença e estados da leitura pelo participante. O desenho do QR é ilustrativo.</desc>
+  <style>
+    text { font: 16px system-ui, sans-serif; fill: #e8f2f9 }
+    .heading { font-size: 30px; font-weight: 720; fill: #162f44 }
+    .label { font-size: 15px; font-weight: 680; fill: #35556c }
+    .title { font-size: 21px; font-weight: 680 }
+    .muted { font-size: 14px; fill: #bacbdf }
+    .ok { fill: #a4dac1 }
+    .warning { fill: #ffd1b4 }
+    .button { font-size: 15px; font-weight: 660 }
+  </style>
+  <defs>
+    <g id="card">
+      <rect width="348" height="268" rx="18" fill="#101e30"/>
+      <text x="20" y="33" class="muted">Farol  /  Festival do Parque</text>
+      <path d="M20 50H328" stroke="#384c62"/>
+    </g>
+    <g id="map">
+      <text x="20" y="157" class="title">Mapa do recinto</text>
+      <rect x="20" y="173" width="308" height="76" rx="8" fill="#1e4051"/>
+      <path d="M20 215L129 206L320 242M101 174L129 206L115 249M242 173L220 223" stroke="#52828b" stroke-width="7" fill="none"/>
+      <circle cx="130" cy="206" r="8" fill="#e7ad69" stroke="#fff" stroke-width="2"/>
+      <text x="146" y="201" class="button">Entrada</text>
+    </g>
+    <g id="corner">
+      <rect width="27" height="27" fill="#101e30"/>
+      <rect x="5" y="5" width="17" height="17" fill="white"/>
+      <rect x="9" y="9" width="9" height="9" fill="#101e30"/>
+    </g>
+  </defs>
+  <rect width="1160" height="772" fill="#edf3f7"/>
+  <text x="32" y="49" class="heading">Presença no recinto</text>
+  <text x="32" y="78" class="label">US-58   /   Configuração do evento e leitura com a câmara do telemóvel</text>
+  <g transform="translate(32 138)">
+    <text y="-15" class="label">01   Administração · QR oculto</text>
+    <use href="#card"/>
+    <text x="20" y="88" class="title">Presença no recinto</text>
+    <text x="20" y="123">Mostra este QR apenas à entrada.</text>
+    <text x="20" y="147">Quem já aderiu ao evento pode</text>
+    <text x="20" y="171">registar a presença durante o evento.</text>
+    <rect x="20" y="197" width="231" height="46" rx="8" fill="#294461"/>
+    <text x="40" y="226" class="button">Mostrar QR de presença</text>
+  </g>
+  <g transform="translate(406 138)">
+    <text y="-15" class="label">02   Administração · QR visível</text>
+    <use href="#card"/>
+    <text x="20" y="84" class="title">Presença no recinto</text>
+    <rect x="20" y="105" width="125" height="125" rx="5" fill="#fff"/>
+    <use href="#corner" x="33" y="118"/><use href="#corner" x="105" y="118"/><use href="#corner" x="33" y="190"/>
+    <path d="M68 118h10v16h8v-8h11v18h-9v11h-8v-9H68zM34 152h17v9h12v-9h9v16H52v13H34zM69 176h11v22H69zM88 165h21v-12h23v10h-13v8h13v20h-10v-9H99v11H88zM69 207h20v-8h19v18H69zM117 201h15v16h-15z" fill="#101e30"/>
+    <text x="164" y="150" class="button">Ocultar QR</text>
+    <text x="164" y="172" class="button">de presença</text>
+    <text x="164" y="211" class="ok">Guardar QR</text>
+  </g>
+  <g transform="translate(780 138)">
+    <text y="-15" class="label">03   Participante · Leitura</text>
+    <use href="#card"/><use href="#map"/>
+    <text x="20" y="92">A confirmar presença…</text>
+  </g>
+  <g transform="translate(32 467)">
+    <text y="-15" class="label">04   Primeira leitura ou repetição</text>
+    <use href="#card"/><use href="#map"/>
+    <text x="20" y="92" class="ok">Presença registada.</text>
+  </g>
+  <g transform="translate(406 467)">
+    <text y="-15" class="label">05   Fora das datas</text>
+    <use href="#card"/><use href="#map"/>
+    <text x="20" y="81">O evento não está a decorrer.</text>
+    <text x="20" y="105">A presença não foi registada.</text>
+  </g>
+  <g transform="translate(780 467)">
+    <text y="-15" class="label">06   Sem ligação</text>
+    <use href="#card"/><use href="#map"/>
+    <text x="20" y="80" class="warning">Não foi possível confirmar a presença.</text>
+    <text x="20" y="111" class="button">Tentar novamente</text>
+  </g>
+</svg>

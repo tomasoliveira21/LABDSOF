@@ -5,7 +5,7 @@ info:
   description: >-
     Events, teams with their permissions and help categories, venue map versions and points of
     interest (API outline §3). Contract-first (C7): the server interfaces and DTOs are generated
-    from this file. US-44 adds live announcements. #192 implements GET /events/{eventId}, US-16 the teams,
+    from this file. US-44 adds live announcements. US-58 adds venue check-in. #192 implements GET /events/{eventId}, US-16 the teams,
     US-17 their permissions, US-11 the publish, US-19 the map upload, US-06 and US-07 the create and
     the list, US-20 the points of interest and US-21 the two reads of the current map. #251 (US-23
     AC-2) the reference points of a map version. One operation
@@ -22,6 +22,7 @@ tags:
   - name: Teams
   - name: Map
   - name: Announcements
+  - name: Attendance
 security:
   - bearerAuth: []
 paths:
@@ -514,6 +515,60 @@ paths:
           $ref: '#/components/responses/NotFound'
         '409':
           $ref: '#/components/responses/Conflict'
+  /api/v1/events/{eventId}/check-ins/venue-code:
+    parameters:
+      - $ref: '#/components/parameters/EventId'
+    get:
+      tags: [Attendance]
+      operationId: getVenueCode
+      summary: Get the published event's separate on-site QR code as an EventAdmin (US-58)
+      responses:
+        '200':
+          description: For display at the venue only
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VenueCode'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /api/v1/events/{eventId}/check-ins/me:
+    parameters:
+      - $ref: '#/components/parameters/EventId'
+    post:
+      tags: [Attendance]
+      operationId: checkIn
+      summary: Record the current member's attendance once during the event dates (US-58)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/VenueCode'
+      responses:
+        '204':
+          description: Attendance recorded or already present for this event
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          description: Event is not published or outside its inclusive Europe/Lisbon dates
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
   /api/v1/events/{eventId}/announcements:
     parameters:
       - $ref: '#/components/parameters/EventId'
@@ -976,6 +1031,12 @@ components:
           maxItems: 3
           items:
             $ref: '#/components/schemas/ReferencePoint'
+    VenueCode:
+      type: object
+      additionalProperties: false
+      required: [venueCode]
+      properties:
+        venueCode: { type: string, format: uuid }
     NewAnnouncement:
       type: object
       additionalProperties: false

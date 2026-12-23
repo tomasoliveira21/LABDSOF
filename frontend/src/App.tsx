@@ -12,6 +12,8 @@ import SystemStatus from "./operations/SystemStatus";
 import { Feedback, Loading } from "./operations/ui";
 import { useApi } from "./operations/useApi";
 import EventPage from "./session/EventPage";
+import VenueCheckIn from "./session/VenueCheckIn";
+import { venueScan } from "./session/checkIn";
 import MembershipList, { eventStatuses } from "./session/MembershipList";
 import type { Membership } from "./session/MembershipList";
 import DeleteAccount from "./session/DeleteAccount";
@@ -57,6 +59,7 @@ export default function App() {
   const view = viewFromSearch(search);
   const invitation = invitationEventId(pathname);
   const explicitEvent = eventIdFromPath(pathname);
+  const scan = venueScan(location);
   const home = pathname === "/";
   const platformAdmin = account?.globalRoles.includes("FarolAdmin");
   const memberships = useApi<Membership[]>(account ? "/api/v1/me/memberships" : undefined);
@@ -321,6 +324,7 @@ export default function App() {
           {links.map(link => <a href={link.path} key={link.path} aria-current={pathname === link.path ? "page" : undefined}>{link.title}</a>)}
         </nav>
         <Feedback error={error} notice={notice} />
+        {scan && membership && <VenueCheckIn key={account.userId + location.href} {...scan} />}
         {invitation ? <Invitation key={invitation} eventId={invitation} />
           : membership ? <EventPage key={membership.eventId} membership={membership} view={view} userId={account.userId}
               onView={changeView} onEventChange={memberships.refresh} />

@@ -9,8 +9,7 @@ import pt.isep.labdsof.events.domain.AccountDeletion;
 /**
  * Applies UserDeleted (spec US-05 D6, D18): in one transaction with its processed_message row, the tombstone, then the
  * user's membership copies in every event and the copy of their FarolAdmin grant. A second UserDeleted for the account
- * finds nothing left to change. There are no check-ins or name copies yet: US-57 and the first consumer of
- * UserProfileChanged add their deletion here.
+ * finds nothing left to change. Deleting the membership copies also deletes the user’s check-ins (US-58, V8).
  */
 @Service
 public class AccountDeletionService {

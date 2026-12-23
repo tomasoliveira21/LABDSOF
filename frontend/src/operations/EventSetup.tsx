@@ -1,25 +1,59 @@
 import { useEffect, useState } from "react";
 import type { FormEvent } from "react";
-import { awaitProjection, eventApi, writeApi } from "./api";
+import { awaitProjection, eventApi, jsonApi, writeApi } from "./api";
 import type { EventInfo, MapVersion } from "./types";
+import { venueUrl } from "../session/checkIn";
 import { Feedback } from "./ui";
 import { useAction } from "./useApi";
 
-function EventInvitation({ link }: { link: string }) {
+function useQrImage(url: string, width: number) {
   const [image, setImage] = useState<string>();
   const [failed, setFailed] = useState(false);
-  const clipboard = useAction();
-  const url = new URL(link, window.location.origin).href;
   useEffect(() => {
     let cancelled = false;
-    void import("qrcode").then(qr => qr.toDataURL(url, { width: 192, margin: 2 })).then(data => {
+    void import("qrcode").then(qr => qr.toDataURL(url, { width, margin: 4 })).then(data => {
       if (!cancelled) setImage(data);
     }).catch(() => {
       if (!cancelled) setFailed(true);
     });
     return () => { cancelled = true; };
-  }, [url]);
+  }, [url, width]);
+  return { image, failed };
+}
 
+function VenueQr({ eventId, code }: { eventId: string; code: string }) {
+  const { image, failed } = useQrImage(venueUrl(window.location.origin, eventId, code), 768);
+  if (failed) return <p role="alert">Não foi possível gerar o QR de presença.</p>;
+  if (!image) return <p role="status">A preparar o código…</p>;
+  return <>
+    <img src={image} alt="Código QR de presença no recinto" width={224} height={224} />
+    <a href={image} download={`presenca-${eventId}.png`}>Guardar QR de presença</a>
+  </>;
+}
+
+function VenueCode({ eventId }: { eventId: string }) {
+  const [code, setCode] = useState<string>();
+  const action = useAction();
+  async function show() {
+    const result = await jsonApi<{ venueCode: string }>(`${eventApi(eventId)}/check-ins/venue-code`, { cache: "no-store" });
+    setCode(result.venueCode);
+  }
+  return <section className="member-ops-invite">
+    <h3>Presença no recinto</h3>
+    <p>Mostra este QR apenas à entrada. Quem já aderiu ao evento pode registar a presença durante as datas do evento.</p>
+    <button type="button" aria-expanded={Boolean(code)} disabled={action.busy}
+      onClick={() => code ? setCode(undefined) : void action.run(show)}>
+      {code ? "Ocultar QR de presença" : "Mostrar QR de presença"}
+    </button>
+    <Feedback error={action.error} />
+    {code && <VenueQr eventId={eventId} code={code} />}
+  </section>;
+}
+
+function EventInvitation({ link }: { link: string }) {
+  const clipboard = useAction();
+  const url = new URL(link, window.location.origin).href;
+  const { image, failed } = useQrImage(url, 192);
   return <section className="member-ops-invite">
     <h3>Convite do evento</h3>
     {image && <img src={image} alt="Código QR de convite para o evento" width={192} height={192} />}
@@ -80,6 +114,7 @@ export default function EventSetup({ event, isAdmin, onRefresh }: {
       }, "Evento publicado.")}>Publicar evento</button>}
     <Feedback {...action} />
     {isAdmin && event.joinLink && <EventInvitation key={event.joinLink} link={event.joinLink} />}
+    {isAdmin && event.status === "Published" && <VenueCode key={event.eventId} eventId={event.eventId} />}
     {["Draft", "Published"].includes(event.status) && <div className="member-ops-grid">
       <section>
         <h3>Carregar mapa do recinto</h3>

@@ -14,7 +14,7 @@ import org.springframework.dao.DataIntegrityViolationException;
 class MigrationIT extends IntegrationTest {
 
   private static final List<String> EVENT_DATA_TABLES = List.of("event", "team", "team_permission",
-      "venue_map_version", "point_of_interest", "announcement", "membership_copy");
+      "venue_map_version", "point_of_interest", "announcement", "attendance_check_in", "membership_copy");
   private static final List<String> PERMISSIONS = List.of("HelpRequests.Triage", "HelpRequests.Respond",
       "Reports.Review", "Reports.Respond", "Announcements.Publish", "Map.Edit", "Transport.Edit",
       "Entrances.Update");
@@ -33,7 +33,7 @@ class MigrationIT extends IntegrationTest {
         WHERE table_schema = 'public' AND table_type = 'BASE TABLE'
         """).query(String.class).list())
         .containsExactlyInAnyOrder("event", "team", "team_permission", "venue_map_version",
-            "point_of_interest", "announcement", "membership_copy", "global_role_copy", "account_status_copy",
+            "point_of_interest", "announcement", "attendance_check_in", "membership_copy", "global_role_copy", "account_status_copy",
             "processed_message", "outbox", "map_reference_point", "flyway_schema_history");
   }
 

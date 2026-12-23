@@ -18,6 +18,7 @@ import pt.isep.labdsof.events.application.AnnouncementChangedConcurrentlyExcepti
 import pt.isep.labdsof.events.application.AnnouncementNotFoundException;
 import pt.isep.labdsof.events.application.EventNotFoundException;
 import pt.isep.labdsof.events.application.EventNotOpenException;
+import pt.isep.labdsof.events.application.EventNotRunningException;
 import pt.isep.labdsof.events.application.ForbiddenException;
 import pt.isep.labdsof.events.application.NotPlatformAdminException;
 import pt.isep.labdsof.events.application.PointChangedConcurrentlyException;
@@ -103,6 +104,12 @@ class ProblemDetailsAdvice extends ResponseEntityExceptionHandler {
   ResponseEntity<ProblemDetail> notPlatformAdmin(NotPlatformAdminException e) {
     return ResponseEntity.status(HttpStatus.FORBIDDEN)
         .body(ProblemDetail.forStatusAndDetail(HttpStatus.FORBIDDEN, "Only the FarolAdmin may do this."));
+  }
+
+  @ExceptionHandler(EventNotRunningException.class)
+  ResponseEntity<ProblemDetail> eventNotRunning(EventNotRunningException e) {
+    return ResponseEntity.unprocessableContent()
+        .body(ProblemDetail.forStatusAndDetail(HttpStatus.UNPROCESSABLE_CONTENT, "Event is not running."));
   }
 
   @ExceptionHandler(AnnouncementChangedConcurrentlyException.class)
