@@ -46,6 +46,7 @@ classDiagram
         class VenueMapVersion {
             +int version
             +FileReference file
+            +List~ReferencePoint~ referencePoints
         }
         class PointOfInterest {
             +PoiType type
@@ -65,6 +66,8 @@ classDiagram
         class HelpRequest {
             +HelpCategory category
             +MapPosition location
+            +LocationSource locationSource
+            +int locationAccuracyMetres
             +string description
             +Priority priority
             +RequestStatus status
@@ -219,7 +222,7 @@ classDiagram
 
 - **Scope:** event-specific references must resolve within the same event. Accounts, account-wide badge progress and external bus observations can span events. Associations across services express conceptual references, not shared database tables.
 - **Roles and permissions:** a member's permissions in an event are those of the teams they are in (TeamAssignment → Team → TeamPermission). An `EventAdmin` has every permission in their event without being in a team; a `RegularUser` in no team has only the participant features. `FarolAdmin` is outside every event and has no event permission. Memberships and team assignments live in Auth & Users, teams and their permissions in Events.
-- **Locations:** `MapPosition` uses normalised coordinates on a specific venue-map version. `GeoPosition` uses geographic longitude/latitude for buses. They are different coordinate systems.
+- **Locations:** `MapPosition` uses normalised coordinates on a specific venue-map version. `GeoPosition` uses geographic longitude/latitude for buses. They are different coordinate systems. A `ReferencePoint` pairs a `MapPosition` with a latitude and longitude; a map version has none or three, set by `Map.Edit` and not copied to a new version (ADR-007 decision 6). A help request's `locationSource` is `Map` (marked by the participant) or `Gps` (the phone's position converted in the browser), and `locationAccuracyMetres` is set only for `Gps`; the phone's latitude and longitude are never stored (#251).
 - **Cardinalities:** `1` means exactly one; `0..1` means optional; `0..*` means zero or more; `1..*` means one or more. The optional Event association on BadgeProgress applies only to the EventReporter track.
 - **Notation:** a filled diamond denotes composition; a plain association connects concepts; a dashed arrow expresses a dependency or contribution. Namespace boxes group concepts by service; ExternalSystems contains the external provider.
 - **Value sets:** `HelpCategory` is `Health`, `Safety`, `LostPerson`, `Infrastructure` or `Other` (`Theft` removed on 15 November 2026: a theft is a `Safety` case; `Infrastructure` is something broken or damaged on the site that needs a team now). `Priority` is `Low`, `Medium`, `High` or `Critical`, with the meanings and examples of the [meeting record of 15 November 2026](../Meetings/2026-11-15-sprint-a-review-and-sprint-b-planning.md#priority-scale-decision-2) (AI-3, API outline O7).
@@ -374,7 +377,7 @@ stateDiagram-v2
 | `Pending` | `Expired` | Reports expires it at the deadline configured for its type. The report earns no badge credit | [US-49](https://github.com/tomasoliveira21/LABDSOF/issues/107), [features §6.1](../Product/features.md#61-what-can-be-reported) |
 | `Confirmed` | `Expired` | Reports expires it at the deadline configured for its type. The report leaves the map and keeps its badge credit | [US-49](https://github.com/tomasoliveira21/LABDSOF/issues/107), [features §6.2](../Product/features.md#62-how-a-report-behaves) |
 | `Confirmed` | `Unconfirmed` | Reviewer with `Reports.Review` for the type, or EventAdmin, withdraws confirmation, also after its expiry time. The report leaves the map and loses badge credit | [US-51](https://github.com/tomasoliveira21/LABDSOF/issues/109) |
-| `Expired` (confirmed before it expired) | `Unconfirmed` | The same reviewer or EventAdmin, once US-49 sets `Expired`: a false report found late loses its badge credit. *Proposed* ([spec US-51](../specs/US-51-unconfirm-a-report.md) D3, review of #298) | [US-51](https://github.com/tomasoliveira21/LABDSOF/issues/109) |
+| `Expired` (confirmed before it expired) | `Unconfirmed` | The same reviewer or EventAdmin: a false report found late loses its badge credit. *Proposed* ([spec US-51](../specs/US-51-unconfirm-a-report.md) D3, review of #298), built with US-49 ([spec US-49](../specs/US-49-confirmed-reports-on-the-map.md) D4) | [US-51](https://github.com/tomasoliveira21/LABDSOF/issues/109) |
 | `Confirmed` | `Resolved` | Field-team member who accepted the Fix task resolves it. The report leaves the map and keeps its badge credit | [US-53](https://github.com/tomasoliveira21/LABDSOF/issues/111) |
 
 Dispatching a Verify task and answering it leave the report `Pending` until the reviewer confirms or rejects it ([US-52](https://github.com/tomasoliveira21/LABDSOF/issues/110)). The event catalogue explains how Badges deduplicates repeat confirmations. An `Unconfirmed` report cannot be confirmed again: no transition leaves `Unconfirmed` ([spec US-51](../specs/US-51-unconfirm-a-report.md) D5; #198 closed without adding one).

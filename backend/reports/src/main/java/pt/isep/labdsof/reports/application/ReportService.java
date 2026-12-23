@@ -15,6 +15,7 @@ import pt.isep.labdsof.reports.domain.Actor;
 import pt.isep.labdsof.reports.domain.CommunityReport;
 import pt.isep.labdsof.reports.domain.EventState;
 import pt.isep.labdsof.reports.domain.Location;
+import pt.isep.labdsof.reports.domain.ReportStatus;
 import pt.isep.labdsof.reports.domain.ReportType;
 import pt.isep.labdsof.reports.domain.SubmitLimit;
 
@@ -22,7 +23,8 @@ import pt.isep.labdsof.reports.domain.SubmitLimit;
  * Use cases on community reports: a member reports a problem at a point of the map, and the live list shows each member
  * the pending reports of the types they review and their own (spec US-47); the account's reports are limited in time
  * (spec US-48); who reviews its type confirms or rejects a report (spec US-50) and unconfirms a confirmed one (spec
- * US-51). The reporter is never shown or logged (US-47 D4).
+ * US-51); every member sees the confirmed ones on the map until they expire, when Reports stores them Expired (spec
+ * US-49). The reporter is never shown or logged (US-47 D4).
  */
 @Service
 public class ReportService {
@@ -96,24 +98,30 @@ public class ReportService {
    * The live list (D3, D5): on every poll, the caller's own reports and the pending reports of the types they review
    * now, so a change of their teams or membership shows at once; a reviewed report past its expiry is left out. With
    * {@code since}, also the reviewed reports that left Pending and changed after it, so each is sent once more. Any
-   * member; a non-member gets 404.
+   * member; a non-member gets 404. A confirmed report past its time that the job has not stored yet is answered as
+   * Expired, so no page draws it (US-49 D3).
    */
   @Transactional(readOnly = true)
   public Changes list(UUID eventId, String userId, Instant since) {
     var access = Members.access(copies, audit, clock, eventId, userId);
     var now = clock.instant().truncatedTo(ChronoUnit.MICROS);
-    return new Changes(reports.visible(eventId, userId, access.reviewedTypes(), since, now),
-        now.minus(HelpRequestService.POLL_OVERLAP));
+    var items = reports.visible(eventId, userId, access.reviewedTypes(), since, now).stream()
+        .map(r -> r.status() == ReportStatus.Confirmed ? r.expire(now) : r).toList();
+    return new Changes(items, now.minus(HelpRequestService.POLL_OVERLAP));
   }
 
   /**
    * A reviewer of its type, or the EventAdmin, confirms a pending report: it counts for its reporter, whom Badges learns
    * from ReportConfirmed, published in the same transaction (spec US-50 D2 to D6). A reviewer's own report is confirmed
-   * but not published, so it earns them nothing (D11).
+   * but not published, so it earns them nothing (D11). Repeated once the job has expired the report, it still answers
+   * (D4, US-49 D3).
    */
   @Transactional
   public CommunityReport confirm(UUID eventId, Actor reviewer, UUID reportId) {
     var before = lockedReport(eventId, reviewer.userId(), reportId);
+    if (before.status() == ReportStatus.Expired && reports.wasConfirmed(eventId, reportId)) {
+      return before;
+    }
     var confirmed = before.confirm(clock.instant().truncatedTo(ChronoUnit.MICROS));
     if (saved(before, confirmed, reviewer) && !reviewer.userId().equals(confirmed.reporterId())) {
       outbox.add(OutgoingEvent.reportConfirmed(UUID.randomUUID(), confirmed, reviewer.userId()));
@@ -137,11 +145,22 @@ public class ReportService {
   @Transactional
   public CommunityReport unconfirm(UUID eventId, Actor reviewer, UUID reportId) {
     var before = lockedReport(eventId, reviewer.userId(), reportId);
-    var unconfirmed = before.unconfirm(clock.instant().truncatedTo(ChronoUnit.MICROS));
+    var confirmedBefore = before.status() == ReportStatus.Expired && reports.wasConfirmed(eventId, reportId);
+    var unconfirmed = before.unconfirm(clock.instant().truncatedTo(ChronoUnit.MICROS), confirmedBefore);
     if (saved(before, unconfirmed, reviewer)) {
       outbox.add(OutgoingEvent.reportUnconfirmed(UUID.randomUUID(), unconfirmed, reviewer.userId()));
     }
     return unconfirmed;
+  }
+
+  /** One run of the expiry job (spec US-49 D3): the reports whose time has passed become Expired. */
+  @Transactional
+  public int expireDue() {
+    var expired = reports.expireDue(clock.instant().truncatedTo(ChronoUnit.MICROS));
+    if (expired > 0) {
+      log.info("{} reports expired", expired);
+    }
+    return expired;
   }
 
   /**

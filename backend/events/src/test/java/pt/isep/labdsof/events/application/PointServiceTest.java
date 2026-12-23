@@ -20,6 +20,10 @@ import pt.isep.labdsof.events.domain.DateRange;
 import pt.isep.labdsof.events.domain.Event;
 import pt.isep.labdsof.events.domain.EventStatus;
 import pt.isep.labdsof.events.domain.InvalidPointException;
+import pt.isep.labdsof.events.domain.InvalidReferencePointsException;
+import pt.isep.labdsof.events.domain.ReferencePoint;
+import pt.isep.labdsof.events.domain.ReferencePointTest;
+import pt.isep.labdsof.events.application.InMemoryPorts.ReferenceAudited;
 import pt.isep.labdsof.events.domain.MapSourceType;
 import pt.isep.labdsof.events.domain.Membership;
 import pt.isep.labdsof.events.domain.Membership.Role;
@@ -366,5 +370,59 @@ class PointServiceTest {
 
     assertThat(ports.pointAudits).singleElement()
         .satisfies(line -> assertThat(line.toString()).doesNotContain("Silva"));
+  }
+
+  /** #251: the three reference points of the current version, as US-23 AC-2's spec names them. */
+  private static final List<ReferencePoint> THREE = ReferencePointTest.GOOD;
+
+  @Test
+  @DisplayName("US-23 AC-2 setting the points writes one audit line without coordinates")
+  void referencePointsAreStoredAndAudited() {
+    eventWithAMap(EventStatus.Published);
+    var poi = placed("Posto medico");
+    ports.published.clear();
+
+    var map = service.setReferencePoints(admin, event, 1, THREE);
+
+    assertThat(map.version()).isEqualTo(1);
+    assertThat(map.referencePoints()).isEqualTo(THREE);
+    assertThat(map.pointsOfInterest()).containsExactly(poi);
+    assertThat(ports.referencePointsOf(event, 1)).isEqualTo(THREE);
+    assertThat(ports.referenceAudits).singleElement().isEqualTo(new ReferenceAudited(admin, event, NOW, 1));
+    // Nothing on the bus: only the pages read them, through Events (D6)
+    assertThat(ports.published).isEmpty();
+    // Set again: the new three replace the old
+    var moved = List.of(THREE.get(1), THREE.get(2), THREE.get(0));
+    assertThat(service.setReferencePoints(memberWith(Permission.MAP_EDIT), event, 1, moved).referencePoints())
+        .isEqualTo(moved);
+    assertThat(ports.referencePointsOf(event, 1)).isEqualTo(moved);
+  }
+
+  @Test
+  @DisplayName("US-23 AC-2 only Map.Edit sets the points, on the current version of an open event")
+  void onlyMapEditOnTheCurrentVersion() {
+    eventWithAMap(EventStatus.Published);
+    ports.add(VenueMapVersion.uploaded(event, 2, MapSourceType.PNG, 1024, NOW, admin));
+
+    assertThatThrownBy(() -> service.setReferencePoints(admin, event, 1, THREE))
+        .isInstanceOf(EventNotFoundException.class);
+    assertThat(ports.refusals).extracting(Refused::refusal).containsExactly(Refusal.NO_SUCH_MAP_VERSION);
+    assertThatThrownBy(() -> service.setReferencePoints(memberWith(Permission.TRANSPORT_EDIT), event, 2, THREE))
+        .isInstanceOf(ForbiddenException.class);
+    assertThatThrownBy(() -> service.setReferencePoints(admin, event, 2, THREE.subList(0, 2)))
+        .isInstanceOf(InvalidReferencePointsException.class);
+    assertThat(ports.referencePointsOf(event, 1)).isEmpty();
+    assertThat(ports.referencePointsOf(event, 2)).isEmpty();
+    assertThat(ports.referenceAudits).isEmpty();
+  }
+
+  @ParameterizedTest
+  @EnumSource(value = EventStatus.class, names = {"Suspended", "Closed"})
+  @DisplayName("US-23 AC-2 only Map.Edit sets the points, on the current version of an open event")
+  void notOnAClosedEvent(EventStatus status) {
+    eventWithAMap(status);
+    assertThatThrownBy(() -> service.setReferencePoints(admin, event, 1, THREE))
+        .isInstanceOf(EventNotOpenException.class);
+    assertThat(ports.referencePointsOf(event, 1)).isEmpty();
   }
 }
