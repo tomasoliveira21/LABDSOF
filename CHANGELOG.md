@@ -30,6 +30,14 @@ All notable changes to the repository documentation. Format based on [Keep a Cha
 - [ADR-007](Docs/Technical/adr/0007-venue-map-representation.md): decision 6 (the phone's location on a map version); the open point is closed.
 - Security and privacy assessment M-1, the domain model (`ReferencePoint`, `locationSource`, `locationAccuracyMetres`), the mockups README and the documentation index.
 
+## [Unreleased] · 2026-12-22 · Hand back a field task when its member leaves the team (#278, Bruno de Abreu Lopes)
+
+**Why:** a help request whose member left the team while the task was `Accepted` stayed `OnTheWay`: teammates got `409` and a route was refused, so the only way out was a close (review of PR #265). Spec: [`Docs/specs/278-hand-back-field-task.md`](Docs/specs/278-hand-back-field-task.md).
+
+### Changed
+- Reports: when a `MembershipChanged` takes a member out of a team, or out of the event, each task they accepted in that team is `Cancelled` and its request goes back from `OnTheWay` to `Seen`, with no team, in the control room's queue, as for a deleted team (option (a), decision 4 of the [meeting of 15 December 2026](Docs/Meetings/2026-12-15-sprint-c-planning.md)). No endpoint or contract changes.
+- The API outline §7.4 (`MembershipChanged`).
+
 ## [Unreleased] · 2026-12-22 · Confirmed reports on the map (US-49, #107, Bruno de Abreu Lopes)
 
 **Why:** a confirmed report must reach every participant's map, so they avoid queues and broken services, and leave it when the time of its type is up (F12, `features.md` §6.1, §6.2 items 3 and 5). Spec: [`Docs/specs/US-49-confirmed-reports-on-the-map.md`](Docs/specs/US-49-confirmed-reports-on-the-map.md).
