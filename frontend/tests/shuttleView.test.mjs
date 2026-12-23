@@ -47,10 +47,10 @@ test("US-39 AC-1 every shuttle has its card, in the order received", () => {
   assert.deepEqual(cards.map(({ id, name }) => [id, name]), [["b", "B"], ["a", "A"]]);
 });
 
-test("US-39 AC-2 a delayed shuttle shows the delay, its time and both times", () => {
+test("US-39 AC-2 a delayed shuttle says so, with the time of the change and both times of the departure", () => {
   const { status, statusLine, departures } = card(delayed());
   assert.equal(status, "Delayed");
-  assert.equal(statusLine, "Atrasado 15 min · atualizado às 22:40");
+  assert.equal(statusLine, "Com atrasos · atualizado às 22:40");
   assert.deepEqual(departures, ["Trindade · às 23:15 (em vez das 23:00)"]);
 });
 
@@ -67,7 +67,41 @@ test("US-39 AC-2 a cancelled shuttle shows when, and no departures", () => {
 
 test("US-39 AC-2 a delay or a cancellation shows its own time, not the time of a later change of the shuttle", () => {
   const renamedLater = { lastUpdatedAt: "2027-05-08T21:44:00Z" };
-  assert.equal(card(delayed(renamedLater)).statusLine, "Atrasado 15 min · atualizado às 22:40");
+  assert.equal(card(delayed(renamedLater)).statusLine, "Com atrasos · atualizado às 22:40");
+});
+
+/** Read at 22:50: the 22:00 left on time, and at 22:50 the team marked the 23:00 as 60 minutes late. */
+const tenToEleven = new Date("2027-05-08T21:50:00Z");
+const ten = "2027-05-08T21:00:00Z";
+
+test("#331 AC-1 a departure that left on time is not shown as late when the next one is delayed", () => {
+  const { status, statusLine, departures } = card(delayed({
+    delayMinutes: 60, statusChangedAt: "2027-05-08T21:50:00Z", departures: [to(ten), to(eleven, "2027-05-08T23:00:00Z")],
+  }), tenToEleven);
+  assert.equal(status, "Delayed");
+  assert.equal(statusLine, "Com atrasos · atualizado às 22:50");
+  assert.deepEqual(departures, ["Trindade · 09/05 às 00:00 (em vez de 08/05 às 23:00)"]);
+});
+
+test("#331 AC-2 a departure that is late and still to leave shows its new time after the scheduled one", () => {
+  const waiting = delayed({ delayMinutes: 30, departures: [to(ten, "2027-05-08T21:30:00Z")] });
+  assert.deepEqual(card(waiting, new Date("2027-05-08T21:10:00Z")).departures,
+    ["Trindade · às 22:30 (em vez das 22:00)"]);
+});
+
+test("#331 D6 only the late departures show two times, in the order they will leave", () => {
+  const several = [to("2027-05-08T22:20:00Z"), to(eleven, "2027-05-08T22:30:00Z"), to("2027-05-08T22:40:00Z")];
+  assert.deepEqual(card(delayed({ delayMinutes: 30, departures: several }), tenToEleven).departures,
+    ["Trindade · às 23:20", "Trindade · às 23:30 (em vez das 23:00)", "Trindade · às 23:40"]);
+});
+
+test("#331 D6 once the late departure has left, the shuttle no longer reads as delayed", () => {
+  const item = delayed({ departures: [to(eleven, "2027-05-08T22:15:00Z"), to("2027-05-08T22:40:00Z")] });
+  assert.equal(card(item, new Date("2027-05-08T22:15:00Z")).statusLine, "Com atrasos · atualizado às 22:40");
+  const after = card(item, new Date("2027-05-08T22:16:00Z"));
+  assert.equal(after.status, "Scheduled");
+  assert.equal(after.statusLine, "Atualizado às 22:40");
+  assert.deepEqual(after.departures, ["Trindade · às 23:40"]);
 });
 
 test("US-39 D10 a delayed departure stays until its new time", () => {
@@ -90,8 +124,9 @@ test("US-39 D10 a time on another Lisbon day carries its day", () => {
   const shown = card(shuttle({ departures: [to("2027-05-09T00:30:00Z")], lastUpdatedAt: "2027-05-07T17:05:00Z" }));
   assert.deepEqual(shown.departures, ["Trindade · 09/05 às 01:30"]);
   assert.equal(shown.statusLine, "Atualizado a 07/05 às 18:05");
-  assert.equal(card(delayed(), new Date("2027-05-08T23:05:00Z")).statusLine,
-    "Atrasado 15 min · atualizado a 08/05 às 22:40");
+  const lateAfterMidnight = delayed({ departures: [to("2027-05-08T23:00:00Z", "2027-05-08T23:15:00Z")] });
+  assert.equal(card(lateAfterMidnight, new Date("2027-05-08T23:05:00Z")).statusLine,
+    "Com atrasos · atualizado a 08/05 às 22:40");
 });
 
 test("US-39 D10 a delay past midnight, and one of 24 h, say the day of both times", () => {
