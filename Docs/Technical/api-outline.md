@@ -130,10 +130,12 @@ See [EventStatus](domain-model.md#eventstatus) for transition guards and who can
 | `POST` | `/events/{eventId}/map-versions/{version}/points-of-interest` | Place a point (`{ type, name, position }`) | `Map.Edit` (`Transport.Edit` for a transport stop, §5) | US-20, US-37 |
 | `PATCH` | `/events/{eventId}/map-versions/{version}/points-of-interest/{poiId}` | Move or rename a point | `Map.Edit` | US-20 |
 | `DELETE` | `/events/{eventId}/map-versions/{version}/points-of-interest/{poiId}` | Remove a point | `Map.Edit` | US-20 |
+| `PUT` | `/events/{eventId}/map-versions/{version}/reference-points` | Set the version's three reference points (`{ referencePoints: [{ position, latitude, longitude }] }`), in place of any it had; the current version only | `Map.Edit` | US-23 AC-2 (#251) |
 
 - Filtering by type of place (US-22) happens in the app, over the points the current version already returns.
 - A new map version starts with a copy of the previous version's points, which the team then moves.
 - The files stay in a volume of the Events service and their references in its database (ADR-011, local deployment).
+- **Reference points, 22 December 2026 (#251, US-23 AC-2):** every map version carries `referencePoints`, empty until a member with `Map.Edit` sets three; a new version starts with none ([ADR-007](adr/0007-venue-map-representation.md) decision 6). The phone pages read them with the version and convert the phone's position in the browser. Three points almost on one line are `400` ([spec](../specs/US-23-AC-2-phone-location.md) D3). Nothing is published on the bus.
 
 **Announcements and check-in**
 
@@ -221,6 +223,8 @@ See [FieldTaskStatus](domain-model.md#fieldtaskstatus) for valid transitions by 
   "description": "Friend fainted near the bar"            // required, 1 to 500 characters (assessment M-2)
 }
 ```
+
+From 22 December 2026 (#251, US-23 AC-2) the location can also say where it came from: `"source": "Gps"` with `"accuracyMetres": 12` (whole metres, 1 to 50) when the app converted the phone's position to the map, or `"source": "Map"` (the default, with no accuracy) when the participant marked it. The phone's latitude and longitude are never sent. The control room's views and the field team's task carry both; the participant's own view has no location ([spec](../specs/US-23-AC-2-phone-location.md) D8 to D11).
 
 **A help request, as the control room sees it:** `GET /events/{eventId}/help-requests/{requestId}`
 

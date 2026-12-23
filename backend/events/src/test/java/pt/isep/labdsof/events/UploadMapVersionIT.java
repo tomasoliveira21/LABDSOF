@@ -131,7 +131,9 @@ class UploadMapVersionIT extends IntegrationTest {
     assertThat(response.statusCode()).isEqualTo(201);
     var body = ApiClient.json(response);
     assertThat(body).containsEntry("version", 1).containsEntry("pointsOfInterest", List.of());
-    assertThat(body.keySet()).containsExactlyInAnyOrder("version", "uploadedAt", "pointsOfInterest");
+    assertThat(body.keySet()).containsExactlyInAnyOrder("version", "uploadedAt", "pointsOfInterest",
+        "referencePoints");
+    assertThat(body).containsEntry("referencePoints", List.of());
     assertThat(body.get("uploadedAt")).asString().isNotBlank();
     assertThat(storedVersions(event)).containsExactly(1);
     assertThat(jdbc.sql("""

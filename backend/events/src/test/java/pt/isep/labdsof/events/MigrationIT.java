@@ -34,7 +34,7 @@ class MigrationIT extends IntegrationTest {
         """).query(String.class).list())
         .containsExactlyInAnyOrder("event", "team", "team_permission", "venue_map_version",
             "point_of_interest", "announcement", "membership_copy", "global_role_copy", "account_status_copy",
-            "processed_message", "outbox", "flyway_schema_history");
+            "processed_message", "outbox", "map_reference_point", "flyway_schema_history");
   }
 
   @Test

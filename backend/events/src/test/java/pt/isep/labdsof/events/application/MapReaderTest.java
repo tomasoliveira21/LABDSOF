@@ -13,6 +13,7 @@ import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.DisplayName;
+import pt.isep.labdsof.events.domain.ReferencePointTest;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -100,6 +101,17 @@ class MapReaderTest {
     assertThat(map.pointsOfInterest()).allSatisfy(poi ->
         assertThat(poi.position()).isEqualTo(new MapPosition(0.25, 0.5)));
     assertThat(ports.refusals).isEmpty();
+    // #251: none until a member with Map.Edit sets them
+    assertThat(map.referencePoints()).isEmpty();
+  }
+
+  @Test
+  @DisplayName("US-23 AC-2 a member with Map.Edit sets the three reference points and every member reads them")
+  void theReferencePointsComeWithTheMap() {
+    var event = published();
+    ports.setReferencePoints(event, 1, ReferencePointTest.GOOD, UUID.randomUUID(), NOW);
+
+    assertThat(reader.current(rita, event).referencePoints()).isEqualTo(ReferencePointTest.GOOD);
   }
 
   @Test

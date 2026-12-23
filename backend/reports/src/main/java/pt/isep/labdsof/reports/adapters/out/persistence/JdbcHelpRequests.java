@@ -20,6 +20,7 @@ import pt.isep.labdsof.reports.domain.HelpRequestChange;
 import pt.isep.labdsof.reports.domain.HelpRequestStatus;
 import pt.isep.labdsof.reports.domain.HistoryEntry;
 import pt.isep.labdsof.reports.domain.Location;
+import pt.isep.labdsof.reports.domain.LocationSource;
 import pt.isep.labdsof.reports.domain.NotTriagedReason;
 import pt.isep.labdsof.reports.domain.Priority;
 import pt.isep.labdsof.reports.domain.TriageState;
@@ -57,9 +58,11 @@ class JdbcHelpRequests implements HelpRequests {
     // ON CONFLICT waits for a concurrent insert of the same clientRequestId to commit, then does nothing.
     int inserted = jdbc.sql("""
         INSERT INTO help_request (id, event_id, requester_id, client_request_id, description, map_version,
-            x, y, category, priority, status, default_team_id, routed_team_id, submitted_at, updated_at, version)
+            x, y, location_source, location_accuracy_metres, category, priority, status, default_team_id,
+            routed_team_id, submitted_at, updated_at, version)
         VALUES (:id, :eventId, :requesterId, :clientRequestId, :description, :mapVersion, :x, :y,
-            :category, :priority, :status, :defaultTeamId, :routedTeamId, :submittedAt, :updatedAt, :version)
+            :locationSource, :locationAccuracyMetres, :category, :priority, :status, :defaultTeamId,
+            :routedTeamId, :submittedAt, :updatedAt, :version)
         ON CONFLICT ON CONSTRAINT help_request_client_request DO NOTHING
         """)
         .param("id", r.id())
@@ -70,6 +73,8 @@ class JdbcHelpRequests implements HelpRequests {
         .param("mapVersion", r.location().mapVersion())
         .param("x", r.location().x())
         .param("y", r.location().y())
+        .param("locationSource", r.location().source().name())
+        .param("locationAccuracyMetres", r.location().accuracyMetres())
         .param(CATEGORY, name(r.category()))
         .param(PRIORITY, name(r.priority()))
         .param(STATUS, r.status().name())
@@ -270,7 +275,7 @@ class JdbcHelpRequests implements HelpRequests {
     // One statement, so the whole-or-anonymised check (V12) sees every content column go at once
     return jdbc.sql("""
         UPDATE help_request SET requester_id = NULL, client_request_id = NULL, description = NULL, map_version = NULL,
-            x = NULL, y = NULL, requester_deleted_at = :at
+            x = NULL, y = NULL, location_source = NULL, location_accuracy_metres = NULL, requester_deleted_at = :at
         WHERE requester_id = :requesterId
         """)
         .param(REQUESTER_ID, requesterId)
@@ -405,6 +410,8 @@ class JdbcHelpRequests implements HelpRequests {
   /** Null when the account was deleted: the point went with it (spec US-05 D12). */
   private static Location location(ResultSet rs) throws SQLException {
     var mapVersion = rs.getObject("map_version", Integer.class);
-    return mapVersion == null ? null : new Location(mapVersion, rs.getDouble("x"), rs.getDouble("y"));
+    return mapVersion == null ? null : new Location(mapVersion, rs.getDouble("x"), rs.getDouble("y"),
+        LocationSource.valueOf(rs.getString("location_source")),
+        rs.getObject("location_accuracy_metres", Integer.class));
   }
 }
