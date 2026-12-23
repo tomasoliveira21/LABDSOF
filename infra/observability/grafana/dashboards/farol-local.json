@@ -227,7 +227,7 @@
           "legendFormat": "eligible"
         }
       ],
-      "description": "Expected metrics farol_triage_window_eligible and farol_triage_window_valid_on_time (plan \u00a73). No data until #81\u2013#83 emit them."
+      "description": "All submitted requests and on-time stored suggestions in the mature one-hour window. A zero denominator has no coverage ratio."
     },
     {
       "id": 8,
