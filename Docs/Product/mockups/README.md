@@ -27,4 +27,21 @@ Use the [domain lifecycles](../../Technical/domain-model.md#states-and-transitio
 | [US-23 · Ask for help on the map](https://github.com/tomasoliveira21/LABDSOF/issues/71) | [Ask for help](US-23-ask-for-help.svg) |
 | [US-24 · Follow a help request](https://github.com/tomasoliveira21/LABDSOF/issues/72) | [Follow a help request](US-24-follow-request.svg) |
 
+### Sprint C participant mockups
+
+| Story | Phone artboards |
+|---|---|
+| [US-39 · See the event's shuttles](https://github.com/tomasoliveira21/LABDSOF/issues/100) | [See the event's shuttles](US-39-event-shuttles.svg) |
+| [US-42 · Out-of-date transport warning](https://github.com/tomasoliveira21/LABDSOF/issues/101) | [Out-of-date transport warning](US-42-out-of-date-transport.svg) |
+
 The artboards use fictitious requests and locations. The QR flow uses the same unavailable-link message for draft, suspended, closed and invalid links so it does not disclose event details. The help form uses manual map placement for Sprint B.
+
+### Sprint C mockups
+
+| Story | Artboards |
+|---|---|
+| [US-23 AC-2 · Use the phone's location when asking for help](https://github.com/tomasoliveira21/LABDSOF/issues/251) | [Phone location](US-23-AC-2-phone-location.svg): permission, locating, found, refused or unavailable, too inaccurate (above 50 m), outside the venue, the control room's accuracy circle and the backoffice reference points ([record of 18 December 2026](../../Meetings/2026-12-18-phone-location-decisions.md)) |
+| [US-61 · Send and accept friend requests](https://github.com/tomasoliveira21/LABDSOF/issues/120) | [Friends and friend link](US-61-friends.svg) |
+| [US-62 · Remove a friend](https://github.com/tomasoliveira21/LABDSOF/issues/121) | [Removing a friend](US-62-remove-friend.svg) |
+
+In the mockups of US-61 and US-62 the names and the link code are fictitious. The artboards of US-61 cover the page *Amigos* and the page a friend link opens ([US-61](../../specs/US-61-friend-requests.md) D14 and D15); those of US-62 cover the section *Amigos* before, during and after a removal ([US-62](../../specs/US-62-remove-a-friend.md) D7).

@@ -343,7 +343,8 @@ class DeleteAccountIT extends IntegrationTest {
 
   @ParameterizedTest(name = "{0}")
   @ValueSource(strings = {"GET /api/v1/me", "DELETE /api/v1/me", "GET /api/v1/me/memberships",
-      "GET /api/v1/accounts?email=ana@farol.test", "GET /api/v1/events/%s/members", "POST /api/v1/events/%s/members/me"})
+      "GET /api/v1/accounts?email=ana@farol.test", "GET /api/v1/events/%s/members", "POST /api/v1/events/%s/members/me",
+      "GET /api/v1/me/friends"})
   @DisplayName("US-05 D28 a disabled account gets 403 from every operation")
   void aDisabledAccountIsRefusedEverywhere(String operation) {
     seedAccount(rita, "Rita Organiser");
@@ -414,6 +415,114 @@ class DeleteAccountIT extends IntegrationTest {
       assertThat(response.get(30, TimeUnit.SECONDS).statusCode()).isEqualTo(204);
     }
     assertThat(statusOf(rita)).isEqualTo("-");
+  }
+
+  /** A request, or a friendship when accepted. */
+  private void seedFriendship(UUID friendshipId, UUID requester, UUID addressee, boolean accepted) {
+    jdbc.sql("""
+        INSERT INTO friendship (friendship_id, requester_id, addressee_id, requested_at, accepted_at)
+        VALUES (:id, :requester, :addressee, now(), CASE WHEN :accepted THEN now() END)
+        """).param("id", friendshipId).param("requester", requester).param("addressee", addressee)
+        .param("accepted", accepted).update();
+  }
+
+  private void seedFriendLink(UUID user) {
+    jdbc.sql("INSERT INTO friend_link (user_id, code, created_at) VALUES (:u, :code, now())")
+        .param("u", user).param("code", user.toString().replace("-", "").substring(0, 22)).update();
+  }
+
+  private long friendshipsOf(UUID user) {
+    return jdbc.sql("SELECT count(*) FROM friendship WHERE requester_id = :u OR addressee_id = :u").param("u", user)
+        .query(Long.class).single();
+  }
+
+  @Test
+  @DisplayName("US-61 AC-6 the link, the friendships and the requests go with the account, for the others too")
+  void theLinkTheFriendshipsAndTheRequestsGoWithTheAccount() {
+    var friend = UUID.randomUUID();
+    var asked = UUID.randomUUID();
+    var asking = UUID.randomUUID();
+    var other = UUID.randomUUID();
+    seedAccount(rita, "Rita Participante");
+    for (var user : List.of(sofia, other, friend, asked, asking)) {
+      seedAccount(user, "Other");
+    }
+    seedFriendLink(rita);
+    seedFriendship(UUID.randomUUID(), friend, rita, true);
+    seedFriendship(UUID.randomUUID(), rita, asked, false);
+    seedFriendship(UUID.randomUUID(), asking, rita, false);
+    seedFriendship(UUID.randomUUID(), sofia, other, true);
+
+    assertThat(delete(rita).statusCode()).isEqualTo(204);
+
+    assertThat(rows("friend_link", rita)).isZero();
+    assertThat(friendshipsOf(rita)).isZero();
+    for (var user : List.of(friend, asked, asking)) {
+      var response = new ApiClient(port).get(PATH + "/friends", loggedIn(user, 5));
+      assertThat(response.statusCode()).isEqualTo(200);
+      var lists = ApiClient.json(response);
+      for (var list : List.of("friends", "received", "sent")) {
+        assertThat(lists.get(list)).as(list).isEqualTo(List.of());
+      }
+    }
+    assertThat(friendshipsOf(sofia)).isEqualTo(1);
+  }
+
+  // The deletion's account asks in one run and is asked in the other, so neither side of the pair can be left out
+  @ParameterizedTest
+  @ValueSource(booleans = {true, false})
+  @DisplayName("US-61 D12 the last step locks the friendships in one order, so no two deletions deadlock")
+  void theLastStepLocksTheFriendshipsInOneOrder(boolean ritaAsks) throws Exception {
+    var first = UUID.fromString("00000000" + UUID.randomUUID().toString().substring(8));
+    var second = UUID.fromString("ffffffff" + first.toString().substring(8));
+    var bruno = UUID.randomUUID();
+    seedAccount(rita, "Rita Participante");
+    seedAccount(sofia, "Sofia Organiser");
+    seedAccount(bruno, "Bruno Amigo");
+    for (var row : List.of(Map.entry(second, sofia), Map.entry(first, bruno))) { // the older row is the second
+      seedFriendship(row.getKey(), ritaAsks ? rita : row.getValue(), ritaAsks ? row.getValue() : rita, true);
+    }
+    var lock = "SELECT 1 FROM friendship WHERE friendship_id = :id FOR UPDATE NOWAIT";
+
+    try (var executor = Executors.newSingleThreadExecutor()) {
+      var response = new TransactionTemplate(transactions).execute(status -> {
+        // As the deletion of the friend of both, which goes from the first row to the second
+        jdbc.sql(lock).param("id", first).query(Integer.class).single();
+        var started = executor.submit(() -> delete(rita));
+        awaitLockWaiter(started);
+        assertThat(jdbc.sql(lock).param("id", second).query(Integer.class).single()).isEqualTo(1);
+        return started;
+      });
+      assertThat(response.get(30, TimeUnit.SECONDS).statusCode()).isEqualTo(204);
+    }
+    assertThat(friendshipsOf(rita)).isZero();
+  }
+
+  @Test
+  @DisplayName("US-61 D12 three friends of each other who delete their accounts at once all end")
+  void threeFriendsDeletingAtOnceAllEnd() throws Exception {
+    for (int round = 0; round < 5; round++) {
+      var people = List.of(UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID());
+      for (var user : people) {
+        seedAccount(user, "Friend");
+        seedFriendLink(user);
+      }
+      for (int i = 0; i < 3; i++) {
+        seedFriendship(UUID.randomUUID(), people.get(i), people.get((i + 1) % 3), true);
+      }
+
+      try (var executor = Executors.newFixedThreadPool(3)) {
+        var calls = people.stream().<Callable<Integer>>map(user -> () -> delete(user).statusCode()).toList();
+        for (var result : executor.invokeAll(calls)) {
+          assertThat(result.get(30, TimeUnit.SECONDS)).isEqualTo(204);
+        }
+      }
+
+      for (var user : people) {
+        assertThat(rows("friend_link", user)).isZero();
+        assertThat(friendshipsOf(user)).isZero();
+      }
+    }
   }
 
   @Test

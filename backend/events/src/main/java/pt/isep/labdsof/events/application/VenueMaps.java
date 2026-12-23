@@ -5,6 +5,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import pt.isep.labdsof.events.domain.PointOfInterest;
+import pt.isep.labdsof.events.domain.ReferencePoint;
 import pt.isep.labdsof.events.domain.VenueMapVersion;
 
 /** Port: the venue map versions and their points, in this service's own database (ADR-003). */
@@ -59,6 +60,12 @@ public interface VenueMaps {
    * read (D2). A soft delete is a write of a deleted point, not a statement of its own (D4).
    */
   Write replacePoint(PointOfInterest point, UUID actor, Instant at);
+
+  /** The version's reference points in their order, or none (#251). */
+  List<ReferencePoint> referencePointsOf(UUID eventId, int mapVersion);
+
+  /** Stores the version's three reference points in place of any it had, as written by {@code actor} (#251 D5). */
+  void setReferencePoints(UUID eventId, int mapVersion, List<ReferencePoint> points, UUID actor, Instant at);
 
   /** Stores the points a new version starts with (D8), recorded as written by the member who uploaded it. */
   void addPoints(List<PointOfInterest> points, UUID actor, Instant at);

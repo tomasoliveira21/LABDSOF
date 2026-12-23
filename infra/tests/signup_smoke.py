@@ -1,7 +1,7 @@
 """Smoke test of the sign-up (US-03): run against a stack started with `docker compose up --wait`.
 
 Drives Keycloak's real registration form, as the web app's Criar conta button opens it: the page shows the terms
-of version 2026-12-16, with the contact for personal data, and the box; without the box, with a short password or
+of version 2026-12-22, with the contact for personal data, and the box; without the box, with a short password or
 with an e-mail already used (any case) no account is created and the page says why in Portuguese; with the box,
 and a forged `farol_terms_version` field that must be ignored, the user is signed in, the access token carries the
 terms version and time, and the first GET /api/v1/me creates the Farol account with the terms, the accented name
@@ -31,7 +31,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import auth_users_smoke as au  # noqa: E402 - path set above (python -I leaves the script's folder out)
 import identity_smoke as idp  # noqa: E402
 
-TERMS_VERSION = "2026-12-16"
+TERMS_VERSION = "2026-12-22"
 CONTACT = "1190409@isep.ipp.pt"  # the contact for personal data in the terms (D13)
 FORWARDED = "a equipa encaminha o pedido para a organização desse evento"
 NOT_ACCEPTED = "Para criar a conta tens de aceitar os termos."

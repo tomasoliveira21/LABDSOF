@@ -43,6 +43,7 @@ import pt.isep.labdsof.reports.domain.HistoryEntry;
 import pt.isep.labdsof.reports.domain.IneligibleTeamException;
 import pt.isep.labdsof.reports.domain.InvalidHelpRequestException;
 import pt.isep.labdsof.reports.domain.Location;
+import pt.isep.labdsof.reports.domain.LocationSource;
 import pt.isep.labdsof.reports.domain.NotTriagedReason;
 import pt.isep.labdsof.reports.domain.Priority;
 import pt.isep.labdsof.reports.domain.RequestConflictException;
@@ -67,7 +68,7 @@ class HelpRequestController {
 
   record SubmitBody(
       @NotNull UUID clientRequestId,
-      @NotNull @Valid LocationBody location,
+      @NotNull @Valid HelpLocationBody location,
       @NotBlank String description) {} // length in code points: checked by HelpRequest
 
   record LocationBody(
@@ -81,11 +82,28 @@ class HelpRequestController {
     }
   }
 
+  /**
+   * A help request's location (#251, spec US-23 AC-2 D8): the point, where it came from (none is {@code Map}) and,
+   * for the phone's position, its accuracy in whole metres; the rules are {@link Location}'s.
+   */
+  record HelpLocationBody(
+      @NotNull @Min(1) Integer mapVersion,
+      @NotNull @DecimalMin("0") @DecimalMax("1") Double x,
+      @NotNull @DecimalMin("0") @DecimalMax("1") Double y,
+      LocationSource source,
+      Integer accuracyMetres) {
+
+    /** Null once the requester's account was deleted (spec US-05 D13). */
+    static HelpLocationBody of(Location l) {
+      return l == null ? null : new HelpLocationBody(l.mapVersion(), l.x(), l.y(), l.source(), l.accuracyMetres());
+    }
+  }
+
   /** What the participant sees (US-24). */
   record ParticipantView(UUID id, String description, HelpRequestStatus status, Instant updatedAt) {}
 
   /** What the control room sees (API outline §4.1). */
-  record ControlRoomView(UUID id, UUID eventId, Category category, LocationBody location,
+  record ControlRoomView(UUID id, UUID eventId, Category category, HelpLocationBody location,
       String description, Priority priority, HelpRequestStatus status, Instant submittedAt,
       Instant updatedAt, UUID defaultTeamId, UUID routedTeamId, TriageView triage) {}
 
@@ -95,7 +113,8 @@ class HelpRequestController {
   @PostMapping(value = "/help-requests", consumes = "application/json", produces = "application/json")
   ResponseEntity<ParticipantView> submit(@PathVariable UUID eventId, @AuthenticationPrincipal Jwt jwt,
       @Valid @RequestBody SubmitBody body) {
-    var location = new Location(body.location().mapVersion(), body.location().x(), body.location().y());
+    var l = body.location();
+    var location = new Location(l.mapVersion(), l.x(), l.y(), l.source(), l.accuracyMetres());
     var result = service.submit(eventId, jwt.getSubject(), body.clientRequestId(), body.description(),
         location);
     var request = result.request();
@@ -219,7 +238,7 @@ class HelpRequestController {
   record FieldTaskView(UUID id, String purpose, FieldTask.Status status, UUID teamId, TargetView target,
       String acceptedBy, Instant dispatchedAt, Instant updatedAt) {}
 
-  record TargetView(String kind, UUID id, Category category, LocationBody location, String description) {}
+  record TargetView(String kind, UUID id, Category category, HelpLocationBody location, String description) {}
 
   @GetMapping(value = "/field-tasks", produces = "application/json")
   FieldTasksView fieldTasks(@PathVariable UUID eventId, @AuthenticationPrincipal Jwt jwt) {
@@ -244,7 +263,7 @@ class HelpRequestController {
     // Assist is the only purpose until community reports bring Verify and Fix (US-52)
     return new FieldTaskView(task.id(), "Assist", task.status(), task.teamId(),
         new TargetView("HelpRequest", r.id(), r.effectiveCategory(),
-            LocationBody.of(r.location()), r.description()),
+            HelpLocationBody.of(r.location()), r.description()),
         task.acceptedBy(), task.dispatchedAt(), task.updatedAt());
   }
 
@@ -307,7 +326,8 @@ class HelpRequestController {
 
   private static ControlRoomView controlRoom(HelpRequest r) {
     var t = r.triage();
-    return new ControlRoomView(r.id(), r.eventId(), r.category(), LocationBody.of(r.location()),
+    return new ControlRoomView(r.id(), r.eventId(), r.category(),
+        HelpLocationBody.of(r.location()),
         r.description(), r.priority(), r.status(), r.submittedAt(), r.updatedAt(), r.defaultTeamId(),
         r.routedTeamId(), new TriageView(t.state(), t.suggestedCategory(), t.suggestedPriority(),
             t.suggestedReason(), t.notTriagedReason()));

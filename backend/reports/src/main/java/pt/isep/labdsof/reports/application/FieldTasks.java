@@ -34,6 +34,9 @@ public interface FieldTasks {
    */
   void resolve(UUID eventId, UUID taskId, String userId, Instant at);
 
+  /** The member's Accepted tasks of the event, with their requests, in request order, the order a deleted team locks them (spec 278 D2). */
+  List<FieldTask> acceptedBy(UUID eventId, String userId);
+
   /**
    * The tasks the member Accepted and has not ended, in every event, with their requests (spec US-05 D14 step 3).
    * Account-wide: a deliberate exception to ADR-003's per-event filter (decision 3), run only by the

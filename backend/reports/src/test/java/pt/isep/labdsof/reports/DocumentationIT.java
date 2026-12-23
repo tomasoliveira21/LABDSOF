@@ -6,6 +6,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -211,6 +212,46 @@ class DocumentationIT {
   }
 
   @Test
+  @DisplayName("US-23 AC-2 the changelog and the API outline have the phone's location, and every test its spec names exists")
+  void phoneLocationSpecNamesRealTests() throws Exception {
+    assertThat(Files.readString(ROOT.resolve("CHANGELOG.md")))
+        .contains("The phone's location, part 1 (US-23 AC-2, #251, Bruno de Abreu Lopes)");
+    assertThat(Files.readString(ROOT.resolve("Docs/Technical/api-outline.md")))
+        .contains("22 December 2026 (#251, US-23 AC-2)");
+    specNamesRealTests(ROOT.resolve("Docs/specs/US-23-AC-2-phone-location.md"), "US-23", 14, 2,
+        ROOT.resolve("backend/events/src/test/java"));
+  }
+
+  @Test
+  @DisplayName("278 AC-1 the changelog and the API outline have the hand-back, and every test its spec names exists")
+  void handBackSpecNamesRealTests() throws Exception {
+    assertThat(Files.readString(ROOT.resolve("CHANGELOG.md")))
+        .contains("Hand back a field task when its member leaves the team (#278, Bruno de Abreu Lopes)");
+    assertThat(Files.readString(ROOT.resolve("Docs/Technical/api-outline.md"))).contains("(#278, 22 December 2026)");
+    specNamesRealTests(ROOT.resolve("Docs/specs/278-hand-back-field-task.md"), "278", 8, 1);
+  }
+
+  @Test
+  @DisplayName("US-49 AC-1 the changelog and the API outline have the story, and every test its spec names exists")
+  void us49SpecNamesRealTests() throws Exception {
+    assertThat(Files.readString(ROOT.resolve("CHANGELOG.md")))
+        .contains("Confirmed reports on the map (US-49, #107, Bruno de Abreu Lopes)");
+    assertThat(Files.readString(ROOT.resolve("Docs/Technical/api-outline.md")))
+        .contains("22 December 2026 (#107, US-49)");
+    specNamesRealTests(ROOT.resolve("Docs/specs/US-49-confirmed-reports-on-the-map.md"), "US-49", 14, 2);
+  }
+
+  @Test
+  @DisplayName("282 AC-1 the changelog and the NFRs have the SLIs, and every test its spec names exists")
+  void slisSpecNamesRealTests() throws Exception {
+    assertThat(Files.readString(ROOT.resolve("CHANGELOG.md")))
+        .contains("Help-request SLIs, part 1 of #282 (#282, Bruno de Abreu Lopes)");
+    assertThat(Files.readString(ROOT.resolve("Docs/Product/non-functional-requirements.md")))
+        .contains("22 December 2026 (#282 part 1)");
+    specNamesRealTests(ROOT.resolve("Docs/specs/282-help-request-slis.md"), "282", 2, 1);
+  }
+
+  @Test
   @DisplayName("US-48 AC-1 the changelog, the API outline and the settings have the story, and every test its spec names exists")
   void us48SpecNamesRealTests() throws Exception {
     assertThat(Files.readString(ROOT.resolve("CHANGELOG.md")))
@@ -223,16 +264,20 @@ class DocumentationIT {
     specNamesRealTests(ROOT.resolve("Docs/specs/US-48-report-rate-limit.md"), "US-48", 7, 1);
   }
 
-  static void specNamesRealTests(Path spec, String prefix, int atLeast, int criteria) throws Exception {
-    String tests;
-    try (var files = Files.walk(Path.of("src/test/java"))) {
-      tests = files.filter(f -> f.toString().endsWith(".java")).map(f -> {
-        try {
-          return Files.readString(f);
-        } catch (java.io.IOException e) {
-          throw new IllegalStateException(e);
-        }
-      }).collect(Collectors.joining("\n"));
+  /** {@code otherTests}: the test folders of the other services a spec also names tests of (#251: Events). */
+  static void specNamesRealTests(Path spec, String prefix, int atLeast, int criteria, Path... otherTests)
+      throws Exception {
+    var tests = new StringBuilder();
+    for (var root : Stream.concat(Stream.of(Path.of("src/test/java")), Stream.of(otherTests)).toList()) {
+      try (var files = Files.walk(root)) {
+        tests.append(files.filter(f -> f.toString().endsWith(".java")).map(f -> {
+          try {
+            return Files.readString(f);
+          } catch (java.io.IOException e) {
+            throw new IllegalStateException(e);
+          }
+        }).collect(Collectors.joining("\n")));
+      }
     }
     var named = Pattern.compile("`(" + prefix + " AC-\\d [^`]+)`").matcher(Files.readString(spec));
     int count = 0;

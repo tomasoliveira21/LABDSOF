@@ -28,6 +28,7 @@ import pt.isep.labdsof.events.application.TeamNotFoundException;
 import pt.isep.labdsof.events.domain.InvalidAnnouncementException;
 import pt.isep.labdsof.events.domain.InvalidMapFileException;
 import pt.isep.labdsof.events.domain.InvalidPointException;
+import pt.isep.labdsof.events.domain.InvalidReferencePointsException;
 import pt.isep.labdsof.events.domain.InvalidEventException;
 import pt.isep.labdsof.events.domain.InvalidTeamException;
 import pt.isep.labdsof.events.domain.MapFileTooLargeException;
@@ -126,6 +127,13 @@ class ProblemDetailsAdvice extends ResponseEntityExceptionHandler {
   ResponseEntity<ProblemDetail> invalidPoint(InvalidPointException e) {
     return ResponseEntity.status(HttpStatus.BAD_REQUEST)
         .body(ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, "Invalid point of interest."));
+  }
+
+  /** #251 (spec US-23 AC-2 D3): the one text names every rule, so the member knows what to look for. */
+  @ExceptionHandler(InvalidReferencePointsException.class)
+  ResponseEntity<ProblemDetail> invalidReferencePoints(InvalidReferencePointsException e) {
+    return ResponseEntity.badRequest().body(ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST,
+        "Invalid reference points: give three, far apart, not almost on one line, each with its own coordinates."));
   }
 
   @ExceptionHandler(PointChangedConcurrentlyException.class)

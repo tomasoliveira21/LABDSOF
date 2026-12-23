@@ -20,6 +20,7 @@ import pt.isep.labdsof.transports.domain.BusRoute;
 import pt.isep.labdsof.transports.domain.EventCopy;
 import pt.isep.labdsof.transports.domain.EventStatus;
 import pt.isep.labdsof.transports.domain.ImportOutcome;
+import pt.isep.labdsof.transports.domain.ListedOption;
 import pt.isep.labdsof.transports.domain.Membership;
 import pt.isep.labdsof.transports.domain.Membership.Role;
 import pt.isep.labdsof.transports.domain.Membership.Status;
@@ -183,6 +184,11 @@ class SourceStatusServiceTest {
 
     @Override
     public Write setStatus(StoredOption shuttle, UUID by, Instant at) {
+      throw new UnsupportedOperationException();
+    }
+
+    @Override
+    public List<ListedOption> list(UUID eventId) {
       throw new UnsupportedOperationException();
     }
 

@@ -8,6 +8,7 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
 import pt.isep.labdsof.authusers.adapters.in.web.generated.model.Membership;
+import pt.isep.labdsof.authusers.adapters.in.web.generated.model.MyFriends;
 
 @Configuration
 class WebConfiguration {
@@ -21,8 +22,8 @@ class WebConfiguration {
   }
 
   @Bean
-  JsonMapperBuilderCustomizer omitMissingEventDetails() {
-    return builder -> builder.addMixIn(Membership.class, OmitNulls.class);
+  JsonMapperBuilderCustomizer omitMissingDetails() {
+    return builder -> builder.addMixIn(Membership.class, OmitNulls.class).addMixIn(MyFriends.class, OmitNulls.class);
   }
 
   @JsonInclude(JsonInclude.Include.NON_NULL)

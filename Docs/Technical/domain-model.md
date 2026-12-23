@@ -1,7 +1,7 @@
 # Farol — Domain Model
 
 > Conceptual model organised into five services: **Auth & Users**, **Events**, **Reports**, **Transports** and **Badges**. Service boundaries, attributes and cardinalities are proposed for review.
-> **22 October 2026:** roles, teams and permissions follow the role model in [`features.md` §4](../Product/features.md#4-roles-teams-and-permissions-22-october-2026) (confirmed by the team on 15 November 2026, [record](../Meetings/2026-11-15-sprint-a-review-and-sprint-b-planning.md), #178). The draw.io export [`domain-model.svg`](domain-model.svg) was redrawn on 31 October 2026 (#170) to match the diagram below: event-defined `Team`, `TeamPermission` and `TeamAssignment`, `GlobalRoleGrant` / `FarolAdmin` and per-event `EventMembership` replace the fixed `ResponseTeam` types. This is documentary alignment only: no new team vote and no implementation. Open point still shown in the diagram: which team is the default when two teams handle the same category. The Mermaid diagram and this file remain the source; the SVG opens and edits in draw.io. **31 October 2026 (#162):** the diagram below gained the help-request text, the AI reason, the e-mail, the consent fields and an optional first membership (API outline D3); `domain-model.svg` does not show them yet, nor the 2 km geo-query of the Porto Digital note (1 November 2026, #175), and must be updated in draw.io. **15 November 2026 (#188):** the AI no longer suggests a team, so `suggestedTeamId` left the diagram below (it is still in `domain-model.svg`); the help categories and the priority scale are under *How to read the model*, and the proposed states under *States and transitions*.
+> **22 October 2026:** roles, teams and permissions follow the role model in [`features.md` §4](../Product/features.md#4-roles-teams-and-permissions-22-october-2026) (confirmed by the team on 15 November 2026, [record](../Meetings/2026-11-15-sprint-a-review-and-sprint-b-planning.md), #178). The draw.io export [`domain-model.svg`](domain-model.svg) was redrawn on 31 October 2026 (#170) to match the diagram below: event-defined `Team`, `TeamPermission` and `TeamAssignment`, `GlobalRoleGrant` / `FarolAdmin` and per-event `EventMembership` replace the fixed `ResponseTeam` types. This is documentary alignment only: no new team vote and no implementation. Open point still shown in the diagram: which team is the default when two teams handle the same category. The Mermaid diagram and this file remain the source; the SVG opens and edits in draw.io. **31 October 2026 (#162):** the diagram below gained the help-request text, the AI reason, the e-mail, the consent fields and an optional first membership (API outline D3); `domain-model.svg` does not show them yet, nor the 2 km geo-query of the Porto Digital note (1 November 2026, #175), and must be updated in draw.io. **15 November 2026 (#188):** the AI no longer suggests a team, so `suggestedTeamId` left the diagram below (it is still in `domain-model.svg`); the help categories and the priority scale are under *How to read the model*, and the proposed states under *States and transitions*. **22 December 2026 (US-61, #120):** the diagram below gained `FriendLink` and `Friendship`; `domain-model.svg` does not have them yet.
 
 ```mermaid
 classDiagram
@@ -27,6 +27,14 @@ classDiagram
         class TeamAssignment {
             <<association>>
         }
+        class FriendLink {
+            +string code
+            +datetime createdAt
+        }
+        class Friendship {
+            +datetime requestedAt
+            +datetime acceptedAt
+        }
     }
     namespace Events {
         class Event {
@@ -46,6 +54,7 @@ classDiagram
         class VenueMapVersion {
             +int version
             +FileReference file
+            +List~ReferencePoint~ referencePoints
         }
         class PointOfInterest {
             +PoiType type
@@ -68,6 +77,8 @@ classDiagram
         class HelpRequest {
             +HelpCategory category
             +MapPosition location
+            +LocationSource locationSource
+            +int locationAccuracyMetres
             +string description
             +Priority priority
             +RequestStatus status
@@ -147,6 +158,9 @@ classDiagram
     UserAccount "1" -- "0..1" EngagementPreferences
     UserAccount "1" -- "0..*" GlobalRoleGrant
     UserAccount "1" -- "0..*" EventMembership
+    UserAccount "1" -- "0..1" FriendLink
+    UserAccount "1" -- "0..*" Friendship : asks
+    UserAccount "1" -- "0..*" Friendship : is asked
     Event "1" -- "0..*" EventMembership
     Event "1" -- "0..*" Team
     Team "1" *-- "0..*" TeamPermission
@@ -198,6 +212,8 @@ classDiagram
 | Auth & Users | **GlobalRoleGrant** | Grants the only platform-wide role, `FarolAdmin` (persona P4): creates events for verified organisations, names EventAdmins, suspends and reactivates events. It does not grant access to any event's help requests, reports or participants. |
 | Auth & Users | **EventMembership** | Links an account to one event with a role (`EventAdmin` or `RegularUser`) and a membership status. Created as `RegularUser` when the user joins the event (US-12), or as `EventAdmin` when the FarolAdmin names them (US-06, US-08). The same account can be EventAdmin in one event and RegularUser in another. Once the first EventAdmin is named, the event keeps at least one active EventAdmin: the last one cannot be removed or demoted. A new event has no membership until then (API outline D3 = B). **[PROPOSED]** (assessment §8.3): the version and time of the help-request consent given when joining. |
 | Auth & Users | **TeamAssignment** | Puts a member of an event in one of that event's teams. Only members of the event can be assigned (US-18). A member can be in several teams and gets the permissions of all of them. |
+| Auth & Users | **FriendLink** | The personal link, also shown as a QR code, through which others ask to be a friend: one random code per account, created when its owner asks and replaceable at any time (US-61). |
+| Auth & Users | **Friendship** | One row per pair of accounts: a request while `acceptedAt` is empty, a friendship after. Each of the two sees the other's display name and nothing else (US-61). |
 | Events | **Event** | A festival edition with its own organiser, dates, status and operational data. Defines the isolation boundary for event-specific information. |
 | Events | **Team** | A team created by an EventAdmin for one event (e.g. *Control room*, *Nursing*, *Security*), with a name unique in the event and the help categories it handles. The handled categories give the default team when a request is routed (the AI suggests a category, never a team). Deleting a team returns the requests routed to it to the control-room queue (US-16). Which team is the default when two teams handle the same category is still open. |
 | Events | **TeamPermission** | One permission given to a team, from the fixed list in features §4.2: `HelpRequests.Triage`, `HelpRequests.Respond`, `Reports.Review`, `Reports.Respond`, `Announcements.Publish`, `Map.Edit`, `Transport.Edit`, `Entrances.Update`. For `Reports.Review` it also lists the report types the team reviews. A change applies at the member's next action and is audited. |
@@ -222,7 +238,7 @@ classDiagram
 
 - **Scope:** event-specific references must resolve within the same event. Accounts, account-wide badge progress and external bus observations can span events. Associations across services express conceptual references, not shared database tables.
 - **Roles and permissions:** a member's permissions in an event are those of the teams they are in (TeamAssignment → Team → TeamPermission). An `EventAdmin` has every permission in their event without being in a team; a `RegularUser` in no team has only the participant features. `FarolAdmin` is outside every event and has no event permission. Memberships and team assignments live in Auth & Users, teams and their permissions in Events.
-- **Locations:** `MapPosition` uses normalised coordinates on a specific venue-map version. `GeoPosition` uses geographic longitude/latitude for buses. They are different coordinate systems.
+- **Locations:** `MapPosition` uses normalised coordinates on a specific venue-map version. `GeoPosition` uses geographic longitude/latitude for buses. They are different coordinate systems. A `ReferencePoint` pairs a `MapPosition` with a latitude and longitude; a map version has none or three, set by `Map.Edit` and not copied to a new version (ADR-007 decision 6). A help request's `locationSource` is `Map` (marked by the participant) or `Gps` (the phone's position converted in the browser), and `locationAccuracyMetres` is set only for `Gps`; the phone's latitude and longitude are never stored (#251).
 - **Cardinalities:** `1` means exactly one; `0..1` means optional; `0..*` means zero or more; `1..*` means one or more. The optional Event association on BadgeProgress applies only to the EventReporter track.
 - **Notation:** a filled diamond denotes composition; a plain association connects concepts; a dashed arrow expresses a dependency or contribution. Namespace boxes group concepts by service; ExternalSystems contains the external provider.
 - **Value sets:** `HelpCategory` is `Health`, `Safety`, `LostPerson`, `Infrastructure` or `Other` (`Theft` removed on 15 November 2026: a theft is a `Safety` case; `Infrastructure` is something broken or damaged on the site that needs a team now). `Priority` is `Low`, `Medium`, `High` or `Critical`, with the meanings and examples of the [meeting record of 15 November 2026](../Meetings/2026-11-15-sprint-a-review-and-sprint-b-planning.md#priority-scale-decision-2) (AI-3, API outline O7).
@@ -275,6 +291,26 @@ stateDiagram-v2
 | `Active` | `Active` | Eligible admin changes the event role or team assignments | [US-08](https://github.com/tomasoliveira21/LABDSOF/issues/90), [US-15](https://github.com/tomasoliveira21/LABDSOF/issues/94), [US-18](https://github.com/tomasoliveira21/LABDSOF/issues/67) |
 | `Active` | Membership deleted | Auth & Users deletes memberships on account deletion. Consumers remove their copies on `UserDeleted` | [US-05](https://github.com/tomasoliveira21/LABDSOF/issues/88) |
 | — | `Removed` | The event contract supports this value. There is no MVP action that emits it | [API outline §7.4](api-outline.md#74-events) |
+
+### Friendship
+
+One row per pair of accounts ([spec US-61](../specs/US-61-friend-requests.md) D4 to D7 and D12, and [spec US-62](../specs/US-62-remove-a-friend.md) D2 and D3, which decided these states; they are not part of the #198 proposals).
+
+```mermaid
+stateDiagram-v2
+    direction LR
+    [*] --> Pending : request sent
+    Pending --> Friends : accepted (US-61)
+    Pending --> [*] : declined, or an account deleted
+    Friends --> [*] : removed (US-62), or an account deleted
+```
+
+| From | To | Trigger | Story or source |
+|---|---|---|---|
+| No row | `Pending` | A user sends a request from another user's friend link | [US-61](https://github.com/tomasoliveira21/LABDSOF/issues/120) |
+| `Pending` | `Friends` | The person asked accepts, or sends a request back through the sender's link | [US-61](https://github.com/tomasoliveira21/LABDSOF/issues/120) |
+| `Pending` | Row deleted | The person asked declines, or one of the two accounts is deleted | [US-61](https://github.com/tomasoliveira21/LABDSOF/issues/120), [US-05](https://github.com/tomasoliveira21/LABDSOF/issues/88) |
+| `Friends` | Row deleted | Either of the two removes the other, or one of the two accounts is deleted | [US-62](https://github.com/tomasoliveira21/LABDSOF/issues/121), [US-05](https://github.com/tomasoliveira21/LABDSOF/issues/88) |
 
 ### EventStatus
 
@@ -377,7 +413,7 @@ stateDiagram-v2
 | `Pending` | `Expired` | Reports expires it at the deadline configured for its type. The report earns no badge credit | [US-49](https://github.com/tomasoliveira21/LABDSOF/issues/107), [features §6.1](../Product/features.md#61-what-can-be-reported) |
 | `Confirmed` | `Expired` | Reports expires it at the deadline configured for its type. The report leaves the map and keeps its badge credit | [US-49](https://github.com/tomasoliveira21/LABDSOF/issues/107), [features §6.2](../Product/features.md#62-how-a-report-behaves) |
 | `Confirmed` | `Unconfirmed` | Reviewer with `Reports.Review` for the type, or EventAdmin, withdraws confirmation, also after its expiry time. The report leaves the map and loses badge credit | [US-51](https://github.com/tomasoliveira21/LABDSOF/issues/109) |
-| `Expired` (confirmed before it expired) | `Unconfirmed` | The same reviewer or EventAdmin, once US-49 sets `Expired`: a false report found late loses its badge credit. *Proposed* ([spec US-51](../specs/US-51-unconfirm-a-report.md) D3, review of #298) | [US-51](https://github.com/tomasoliveira21/LABDSOF/issues/109) |
+| `Expired` (confirmed before it expired) | `Unconfirmed` | The same reviewer or EventAdmin: a false report found late loses its badge credit. *Proposed* ([spec US-51](../specs/US-51-unconfirm-a-report.md) D3, review of #298), built with US-49 ([spec US-49](../specs/US-49-confirmed-reports-on-the-map.md) D4) | [US-51](https://github.com/tomasoliveira21/LABDSOF/issues/109) |
 | `Confirmed` | `Resolved` | Field-team member who accepted the Fix task resolves it. The report leaves the map and keeps its badge credit | [US-53](https://github.com/tomasoliveira21/LABDSOF/issues/111) |
 
 Dispatching a Verify task and answering it leave the report `Pending` until the reviewer confirms or rejects it ([US-52](https://github.com/tomasoliveira21/LABDSOF/issues/110)). The event catalogue explains how Badges deduplicates repeat confirmations. An `Unconfirmed` report cannot be confirmed again: no transition leaves `Unconfirmed` ([spec US-51](../specs/US-51-unconfirm-a-report.md) D5; #198 closed without adding one).

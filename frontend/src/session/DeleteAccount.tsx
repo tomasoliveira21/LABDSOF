@@ -39,6 +39,7 @@ export default function DeleteAccount({ again, onCancel, onDeleted, onConfirmIde
       <li>o teu nome e o teu e-mail;</li>
       <li>a tua participação em eventos e em equipas;</li>
       <li>os teus distintivos;</li>
+      <li>os teus amigos e pedidos de amizade;</li>
       <li>o teu nome no histórico dos pedidos de ajuda e das ocorrências.</li>
     </ul>
     <p>O conteúdo dos teus pedidos de ajuda e das tuas ocorrências fica apenas como estatística anónima.</p>

@@ -277,6 +277,12 @@ class InMemoryPorts implements HelpRequests, FieldTasks, LocalCopies, Outbox, Pr
   }
 
   @Override
+  public List<FieldTask> acceptedBy(UUID eventId, String userId) {
+    return tasks.stream().filter(t -> t.eventId().equals(eventId) && t.status().equals("Accepted")
+        && userId.equals(t.acceptedBy())).map(this::fieldTask).toList();
+  }
+
+  @Override
   public List<FieldTask> acceptedBy(String userId) {
     return tasks.stream().filter(t -> t.status().equals("Accepted") && userId.equals(t.acceptedBy()))
         .map(this::fieldTask).toList();
@@ -494,10 +500,30 @@ class InMemoryPorts implements HelpRequests, FieldTasks, LocalCopies, Outbox, Pr
   public List<CommunityReport> visible(UUID eventId, String userId, Set<ReportType> types, Instant since,
       Instant now) {
     return reports.stream().filter(r -> r.eventId().equals(eventId))
-        .filter(r -> r.reporterId().equals(userId) || types.contains(r.type())
+        .filter(r -> r.reporterId().equals(userId) || r.isOnMapAt(now) || types.contains(r.type())
             && (r.status() == ReportStatus.Pending ? r.expiresAt() == null || r.expiresAt().isAfter(now)
                 : since != null && r.updatedAt().isAfter(since)))
         .sorted(Comparator.comparing(CommunityReport::submittedAt).thenComparing(r -> r.id().toString())).toList();
+  }
+
+  @Override
+  public int expireDue(Instant now) {
+    var expired = 0;
+    for (var i = 0; i < reports.size(); i++) {
+      var report = reports.get(i);
+      var after = report.expire(now);
+      if (after != report) {
+        reports.set(i, after);
+        reviews.add(new Review(after.id(), null, now, report.status(), after.status()));
+        expired++;
+      }
+    }
+    return expired;
+  }
+
+  @Override
+  public boolean wasConfirmed(UUID eventId, UUID reportId) {
+    return reviews.stream().anyMatch(r -> r.reportId().equals(reportId) && r.to() == ReportStatus.Confirmed);
   }
 
   /** As the adapter: a Pending or Confirmed report becomes Expired {@code now}, one version later (spec US-05 D16). */

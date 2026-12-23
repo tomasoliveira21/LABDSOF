@@ -40,8 +40,10 @@ import pt.isep.labdsof.transports.adapters.in.web.generated.model.ShuttleDelay;
 import pt.isep.labdsof.transports.adapters.in.web.generated.model.ShuttleStatus;
 import pt.isep.labdsof.transports.adapters.in.web.generated.model.TransportMode;
 import pt.isep.labdsof.transports.adapters.in.web.generated.model.TransportOption;
+import pt.isep.labdsof.transports.adapters.in.web.generated.model.TransportOptionList;
 import pt.isep.labdsof.transports.adapters.in.web.generated.model.TransportOptionUpdate;
 import pt.isep.labdsof.transports.adapters.in.web.generated.model.TransportSourceStatus;
+import pt.isep.labdsof.transports.adapters.in.web.generated.model.TransportStopName;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -100,6 +102,11 @@ class ContractIT extends IntegrationTest {
   private static final BusRouteSummary ROUTE = new BusRouteSummary("205", "Hospital S. João", 1);
   private static final Departure DEPARTURE = new Departure("Trindade", AT, AT.plusMinutes(5));
 
+  private static final TransportOption OPTION = new TransportOption(OTHER, 3L, ShuttleStatus.DELAYED, 15,
+      "driver on the way", AT, AT.plusMinutes(1), TransportMode.EXTERNAL_BUS, "Line 205", "205", List.of(ID),
+      List.of(DEPARTURE));
+  private static final TransportStopName STOP = new TransportStopName(ID, "Paragem Norte");
+
   private static Stream<Arguments> models() {
     return Stream.of(
         model(new ServiceStatus(ServiceStatus.ServiceEnum.TRANSPORTS, ServiceStatus.StatusEnum.OK),
@@ -118,10 +125,10 @@ class ContractIT extends IntegrationTest {
         model(new TransportOptionUpdate(2L, "Shuttle A", List.of(ID), List.of(new NewDeparture("Trindade", AT))),
             "version", "name", "stopPoiIds", "departures"),
         model(new ShuttleDelay(15, "driver on the way"), "delayMinutes", "note"),
-        model(new TransportOption(OTHER, 3L, ShuttleStatus.DELAYED, 15, "driver on the way", AT,
-            TransportMode.EXTERNAL_BUS, "Line 205", "205", List.of(ID), List.of(DEPARTURE)),
-            "optionId", "version", "status", "delayMinutes", "note", "statusChangedAt", "mode", "name",
-            "externalRoute", "stopPoiIds", "departures"),
+        model(OPTION, "optionId", "version", "status", "delayMinutes", "note", "statusChangedAt", "lastUpdatedAt",
+            "mode", "name", "externalRoute", "stopPoiIds", "departures"),
+        model(STOP, "poiId", "name"),
+        model(new TransportOptionList(List.of(OPTION), List.of(STOP)), "items", "stops"),
         model(new Problem("about:blank", "Not found", 404, "No such thing", "/api/v1/x"),
             "type", "title", "status", "detail", "instance"));
   }
@@ -176,10 +183,12 @@ class ContractIT extends IntegrationTest {
     assertThat(new BusObservations(POSITION, null, null, true, null).routes()).isEmpty();
     assertThat(new NewTransportOption(TransportMode.EXTERNAL_BUS, null, "205", null, null).stopPoiIds()).isEmpty();
     assertThat(new NewTransportOption(TransportMode.EXTERNAL_BUS, null, "205", null, null).departures()).isEmpty();
-    assertThat(new TransportOption(ID, 1L, ShuttleStatus.SCHEDULED, null, null, null, TransportMode.SHUTTLE, "A",
-        null, null, null).stopPoiIds()).isEmpty();
-    assertThat(new TransportOption(ID, 1L, ShuttleStatus.SCHEDULED, null, null, null, TransportMode.SHUTTLE, "A",
-        null, null, null).departures()).isEmpty();
+    assertThat(new TransportOption(ID, 1L, ShuttleStatus.SCHEDULED, null, null, null, null, TransportMode.SHUTTLE,
+        "A", null, null, null).stopPoiIds()).isEmpty();
+    assertThat(new TransportOption(ID, 1L, ShuttleStatus.SCHEDULED, null, null, null, null, TransportMode.SHUTTLE,
+        "A", null, null, null).departures()).isEmpty();
+    assertThat(new TransportOptionList(null, null).items()).isEmpty();
+    assertThat(new TransportOptionList(null, null).stops()).isEmpty();
     // US-37 D6: the PATCH therefore reads a missing list as "cleared", not as "unchanged"
     assertThat(new TransportOptionUpdate(1L, "A", null, null).stopPoiIds()).isEmpty();
     assertThat(new TransportOptionUpdate(1L, "A", null, null).departures()).isEmpty();
@@ -232,12 +241,13 @@ class ContractIT extends IntegrationTest {
   }
 
   @Test
-  @DisplayName("193 AC-4 openapi.yaml holds the endpoints of API outline 5 served up to US-37")
+  @DisplayName("193 AC-4 openapi.yaml holds the endpoints of API outline 5 served up to US-39")
   void contractHoldsTheSprintBEndpoints() {
     assertThat(contractOperations()).containsExactlyInAnyOrder(
         "GET /api/v1/status",
         "GET /api/v1/events/{eventId}/bus-observations",
         "GET /api/v1/events/{eventId}/transport-source-status",
+        "GET /api/v1/events/{eventId}/transport-options",
         "POST /api/v1/events/{eventId}/transport-options",
         "PATCH /api/v1/events/{eventId}/transport-options/{optionId}",
         "DELETE /api/v1/events/{eventId}/transport-options/{optionId}",
@@ -298,7 +308,7 @@ class ContractIT extends IntegrationTest {
   }
 
   @ParameterizedTest(name = "[{index}] {0} {1}")
-  @CsvSource({"GET,/api/v1/nothing-here,404", "GET,/api/v1/events/{id}/transport-options,405",
+  @CsvSource({"GET,/api/v1/nothing-here,404", "DELETE,/api/v1/events/{id}/transport-options,405",
       "PUT,/api/v1/events/{id}/transport-options/{id},405", "POST,/api/v1/events/{id}/bus-observations,405",
       "DELETE,/api/v1/status,405"})
   @DisplayName("193 AC-4 a path or method outside the contract answers 404 or 405 Problem Details")
@@ -310,7 +320,8 @@ class ContractIT extends IntegrationTest {
   }
 
   @ParameterizedTest(name = "[{index}] {0}")
-  @CsvSource({"GET,/bus-observations", "GET,/transport-source-status", "POST,/transport-options"})
+  @CsvSource({"GET,/bus-observations", "GET,/transport-source-status", "GET,/transport-options",
+      "POST,/transport-options"})
   @DisplayName("193 AC-2 a malformed event id is refused with 400 before the access check")
   void malformedEventIdIsRefused(String method, String suffix) {
     var body = method.equals("POST") ? BODIES.get("POST /api/v1/events/{eventId}/transport-options") : null;

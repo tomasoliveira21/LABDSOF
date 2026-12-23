@@ -47,6 +47,8 @@ import pt.isep.labdsof.events.adapters.in.web.generated.model.Permission;
 import pt.isep.labdsof.events.adapters.in.web.generated.model.PoiType;
 import pt.isep.labdsof.events.adapters.in.web.generated.model.PointOfInterest;
 import pt.isep.labdsof.events.adapters.in.web.generated.model.PointOfInterestChange;
+import pt.isep.labdsof.events.adapters.in.web.generated.model.ReferencePoint;
+import pt.isep.labdsof.events.adapters.in.web.generated.model.ReferencePoints;
 import pt.isep.labdsof.events.adapters.in.web.generated.model.Problem;
 import pt.isep.labdsof.events.adapters.in.web.generated.model.ReportType;
 import pt.isep.labdsof.events.adapters.in.web.generated.model.ServiceStatus;
@@ -138,6 +140,7 @@ class ContractIT extends IntegrationTest {
   private static final DateRange DATES = new DateRange(LocalDate.of(2027, 5, 2), LocalDate.of(2027, 5, 9));
   private static final MapPosition POSITION = new MapPosition(0.25, 0.75);
   private static final PointOfInterest POINT = new PointOfInterest(ID, PoiType.STAGE, "Main stage", POSITION);
+  private static final ReferencePoint REFERENCE = new ReferencePoint(POSITION, 41.178, -8.608);
   private static final TeamPermission REVIEW = new TeamPermission(Permission.REPORTS_REVIEW,
       List.of(ReportType.HAZARD, ReportType.NO_WATER));
 
@@ -167,7 +170,10 @@ class ContractIT extends IntegrationTest {
         model(POINT, "poiId", "type", "name", "position"),
         model(new NewPointOfInterest(PoiType.WC, "North WC", POSITION), "type", "name", "position"),
         model(new PointOfInterestChange("Renamed", POSITION), "name", "position"),
-        model(new MapVersion(2, UPLOADED, List.of(POINT)), "version", "uploadedAt", "pointsOfInterest"),
+        model(new MapVersion(2, UPLOADED, List.of(POINT), List.of(REFERENCE)), "version", "uploadedAt",
+            "pointsOfInterest", "referencePoints"),
+        model(REFERENCE, "position", "latitude", "longitude"),
+        model(new ReferencePoints(List.of(REFERENCE, REFERENCE, REFERENCE)), "referencePoints"),
         model(new Problem("about:blank", "Not found", 404, "No such thing", "/api/v1/x"),
             "type", "title", "status", "detail", "instance"));
   }
@@ -211,7 +217,8 @@ class ContractIT extends IntegrationTest {
     assertThat(team.permissions()).isEmpty();
     assertThat(team.handledCategories()).isEmpty();
     assertThat(new TeamChange("T", null).handledCategories()).isEmpty();
-    assertThat(new MapVersion(1, UPLOADED, null).pointsOfInterest()).isEmpty();
+    assertThat(new MapVersion(1, UPLOADED, null, null).pointsOfInterest()).isEmpty();
+    assertThat(new MapVersion(1, UPLOADED, null, null).referencePoints()).isEmpty();
 
     assertThat(json.readValue("{\"permission\":\"Map.Edit\"}", TeamPermission.class).reportTypes()).isEmpty();
     var readTeam = json.readValue("{\"teamId\":\"%s\",\"name\":\"T\"}".formatted(ID), Team.class);
@@ -309,6 +316,7 @@ class ContractIT extends IntegrationTest {
         "GET /api/v1/events/{eventId}/map-versions/{version}",
         "GET /api/v1/events/{eventId}/map-versions/{version}/image",
         "POST /api/v1/events/{eventId}/map-versions/{version}/points-of-interest",
+        "PUT /api/v1/events/{eventId}/map-versions/{version}/reference-points",
         "PATCH /api/v1/events/{eventId}/map-versions/{version}/points-of-interest/{poiId}",
         "DELETE /api/v1/events/{eventId}/map-versions/{version}/points-of-interest/{poiId}");
   }
@@ -337,7 +345,11 @@ class ContractIT extends IntegrationTest {
       "POST /api/v1/events/{eventId}/map-versions/{version}/points-of-interest",
       "{\"type\":\"Stage\",\"name\":\"Main stage\",\"position\":{\"x\":0.25,\"y\":0.75}}",
       "PATCH /api/v1/events/{eventId}/map-versions/{version}/points-of-interest/{poiId}",
-      "{\"name\":\"Main stage\"}");
+      "{\"name\":\"Main stage\"}",
+      "PUT /api/v1/events/{eventId}/map-versions/{version}/reference-points",
+      "{\"referencePoints\":[{\"position\":{\"x\":0.1,\"y\":0.1},\"latitude\":41.178,\"longitude\":-8.608},"
+          + "{\"position\":{\"x\":0.9,\"y\":0.1},\"latitude\":41.178,\"longitude\":-8.6056},"
+          + "{\"position\":{\"x\":0.1,\"y\":0.9},\"latitude\":41.1762,\"longitude\":-8.608}]}");
 
   /** The sample request of an operation ("METHOD path" of the contract), with fresh UUIDs and version 1. */
   static SampleRequest sampleRequest(String operation) {
@@ -399,7 +411,8 @@ class ContractIT extends IntegrationTest {
         "PUT /api/v1/events/{eventId}/teams/{teamId}/permissions",
         "POST /api/v1/events/{eventId}/map-versions/{version}/points-of-interest",
         "PATCH /api/v1/events/{eventId}/map-versions/{version}/points-of-interest/{poiId}",
-        "DELETE /api/v1/events/{eventId}/map-versions/{version}/points-of-interest/{poiId}");
+        "DELETE /api/v1/events/{eventId}/map-versions/{version}/points-of-interest/{poiId}",
+        "PUT /api/v1/events/{eventId}/map-versions/{version}/reference-points");
     assertThat(laterStoryOperations().toList()).noneMatch(operation -> operation.contains("/teams"))
         .noneMatch(operation -> operation.contains("/points-of-interest"));
   }

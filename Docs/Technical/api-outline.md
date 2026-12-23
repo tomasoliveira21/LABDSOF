@@ -12,7 +12,7 @@
 
 ### 1.1 Scope
 
-- **Must** and **Should** features (F1–F10, F12–F16). The **Could** features (F11, F17, F18) are listed by name in §9.
+- **Must** and **Should** features (F1–F10, F12–F16). The **Could** features (F11, F17, F18) are listed by name in §9; F18 (US-61 and US-62) is outlined in §2.
 - Per endpoint: method, path, purpose, the role or permission required, and the story. Request and response fields only for the core flow (help request, triage, field tasks).
 - No service calls another service's REST API: services talk only through events (guide C4, [ADR-004](adr/0004-service-communication.md)).
 - Not in this outline: Reports' diagnostic `GET /api/v1/status`, outside the product API. The synthetic `/api/v1/demo/help-requests` of the Sprint A walking skeleton (#166) was removed on 16 November 2026 (#194); Reports' [`openapi.yaml`](../../backend/reports/contracts/openapi.yaml) now holds the Sprint B endpoints of §4.
@@ -56,9 +56,9 @@
 
 ## 2. Auth & Users
 
-Stories: US-01 to US-05, US-08, US-12, US-15, US-18.
+Stories: US-01 to US-05, US-08, US-12, US-15, US-18, US-61.
 
-Owns accounts, the `FarolAdmin` grant, memberships of events and team assignments. Keeps local copies of the events (status, name) and their teams (`EventChanged`, `TeamChanged`).
+Owns accounts, the `FarolAdmin` grant, memberships of events, team assignments, friend links and friendships. Keeps local copies of the events (status, name) and their teams (`EventChanged`, `TeamChanged`).
 
 See [AccountStatus](domain-model.md#accountstatus) and [MembershipStatus](domain-model.md#membershipstatus) for the account and membership lifecycles. The MVP removes membership copies on `UserDeleted`. `MembershipChanged` retains its existing status field pending the contract decision in #198.
 
@@ -75,6 +75,13 @@ See [AccountStatus](domain-model.md#accountstatus) and [MembershipStatus](domain
 | `PATCH` | `/events/{eventId}/members/{userId}` | Make a member EventAdmin or RegularUser (`{ role }`); `422` for the last EventAdmin; recorded with who and when | EventAdmin | US-15 |
 | `PUT` | `/events/{eventId}/members/{userId}/teams/{teamId}` | Add a member to a team; `404` if the user is not a member or the team is not in the local copy | EventAdmin | US-18 |
 | `DELETE` | `/events/{eventId}/members/{userId}/teams/{teamId}` | Remove a member from a team | EventAdmin | US-18 |
+| `GET` | `/me/friends` | My friend link's code (`linkCode`, once I created one), my `friends` and the requests `received` and `sent`, each entry `{ friendshipId, displayName }` | Authenticated | US-61 |
+| `POST` | `/me/friend-link` | Create my friend link, or replace it, which stops the old code: `201` with `{ code }` | Authenticated | US-61 |
+| `GET` | `/me/friend-links?code=` | Whose link this is: `{ displayName, relation }`, with `relation` one of `None`, `Own`, `RequestSent`, `RequestReceived`, `Friends`. `400` for a malformed code, `404` for one that opens nothing | Authenticated | US-61 |
+| `POST` | `/me/friend-requests` | Ask the owner of the link (`{ code }`): `201` when it creates a request, `200` otherwise. A request that person had sent me is accepted by it. `404` for a link that opens nothing, `422` for my own link | Authenticated | US-61 |
+| `POST` | `/me/friend-requests/{friendshipId}/accept` | Accept a request sent to me: `204`, also when repeated. `404` for anyone but the person asked | Authenticated | US-61 |
+| `POST` | `/me/friend-requests/{friendshipId}/decline` | Decline a request sent to me, which deletes it: `204`. `404` for anyone but the person asked, and once it is answered | Authenticated | US-61 |
+| `DELETE` | `/me/friends?friendshipId=` | Remove a friend, for both of us: `204`. `404` for a friendship that is not mine, a request still pending and a friendship already removed; `400` for a missing or malformed id | Authenticated | US-62 |
 
 - The first EventAdmin of a new event (US-06) is named with the same `POST /events/{eventId}/members`, right after the event is created in Events (D3). The event reaches Auth & Users through `EventChanged`; until then the call returns `404` and the web app retries. If it never succeeds, the event shows no EventAdmin in the FarolAdmin's list (US-07), who names one there (US-08).
 - E-mails are not verified (ADR-006), so before naming an account EventAdmin the FarolAdmin confirms with the organisation, outside Farol, that it is theirs (assessment AC-9).
@@ -85,6 +92,8 @@ See [AccountStatus](domain-model.md#accountstatus) and [MembershipStatus](domain
   4. In one transaction: deletes the account, the `FarolAdmin` grant, memberships, team assignments, friendships (both sides) and consent records; keeps a **tombstone** (only the `sub` and `deletedAt`); writes `UserDeleted` to the outbox. The audit records only that a deletion happened, and when (assessment AC-10).
   5. Each consumer deletes or anonymises what it keeps (§7.4) and keeps its own tombstone.
 - *21 December 2026 (#88, US-05 part D):* `DELETE /me` is built, with the flow above ([spec](../specs/US-05-delete-my-account.md) §8). An account whose deletion is pending gets `401` with the type `account-deletion-pending` from every other endpoint, a deleted one a plain `401` and a disabled one `403`. A scheduled job tries a pending deletion again, 2 s later at first and then less often, up to once a minute, until Keycloak answers. Friendships do not exist yet: the story that adds them adds their deletion.
+- *22 December 2026 (#120, US-61):* friend links, requests and friendships have the six `/me` operations above ([spec](../specs/US-61-friend-requests.md) D1 to D17). A link's code goes in the query string or the body, never in the path, so the request logs do not hold it (D9). Nothing is published. Step 4 of the deletion takes the link and the friendships of both sides with the account (D12).
+- *22 December 2026 (#121, US-62):* either of two friends removes the friendship, which is deleted ([spec](../specs/US-62-remove-a-friend.md) D1 to D6). The id goes in the query string: the request logs hold the path, where the accept already leaves it, and the two lines together would tell who was a friend of whom.
 - **Tombstone:** Keycloak's `sub` is a UUID that is never reused and, once the account is gone, points to no one. It refuses a token issued before the deletion (still valid for up to 5 min) and makes late events about that `sub` (e.g. a retried `MembershipChanged`) be ignored, so no deleted copy comes back.
 - Publishes `MembershipChanged`, `GlobalRoleChanged`, `UserProfileChanged`, `UserStatusChanged` and `UserDeleted` (§7).
 
@@ -130,10 +139,12 @@ See [EventStatus](domain-model.md#eventstatus) for transition guards and who can
 | `POST` | `/events/{eventId}/map-versions/{version}/points-of-interest` | Place a point (`{ type, name, position }`) | `Map.Edit` (`Transport.Edit` for a transport stop, §5) | US-20, US-37 |
 | `PATCH` | `/events/{eventId}/map-versions/{version}/points-of-interest/{poiId}` | Move or rename a point | `Map.Edit` | US-20 |
 | `DELETE` | `/events/{eventId}/map-versions/{version}/points-of-interest/{poiId}` | Remove a point | `Map.Edit` | US-20 |
+| `PUT` | `/events/{eventId}/map-versions/{version}/reference-points` | Set the version's three reference points (`{ referencePoints: [{ position, latitude, longitude }] }`), in place of any it had; the current version only | `Map.Edit` | US-23 AC-2 (#251) |
 
 - Filtering by type of place (US-22) happens in the app, over the points the current version already returns.
 - A new map version starts with a copy of the previous version's points, which the team then moves.
 - The files stay in a volume of the Events service and their references in its database (ADR-011, local deployment).
+- **Reference points, 22 December 2026 (#251, US-23 AC-2):** every map version carries `referencePoints`, empty until a member with `Map.Edit` sets three; a new version starts with none ([ADR-007](adr/0007-venue-map-representation.md) decision 6). The phone pages read them with the version and convert the phone's position in the browser. Three points almost on one line are `400` ([spec](../specs/US-23-AC-2-phone-location.md) D3). Nothing is published on the bus.
 
 **Announcements and check-in**
 
@@ -195,7 +206,8 @@ See [ReportStatus](domain-model.md#reportstatus) for transitions and map visibil
 - *15 December 2026 (#105, US-47):* `POST …/reports` and `GET …/reports` are served. The body is `{ type, location, clientRequestId }` and nothing else (no free text); the report is saved `Pending` with `expiresAt` from its type (`features.md` §6.1, decided on 15 December 2026, [record](../Meetings/2026-12-15-sprint-c-planning.md) decision 2; `null` for *Hazard* and *WrongInformation*); a retry returns it, other content with the same `clientRequestId` is `409`. Only a **published** event takes reports: Reports now keeps each event's status from `EventChanged`, and any other status, or none received, is `422`. Every poll of the list answers the whole list the caller may see now: a member with `Reports.Review` for a type, and the EventAdmin, get the pending reports of those types, and every member their own; with `updatedSince`, also the reviewed reports changed after it, so one that leaves `Pending` is sent once more. The page replaces its rows with each answer; any other member gets an empty list. No answer names the reporter (decision 6). Nothing is published until US-50 ([spec US-47](../specs/US-47-report-a-problem.md)).
 - *17 December 2026 (#108, US-50):* `confirm` and `reject` are served, without a body, for who reviews the report's type and for the EventAdmin; `200` with the report, without the reporter. `403` for a member who reviews no type, `404` for a report of a type the caller does not review, as for an unknown one. `409` when the report has another status or is past its `expiresAt`; the same decision again is `200` and changes nothing. Each decision is recorded (who, when, old and new status). `confirm` publishes `ReportConfirmed` (§7.4, [schema](../../backend/reports/contracts/events/report.confirmed.schema.json)) with the report's `version`; `reject` publishes nothing. The 403/404 split, the repeat, a report of a closed event and a reviewer's own report are proposed, for the team's review ([spec US-50](../specs/US-50-confirm-or-reject-report.md) D2, D4, D10, D11). *19 December 2026:* a reviewer's own report is confirmed but `ReportConfirmed` is not published, so it earns no badge credit (D11, `features.md` §6.4).
 - *18 December 2026 (#106, US-48):* `POST …/reports` answers `429` with `Retry-After` once the account has 5 saved reports in the event in the last 10 minutes (ADR-013 L-3; [record](../Meetings/2026-12-15-sprint-c-planning.md) decision 3); the detail says when the participant can report again. Only saved reports count, whatever their status now, and a retry of a saved report is still answered ([spec US-48](../specs/US-48-report-rate-limit.md)).
-- *18 December 2026 (#109, US-51):* `unconfirm` is served, without a body, with the access, `403` and `404` of `confirm`; `200` with the report, now `Unconfirmed`. `409` when the report is `Pending`, has another status or is past its `expiresAt`; unconfirming it again is `200` and changes nothing; an `Unconfirmed` report cannot be confirmed again. It publishes `ReportUnconfirmed` (§7.4, [schema](../../backend/reports/contracts/events/report.unconfirmed.schema.json)) with the report's `version`, one more than its `ReportConfirmed`. Every decision on a report now records the member's name from the token too. The expiry limit and the repeat are proposed, for the team's review ([spec US-51](../specs/US-51-unconfirm-a-report.md) D3, D4). *19 December 2026:* a confirmed report can be unconfirmed also after its `expiresAt`, so a false report found late stops counting (D3; the domain model's `Expired → Unconfirmed` is proposed); an unconfirm of one's own report is published, as it only takes credit away (D9).
+- *18 December 2026 (#109, US-51):* `unconfirm` is served, without a body, with the access, `403` and `404` of `confirm`; `200` with the report, now `Unconfirmed`. `409` when the report is `Pending`, has another status or is past its `expiresAt`; unconfirming it again is `200` and changes nothing; an `Unconfirmed` report cannot be confirmed again. It publishes `ReportUnconfirmed` (§7.4, [schema](../../backend/reports/contracts/events/report.unconfirmed.schema.json)) with the report's `version`, newer than its `ReportConfirmed` (one more; two more once the report has expired, US-49). Every decision on a report now records the member's name from the token too. The expiry limit and the repeat are proposed, for the team's review ([spec US-51](../specs/US-51-unconfirm-a-report.md) D3, D4). *19 December 2026:* a confirmed report can be unconfirmed also after its `expiresAt`, so a false report found late stops counting (D3; the domain model's `Expired → Unconfirmed` is proposed); an unconfirm of one's own report is published, as it only takes credit away (D9).
+- *22 December 2026 (#107, US-49):* `GET …/reports` also answers, to every member, the event's `Confirmed` reports whose `expiresAt` has not passed, of any type, without the reporter; the page replaces its rows with each answer. Reports stores `Expired` for a `Pending` or `Confirmed` report once its time has passed (a job every 30 s, one change by the system, nothing published); a report confirmed before it expired can still be unconfirmed (*Proposed*, [spec US-49](../specs/US-49-confirmed-reports-on-the-map.md) D3, D4).
 
 **Field tasks**
 
@@ -221,6 +233,8 @@ See [FieldTaskStatus](domain-model.md#fieldtaskstatus) for valid transitions by 
   "description": "Friend fainted near the bar"            // required, 1 to 500 characters (assessment M-2)
 }
 ```
+
+From 22 December 2026 (#251, US-23 AC-2) the location can also say where it came from: `"source": "Gps"` with `"accuracyMetres": 12` (whole metres, 1 to 50) when the app converted the phone's position to the map, or `"source": "Map"` (the default, with no accuracy) when the participant marked it. The phone's latitude and longitude are never sent. The control room's views and the field team's task carry both; the participant's own view has no location ([spec](../specs/US-23-AC-2-phone-location.md) D8 to D11).
 
 **A help request, as the control room sees it:** `GET /events/{eventId}/help-requests/{requestId}`
 
@@ -304,6 +318,7 @@ Owns the event's transport options (shuttles and external bus routes), their dep
 
 - *20 December 2026 (#98, US-37):* `POST …/transport-options` now takes a **shuttle** (`name`, `stopPoiIds`, `departures`) as well as a bus route, and `PATCH` and `DELETE …/transport-options/{optionId}` are served. The `PATCH` carries the option's **new editable state** and the `version` the caller read: what it leaves out is cleared, because the generated model cannot tell a missing list from an empty one, and a version that is not the stored one is `409` ([spec US-37](../specs/US-37-shuttles-and-stops.md) D6). The mode and the external route never change: a route is removed and added again. Transports keeps a **copy of the transport stops** from `PointOfInterestChanged` (§7.4), so a stop it does not know, or one that was removed, is `409` and not `400`: the copy is eventually consistent, and the stops placed before this story are recovered by changing the point in Events (D2, D3). A bus route may now carry stops, which US-41 D2 refused for want of anything to check them against. At most 20 shuttles per event, as for the routes. The backoffice form is the web app's, and **#98 has no mockup**, which the Definition of Ready has asked for since 15 November 2026: raised on the issue.
 - *20 December 2026 (#99, US-38):* `POST …/transport-options/{optionId}/delay` and `…/cancel` are served. The status lives on the option (`Scheduled`, `Delayed`, `Cancelled`), stored with the time it was decided and the member who decided it, and a delay writes each departure's `expectedAt` as its scheduled time plus the minutes ([spec US-38](../specs/US-38-shuttle-delayed-or-cancelled.md) D1). **`delayMinutes: 0` clears a cancellation too**, so a team that cancelled by mistake has a way back without a third operation (D4); delaying a cancelled shuttle is `409` until it is cleared, and cancelling an already cancelled one is `200` and records only that it was decided again. Shuttles only: a bus route is `400` (D2). These two writes carry **no `version`** and leave the option's own version alone, unlike the `PATCH` of US-37: they state an intent about one field and the last one wins, with the record of who and when (D5). The note is the team's and is never logged (D3, D7).
+- *22 December 2026 (#100, US-39):* `GET …/transport-options` is served, to any member, under the access rule of the buses (an EventAdmin of a draft, published or closed event, a RegularUser of a published or closed one). It answers `{ items, stops }`: `items` are the event's options, shuttles and bus routes, in the order they were added, each with `lastUpdatedAt`, the later of its last change and its last status change; `stops` gives `{ poiId, name }` for each stop an option names, and an id in `stopPoiIds` with no entry there is a stop that was removed ([spec US-39](../specs/US-39-see-event-shuttles.md) D2, D6, D7). **Every departure is in the answer, past ones too**, because the `PATCH` replaces the whole list and a form that never received them would delete them; the participant's page shows only the next ones (D5). The team's `note` is sent only to a caller who may change the event's transport (D4). Not paginated: at most 20 shuttles and 20 routes.
 - The import from Porto Digital (US-40) is a scheduled job inside Transports, with a timeout and validation; it is never called inside a user's request, and there is no endpoint for it. An invalid import is rejected as a whole and the previous data stays.
 - Shuttles are internal data: they are shown even when the source is down (scenario D2).
 - Porto Digital gives bus positions, not timetables (domain model, `TransportDeparture`). US-41 shows the buses on the event's routes and how fresh their positions are, not timetables; departure times come from the shuttles entered by the team (O6, closed on 15 November 2026).
@@ -368,7 +383,7 @@ Every payload except `HelpRequestSubmitted` also carries `version` (§7.3). `eve
 
 | Event · routing key | Producer | Consumers (why) | Payload |
 |---|---|---|---|
-| `MembershipChanged` · `membership.changed` | Auth & Users | **Events**, **Reports**, **Transports**: decide who may call each endpoint of an event (role and teams, §1.5) and refuse non-members (US-14); Events also lists each event's EventAdmins (US-07) | `userId`, `role` (`EventAdmin` \| `RegularUser`), `status` (`Active` \| `Removed`), `teamIds` |
+| `MembershipChanged` · `membership.changed` | Auth & Users | **Events**, **Reports**, **Transports**: decide who may call each endpoint of an event (role and teams, §1.5) and refuse non-members (US-14); Events also lists each event's EventAdmins (US-07); Reports hands a member's accepted field tasks back to the control room's queue when they leave the task's team or the event (#278, 22 December 2026) | `userId`, `role` (`EventAdmin` \| `RegularUser`), `status` (`Active` \| `Removed`), `teamIds` |
 | `GlobalRoleChanged` · `global-role.changed` | Auth & Users | **Events**: only the FarolAdmin creates, lists, suspends and reactivates events (US-06, US-07, US-09) | `userId`, `role` (`FarolAdmin`), `granted` |
 | `UserProfileChanged` · `user-profile.changed` | Auth & Users | **Reports**: the name of who accepted a field task, in the backoffice; **Events**: the names of the EventAdmins (US-07). Without it, both show only the `userId`. Also published when the account is created (§1.4) | `userId`, `displayName` |
 | `UserStatusChanged` · `user-status.changed` | Auth & Users | **Events**, **Reports**, **Transports**, **Badges**: refuse a disabled account at once, without waiting for its token to expire (ADR-006; assessment AC-6). Also published with `Disabled` when the user asks to delete the account (§2) | `userId`, `status` (`Active` \| `Disabled`) |
@@ -406,7 +421,7 @@ Each queue has its dead-letter queue (`<queue>.dlq`); retries and backoff follow
 
 ## 8. Coverage
 
-Every Must and Should story (US-01 to US-58, except the Could US-46) has at least one endpoint or event. `…/` stands for `/api/v1/events/{eventId}/`; the other paths start with `/api/v1`.
+Every Must and Should story (US-01 to US-58, except the Could US-46) has at least one endpoint or event, and so has the Could US-61. `…/` stands for `/api/v1/events/{eventId}/`; the other paths start with `/api/v1`.
 
 | Story | Endpoints | Events |
 |---|---|---|
@@ -467,6 +482,8 @@ Every Must and Should story (US-01 to US-58, except the Could US-46) has at leas
 | US-56 | `GET /me/badges/preferences`, `PUT /me/badges/preferences` | — |
 | US-57 | `GET /me/badges` | `CheckInRecorded` |
 | US-58 | `POST …/check-ins/me` | — |
+| US-61 | `GET /me/friends`, `POST /me/friend-link`, `GET /me/friend-links`, `POST /me/friend-requests`, `POST /me/friend-requests/{friendshipId}/accept`, `POST /me/friend-requests/{friendshipId}/decline` | — |
+| US-62 | `DELETE /me/friends` | — |
 
 - **US-14** (isolation) is also covered by the conventions: `{eventId}` in every event path (§1.2), the per-event check from local copies (§1.5) and `404` for non-members (§1.7). The integration test per service is in guide D3.
 - **US-25** (request not sent) is mostly in the app; the API only makes the resend safe with `clientRequestId`.
@@ -480,7 +497,6 @@ Not outlined; listed by name only.
 
 - F11 · Weak-network mode (US-46)
 - F17 · Entrance status (US-59, US-60)
-- F18 · Friends (US-61, US-62)
 
 ## 10. Decisions to take
 

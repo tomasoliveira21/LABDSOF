@@ -153,7 +153,8 @@ class PersistenceIT extends IntegrationTest {
 
     assertThat(jdbc.sql("""
         UPDATE help_request SET requester_id = NULL, client_request_id = NULL, description = NULL,
-            map_version = NULL, x = NULL, y = NULL, status = 'Closed', requester_deleted_at = now()
+            map_version = NULL, x = NULL, y = NULL, location_source = NULL, status = 'Closed',
+            requester_deleted_at = now()
         WHERE id = :id
         """).param("id", request.id()).update()).isEqualTo(1);
     assertThat(jdbc.sql("""

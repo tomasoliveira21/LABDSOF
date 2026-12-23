@@ -151,7 +151,8 @@ class ReadVenueMapIT extends IntegrationTest {
 
     assertThat(response.statusCode()).isEqualTo(200);
     var body = ApiClient.json(response);
-    assertThat(body.keySet()).containsExactlyInAnyOrder("version", "uploadedAt", "pointsOfInterest");
+    assertThat(body.keySet()).containsExactlyInAnyOrder("version", "uploadedAt", "pointsOfInterest",
+        "referencePoints");
     assertThat(body).containsEntry("version", 1);
     assertThat(body.get("uploadedAt")).asString().isNotBlank();
     assertThat(points(response)).hasSize(3)

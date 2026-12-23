@@ -29,12 +29,17 @@ import org.yaml.snakeyaml.Yaml;
 import pt.isep.labdsof.authusers.adapters.in.web.generated.model.AccountSummary;
 import pt.isep.labdsof.authusers.adapters.in.web.generated.model.EventRole;
 import pt.isep.labdsof.authusers.adapters.in.web.generated.model.EventStatus;
+import pt.isep.labdsof.authusers.adapters.in.web.generated.model.Friend;
+import pt.isep.labdsof.authusers.adapters.in.web.generated.model.FriendLink;
+import pt.isep.labdsof.authusers.adapters.in.web.generated.model.FriendLinkOwner;
+import pt.isep.labdsof.authusers.adapters.in.web.generated.model.FriendRelation;
 import pt.isep.labdsof.authusers.adapters.in.web.generated.model.GlobalRole;
 import pt.isep.labdsof.authusers.adapters.in.web.generated.model.LastEventAdmin;
 import pt.isep.labdsof.authusers.adapters.in.web.generated.model.LeftEvent;
 import pt.isep.labdsof.authusers.adapters.in.web.generated.model.Me;
 import pt.isep.labdsof.authusers.adapters.in.web.generated.model.Member;
 import pt.isep.labdsof.authusers.adapters.in.web.generated.model.Membership;
+import pt.isep.labdsof.authusers.adapters.in.web.generated.model.MyFriends;
 import pt.isep.labdsof.authusers.adapters.in.web.generated.model.NameEventAdmin;
 import pt.isep.labdsof.authusers.adapters.in.web.generated.model.Problem;
 import pt.isep.labdsof.authusers.adapters.in.web.generated.model.ServiceStatus;
@@ -72,7 +77,12 @@ class ContractIT extends IntegrationTest {
         enumCase(EventStatus.Closed, "Closed", EventStatus::fromValue),
         enumCase(NameEventAdmin.RoleEnum.EventAdmin, "EventAdmin", NameEventAdmin.RoleEnum::fromValue),
         enumCase(ServiceStatus.ServiceEnum.authUsers, "auth-users", ServiceStatus.ServiceEnum::fromValue),
-        enumCase(ServiceStatus.StatusEnum.ok, "ok", ServiceStatus.StatusEnum::fromValue));
+        enumCase(ServiceStatus.StatusEnum.ok, "ok", ServiceStatus.StatusEnum::fromValue),
+        enumCase(FriendRelation.None, "None", FriendRelation::fromValue),
+        enumCase(FriendRelation.Own, "Own", FriendRelation::fromValue),
+        enumCase(FriendRelation.RequestSent, "RequestSent", FriendRelation::fromValue),
+        enumCase(FriendRelation.RequestReceived, "RequestReceived", FriendRelation::fromValue),
+        enumCase(FriendRelation.Friends, "Friends", FriendRelation::fromValue));
   }
 
   private static Arguments enumCase(Enum<?> constant, String value, Function<String, Object> fromValue) {
@@ -86,7 +96,8 @@ class ContractIT extends IntegrationTest {
         Arguments.of(new EnumType(EventStatus.class, EventStatus::fromValue)),
         Arguments.of(new EnumType(NameEventAdmin.RoleEnum.class, NameEventAdmin.RoleEnum::fromValue)),
         Arguments.of(new EnumType(ServiceStatus.ServiceEnum.class, ServiceStatus.ServiceEnum::fromValue)),
-        Arguments.of(new EnumType(ServiceStatus.StatusEnum.class, ServiceStatus.StatusEnum::fromValue)));
+        Arguments.of(new EnumType(ServiceStatus.StatusEnum.class, ServiceStatus.StatusEnum::fromValue)),
+        Arguments.of(new EnumType(FriendRelation.class, FriendRelation::fromValue)));
   }
 
   /** Each case carries its JSON without the closing brace, so the unknown field can be appended. */
@@ -121,7 +132,20 @@ class ContractIT extends IntegrationTest {
                 + "\"detail\":\"Name another\",\"instance\":\"/api/v1/me\","
                 + "\"events\":[{\"eventId\":\"" + ID + "\",\"name\":\"Festival\"}]"),
         model(new ServiceStatus(ServiceStatus.ServiceEnum.authUsers, ServiceStatus.StatusEnum.ok),
-            Set.of("service", "status"), "{\"service\":\"auth-users\",\"status\":\"ok\""));
+            Set.of("service", "status"), "{\"service\":\"auth-users\",\"status\":\"ok\""),
+        model(new MyFriends("abcdefghijklmnopqrstuv", List.of(new Friend(ID, "Ana")),
+                List.of(new Friend(OTHER, "Rui")), List.of(new Friend(ID, "Eva"))),
+            Set.of("linkCode", "friends", "received", "sent"),
+            "{\"linkCode\":\"abcdefghijklmnopqrstuv\","
+                + "\"friends\":[{\"friendshipId\":\"" + ID + "\",\"displayName\":\"Ana\"}],"
+                + "\"received\":[{\"friendshipId\":\"" + OTHER + "\",\"displayName\":\"Rui\"}],"
+                + "\"sent\":[{\"friendshipId\":\"" + ID + "\",\"displayName\":\"Eva\"}]"),
+        model(new Friend(ID, "Ana"), Set.of("friendshipId", "displayName"),
+            "{\"friendshipId\":\"" + ID + "\",\"displayName\":\"Ana\""),
+        model(new FriendLink("abcdefghijklmnopqrstuv"), Set.of("code"),
+            "{\"code\":\"abcdefghijklmnopqrstuv\""),
+        model(new FriendLinkOwner("Ana", FriendRelation.None), Set.of("displayName", "relation"),
+            "{\"displayName\":\"Ana\",\"relation\":\"None\""));
   }
 
   private static Arguments model(Object instance, Set<String> properties, String openJson) {
@@ -175,6 +199,12 @@ class ContractIT extends IntegrationTest {
     assertThat(me.globalRoles()).isEmpty();
     assertThat(membership.teamIds()).isEmpty();
     assertThat(member.teamIds()).isEmpty();
+    assertThat(List.of(new MyFriends(null, null, null, null), json.readValue("{}", MyFriends.class)))
+        .allSatisfy(friends -> {
+          assertThat(friends.friends()).isEmpty();
+          assertThat(friends.received()).isEmpty();
+          assertThat(friends.sent()).isEmpty();
+        });
   }
 
   @ParameterizedTest(name = "{0}")
@@ -239,7 +269,14 @@ class ContractIT extends IntegrationTest {
         "POST /api/v1/events/{eventId}/members",
         "POST /api/v1/events/{eventId}/members/me",
         "PUT /api/v1/events/{eventId}/members/{userId}/teams/{teamId}",
-        "DELETE /api/v1/events/{eventId}/members/{userId}/teams/{teamId}");
+        "DELETE /api/v1/events/{eventId}/members/{userId}/teams/{teamId}",
+        "GET /api/v1/me/friends",
+        "DELETE /api/v1/me/friends",
+        "POST /api/v1/me/friend-link",
+        "GET /api/v1/me/friend-links",
+        "POST /api/v1/me/friend-requests",
+        "POST /api/v1/me/friend-requests/{friendshipId}/accept",
+        "POST /api/v1/me/friend-requests/{friendshipId}/decline");
   }
 
   @Test

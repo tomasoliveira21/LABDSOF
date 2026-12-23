@@ -132,6 +132,18 @@ class JdbcFieldTasks implements FieldTasks {
   }
 
   @Override
+  public List<FieldTask> acceptedBy(UUID eventId, String userId) {
+    return jdbc.sql(SELECT + """
+          AND f.status = 'Accepted' AND f.accepted_by = :userId
+        ORDER BY f.help_request_id
+        """)
+        .param(EVENT_ID, eventId)
+        .param(USER_ID, userId)
+        .query(JdbcFieldTasks::map)
+        .list();
+  }
+
+  @Override
   public List<FieldTask> acceptedBy(String userId) {
     // In every event: the account is deleted everywhere (spec US-05 D14 step 3)
     return jdbc.sql(TASKS + "  AND f.status = 'Accepted' AND f.accepted_by = :userId ORDER BY r.id")

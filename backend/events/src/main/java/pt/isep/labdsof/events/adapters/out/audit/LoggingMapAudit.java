@@ -47,4 +47,14 @@ class LoggingMapAudit implements MapAudit {
         .addKeyValue("action", action)
         .log("Changed a point of interest (US-20)");
   }
+
+  @Override
+  public void referencePointsSet(UUID userId, UUID eventId, Instant at, int mapVersion) {
+    log.atInfo()
+        .addKeyValue("userId", userId.toString())
+        .addKeyValue("eventId", eventId.toString())
+        .addKeyValue("at", at.toString())
+        .addKeyValue("mapVersion", mapVersion)
+        .log("Set the reference points of a map version (#251)");
+  }
 }

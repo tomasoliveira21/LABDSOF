@@ -14,6 +14,7 @@ import pt.isep.labdsof.events.domain.MapPosition;
 import pt.isep.labdsof.events.domain.MapSourceType;
 import pt.isep.labdsof.events.domain.PoiType;
 import pt.isep.labdsof.events.domain.PointOfInterest;
+import pt.isep.labdsof.events.domain.ReferencePoint;
 import pt.isep.labdsof.events.domain.VenueMapVersion;
 
 /**
@@ -61,7 +62,8 @@ class JdbcVenueMaps implements VenueMaps {
         .param(EVENT_ID, eventId)
         .query((row, number) -> new VenueMapVersion(eventId, row.getInt("version"), row.getString("image_file"),
             MapSourceType.ofContentType(row.getString("source_content_type")), row.getLong("source_size_bytes"),
-            row.getTimestamp("uploaded_at").toInstant(), row.getObject("uploaded_by", UUID.class), List.of()))
+            row.getTimestamp("uploaded_at").toInstant(), row.getObject("uploaded_by", UUID.class), List.of(),
+            List.of()))
         .optional();
   }
 
@@ -89,6 +91,46 @@ class JdbcVenueMaps implements VenueMaps {
         .param("at", Timestamp.from(version.uploadedAt()))
         .param("actor", version.uploadedBy())
         .update();
+  }
+
+  @Override
+  public List<ReferencePoint> referencePointsOf(UUID eventId, int mapVersion) {
+    return jdbc.sql("""
+        SELECT x, y, latitude, longitude FROM map_reference_point
+        WHERE event_id = :eventId AND map_version = :mapVersion ORDER BY position
+        """)
+        .param(EVENT_ID, eventId)
+        .param(MAP_VERSION, mapVersion)
+        .query((row, number) -> new ReferencePoint(new MapPosition(row.getDouble("x"), row.getDouble("y")),
+            row.getDouble("latitude"), row.getDouble("longitude")))
+        .list();
+  }
+
+  /** An upsert by position (spec US-23 AC-2 D5): two writes of one version queue on the rows, and the last wins. */
+  @Override
+  public void setReferencePoints(UUID eventId, int mapVersion, List<ReferencePoint> points, UUID actor,
+      Instant at) {
+    for (int i = 0; i < points.size(); i++) {
+      var point = points.get(i);
+      jdbc.sql("""
+          INSERT INTO map_reference_point
+            (event_id, map_version, position, x, y, latitude, longitude, updated_at, updated_by)
+          VALUES (:eventId, :mapVersion, :position, :x, :y, :latitude, :longitude, :at, :actor)
+          ON CONFLICT (event_id, map_version, position) DO UPDATE
+            SET x = excluded.x, y = excluded.y, latitude = excluded.latitude, longitude = excluded.longitude,
+                updated_at = excluded.updated_at, updated_by = excluded.updated_by
+          """)
+          .param(EVENT_ID, eventId)
+          .param(MAP_VERSION, mapVersion)
+          .param("position", i + 1)
+          .param("x", point.position().x())
+          .param("y", point.position().y())
+          .param("latitude", point.latitude())
+          .param("longitude", point.longitude())
+          .param("at", Timestamp.from(at))
+          .param("actor", actor)
+          .update();
+    }
   }
 
   @Override
