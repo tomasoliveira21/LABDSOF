@@ -201,6 +201,33 @@ class NameEventAdminIT extends IntegrationTest {
     assertThat(published(sofia)).isEqualTo(1);
   }
 
+  /**
+   * D1a on a real PostgreSQL: the fix rests on the row lock the loser of the insert takes, which the in-memory
+   * fake of {@code NameEventAdminServiceTest} only imitates. Either order ends the same way — the join's
+   * {@code RegularUser} is promoted and that promotion is the one recorded — so the race needs no winner.
+   */
+  @Test
+  @DisplayName("US-08 AC-1 a naming racing a join of the same user ends with an EventAdmin and one record, "
+      + "whichever write lands first")
+  void aNamingRacingAJoinStillPromotesAndRecords() throws Exception {
+    var admin = farolAdmin();
+    var event = eventCopy("Published"); // only a published event can be joined (US-12)
+    var sofia = UUID.randomUUID();
+    seedAccount(sofia, "Sofia Organiser");
+
+    try (var pool = java.util.concurrent.Executors.newFixedThreadPool(2)) {
+      var naming = pool.submit(() -> name(event, admin, sofia));
+      var join = pool.submit(() -> api().send("POST", path(event) + "/me", "Bearer " + JWKS.valid(sofia.toString())));
+      assertThat(naming.get(30, java.util.concurrent.TimeUnit.SECONDS).statusCode()).isEqualTo(201);
+      assertThat(join.get(30, java.util.concurrent.TimeUnit.SECONDS).statusCode()).isIn(200, 201);
+    }
+
+    assertThat(roleOf(event, sofia)).as("the naming is never lost to the join").isEqualTo("EventAdmin");
+    assertThat(changesOf(event, sofia)).singleElement().satisfies(change ->
+        assertThat(change.split("\\|")).startsWith("EventAdmin", admin.toString(), "Daniel Platform"));
+    assertThat(published(sofia)).as("the promotion is published, once").isPositive();
+  }
+
   @Test
   @DisplayName("US-06 AC-1 naming the same user again is 201, changes no version and publishes nothing new")
   void namingTheSameUserAgainChangesNothing() {
@@ -397,5 +424,23 @@ class NameEventAdminIT extends IntegrationTest {
     assertThat(payload.get("status").asString()).isEqualTo("Active");
     assertThat(payload.get("version").asInt()).isEqualTo(1);
     assertThat(payload.get("teamIds")).isEmpty();
+  }
+
+  @Test
+  @DisplayName("US-05 D24 a naming waits for a deletion that has begun and then gets the 404 of an unusable account")
+  void aNamingWaitsForADeletionThatHasBegun() throws Exception {
+    var admin = farolAdmin();
+    var event = eventCopy("Draft");
+    var sofia = UUID.randomUUID();
+    seedAccount(sofia, "Sofia Organiser");
+
+    var response = waitingFor(() -> jdbc.sql("""
+        UPDATE user_account SET status = 'DeletionPending', version = 2 WHERE user_id = :id
+        """).param("id", sofia).update(),
+        () -> name(event, admin, sofia));
+
+    ApiClient.assertProblem(response, 404);
+    assertThat(roleOf(event, sofia)).isEqualTo("-");
+    assertThat(published(sofia)).isZero();
   }
 }

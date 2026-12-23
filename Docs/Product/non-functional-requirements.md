@@ -126,20 +126,20 @@ Rule (#176, 3 December 2026; *proposed, to be confirmed by the team*): **Sprint 
 | NFR-03 | C (the one-hour cohort of #269 is still in an open PR) | [end-to-end run of 21 November 2026][e2e] (36 min, serial) | [#269], [PR #275] | Measured, not met (0.924, not a one-hour cohort) |
 | NFR-04 | C | – | [#281], [#282] (L2); US-44 [#103] | Not measured |
 | NFR-05 | C | – | [#282] | Not measured |
-| NFR-06 | C | – (the histogram is not built) | [#282] | Not measured |
+| NFR-06 | C | *22 December 2026 (#282 part 1):* `HelpRequestSlisIT` (the create time buckets reach Prometheus, from Reports' ingress, the gateway not included); the Grafana panel *creates saved within 2 s* | [#282] (k6 runs) | Metric built; not measured under load |
 | NFR-07 | B | [`TriageFallbackIT`][fallback]; [end-to-end run][e2e] with the model stopped (72 of 72) | – | Verified on every PR and on the local stack |
-| NFR-08 | B; C for the warnings in the app | Transports [`SourceImportIT`][import], [`ResilienceIT`][tresil] | US-42 [#101], US-43 [#102] | Import tested; warnings not built |
+| NFR-08 | B; C for the warnings in the app | Transports [`SourceImportIT`][import], [`ResilienceIT`][tresil], [`SourceDownScenarioIT`][sourcedown] (what the team and a participant read) | US-42 [#101], US-43 [#102] | Verified on every PR; *22 December 2026:* both warnings built (US-43, US-42), checked by hand in the browser; the D2 demo not rehearsed |
 | NFR-09 | B | Reports [`OutboxIT`][outbox] (RabbitMQ down); [`TriageFallbackIT`][fallback] (AI down) | – | Verified on every PR |
 | NFR-10 | B | `OutboxIT` (Auth & Users, Events, Reports); `DeadLettersTest` and `LocalCopiesIT` (Auth & Users, Events, Transports) | – | Verified on every PR |
 | NFR-11 | B; C for the Keycloak keys | [`ResilienceTriageCircuitTest`][circuit], [`TriageFallbackIT`][fallback] (AI); [`ResilienceSettingsIT`][rsettings], [`ResilienceIT`][tresil] (Porto Digital); `KeycloakKeysTest` in every service (Keycloak keys, [spec #283][s283] D2–D4) | [#306] (Keycloak keys, part of [#283]) | AI and Porto Digital verified on every PR; *21 December 2026:* Keycloak keys verified on every PR (connect 2 s, response 3 s, no retry; the JDK's one resend on a closed connection stays inside the 3 s, D3) |
-| NFR-12 | C | – (the create counter is not built) | [#282] | Not measured |
+| NFR-12 | C | *22 December 2026 (#282 part 1):* `HelpRequestSlisIT` (the creates by status reach Prometheus); the Grafana panel *successful creates* | [#282] (k6 runs) | Metric built; not measured (no window of 200 creates yet) |
 | NFR-13 | C | – | [#271] (closed on 2 December 2026 with no evidence committed) | Not measured |
 | NFR-14 | B | `SecurityIT` (Auth & Users, Events, Reports, Transports); Reports [`EventAccessTest`][access] | – | Verified on every PR |
 | NFR-15 | B; C for the role change | `SecurityIT` and `SecurityProblemsTest`; CI smoke [`identity_smoke.py`][idsmoke], [`logout_smoke.py`][logout]; CI smoke [`permission_change_smoke.py`][permsmoke] (role and permission changes, [spec #283][s283] D6) | [#306] (role change ≤ 5 s, part of [#283]) | Tokens verified; *21 December 2026:* five role and permission changes measured on every PR, each seen by another service in 0.1–0.6 s on the local stack (a member made RegularUser again is not built, US-15) |
 | NFR-16 | B | [`ChangeHistoryIT`][history] | – | Partly verified: `ChangeHistoryIT` runs on every PR; the database query after the suite is not run |
 | NFR-17 | B | Gateway [`RouteTableTest`][routes] (429 with `Retry-After`); Reports [`SubmitLimitTest`][limit] | [#282] (k6); US-48 [#106] | Limits verified on every PR; community-reports limit (US-48) not built |
 | NFR-18 | C | The `Secrets` job of `ci.yml`: gitleaks over the run's commits ([spec #283][s283] D1) | [#306] (gitleaks, part of [#283]) | *21 December 2026:* in CI on every run; the whole history has no secret (three false positives, in `.gitleaksignore`) |
-| NFR-19 | C | US-03: [`signup_smoke.py`](../../infra/tests/signup_smoke.py) (CI), `FarolTermsFormActionTest`, `MeIT` | US-03 [#86], US-05 [#88]; [#283] (clean-up jobs) | Partly built: no account without accepting the terms, and their version and time recorded (US-03, 17 December 2026); help-request consent, deletion and clean-up jobs not built |
+| NFR-19 | C | US-03: [`signup_smoke.py`](../../infra/tests/signup_smoke.py) (CI), `FarolTermsFormActionTest`, `MeIT`; US-05: [`delete_account_smoke.py`](../../infra/tests/delete_account_smoke.py) (CI), `DeleteAccountIT` | US-03 [#86], US-05 [#88]; [#283] (clean-up jobs) | Partly built: no account without accepting the terms, and their version and time recorded (US-03, 17 December 2026), and the account deletion (US-05, 21 December 2026); help-request consent and clean-up jobs not built |
 | NFR-20 | B | [`TriagePackageIT`][package] (the prompt and schema are the evaluated files); [evaluation package][eval] | – | Verified on every PR |
 | NFR-21 | B; C for the metric labels | `LoggingIT` (Auth & Users, Events, Transports: no token, e-mail or name in the logs); [evidence 148][e148] | [#283] (metric labels) | Logs verified on every PR in three services; metric labels not tested |
 | NFR-22 | B | [evaluation package][eval]; [`TriageDecisionIT`][decision] | [#269] | Measured, not met (urgent cases under-prioritised on the holdout) |
@@ -219,5 +219,6 @@ Playwright is proposed, to be confirmed by the team, because one tool covers the
 [routes]: ../../backend/gateway/src/test/java/pt/isep/labdsof/gateway/RouteTableTest.java
 [import]: ../../backend/transports/src/test/java/pt/isep/labdsof/transports/SourceImportIT.java
 [tresil]: ../../backend/transports/src/test/java/pt/isep/labdsof/transports/ResilienceIT.java
+[sourcedown]: ../../backend/transports/src/test/java/pt/isep/labdsof/transports/SourceDownScenarioIT.java
 [rsettings]: ../../backend/transports/src/test/java/pt/isep/labdsof/transports/adapters/out/source/ResilienceSettingsIT.java
 [portodigital]: ../../backend/transports/src/test/java/pt/isep/labdsof/transports/adapters/out/source/PortoDigitalSourceIT.java

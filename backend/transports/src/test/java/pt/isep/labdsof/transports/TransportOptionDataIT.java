@@ -12,6 +12,7 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
+import java.util.stream.IntStream;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -24,6 +25,7 @@ import pt.isep.labdsof.transports.domain.BusRoute;
 import pt.isep.labdsof.transports.domain.Departure;
 import pt.isep.labdsof.transports.domain.EventCopy;
 import pt.isep.labdsof.transports.domain.EventStatus;
+import pt.isep.labdsof.transports.domain.ListedOption;
 import pt.isep.labdsof.transports.domain.NewShuttle;
 import pt.isep.labdsof.transports.domain.OptionChange;
 import pt.isep.labdsof.transports.domain.ShuttleDelay;
@@ -426,5 +428,96 @@ class TransportOptionDataIT extends IntegrationTest {
     assertThat(routes).extracting(BusRoute::externalRoute).containsExactly("502", "500", "200");
     assertThat(routes.getFirst()).isEqualTo(first);
     assertThat(options.busRoutes(UUID.randomUUID())).isEmpty();
+  }
+
+  private static final Instant T = Instant.parse("2027-05-08T18:00:00Z");
+
+  private static StoredOption shuttle(UUID eventId, String name, List<Departure> departures) {
+    return StoredOption.newShuttle(UUID.randomUUID(), eventId, new NewShuttle(name, List.of(), departures));
+  }
+
+  @Test
+  @DisplayName("US-39 D2 the event's options come back in the order they were added, each with its own departures, by "
+      + "time and then destination")
+  void listed() {
+    var eventId = event();
+    var eleven = Instant.parse("2027-05-08T23:00:00Z");
+    var later = Instant.parse("2027-05-08T23:30:00Z");
+    var full = shuttle(eventId, "Shuttle B", List.of(new Departure("Trindade", later),
+        new Departure("Trindade", eleven), new Departure("Boavista", eleven)));
+    var route = route(eventId, "205", T.plusSeconds(2));
+    // Stored out of order, so the order can only come from when each one was added
+    add(route);
+    addShuttle(full, T.plusSeconds(1));
+    var empty = shuttle(eventId, "Shuttle A");
+    addShuttle(empty, T);
+    addShuttle(shuttle(event(), "Another event's", List.of(new Departure("Trindade", eleven))), T);
+
+    var listed = options.list(eventId);
+
+    assertThat(listed).extracting(item -> item.option().optionId())
+        .containsExactly(empty.optionId(), full.optionId(), route.optionId());
+    assertThat(listed.getFirst().option()).isEqualTo(empty);
+    assertThat(listed.get(1).option().departures()).containsExactly(new Departure("Boavista", eleven),
+        new Departure("Trindade", eleven), new Departure("Trindade", later));
+    assertThat(listed.get(2).option().mode()).isEqualTo(TransportMode.ExternalBus);
+    assertThat(listed.get(2).option().externalRoute()).isEqualTo("205");
+    assertThat(listed.get(2).option().departures()).isEmpty();
+  }
+
+  private Instant lastUpdate(UUID eventId) {
+    return options.list(eventId).getFirst().lastUpdatedAt();
+  }
+
+  @Test
+  @DisplayName("US-39 D7 the last update is the later of the option's change and its status change")
+  void lastUpdate() {
+    var eventId = event();
+    var eleven = Instant.parse("2027-05-08T23:00:00Z");
+    var shuttle = shuttle(eventId, "Shuttle", List.of(new Departure("Trindade", eleven)));
+    addShuttle(shuttle, T);
+    assertThat(lastUpdate(eventId)).isEqualTo("2027-05-08T18:00:00Z");
+
+    var renamed = shuttle.changed(OptionChange.of(1L, "Shuttle Trindade", List.of(), shuttle.departures()));
+    assertThat(change(renamed, T.plusSeconds(60))).isEqualTo(Write.DONE);
+    assertThat(lastUpdate(eventId)).isEqualTo("2027-05-08T18:01:00Z");
+
+    var delayed = renamed.delayed(ShuttleDelay.of(15, null), T.plusSeconds(120));
+    assertThat(setStatus(delayed, T.plusSeconds(120))).isEqualTo(Write.DONE);
+    assertThat(lastUpdate(eventId)).isEqualTo("2027-05-08T18:02:00Z");
+
+    var again = delayed.changed(OptionChange.of(2L, "Shuttle Campanhã", List.of(), shuttle.departures()));
+    assertThat(change(again, T.plusSeconds(180))).isEqualTo(Write.DONE);
+    assertThat(lastUpdate(eventId)).isEqualTo("2027-05-08T18:03:00Z");
+    var status = options.list(eventId).getFirst().option().status();
+    assertThat(status.changedAt()).isEqualTo("2027-05-08T18:02:00Z");
+    assertThat(status.delayMinutes()).isEqualTo(15);
+  }
+
+  @Test
+  @DisplayName("US-39 D8 a full event is read whole: 20 shuttles, each with its own 50 departures, and 20 routes")
+  void fullEvent() {
+    var eventId = event();
+    for (var i = 0; i < 20; i++) {
+      var name = "Shuttle " + i;
+      addShuttle(shuttle(eventId, name, IntStream.range(0, 50)
+          .mapToObj(minute -> new Departure(name, T.plusSeconds(60L * minute))).toList()), T.plusSeconds(i));
+      add(route(eventId, "R" + i, T.plusSeconds(100 + i)));
+    }
+
+    var listed = options.list(eventId);
+
+    assertThat(listed).hasSize(40);
+    assertThat(listed.subList(0, 20)).extracting(ListedOption::option).allSatisfy(option -> {
+      assertThat(option.departures()).hasSize(50).extracting(Departure::destination).containsOnly(option.name());
+      assertThat(option.departures()).extracting(Departure::scheduledAt).isSorted();
+    });
+    assertThat(listed.subList(20, 40)).extracting(item -> item.option().departures()).containsOnly(List.of());
+  }
+
+  @Test
+  @DisplayName("US-39 D2 an event with no option gives an empty list")
+  void nothingListed() {
+    assertThat(options.list(event())).isEmpty();
   }
 }

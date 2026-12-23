@@ -1,11 +1,13 @@
 package pt.isep.labdsof.transports.application;
 
 import java.util.Collection;
+import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import pt.isep.labdsof.transports.domain.EventCopy;
 import pt.isep.labdsof.transports.domain.Membership;
+import pt.isep.labdsof.transports.domain.StopName;
 import pt.isep.labdsof.transports.domain.Team;
 import pt.isep.labdsof.transports.domain.TransportStop;
 
@@ -31,6 +33,11 @@ public interface LocalCopies {
    */
   Set<UUID> liveStopIds(UUID eventId, Collection<UUID> poiIds);
 
+  /**
+   * The names of those of {@code poiIds} that are stops of this event and not deleted, by name and then id (US-39 D6).
+   */
+  List<StopName> liveStops(UUID eventId, Collection<UUID> poiIds);
+
   /** False when the copy already has this or a newer version. */
   boolean upsertIfNewer(Membership membership);
 
@@ -42,4 +49,11 @@ public interface LocalCopies {
 
   /** False when the copy already has this or a newer version of the stop (US-37 D2). */
   boolean upsertIfNewer(TransportStop stop);
+
+  /**
+   * Deletes the account's membership copies, in every event (spec US-05 D19); the number deleted. Account-wide: the
+   * one deliberate exception to ADR-003's per-event filter (decision 3), run only by the {@code UserDeleted} handler,
+   * never from a member's request.
+   */
+  int deleteMemberships(UUID userId);
 }

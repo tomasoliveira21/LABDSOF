@@ -26,11 +26,8 @@ final class TransportEditAccess {
    */
   static EventCopy require(LocalCopies copies, AccessAudit audit, Instant now, UUID eventId, UUID userId) {
     var event = copies.event(eventId);
-    Optional<Membership> membership = copies.membership(eventId, userId);
-    List<Team> teams = membership
-        .map(m -> m.teamIds().stream().map(copies::team).flatMap(Optional::stream).toList())
-        .orElse(List.of());
-    return switch (EventAccess.canEditTransport(membership, event, teams)) {
+    var membership = copies.membership(eventId, userId);
+    return switch (EventAccess.canEditTransport(membership, event, teams(copies, membership))) {
       case NOT_FOUND -> {
         if (event.isPresent()) {
           var refusal = EventAccess.isActiveMemberOf(eventId, membership) ? Refusal.NOT_VISIBLE : Refusal.NOT_A_MEMBER;
@@ -44,5 +41,21 @@ final class TransportEditAccess {
       }
       case ALLOWED -> event.orElseThrow();
     };
+  }
+
+  /**
+   * Whether a caller who already reads the event may also change its transport (US-39 D4). Never audited: a
+   * participant reading the list asks for nothing they are refused.
+   */
+  static boolean isAllowed(LocalCopies copies, EventReadAccess.Reader reader) {
+    var membership = Optional.of(reader.membership());
+    return EventAccess.canEditTransport(membership, Optional.of(reader.event()), teams(copies, membership))
+        == EventAccess.Edit.ALLOWED;
+  }
+
+  private static List<Team> teams(LocalCopies copies, Optional<Membership> membership) {
+    return membership
+        .map(m -> m.teamIds().stream().map(copies::team).flatMap(Optional::stream).toList())
+        .orElse(List.of());
   }
 }

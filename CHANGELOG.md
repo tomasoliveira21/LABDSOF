@@ -2,12 +2,12 @@
 
 All notable changes to the repository documentation. Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
-## [Unreleased] · 2026-12-20 · Name a new EventAdmin (US-08, #90, Tiago Teixeira)
+## [Unreleased] · 2026-12-23 · Name a new EventAdmin (US-08, #90, Tiago Teixeira)
 
 **Why:** an event must never be left without someone in charge, and the story asks that the naming be *recorded with my name and the time*. The role change itself has worked since US-06 (#61); what was missing is the record. Spec: [`Docs/specs/US-08-name-a-new-eventadmin.md`](Docs/specs/US-08-name-a-new-eventadmin.md).
 
 ### Added
-- Auth & Users: Flyway `V6` `event_membership_change`, one **append-only** row per change of a membership's role that happened — the event, the user, the new role, the member who decided it, **their display name copied at the time** and the time. Written in the same transaction as the membership and the `MembershipChanged`.
+- Auth & Users: Flyway `V8` `event_membership_change`, one **append-only** row per change of a membership's role that happened — the event, the user, the new role, the member who decided it, **their display name copied at the time** and the time. Written in the same transaction as the membership and the `MembershipChanged`.
 - `Docs/specs/US-08-name-a-new-eventadmin.md`; the acceptance-criteria tests of US-08 on `POST /api/v1/events/{eventId}/members` (naming on an event that already has members, the record itself, nothing recorded for a repeat or a refusal, one record for two calls at once); one check in `infra/tests/auth_users_smoke.py`.
 
 ### Fixed
@@ -19,8 +19,230 @@ All notable changes to the repository documentation. Format based on [Keep a Cha
 ### Notes
 - **Nothing reads the record through the API**: the back office acts on `GET /events`, whose `eventAdmins` US-07 already serves, and showing the history is US-15's (#94). The record exists because the criterion asks for it.
 - The name lives in the row, never in the logs (assessment M-7 and M-10, as Reports did in US-50).
-- Clearing the copied name when an account is deleted belongs to US-05 (#88), noted on that issue.
-- Gates: `mvn -f backend/auth-users/pom.xml clean verify` green — 282 unit and 341 integration tests, JaCoCo and PIT above their thresholds (184 mutations, 98 % killed). No `down -v` needed; `V6` runs at start-up.
+- Deleting an account now clears the name it copied into the record and keeps the row (D7, revised in review): US-05 (#322) merged first and touched neither this table nor anything that cascades to it, so the name would have outlived the account. The migration is `V8` because US-05 took `V6` and the friends stories `V7` on 22 December.
+- Gates: `mvn -f backend/auth-users/pom.xml clean verify` green — 282 unit and 341 integration tests, JaCoCo and PIT above their thresholds (184 mutations, 98 % killed). No `down -v` needed; `V8` runs at start-up.
+
+## [Unreleased] · 2026-12-22 · Remove a friend (US-62, #121, António Guerra)
+
+**Why:** a participant can now take someone out of their friends, which completes F18. Spec: [`Docs/specs/US-62-remove-a-friend.md`](Docs/specs/US-62-remove-a-friend.md).
+
+### Added
+- Auth & Users: `DELETE /api/v1/me/friends?friendshipId=`. Either of the two friends removes the friendship, which is deleted for both. No migration, and nothing is published.
+- Web app: *Remover* on each friend of the page **Amigos**, which asks first.
+- `infra/tests/friends_smoke.py` also removes a friend.
+
+### Changed
+- The id of a friendship goes in the query string and not in the path, as US-61 §6 had planned, so that the request logs do not join the two people.
+- The API outline, the domain model, the security and privacy assessment, `features.md`, the mockups README and spec US-61.
+
+## [Unreleased] · 2026-12-22 · Friend requests (US-61, #120, António Guerra)
+
+**Why:** a participant can now find the people they know who use Farol and become friends with them (F18, US-61). Spec: [`Docs/specs/US-61-friend-requests.md`](Docs/specs/US-61-friend-requests.md).
+
+### Added
+- Auth & Users: a personal friend link, friend requests, accepting and declining, in six operations under `/api/v1/me/`. Flyway `V7__friends.sql`. Nothing is published.
+- Web app: the page **Amigos**, with the link and its QR code, and the page a friend's link opens. A visitor with no session logs in or signs up and comes back to it.
+- `infra/tests/friends_smoke.py` and its CI step.
+
+### Changed
+- Deleting an account also deletes its friend link, requests and friendships, and *Eliminar conta* says so.
+- The sign-up terms say who sees the name among friends and how friendships are kept; their version is `2026-12-22`. An existing stack records the old version until `down -v` ([local delivery](Docs/Technical/local-delivery.md)).
+- Web app: *Saltar para o conteúdo* moves the focus without changing the address.
+- The API outline, the domain model, `architecture.md`, the security and privacy assessment, `features.md`, the mockups README, specs US-03 and US-05.
+
+## [Unreleased] · 2026-12-22 · Out-of-date transport warning (US-42, #101, António Guerra)
+
+**Why:** when the bus source failed, the team was warned (US-43) but a participant went on seeing old positions as if they were current: the answer only said so after 5 minutes, and the page never did. Spec: [`Docs/specs/US-42-out-of-date-transport-warning.md`](Docs/specs/US-42-out-of-date-transport-warning.md).
+
+### Added
+- Web app: *Autocarros perto do recinto* always shows the time of its data ("Dados das 22:14", with the day when it is not today's). While the data may be out of date, it shows a warning with a link to STCP's site and keeps the last valid buses; the shuttles above do not change. Without any valid import, the warning says that there is no data yet. An event with no bus route shows no warning.
+- `CurrentSource` in Transports: the one rule behind the team's warning and the participant's.
+- Tests of scenario D2 as a participant in `SourceDownScenarioIT`, and of the texts in `busView.test.mjs`.
+- `Docs/specs/US-42-out-of-date-transport-warning.md` and the mockup `Docs/Product/mockups/US-42-out-of-date-transport.svg`.
+
+### Changed
+- `GET /api/v1/events/{eventId}/bus-observations`: `stale` is `true` from the first import that fails after the last valid one, not only without a valid import or after 5 minutes. No field, migration or setting changes; `openapi.yaml` describes the rule.
+- Web app: while the data may be out of date, a route with no bus reads "nenhum autocarro perto nos últimos dados" instead of "agora".
+- `architecture.md` §9.2 and §9.3 (both warnings follow the same import, so the team no longer knows first), `local-delivery.md`, NFR-08 in the NFRs §7, a dated note in the US-41 spec and the mockups README.
+
+## [Unreleased] · 2026-12-22 · See the event's shuttles (US-39, #100, António Guerra)
+
+**Why:** the team could add shuttles, delay them and cancel them (US-37, US-38), but no participant could see them. Now every member reads them, with each status and the time it was updated (NFR-24). Spec: [`Docs/specs/US-39-see-event-shuttles.md`](Docs/specs/US-39-see-event-shuttles.md).
+
+### Added
+- Transports: `GET /api/v1/events/{eventId}/transport-options`. A member gets the event's shuttles and bus routes in the order they were added, with every departure, any delay or cancellation, `lastUpdatedAt`, and the names of their stops; a stop removed in Events has no name in the answer. The team's note is sent only to who may change the event's transport. An EventAdmin reads a draft, published or closed event, a RegularUser a published or closed one; anyone else, an unknown event and a suspended event get the same `404`.
+- `TransportOptionListService`, `EventReadAccess` (the access check of a read, now shared with the buses, whose behaviour is unchanged), `TransportOptions.list` and `LocalCopies.liveStops`.
+- Web app: *Shuttles do evento* in the event's *Transportes* view, above the buses. Each shuttle shows its stops, its next departures and a status line that always has a time ("Atrasado 15 min · atualizado às 22:40"); a delayed departure shows both times, and a cancelled shuttle shows none. It is read every 30 s in a request of its own, so it stays when the bus source is down, and a failed poll keeps the last list under *Não foi possível carregar os shuttles.* with *Tentar novamente*. A member removed while on the page reads *Este evento não está disponível.*, with no retry. Checked in the browser on the local stack (details in the spec's §7).
+- `TransportOptionListIT`, `shuttleView.test.mjs`, and a check in `infra/tests/transports_smoke.py`: the list with Rita's token answers `404` for an event she is not a member of.
+- `Docs/specs/US-39-see-event-shuttles.md` and the mockup `Docs/Product/mockups/US-39-event-shuttles.svg`.
+
+### Changed
+- `openapi.yaml`: the new operation, `TransportOptionList`, `TransportStopName` and the optional `lastUpdatedAt` of `TransportOption`, which only the list sends.
+- The API outline (§5, a dated note), `local-delivery.md` (the Transports API row and the Transports' checks line) and the mockups README.
+- Web app: the instruction of *Transportes* names the shuttles too, and the *Tentar novamente* button of the buses has the size of the others in the app.
+- No migration and no realm change: everything the list reads was already stored.
+
+## [Unreleased] · 2026-12-22 · The phone's location, part 1 (US-23 AC-2, #251, Bruno de Abreu Lopes)
+
+**Why:** the pages that use the phone's location (part 2 of #251) need the map version's reference points from Events and a help-request location that says where it came from. Spec: [`Docs/specs/US-23-AC-2-phone-location.md`](Docs/specs/US-23-AC-2-phone-location.md).
+
+### Added
+- Events: `PUT /api/v1/events/{eventId}/map-versions/{version}/reference-points` (`Map.Edit`, the current version only) sets the version's three reference points; every `MapVersion` carries `referencePoints`. Three points almost on one line, mirrored (two swapped) or too close together are `400` (D3, *Proposed*). Flyway `V6` adds `map_reference_point`.
+- Reports: a help request's `location` takes `source` (`Map` or `Gps`; none is `Map`) and, for `Gps`, `accuracyMetres` from 1 to 50 (D8, D9, *Proposed*). The control room and the field team see both. Flyway `V13` adds the two columns; every existing request is `Map`.
+
+### Changed
+- Reports refuses a fraction where the contract has an integer (`12.5` was read as `12`).
+- API outline §3 and §4.1.
+
+### Notes
+- Part 2 (the permission prompt, the conversion in the browser, the fallback, the accuracy circle and the reference points page) closes #251.
+- The migrations are Events `V6` and Reports `V13`: US-05 (#322) took `V5` and `V12` first. A deleted account's help request keeps neither the source nor the accuracy (D13).
+
+## [Unreleased] · 2026-12-18 · The phone's location is Ready (US-23 AC-2, #251, Bruno de Abreu Lopes)
+
+**Why:** #251 was not *Ready*: decision 5 of 15 December 2026 chose three reference points and an affine transform, but the rest of the design, the mockups, ADR-007 and assessment M-1 were still open.
+
+### Added
+- `Docs/Meetings/2026-12-18-phone-location-decisions.md`: eight decisions by the story's owner, for the team's review in the pull request of #251: the conversion runs in the browser and only the point, the accuracy and the source are sent; accuracy above 50 m or a point outside the map image falls back to the map point; new map versions start without reference points; `Map.Edit` sets them; one story and one pull request; the control room sees an accuracy circle.
+- `Docs/Product/mockups/US-23-AC-2-phone-location.svg`: every state of the participant's flow, the control room's view and the backoffice reference points.
+
+### Changed
+- [ADR-007](Docs/Technical/adr/0007-venue-map-representation.md): decision 6 (the phone's location on a map version); the open point is closed.
+- Security and privacy assessment M-1, the domain model (`ReferencePoint`, `locationSource`, `locationAccuracyMetres`), the mockups README and the documentation index.
+
+## [Unreleased] · 2026-12-22 · Hand back a field task when its member leaves the team (#278, Bruno de Abreu Lopes)
+
+**Why:** a help request whose member left the team while the task was `Accepted` stayed `OnTheWay`: teammates got `409` and a route was refused, so the only way out was a close (review of PR #265). Spec: [`Docs/specs/278-hand-back-field-task.md`](Docs/specs/278-hand-back-field-task.md).
+
+### Changed
+- Reports: when a `MembershipChanged` takes a member out of a team, or out of the event, each task they accepted in that team is `Cancelled` and its request goes back from `OnTheWay` to `Seen`, with no team, in the control room's queue, as for a deleted team (option (a), decision 4 of the [meeting of 15 December 2026](Docs/Meetings/2026-12-15-sprint-c-planning.md)). No endpoint or contract changes.
+- The API outline §7.4 (`MembershipChanged`).
+
+## [Unreleased] · 2026-12-22 · Confirmed reports on the map (US-49, #107, Bruno de Abreu Lopes)
+
+**Why:** a confirmed report must reach every participant's map, so they avoid queues and broken services, and leave it when the time of its type is up (F12, `features.md` §6.1, §6.2 items 3 and 5). Spec: [`Docs/specs/US-49-confirmed-reports-on-the-map.md`](Docs/specs/US-49-confirmed-reports-on-the-map.md).
+
+### Added
+- Reports: the live list `GET …/reports` gives every member the event's `Confirmed` reports whose `expiresAt` has not passed, of any type, without the reporter (D1). No new endpoint.
+- Reports: an expiry job (`farol.reports.expiry-interval`, 30 s) stores `Expired` for every `Pending` or `Confirmed` report whose time has passed, with one change by the system and nothing published: an expired confirmed report keeps its badge credit (D3).
+- A report confirmed before it expired can still be unconfirmed once `Expired` (the domain model's `Expired → Unconfirmed`, *Proposed*, D4).
+
+### Changed
+- `openapi.yaml` (`listReports`), the API outline §4 and the domain model's `ReportStatus`.
+
+### Notes
+- The map page is the web app's: what it needs is on #107.
+
+## [Unreleased] · 2026-12-22 · Help-request SLIs, part 1 of #282 (#282, Bruno de Abreu Lopes)
+
+**Why:** NFR-06 (a help request saved within 2 s, p95) and NFR-12 (successful creates) had no metric, so the k6 runs of #282 could not measure them. Spec: [`Docs/specs/282-help-request-slis.md`](Docs/specs/282-help-request-slis.md).
+
+### Added
+- Reports publishes the buckets of its HTTP timer at 250 ms, 500 ms, 1 s, 2 s and 5 s, so Prometheus has the create time of `POST …/help-requests` (NFR-06) and its outcomes by status (NFR-12). No new meter (D1, *Proposed*).
+- Grafana: a row *Help-request SLIs* with *creates saved within 2 s* (15 min) and *successful creates* (`201` against `5xx`, since Reports started). Red below the target; *Insufficient sample* below 20 and 200 creates.
+
+### Changed
+- `non-functional-requirements.md` §7: the rows of NFR-06 and NFR-12.
+
+### Notes
+- Part 2 of #282, the k6 runs L1–L5 with their evidence, comes later on the demo laptop.
+
+## [Unreleased] · 2026-12-22 · Event reporter badge (US-55, #113, Tomás Oliveira)
+
+### Added
+- Badges now awards a [separate badge per event](Docs/specs/US-55-event-reporter-badge.md) alongside report history. Flyway V6 builds the initial badges from existing confirmed credits.
+- **Distintivos** shows the tier and confirmed report count for each event and links to events the participant can open.
+
+## [Unreleased] · 2026-12-22 · Delete my account: review of the web app (US-05, #88, António Guerra)
+
+**Why:** Tomás Oliveira's review of #322 found a deleted member's name still on screen, a user who could not change account while a deletion was pending, and events that could not be told apart. Spec: [`Docs/specs/US-05-delete-my-account.md`](Docs/specs/US-05-delete-my-account.md) D30 and §10.
+
+### Changed
+- Web app: the control room reads the history of the open request again every 10 s, so the name of a member who deleted the account leaves the screen without closing the panel.
+- Web app: while an account's deletion is pending, the welcome page offers *Terminar sessão* in place of *Iniciar sessão* and *Criar conta*, so another account can log in on the same browser.
+- Web app: the refusal for the last EventAdmin adds the start of the event's id when the event has no name yet or shares its name with another one in the list.
+
+## [Unreleased] · 2026-12-21 · Delete my account: badge preferences (US-05, part of #88, António Guerra)
+
+**Why:** the badge preferences of US-56 (#309) reached `main` while US-05 was on its own branches, so a deletion left them behind. This closes that gap on the integration branch `feature/88-delete-my-account`. Spec: [`Docs/specs/US-05-delete-my-account.md`](Docs/specs/US-05-delete-my-account.md) §10.
+
+### Changed
+- Badges: `UserDeleted` also deletes the account's `badge_preferences` row, in the same transaction, and its log line gains the count `preferences`.
+- `PUT /api/v1/me/badges/preferences` answers `401` when the account was deleted while the request waited, and stores nothing.
+- `api-outline.md` §6, the security and privacy assessment §7, specs US-54 and US-56.
+
+## [Unreleased] · 2026-12-21 · Delete my account, part D: Auth & Users and the web app (US-05, part of #88, António Guerra)
+
+**Why:** a user can now delete their account, and their login and personal data leave Farol (US-05). This is part D of #88, the last one, on the integration branch `feature/88-delete-my-account`. Spec: [`Docs/specs/US-05-delete-my-account.md`](Docs/specs/US-05-delete-my-account.md) §8.
+
+### Added
+- Auth & Users: `DELETE /api/v1/me`. It refuses the last EventAdmin of an event and the last `FarolAdmin` (`422`), marks the account `DeletionPending`, deletes the user in Keycloak through the Admin API, and replaces the account and all that hangs from it with a tombstone. Publishes `UserStatusChanged` and `UserDeleted`. Flyway `V6__account_deletion.sql`.
+- A login more than 5 minutes old gets `401` with the RFC 9470 challenge, so the web app asks for the password first.
+- `AccountDeletionRetry`: when Keycloak does not answer, `DELETE /me` answers `202` and a scheduled job finishes the deletion, under the correlation id of the request. The request records its own attempt before it calls Keycloak, and no attempt is due again within 15 s, so the job never repeats a call that is still running.
+- `AccountStatusFilter` on Auth & Users: a disabled, pending or deleted account is refused on every operation. Members, teams, the naming of EventAdmins and the account lookup did not check it before.
+- Web app: *Eliminar conta* in the home page's account card, with a confirmation that says what is lost.
+- `infra/tests/delete_account_smoke.py` and its CI step; `identity_smoke.py` checks `auth_time` in the access token.
+
+### Changed
+- `infra/compose.yaml`: Auth & Users takes `FAROL_KEYCLOAK_URI` and `FAROL_AUTH_USERS_CLIENT_SECRET`. `infra/.env` needs no new variable.
+- Joining an event, naming an EventAdmin and adding a member to a team hold a shared lock on the account, and the writes of `GET /me` change only an `Active` one, so none of them writes to an account that is being deleted.
+- Web app: the control room and the field team's page show *Conteúdo eliminado* and no map point for a request whose author deleted the account, and the history shows *Sistema* or *Utilizador eliminado*.
+- `api-outline.md` §1.7 (problem types), §2 and §7.4, `domain-model.md`, the security and privacy assessment §7 and §12, `features.md` US-05, `non-functional-requirements.md` NFR-19, ADR-006 and `local-delivery.md`.
+
+## [Unreleased] · 2026-12-21 · Delete my account, part C: Badges (US-05, part of #88, António Guerra)
+
+**Why:** a deleted account must leave no badge or report credit in Badges, and a report decision that was still waiting must not bring one back (US-05). This is part C of #88, on the integration branch `feature/88-delete-my-account`; Auth & Users and the web app are part D. Spec: [`Docs/specs/US-05-delete-my-account.md`](Docs/specs/US-05-delete-my-account.md) §7.
+
+### Added
+- Badges: Flyway `V5__account_deletion.sql` with `account_status_copy`, the status copy and the tombstone of a deleted account, with the rules of Reports, Events and Transports.
+- `AccountListener` consumes `UserStatusChanged` and `UserDeleted` from `badges.auth-users-events` (schemas in `backend/badges/contracts/events/`, checked by `ConsumedContractIT`). `UserDeleted` deletes the account's badges and report credits, whether earning is enabled or not, under the account lock of the report decisions, with one `INFO` line of counts. An invalid message is dead-lettered as `Invalid account event`.
+- `AccountStatusFilter` on the `api` chain: a deleted account gets `401` and a disabled one `403`, with Auth & Users' problem texts; the status, the contract and the health probes are not filtered. The Badges contract lists the `403`.
+
+### Changed
+- `ReportHistory` drops a `ReportConfirmed` or `ReportUnconfirmed` whose reporter deleted the account.
+- `api-outline.md` §6 and §7.4, spec US-54 (rule R8) and the descriptions of the producer schemas.
+
+### Notes
+- The migration is `V5` because the open #309 (US-56) takes `V4`; a local Badges database that applied this `V5` is recreated once #309 is merged.
+- #309 adds `badge_preferences`, which a deletion must also take. Whichever of the two lands second adds it (spec §10, part C, note 2).
+
+## [Unreleased] · 2026-12-21 · Delete my account, part B: Events and Transports (US-05, part of #88, António Guerra)
+
+**Why:** a deleted account must leave no copy in Events and Transports, and a disabled or deleted account must be refused there at once (US-05). This is part B of #88, on the integration branch `feature/88-delete-my-account`; Badges and Auth & Users are parts C and D. Spec: [`Docs/specs/US-05-delete-my-account.md`](Docs/specs/US-05-delete-my-account.md) §6.
+
+### Added
+- Events and Transports: Flyway `V5__account_deletion.sql` with `account_status_copy`, the status copy and the tombstone of a deleted account, with Reports' rules (upserted by a newer version, `Deleted` never goes back).
+- Both consume `UserStatusChanged` and `UserDeleted` (consumed schemas in each `contracts/events/consumed/`); an invalid message, or one from another producer, is dead-lettered. `UserDeleted` deletes the user's membership copies in every event and, in Events, the copy of the `FarolAdmin` grant, with one `INFO` line of counts. A late `MembershipChanged`, `GlobalRoleChanged` (Events) or `UserStatusChanged` for a deleted user is dropped with one `INFO` line. `events.auth-users-events` and `transports.auth-users-events` have one consumer each (`concurrency = "1"`), which a `LocalCopyListenerTest` in each service checks.
+- `AccountStatusFilter` on each `api` chain: a deleted account gets `401` and a disabled one `403`, with Auth & Users' problem texts; `GET /api/v1/status` and `GET /openapi.yaml` are not filtered.
+
+### Changed
+- `otherTypesAreAcknowledged` in both `LocalCopiesIT` no longer lists the two types; specs #192, #193 and US-41 say they are handled (rule R8). The descriptions of the producer schemas name the Events and Transports queues.
+- `api-outline.md` §3, §5 and §7.4.
+
+### Notes
+- Transports' migration is `V5` because #303 and #304 take `V3` and `V4`. Both merged into `main` first, on 22 December 2026 (D19), and `main` was then merged into the integration branch. A local Transports database that applied this `V5` without them is recreated.
+- A transport option keeps the opaque `sub` of a deleted user in `last_updated_by`, and a shuttle in `status_changed_by` too, since US-38 (D10).
+- The order between `UserDeleted` and the late messages holds with one instance per service, as Farol is deployed. The spec's D4 says what a second instance needs first.
+
+## [Unreleased] · 2026-12-21 · Delete my account, part A: Reports (US-05, part of #88, António Guerra)
+
+**Why:** a user who deletes the account must leave no personal data in Reports, only the statistics of their requests and reports (US-05). This is part A of #88, for Reports; Events, Transports, Badges and Auth & Users are parts B, C and D, on the integration branch `feature/88-delete-my-account`. Spec: [`Docs/specs/US-05-delete-my-account.md`](Docs/specs/US-05-delete-my-account.md).
+
+### Added
+- Reports: Flyway `V12__account_deletion.sql` with `account_status_copy` (the status copy and the tombstone of a deleted account); the description, point and requester of a help request, and the point and reporter of a report, become nullable with `requester_deleted_at` and `reporter_deleted_at` and a check that a row is whole or anonymised.
+- Reports consumes `UserStatusChanged` and `UserDeleted` (schemas in `backend/auth-users/contracts/events/`, copied to `backend/reports/contracts/events/consumed/`); an invalid message is dead-lettered. A late `MembershipChanged` or `UserStatusChanged` for a deleted user is dropped with one `INFO` line, and an applied `UserStatusChanged` writes one too. `reports.auth-users-events` has one consumer (`concurrency = "1"`), so `UserDeleted` keeps its order against them.
+- `AccountDeletionService`: in one transaction, the user's open help requests are closed by the system, their accepted field tasks are cancelled and their requests go back to `Seen`, their requests and reports are anonymised, their `Pending` and `Confirmed` reports are stored as `Expired`, their name leaves both history tables, their membership copies are deleted and unpublished outbox rows lose `reporterUserId`. One `INFO` line gives the counts of each step. The user's membership copies are locked first, and every write of a member reads its copy locked, so a write that overlaps the deletion is anonymised with the rest or refused with `404`.
+- `AccountStatusFilter` on the `api` chain: a deleted account gets `401` and a disabled one `403`, with Auth & Users' problem texts; the status, OpenAPI, Swagger and `/error` paths are not filtered.
+
+### Changed
+- The control room's list and read, the reports list and a field task's target answer `null` for the description and the location of an anonymised row; a member without triage who reads an anonymised request gets `404`.
+- Each entry of a request's history gains `actorKind` (`Member`, `DeletedMember`, `System`). `ReportConfirmed` and `ReportUnconfirmed` carry an empty `reporterUserId` for an anonymised report; their schemas no longer say *not built yet*.
+- `api-outline.md` §4 and §7.4.
+
+### Notes
+- D16 (an anonymised report stored as `Expired`) was agreed in Bruno de Abreu Lopes's review; a `Confirmed` one leaves the confirmed-report statistics. The overlap with #278 (D15) is still open for him.
+- The comments in the applied migrations `V5` and `V11` that say removal *is not built* stay: Flyway checksums them.
+- The account-wide statements of the deletion are the one exception to ADR-003's per-event filter, run only by the `UserDeleted` handler. The known limits (a deadlock with a concurrent team deletion, which the retry heals, and no index on the per-account columns) are in the spec's §10.
 
 ## [Unreleased] · 2026-12-20 · Mark a shuttle delayed or cancelled (US-38, #99, Tiago Teixeira)
 

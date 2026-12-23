@@ -57,6 +57,17 @@ public class JdbcOutbox implements Outbox {
         .update();
   }
 
+  /** A published row has no reporterUserId left (markPublished), so only the rows still to send are changed. */
+  @Override
+  public int forgetReporter(String userId) {
+    return jdbc.sql("""
+        UPDATE outbox SET body = jsonb_set(body, '{payload,reporterUserId}', CAST('""' AS jsonb))
+        WHERE published_at IS NULL AND body->'payload'->>'reporterUserId' = :userId
+        """)
+        .param("userId", userId)
+        .update();
+  }
+
   /** Locks up to {@code limit} due rows in publishing order; rows locked by another publisher are skipped. */
   public List<Pending> claimDue(int limit) {
     return jdbc.sql("""

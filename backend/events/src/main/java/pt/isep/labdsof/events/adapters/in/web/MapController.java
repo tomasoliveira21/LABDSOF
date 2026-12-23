@@ -15,10 +15,12 @@ import pt.isep.labdsof.events.adapters.in.web.generated.model.MapVersion;
 import pt.isep.labdsof.events.adapters.in.web.generated.model.NewPointOfInterest;
 import pt.isep.labdsof.events.adapters.in.web.generated.model.PointOfInterest;
 import pt.isep.labdsof.events.adapters.in.web.generated.model.PointOfInterestChange;
+import pt.isep.labdsof.events.adapters.in.web.generated.model.ReferencePoints;
 import pt.isep.labdsof.events.application.MapReader;
 import pt.isep.labdsof.events.application.MapService;
 import pt.isep.labdsof.events.application.PointService;
 import pt.isep.labdsof.events.domain.InvalidMapFileException;
+import pt.isep.labdsof.events.domain.InvalidReferencePointsException;
 
 @RestController
 class MapController implements MapApi {
@@ -68,6 +70,24 @@ class MapController implements MapApi {
     var image = reader.image(TokenIdentity.currentUserId(), eventId, version);
     return ResponseEntity.ok().contentType(MediaType.IMAGE_PNG).cacheControl(CacheControl.noStore())
         .header("X-Content-Type-Options", "nosniff").body(new FileSystemResource(image));
+  }
+
+  /** #251 (US-23 AC-2): the map version with the three reference points it now has. */
+  @Override
+  public ResponseEntity<MapVersion> setReferencePoints(UUID eventId, Integer version,
+      ReferencePoints referencePoints) {
+    // Bean validation skips a null element of the list: it is the caller's 400, not a 500 (G8 review)
+    var points = referencePoints.referencePoints().stream()
+        .map(point -> {
+          if (point == null) {
+            throw new InvalidReferencePointsException("a reference point must not be null");
+          }
+          return pt.isep.labdsof.events.domain.ReferencePoint.of(point.position().x(), point.position().y(),
+              point.latitude(), point.longitude());
+        })
+        .toList();
+    return ResponseEntity.ok(MapResponse.of(
+        this.points.setReferencePoints(TokenIdentity.currentUserId(), eventId, version, points)));
   }
 
   /** US-20 AC-1: the point as the back office now sees it. */

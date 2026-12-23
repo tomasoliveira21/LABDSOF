@@ -169,7 +169,8 @@ class SecurityIT extends IntegrationTest {
 
   private static String concretePath(String path) {
     return path.replace("{eventId}", UUID.randomUUID().toString()).replace("{userId}", UUID.randomUUID().toString())
-        .replace("{teamId}", UUID.randomUUID().toString());
+        .replace("{teamId}", UUID.randomUUID().toString())
+        .replace("{friendshipId}", UUID.randomUUID().toString());
   }
 
   @ParameterizedTest(name = "[{index}] {0} with {1}")
@@ -228,6 +229,15 @@ class SecurityIT extends IntegrationTest {
     ApiClient.assertProblem(response, 400, "isFarolAdmin");
   }
 
+  @ParameterizedTest(name = "[{index}] {0}")
+  @ValueSource(strings = {"\"accepted\":true", "\"userId\":\"11111111-2222-3333-4444-555555555555\""})
+  @DisplayName("US-61 D10 an unknown field in a friend request gets 400 before the use case (mass assignment)")
+  void unknownFieldInAFriendRequestIsRefused(String field) {
+    var response = post("/api/v1/me/friend-requests", "{\"code\":\"abcdefghijklmnopqrstuv\"," + field + "}");
+
+    ApiClient.assertProblem(response, 400, "abcdefghijklmnopqrstuv");
+  }
+
   private static Stream<Arguments> malformedPaths() {
     var body = "{\"userId\":\"" + UUID.randomUUID() + "\",\"role\":\"EventAdmin\"}";
     var team = "/teams/" + UUID.randomUUID();
@@ -242,7 +252,9 @@ class SecurityIT extends IntegrationTest {
         Arguments.of("PUT", event + member + "/teams/not-a-uuid", null),
         Arguments.of("DELETE", "/api/v1/events/not-a-uuid" + member + team, null),
         Arguments.of("DELETE", event + "/members/not-a-uuid" + team, null),
-        Arguments.of("DELETE", event + member + "/teams/not-a-uuid", null));
+        Arguments.of("DELETE", event + member + "/teams/not-a-uuid", null),
+        Arguments.of("POST", "/api/v1/me/friend-requests/not-a-uuid/accept", null),
+        Arguments.of("POST", "/api/v1/me/friend-requests/not-a-uuid/decline", null));
   }
 
   @ParameterizedTest(name = "[{index}] {0} {1}")

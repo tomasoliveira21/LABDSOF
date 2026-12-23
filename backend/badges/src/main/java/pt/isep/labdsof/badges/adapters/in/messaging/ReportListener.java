@@ -41,9 +41,7 @@ class ReportListener {
 
   @RabbitListener(queues = "badges.reports-events")
   void receive(Message message) {
-    var id = message.getMessageProperties().getCorrelationId();
-    var correlation = id != null && CORRELATION.matcher(id).matches() ? id : UUID.randomUUID().toString();
-    try (var ignored = MDC.putCloseable("correlationId", correlation)) {
+    try (var ignored = MDC.putCloseable("correlationId", correlationId(message))) {
       Envelope event;
       ReportCredit credit;
       try {
@@ -63,6 +61,12 @@ class ReportListener {
           credit.confirmed() ? decision.confirmedAt() : decision.revokedAt());
       log.info("Report history {} for {}", outcome, event.type());
     }
+  }
+
+  /** The message's correlation id, or a new one when it has none or an unsafe one. */
+  static String correlationId(Message message) {
+    var id = message.getMessageProperties().getCorrelationId();
+    return id != null && CORRELATION.matcher(id).matches() ? id : UUID.randomUUID().toString();
   }
 
   private static ReportCredit readCredit(Envelope event) {

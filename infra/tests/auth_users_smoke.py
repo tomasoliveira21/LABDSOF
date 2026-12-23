@@ -249,7 +249,7 @@ def main(env_path: str, project: str | None = None) -> int:
               + ("" if ok and out == "1" else f" (got {out})"))
 
     ok, out = psql(env_path, env, project, "SELECT count(*) FROM event_membership_change")
-    idp.check(ok and out.isdigit(), "the record of who named an EventAdmin exists (Flyway V6, US-08)"
+    idp.check(ok and out.isdigit(), "the record of who named an EventAdmin exists (Flyway V8, US-08)"
               + ("" if ok and out.isdigit() else f" (got {out})"))
 
     row = wait_published(env_path, env, project, RITA_ID, "UserProfileChanged")

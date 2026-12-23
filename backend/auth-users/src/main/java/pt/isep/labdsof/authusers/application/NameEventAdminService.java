@@ -146,7 +146,8 @@ public class NameEventAdminService {
   /**
    * The account being named must exist and be usable. A user with no account, a deleted one and one whose
    * deletion is pending are the same {@code 404} as an unknown event: the FarolAdmin learns nothing about who
-   * does or does not have an account here beyond what the e-mail lookup already told them (D7).
+   * does or does not have an account here beyond what the e-mail lookup already told them (D7). The shared
+   * lock keeps a deletion from beginning between this check and the write (US-05 D24).
    */
   private pt.isep.labdsof.authusers.domain.UserAccount namedAccount(UUID actorUserId, UUID eventId, UUID userId,
       Instant at) {
@@ -154,7 +155,7 @@ public class NameEventAdminService {
       audit.refused(actorUserId, eventId, Refusal.NO_SUCH_MEMBER, at);
       throw new EventNotFoundException();
     }
-    var account = accounts.findById(userId).orElseThrow(() -> {
+    var account = accounts.lockShared(userId).orElseThrow(() -> {
       audit.refused(actorUserId, eventId, Refusal.NO_SUCH_MEMBER, at);
       return new EventNotFoundException();
     });

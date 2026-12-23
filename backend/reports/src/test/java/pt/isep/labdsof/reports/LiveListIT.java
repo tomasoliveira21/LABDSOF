@@ -31,7 +31,7 @@ import pt.isep.labdsof.reports.domain.Team;
 class LiveListIT extends IntegrationTest {
 
   final UUID event = UUID.randomUUID();
-  final String participant = "participant-" + UUID.randomUUID();
+  final String participant = UUID.randomUUID().toString();
   final String operator = "operator-" + UUID.randomUUID();
 
   @BeforeEach
@@ -272,7 +272,10 @@ class LiveListIT extends IntegrationTest {
     setTimes(id, "updated_at", minuteAgo);
     var first = poll(null);
     Map<String, Object> location = JsonPath.read(first, "$.items[0].location");
-    assertThat(location).containsExactlyInAnyOrderEntriesOf(Map.of("mapVersion", 3, "x", 0.42, "y", 0.77));
+    // #251: marked on the map, so the source is Map and there is no accuracy
+    assertThat(location).containsOnlyKeys("mapVersion", "x", "y", "source", "accuracyMetres")
+        .containsAllEntriesOf(Map.of("mapVersion", 3, "x", 0.42, "y", 0.77, "source", "Map"))
+        .containsEntry("accuracyMetres", null);
     // Not triaged yet: on the map at its point, without a category or a priority (spec US-27 D1)
     assertThat(JsonPath.<Object>read(first, "$.items[0].category")).isNull();
     assertThat(JsonPath.<Object>read(first, "$.items[0].priority")).isNull();
@@ -308,7 +311,7 @@ class LiveListIT extends IntegrationTest {
     assertThat(ids(body)).containsExactly(older, edge);
     // Each point stays on the version it names, never moved to the latest (spec US-27 D3, ADR-007)
     assertThat(JsonPath.<Map<String, Object>>read(body, "$.items[0].location"))
-        .containsExactlyInAnyOrderEntriesOf(Map.of("mapVersion", 1, "x", 0.5, "y", 0.25));
+        .containsAllEntriesOf(Map.of("mapVersion", 1, "x", 0.5, "y", 0.25, "source", "Map"));
     Map<String, Object> onEdge = JsonPath.read(body, "$.items[1].location");
     assertThat(onEdge).containsEntry("mapVersion", 2);
     assertThat(((Number) onEdge.get("x")).doubleValue()).isZero();
@@ -323,5 +326,27 @@ class LiveListIT extends IntegrationTest {
     var response = get(path() + "?status=Closed", JWKS.valid(operator));
     assertThat(response.statusCode()).isEqualTo(200);
     assertThat(ids(response.body())).containsExactly(id);
+  }
+
+  @Test
+  @DisplayName("US-05 D13 the control room's poll after a deletion answers the closed request without text or point")
+  void pollAfterDeletion() throws Exception {
+    var since = JsonPath.<String>read(poll(null), "$.serverTime");
+    var id = submit("Friend fainted near the bar");
+    var other = "other-" + UUID.randomUUID();
+    member(event, other, Role.RegularUser);
+    var kept = JsonPath.<String>read(post(path(), JWKS.valid(other), submitBody(UUID.randomUUID(), "Mine")).body(),
+        "$.id");
+
+    deleteAccount(participant, Instant.now());
+
+    var body = poll(since);
+    assertThat(ids(body)).containsExactlyInAnyOrder(id, kept);
+    var closed = JsonPath.<List<Map<String, Object>>>read(body, "$.items[?(@.id == '" + id + "')]").getFirst();
+    assertThat(closed).containsEntry("status", "Closed").containsEntry("description", null)
+        .containsEntry("location", null).containsKeys("category", "priority", "triage");
+    var open = JsonPath.<List<Map<String, Object>>>read(body, "$.items[?(@.id == '" + kept + "')]").getFirst();
+    assertThat(open).containsEntry("description", "Mine");
+    assertThat(ids(poll(null))).containsExactly(kept);
   }
 }

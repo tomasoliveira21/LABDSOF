@@ -169,6 +169,8 @@ def main(env_path: str) -> int:
         check(access.get("sub") == SEEDED_USERS["rita@farol.test"][1] and access.get("name") == "Rita Participante",
               "access token carries the fixed sub and the name")
         check(access.get("exp", 0) - access.get("iat", 0) == 300, "access token lives 5 minutes")
+        check(isinstance(access.get("auth_time"), int) and 0 <= access.get("iat", 0) - access["auth_time"] <= 60,
+              "access token carries auth_time, the time of the login (US-05 D29)")
         check("refresh_token" in tokens, "a refresh token is issued")
         # Refresh tokens are rotated: the first one cannot be used twice
         refresh = {"grant_type": "refresh_token", "client_id": WEB_CLIENT, "refresh_token": tokens["refresh_token"]}
@@ -220,8 +222,8 @@ def main(env_path: str) -> int:
     config_id = terms[0].get("authenticationConfig") if terms else None
     status, _, body = request(plain, f"{base}/admin/realms/{REALM}/authentication/config/{config_id}", headers=admin) \
         if config_id else (0, {}, "{}")
-    check(status == 200 and json.loads(body).get("config", {}).get("termsVersion") == "2026-12-16",
-          "US-03 the terms version is 2026-12-16")
+    check(status == 200 and json.loads(body).get("config", {}).get("termsVersion") == "2026-12-22",
+          "US-03 the terms version is 2026-12-22")
     status, _, body = request(plain, f"{base}/admin/realms/{REALM}/users/profile", headers=admin)
     check(status == 200 and json.loads(body).get("unmanagedAttributePolicy") is None,
           "US-03 the user profile leaves unmanaged attributes off (users cannot write the terms attributes)")

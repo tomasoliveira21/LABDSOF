@@ -42,9 +42,9 @@ class ChangeHistoryIT extends IntegrationTest {
   @Autowired TransactionTemplate transactions;
 
   final UUID event = UUID.randomUUID();
-  final String participant = "participant-" + UUID.randomUUID();
+  final String participant = UUID.randomUUID().toString();
   final String operator = "operator-" + UUID.randomUUID();
-  final String colleague = "colleague-" + UUID.randomUUID();
+  final String colleague = UUID.randomUUID().toString();
 
   @BeforeEach
   void controlRoom() {
@@ -226,7 +226,8 @@ class ChangeHistoryIT extends IntegrationTest {
     assertThat(response.statusCode()).as(response.body()).isEqualTo(200);
     List<Map<String, Object>> items = JsonPath.read(response.body(), "$.items");
     assertThat(items).allSatisfy(item -> assertThat(item.keySet())
-        .containsExactlyInAnyOrder("field", "oldValue", "newValue", "actorUserId", "actorName", "changedAt"));
+        .containsExactlyInAnyOrder("field", "oldValue", "newValue", "actorUserId", "actorName", "actorKind", "changedAt"));
+    assertThat(items).extracting(i -> i.get("actorKind")).containsOnly("Member");
     assertThat(items).extracting(i -> i.get("field") + ":" + i.get("oldValue") + ">" + i.get("newValue")
         + " by " + i.get("actorUserId") + " (" + i.get("actorName") + ")").containsExactly(
             "category:null>Health by " + operator + " (Miguel Sousa)",
@@ -238,6 +239,37 @@ class ChangeHistoryIT extends IntegrationTest {
     var times = items.stream().map(i -> Instant.parse((String) i.get("changedAt"))).toList();
     assertThat(times).isSorted().allSatisfy(t -> assertThat(t).isBetween(before, Instant.now()));
     assertThat(jdbc.sql("SELECT count(*) FROM help_request_change").query(Long.class).single()).isPositive();
+  }
+
+  @Test
+  @DisplayName("US-05 D17a the history says who acted")
+  void actorKinds() throws Exception {
+    var id = submit();
+    assertThat(acknowledge(id, JWKS.named(operator, "Miguel Sousa")).statusCode()).isEqualTo(200);
+    assertThat(patch(requests() + "/" + id, JWKS.named(colleague, "Ana Reis"), "{\"priority\":\"Low\"}")
+        .statusCode()).isEqualTo(200);
+
+    deleteAccount(colleague, Instant.now());
+
+    var items = JsonPath.<List<Map<String, Object>>>read(history(id, JWKS.valid(operator)).body(), "$.items");
+    assertThat(items).extracting(i -> i.get("field") + " " + i.get("actorKind") + " " + i.get("actorUserId") + " "
+        + i.get("actorName")).containsExactly(
+            "status Member " + operator + " Miguel Sousa",
+            "priority DeletedMember " + colleague + " null",
+            "triage DeletedMember " + colleague + " null");
+  }
+
+  @Test
+  @DisplayName("US-05 D17a the deletion's own close is a change of the system")
+  void systemClose() throws Exception {
+    var id = submit();
+
+    deleteAccount(participant, Instant.now());
+
+    var items = JsonPath.<List<Map<String, Object>>>read(history(id, JWKS.valid(operator)).body(), "$.items");
+    assertThat(items).hasSize(1);
+    assertThat(items.getFirst()).containsEntry("field", "status").containsEntry("newValue", "Closed")
+        .containsEntry("actorKind", "System").containsEntry("actorUserId", "").containsEntry("actorName", null);
   }
 
   @Test

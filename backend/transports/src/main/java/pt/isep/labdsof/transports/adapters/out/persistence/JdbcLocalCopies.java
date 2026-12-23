@@ -4,6 +4,7 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.util.Arrays;
 import java.util.Collection;
+import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -16,6 +17,7 @@ import pt.isep.labdsof.transports.domain.EventCopy;
 import pt.isep.labdsof.transports.domain.EventStatus;
 import pt.isep.labdsof.transports.domain.Membership;
 import pt.isep.labdsof.transports.domain.Permission;
+import pt.isep.labdsof.transports.domain.StopName;
 import pt.isep.labdsof.transports.domain.Team;
 import pt.isep.labdsof.transports.domain.TransportStop;
 
@@ -174,6 +176,27 @@ class JdbcLocalCopies implements LocalCopies, ProcessedMessages {
         .param("poiIds", poiIds.toArray(UUID[]::new))
         .query(UUID.class)
         .list());
+  }
+
+  @Override
+  public List<StopName> liveStops(UUID eventId, Collection<UUID> poiIds) {
+    if (poiIds.isEmpty()) {
+      return List.of();
+    }
+    return jdbc.sql("""
+        SELECT poi_id, name FROM transport_stop_copy
+        WHERE event_id = :eventId AND deleted = false AND poi_id = ANY (:poiIds)
+        ORDER BY name, poi_id
+        """)
+        .param(EVENT_ID, eventId)
+        .param("poiIds", poiIds.toArray(UUID[]::new))
+        .query((rs, row) -> new StopName(rs.getObject("poi_id", UUID.class), rs.getString("name")))
+        .list();
+  }
+
+  @Override
+  public int deleteMemberships(UUID userId) {
+    return jdbc.sql("DELETE FROM membership_copy WHERE user_id = :userId").param("userId", userId).update();
   }
 
   private static Membership membership(ResultSet rs, int row) throws SQLException {

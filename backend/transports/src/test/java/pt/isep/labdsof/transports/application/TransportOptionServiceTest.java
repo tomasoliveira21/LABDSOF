@@ -22,6 +22,7 @@ import pt.isep.labdsof.transports.domain.Departure;
 import pt.isep.labdsof.transports.domain.EventCopy;
 import pt.isep.labdsof.transports.domain.EventStatus;
 import pt.isep.labdsof.transports.domain.InvalidTransportOptionException;
+import pt.isep.labdsof.transports.domain.ListedOption;
 import pt.isep.labdsof.transports.domain.Membership;
 import pt.isep.labdsof.transports.domain.Membership.Role;
 import pt.isep.labdsof.transports.domain.Membership.Status;
@@ -431,6 +432,11 @@ class TransportOptionServiceTest {
         stored = shuttle;
       }
       return write;
+    }
+
+    @Override
+    public List<ListedOption> list(UUID eventId) {
+      throw new UnsupportedOperationException();
     }
 
     @Override

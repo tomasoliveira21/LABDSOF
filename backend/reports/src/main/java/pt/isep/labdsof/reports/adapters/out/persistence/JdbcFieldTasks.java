@@ -15,23 +15,29 @@ import pt.isep.labdsof.reports.domain.FieldTask;
 
 /**
  * The field tasks (spec US-29 D4), a team's list of them (US-31 D2), their acceptance (US-32 D2, D4) and resolve
- * (US-33 D2, D4). Every statement is filtered by event (ADR-003 decision 3).
+ * (US-33 D2, D4). Every statement is filtered by event (ADR-003 decision 3), but for {@link #acceptedBy}:
+ * account-wide, a deliberate exception, run only by the {@code UserDeleted} handler (decision 5), never from a
+ * member's request.
  */
 @Repository
 class JdbcFieldTasks implements FieldTasks {
 
   private static final String EVENT_ID = "eventId";
   private static final String TASK_ID = "taskId";
+  private static final String USER_ID = "userId";
 
   /** A help-request task joined to its request, as {@link JdbcHelpRequests#map} reads it; the WHERE follows. */
-  private static final String SELECT = "SELECT " + JdbcHelpRequests.COLUMNS + """
+  private static final String TASKS = "SELECT " + JdbcHelpRequests.COLUMNS + """
          , f.id AS task_id, f.team_id AS task_team_id, f.status AS task_status, f.accepted_by AS task_accepted_by,
            f.dispatched_at AS task_dispatched_at, f.updated_at AS task_updated_at
       FROM field_task f
       JOIN help_request r ON r.id = f.help_request_id AND r.event_id = f.event_id
       JOIN triage_suggestion t ON t.request_id = r.id
-      WHERE f.purpose = 'Assist' AND f.event_id = :eventId
+      WHERE f.purpose = 'Assist'
       """;
+
+  /** The event's tasks, as every read but the account's own (ADR-003 decision 3). */
+  private static final String SELECT = TASKS + "  AND f.event_id = :eventId\n";
 
   private final JdbcClient jdbc;
 
@@ -98,7 +104,7 @@ class JdbcFieldTasks implements FieldTasks {
         """)
         .param(EVENT_ID, eventId)
         .param(TASK_ID, taskId)
-        .param("userId", userId)
+        .param(USER_ID, userId)
         .param("at", Timestamp.from(at))
         .update();
     if (updated != 1) {
@@ -116,13 +122,34 @@ class JdbcFieldTasks implements FieldTasks {
         """)
         .param(EVENT_ID, eventId)
         .param(TASK_ID, taskId)
-        .param("userId", userId)
+        .param(USER_ID, userId)
         .param("at", Timestamp.from(at))
         .update();
     if (updated != 1) {
       // Under the request's lock the task was read Accepted by this member: anything else skipped that lock
       throw new IllegalStateException("field task " + taskId + " is not accepted by this member");
     }
+  }
+
+  @Override
+  public List<FieldTask> acceptedBy(UUID eventId, String userId) {
+    return jdbc.sql(SELECT + """
+          AND f.status = 'Accepted' AND f.accepted_by = :userId
+        ORDER BY f.help_request_id
+        """)
+        .param(EVENT_ID, eventId)
+        .param(USER_ID, userId)
+        .query(JdbcFieldTasks::map)
+        .list();
+  }
+
+  @Override
+  public List<FieldTask> acceptedBy(String userId) {
+    // In every event: the account is deleted everywhere (spec US-05 D14 step 3)
+    return jdbc.sql(TASKS + "  AND f.status = 'Accepted' AND f.accepted_by = :userId ORDER BY r.id")
+        .param(USER_ID, userId)
+        .query(JdbcFieldTasks::map)
+        .list();
   }
 
   private static FieldTask map(ResultSet rs, int row) throws SQLException {

@@ -2,7 +2,7 @@ import { useState } from "react";
 import { Icon } from "../farol/icon";
 import { eventApi, writeApi } from "./api";
 import DetailPanel, { EmptyPanel } from "./DetailPanel";
-import { categories, formatTime, labelOf, taskStatuses } from "./labels";
+import { categories, descriptionOf, formatTime, labelOf, taskStatuses } from "./labels";
 import type { FieldTask } from "./types";
 import { Feedback, Loading } from "./ui";
 import { useAction, useApi } from "./useApi";
@@ -31,20 +31,21 @@ export default function FieldTeam({ eventId, userId }: { eventId: string; userId
             aria-pressed={selected === task.id} onClick={() => setSelected(task.id)}>
             <div className="row-ref"><span className="reference">{task.target.id.slice(0, 8).toUpperCase()}</span>
               <span className="status">{taken(task)}</span></div>
-            <strong>{task.target.description}</strong>
+            <strong>{descriptionOf(task.target.description)}</strong>
           </button>)}</div> : <EmptyPanel icon="check" title="Sem pedidos atribuídos">Os pedidos encaminhados aparecem aqui.</EmptyPanel>}
       </section>
       <DetailPanel label="Painel da equipa" open={Boolean(detail)} onClose={() => setSelected("")}>
         {detail ? <div className="detail-content field-detail">
           <div className="request-heading"><span className="reference">{detail.target.id.slice(0, 8).toUpperCase()}</span>
             <h2>Pedido atribuído</h2><span className="status">{taken(detail)}</span></div>
-          <p className="request-description">{detail.target.description}</p>
+          <p className="request-description">{descriptionOf(detail.target.description)}</p>
           <div className="field-instructions">
             <h3>{labelOf(categories, detail.target.category)}</h3>
             <p>Última alteração <time dateTime={detail.updatedAt}>{formatTime.format(new Date(detail.updatedAt))}</time></p>
           </div>
-          <VenueMapImage key={detail.target.location.mapVersion} eventId={eventId} version={detail.target.location.mapVersion} compact
-            pins={[{ ...detail.target.location, id: detail.target.id, label: "Local do pedido", icon: "alert" }]} />
+          {detail.target.location && <VenueMapImage key={detail.target.location.mapVersion} eventId={eventId}
+            version={detail.target.location.mapVersion} compact
+            pins={[{ ...detail.target.location, id: detail.target.id, label: "Local do pedido", icon: "alert" }]} />}
           {(detail.status === "Open" || canResolve) && <button type="button" className="accept-action" disabled={action.busy}
             onClick={() => void action.run(async () => {
               try {

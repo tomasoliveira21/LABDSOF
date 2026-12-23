@@ -13,12 +13,14 @@ import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
 import pt.isep.labdsof.reports.application.HelpRequests;
 import pt.isep.labdsof.reports.domain.Actor;
+import pt.isep.labdsof.reports.domain.ActorKind;
 import pt.isep.labdsof.reports.domain.Category;
 import pt.isep.labdsof.reports.domain.HelpRequest;
 import pt.isep.labdsof.reports.domain.HelpRequestChange;
 import pt.isep.labdsof.reports.domain.HelpRequestStatus;
 import pt.isep.labdsof.reports.domain.HistoryEntry;
 import pt.isep.labdsof.reports.domain.Location;
+import pt.isep.labdsof.reports.domain.LocationSource;
 import pt.isep.labdsof.reports.domain.NotTriagedReason;
 import pt.isep.labdsof.reports.domain.Priority;
 import pt.isep.labdsof.reports.domain.TriageState;
@@ -56,9 +58,11 @@ class JdbcHelpRequests implements HelpRequests {
     // ON CONFLICT waits for a concurrent insert of the same clientRequestId to commit, then does nothing.
     int inserted = jdbc.sql("""
         INSERT INTO help_request (id, event_id, requester_id, client_request_id, description, map_version,
-            x, y, category, priority, status, default_team_id, routed_team_id, submitted_at, updated_at, version)
+            x, y, location_source, location_accuracy_metres, category, priority, status, default_team_id,
+            routed_team_id, submitted_at, updated_at, version)
         VALUES (:id, :eventId, :requesterId, :clientRequestId, :description, :mapVersion, :x, :y,
-            :category, :priority, :status, :defaultTeamId, :routedTeamId, :submittedAt, :updatedAt, :version)
+            :locationSource, :locationAccuracyMetres, :category, :priority, :status, :defaultTeamId,
+            :routedTeamId, :submittedAt, :updatedAt, :version)
         ON CONFLICT ON CONSTRAINT help_request_client_request DO NOTHING
         """)
         .param("id", r.id())
@@ -69,6 +73,8 @@ class JdbcHelpRequests implements HelpRequests {
         .param("mapVersion", r.location().mapVersion())
         .param("x", r.location().x())
         .param("y", r.location().y())
+        .param("locationSource", r.location().source().name())
+        .param("locationAccuracyMetres", r.location().accuracyMetres())
         .param(CATEGORY, name(r.category()))
         .param(PRIORITY, name(r.priority()))
         .param(STATUS, r.status().name())
@@ -225,6 +231,69 @@ class JdbcHelpRequests implements HelpRequests {
 
   @Override
   public void saveDecision(HelpRequest r, Actor actor, List<HelpRequestChange> changes) {
+    update(r, changes);
+    for (var change : changes) {
+      insertChange(r, actor.userId(), actor.name(), change);
+    }
+  }
+
+  @Override
+  public void saveSystemDecision(HelpRequest r, List<HelpRequestChange> changes) {
+    update(r, changes);
+    // No one acted: the empty actor of a system change (API outline §7.1), and no name (spec US-05 D14, D17a)
+    for (var change : changes) {
+      insertChange(r, "", null, change);
+    }
+  }
+
+  @Override
+  public List<HelpRequest> openOfRequesterForUpdate(String requesterId) {
+    // In every event. Each request's two rows locked in findForUpdate's order, every triage row first: a triage
+    // worker or a member holding one request's triage row never waits on a request this holds
+    jdbc.sql("""
+        SELECT 1 FROM triage_suggestion t JOIN help_request r ON r.id = t.request_id
+        WHERE r.requester_id = :requesterId AND r.status <> 'Closed' ORDER BY t.request_id FOR UPDATE OF t
+        """)
+        .param(REQUESTER_ID, requesterId)
+        .query()
+        .listOfRows();
+    return jdbc.sql(SELECT + " WHERE r.requester_id = :requesterId AND r.status <> 'Closed' ORDER BY r.id FOR UPDATE")
+        .param(REQUESTER_ID, requesterId)
+        .query(JdbcHelpRequests::map)
+        .list();
+  }
+
+  @Override
+  public int anonymiseRequester(String requesterId, Instant at) {
+    // The AI's reason first, while the requests still name their requester
+    jdbc.sql("""
+        UPDATE triage_suggestion SET suggested_reason = NULL
+        WHERE request_id IN (SELECT id FROM help_request WHERE requester_id = :requesterId)
+        """)
+        .param(REQUESTER_ID, requesterId)
+        .update();
+    // One statement, so the whole-or-anonymised check (V12) sees every content column go at once
+    return jdbc.sql("""
+        UPDATE help_request SET requester_id = NULL, client_request_id = NULL, description = NULL, map_version = NULL,
+            x = NULL, y = NULL, location_source = NULL, location_accuracy_metres = NULL, requester_deleted_at = :at
+        WHERE requester_id = :requesterId
+        """)
+        .param(REQUESTER_ID, requesterId)
+        .param("at", Timestamp.from(at))
+        .update();
+  }
+
+  @Override
+  public int forgetActorName(String userId) {
+    return jdbc.sql("""
+        UPDATE help_request_change SET actor_name = NULL WHERE actor_user_id = :userId AND actor_name IS NOT NULL
+        """)
+        .param("userId", userId)
+        .update();
+  }
+
+  /** The decided request's columns, read with its lock; the triage's state too when the decision changed it. */
+  private void update(HelpRequest r, List<HelpRequestChange> changes) {
     var at = Timestamp.from(r.updatedAt());
     int updated = jdbc.sql("""
         UPDATE help_request SET category = :category, priority = :priority, status = :status,
@@ -257,22 +326,24 @@ class JdbcHelpRequests implements HelpRequests {
           .param("updatedAt", at)
           .update();
     }
-    for (var change : changes) {
-      jdbc.sql("""
-          INSERT INTO help_request_change (request_id, event_id, actor_user_id, actor_name, changed_at, field,
-              old_value, new_value)
-          VALUES (:id, :eventId, :actor, :actorName, :changedAt, :field, :oldValue, :newValue)
-          """)
-          .param("id", r.id())
-          .param(EVENT_ID, r.eventId())
-          .param("actor", actor.userId())
-          .param("actorName", actor.name())
-          .param("changedAt", at)
-          .param("field", change.field())
-          .param("oldValue", change.oldValue())
-          .param("newValue", change.newValue())
-          .update();
-    }
+  }
+
+  /** One history row of the decided request, at its updatedAt. */
+  private void insertChange(HelpRequest r, String actorUserId, String actorName, HelpRequestChange change) {
+    jdbc.sql("""
+        INSERT INTO help_request_change (request_id, event_id, actor_user_id, actor_name, changed_at, field,
+            old_value, new_value)
+        VALUES (:id, :eventId, :actor, :actorName, :changedAt, :field, :oldValue, :newValue)
+        """)
+        .param("id", r.id())
+        .param(EVENT_ID, r.eventId())
+        .param("actor", actorUserId)
+        .param("actorName", actorName)
+        .param("changedAt", Timestamp.from(r.updatedAt()))
+        .param("field", change.field())
+        .param("oldValue", change.oldValue())
+        .param("newValue", change.newValue())
+        .update();
   }
 
   @Override
@@ -287,14 +358,18 @@ class JdbcHelpRequests implements HelpRequests {
   @Override
   public List<HistoryEntry> history(UUID eventId, UUID requestId) {
     return jdbc.sql("""
-        SELECT field, old_value, new_value, actor_user_id, actor_name, changed_at FROM help_request_change
-        WHERE event_id = :eventId AND request_id = :id ORDER BY id
+        SELECT c.field, c.old_value, c.new_value, c.actor_user_id, c.actor_name, c.changed_at,
+               CASE WHEN c.actor_user_id = '' THEN 'System'
+                    WHEN s.status = 'Deleted' THEN 'DeletedMember'
+                    ELSE 'Member' END AS actor_kind
+        FROM help_request_change c LEFT JOIN account_status_copy s ON s.user_id = c.actor_user_id
+        WHERE c.event_id = :eventId AND c.request_id = :id ORDER BY c.id
         """)
         .param(EVENT_ID, eventId)
         .param("id", requestId)
         .query((rs, row) -> new HistoryEntry(rs.getString("field"), rs.getString("old_value"),
             rs.getString("new_value"), rs.getString("actor_user_id"), rs.getString("actor_name"),
-            rs.getTimestamp("changed_at").toInstant()))
+            ActorKind.valueOf(rs.getString("actor_kind")), rs.getTimestamp("changed_at").toInstant()))
         .list();
   }
 
@@ -312,7 +387,7 @@ class JdbcHelpRequests implements HelpRequests {
         rs.getString("requester_id"),
         rs.getObject("client_request_id", UUID.class),
         rs.getString("description"),
-        new Location(rs.getInt("map_version"), rs.getDouble("x"), rs.getDouble("y")),
+        location(rs),
         value(Category.class, rs.getString(CATEGORY)),
         value(Priority.class, rs.getString(PRIORITY)),
         HelpRequestStatus.valueOf(rs.getString(STATUS)),
@@ -330,5 +405,13 @@ class JdbcHelpRequests implements HelpRequests {
 
   private static <E extends Enum<E>> E value(Class<E> type, String name) {
     return name == null ? null : Enum.valueOf(type, name);
+  }
+
+  /** Null when the account was deleted: the point went with it (spec US-05 D12). */
+  private static Location location(ResultSet rs) throws SQLException {
+    var mapVersion = rs.getObject("map_version", Integer.class);
+    return mapVersion == null ? null : new Location(mapVersion, rs.getDouble("x"), rs.getDouble("y"),
+        LocationSource.valueOf(rs.getString("location_source")),
+        rs.getObject("location_accuracy_metres", Integer.class));
   }
 }

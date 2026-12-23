@@ -1,8 +1,10 @@
 package pt.isep.labdsof.transports.application;
 
 import java.util.Collection;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
@@ -10,6 +12,7 @@ import java.util.UUID;
 import java.util.stream.Collectors;
 import pt.isep.labdsof.transports.domain.EventCopy;
 import pt.isep.labdsof.transports.domain.Membership;
+import pt.isep.labdsof.transports.domain.StopName;
 import pt.isep.labdsof.transports.domain.Team;
 import pt.isep.labdsof.transports.domain.TransportStop;
 
@@ -65,5 +68,19 @@ final class FakeLocalCopies implements LocalCopies {
   @Override
   public Set<UUID> liveStopIds(UUID eventId, Collection<UUID> poiIds) {
     return poiIds.stream().filter(liveStops::contains).collect(Collectors.toUnmodifiableSet());
+  }
+
+  @Override
+  public List<StopName> liveStops(UUID eventId, Collection<UUID> poiIds) {
+    return stops.values().stream()
+        .filter(stop -> stop.eventId().equals(eventId) && !stop.deleted() && poiIds.contains(stop.poiId()))
+        .map(stop -> new StopName(stop.poiId(), stop.name()))
+        .sorted(Comparator.comparing(StopName::name).thenComparing(StopName::poiId))
+        .toList();
+  }
+
+  @Override
+  public int deleteMemberships(UUID userId) {
+    throw new UnsupportedOperationException();
   }
 }

@@ -15,7 +15,7 @@ import pt.isep.labdsof.authusers.domain.EventRole;
 import pt.isep.labdsof.authusers.domain.MembershipChange;
 
 /**
- * {@code event_membership}, {@code event_membership_change} (V6) and {@code team_assignment} (V1), with the team ids aggregated as
+ * {@code event_membership}, {@code event_membership_change} (V8) and {@code team_assignment} (V1), with the team ids aggregated as
  * {@code JdbcMyMemberships} does. The lock of US-18 D7 is on the membership's row, which no other write of this
  * service takes.
  */

@@ -15,7 +15,7 @@
       "required": ["reportId", "reporterUserId", "type", "confirmed", "confirmedAt", "version"],
       "properties": {
         "reportId": { "type": "string", "format": "uuid" },
-        "reporterUserId": { "type": "string", "description": "The reporter's sub. Empty once the reporter deleted the account (API outline §7.4, US-05; not built yet): Badges ignores the report" },
+        "reporterUserId": { "type": "string", "description": "The reporter's sub. An empty string once the reporter deleted the account (spec US-05 D13): Badges ignores the report" },
         "type": { "enum": ["QueueAtEntrance", "CrowdedArea", "WcProblem", "NoWater", "Hazard", "TransportProblem", "WrongInformation"] },
         "confirmed": { "const": true },
         "confirmedAt": { "type": "string", "format": "date-time" },

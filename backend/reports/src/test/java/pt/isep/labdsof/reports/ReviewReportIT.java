@@ -23,7 +23,6 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.amqp.core.Message;
-import org.springframework.amqp.rabbit.core.RabbitTemplate;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
@@ -45,12 +44,11 @@ class ReviewReportIT extends IntegrationTest {
 
   @Autowired DataSource dataSource;
 
-  final RabbitTemplate broker = Infrastructure.adminTemplate();
   final UUID event = UUID.randomUUID();
   final UUID security = UUID.randomUUID();
   final UUID logistics = UUID.randomUUID();
   final UUID nursing = UUID.randomUUID();
-  final String rita = "participant-" + UUID.randomUUID();
+  final String rita = UUID.randomUUID().toString();
   final String rui = "participant-" + UUID.randomUUID();
   final String guard = "security-" + UUID.randomUUID();
   final String chief = "security-" + UUID.randomUUID();
@@ -171,12 +169,33 @@ class ReviewReportIT extends IntegrationTest {
     var since = Instant.now().minusSeconds(1);
     Map<String, Object> confirmed = JsonPath.read(act(guard, id, "confirm").body(), "$");
 
-    // The reporter sees it Confirmed; the reviewers get it once more, to drop it; the map of the others is US-49
-    assertThat(list(rita, null)).containsExactly(confirmed);
-    assertThat(list(chief, since)).containsExactly(confirmed);
-    assertThat(list(chief, null)).isEmpty();
-    assertThat(list(chief, Instant.now().plusSeconds(60))).isEmpty();
-    assertThat(list(rui, since)).isEmpty();
+    // The reporter sees it Confirmed, and so does every member while it is on the map (US-49 D1)
+    for (var user : List.of(rita, chief, rui)) {
+      assertThat(list(user, since)).as(user).containsExactly(confirmed);
+      assertThat(list(user, null)).as(user).containsExactly(confirmed);
+      assertThat(list(user, Instant.now().plusSeconds(60))).as(user).containsExactly(confirmed);
+    }
+  }
+
+  @Test
+  @DisplayName("US-05 D16 the reviewers' list drops an anonymised report")
+  void anonymisedReport() throws Exception {
+    var pending = report(rita, "QueueAtEntrance");
+    var confirmed = report(rita, "CrowdedArea");
+    assertThat(act(guard, confirmed, "confirm").statusCode()).isEqualTo(200);
+    var since = Instant.now().minusSeconds(1);
+    assertThat(statuses(guard, since)).containsExactlyInAnyOrder("Pending", "Confirmed");
+
+    deleteAccount(rita, Instant.now());
+
+    // Once, as Expired and without its point: the page drops it
+    var polled = list(guard, since);
+    assertThat(polled).extracting(item -> item.get("id")).containsExactlyInAnyOrder(pending, confirmed);
+    assertThat(polled).allSatisfy(item -> assertThat(item).containsEntry("status", "Expired")
+        .containsEntry("location", null).containsKeys("type", "submittedAt", "updatedAt", "expiresAt"));
+    // The next poll, after the deletion, does not list it; neither does the first load
+    assertThat(list(guard, Instant.now())).isEmpty();
+    assertThat(list(guard, null)).isEmpty();
   }
 
   /** Runs a Reports process with its publisher until the outbox is empty, as production does. */

@@ -16,6 +16,7 @@ tags:
   - name: Me
   - name: Accounts
   - name: Members
+  - name: Friends
 security:
   - bearerAuth: []
 paths:
@@ -43,7 +44,8 @@ paths:
         displayName and publishes UserProfileChanged (US-04).
         Grants FarolAdmin when the token's e-mail equals the configured bootstrap e-mail and
         email_verified is true (#179). A deleted account (tombstone) gets 401; an account being
-        deleted gets 401; a disabled account gets 403.
+        deleted gets 401 with type https://farol.test/problems/account-deletion-pending, here and in
+        every other operation but DELETE /me; a disabled account gets 403.
       responses:
         '200':
           description: The account of the token's user
@@ -55,6 +57,42 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/Forbidden'
+    delete:
+      tags: [Me]
+      operationId: deleteMe
+      summary: Delete my account (US-05)
+      description: >-
+        Deletes the user in Keycloak, which ends every session, then the account with its FarolAdmin
+        grant, memberships, team assignments and terms, and publishes UserDeleted. Only the user id and
+        the time of the deletion are kept. Repeating the call never fails: it finishes a pending deletion
+        and answers 204 for one that ended.
+      responses:
+        '202':
+          description: >-
+            Keycloak could not be reached. The account is refused from now on, UserStatusChanged is
+            published, and the deletion ends by itself.
+        '204':
+          description: The account is deleted
+        '401':
+          description: >-
+            No valid access token, or no account; or the user logged in more than 5 minutes ago, with type
+            https://farol.test/problems/reauthentication-required and the WWW-Authenticate challenge of
+            RFC 9470 (insufficient_user_authentication, max_age=300). Log in again and repeat the call.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '422':
+          description: >-
+            Nothing was changed: the account is the last EventAdmin of an event
+            (https://farol.test/problems/last-event-admin, which lists the events) or the last FarolAdmin
+            (https://farol.test/problems/last-farol-admin).
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/LastEventAdmin'
   /api/v1/me/memberships:
     get:
       tags: [Me]
@@ -190,6 +228,8 @@ paths:
                 $ref: '#/components/schemas/Membership'
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
   /api/v1/events/{eventId}/members/{userId}/teams/{teamId}:
@@ -233,6 +273,180 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
+  /api/v1/me/friends:
+    get:
+      tags: [Friends]
+      operationId: getMyFriends
+      summary: My friend link, friends and pending requests (US-61)
+      description: >-
+        Friends by name; the requests, received and sent, with the newest first. Only people whose account is
+        active are listed. All lists are empty, with no linkCode, for a caller with no account yet.
+      responses:
+        '200':
+          description: What the friends page shows
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MyFriends'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+    delete:
+      tags: [Friends]
+      operationId: removeFriend
+      summary: Remove a friend (US-62)
+      description: >-
+        Either of the two removes the friendship, which is deleted for both; the other person is not told. A
+        friendship of others, a request still pending and a friendship already removed get the same 404 as an
+        unknown id. The id is in the query string, which the request log leaves out.
+      parameters:
+        - name: friendshipId
+          in: query
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '204':
+          description: We are no longer friends
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /api/v1/me/friend-link:
+    post:
+      tags: [Friends]
+      operationId: createFriendLink
+      summary: Create my friend link, or replace it (US-61)
+      description: The previous code stops working at once. Friends and pending requests stay.
+      responses:
+        '201':
+          description: The new link
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FriendLink'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /api/v1/me/friend-links:
+    get:
+      tags: [Friends]
+      operationId: openFriendLink
+      summary: Whose friend link this is, and what they are to me (US-61); it changes nothing
+      description: >-
+        A link that was replaced, that never existed or whose owner is not active gets the same 404. The code
+        is in the query string, which the request log leaves out.
+      parameters:
+        - name: code
+          in: query
+          required: true
+          schema:
+            type: string
+            pattern: '^[A-Za-z0-9_-]{22}$'
+      responses:
+        '200':
+          description: The owner's display name and our relation
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FriendLinkOwner'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /api/v1/me/friend-requests:
+    post:
+      tags: [Friends]
+      operationId: sendFriendRequest
+      summary: Ask the owner of a friend link to be my friend (US-61)
+      description: >-
+        Nothing is added when the two already have a request from me or are friends; a pending request from that
+        person to me is accepted.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/FriendLink'
+      responses:
+        '201':
+          description: A request was created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FriendLinkOwner'
+        '200':
+          description: No request was created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FriendLinkOwner'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          description: The link is my own; nothing was changed
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+  /api/v1/me/friend-requests/{friendshipId}/accept:
+    parameters:
+      - $ref: '#/components/parameters/FriendshipId'
+    post:
+      tags: [Friends]
+      operationId: acceptFriendRequest
+      summary: Accept a friend request sent to me (US-61)
+      description: >-
+        Anyone but the person asked, its sender included, gets the same 404 as for an unknown request.
+      responses:
+        '204':
+          description: We are friends (idempotent)
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /api/v1/me/friend-requests/{friendshipId}/decline:
+    parameters:
+      - $ref: '#/components/parameters/FriendshipId'
+    post:
+      tags: [Friends]
+      operationId: declineFriendRequest
+      summary: Decline a friend request sent to me (US-61)
+      description: >-
+        The request is deleted and its sender is not told. Anyone but the person asked, and a request already
+        accepted or declined, gets the same 404.
+      responses:
+        '204':
+          description: The request no longer exists
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
 components:
   securitySchemes:
     bearerAuth:
@@ -242,6 +456,13 @@ components:
   parameters:
     EventId:
       name: eventId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    FriendshipId:
+      name: friendshipId
       in: path
       required: true
       schema:
@@ -385,3 +606,84 @@ components:
           type: string
         instance:
           type: string
+    LastEventAdmin:
+      type: object
+      description: >-
+        RFC 9457 Problem Details with the events that would be left without an EventAdmin; events is
+        absent when the problem is the last FarolAdmin.
+      properties:
+        type:
+          type: string
+        title:
+          type: string
+        status:
+          type: integer
+        detail:
+          type: string
+        instance:
+          type: string
+        events:
+          type: array
+          items:
+            $ref: '#/components/schemas/LeftEvent'
+    LeftEvent:
+      type: object
+      required: [eventId, name]
+      properties:
+        eventId:
+          type: string
+          format: uuid
+        name:
+          type: string
+          nullable: true
+          description: Null while this service has no copy of the event
+    FriendRelation:
+      type: string
+      enum: [None, Own, RequestSent, RequestReceived, Friends]
+    Friend:
+      type: object
+      additionalProperties: false
+      required: [friendshipId, displayName]
+      properties:
+        friendshipId:
+          type: string
+          format: uuid
+        displayName:
+          type: string
+    MyFriends:
+      type: object
+      additionalProperties: false
+      description: linkCode is omitted until the caller creates a link.
+      required: [friends, received, sent]
+      properties:
+        linkCode:
+          type: string
+        friends:
+          type: array
+          items:
+            $ref: '#/components/schemas/Friend'
+        received:
+          type: array
+          items:
+            $ref: '#/components/schemas/Friend'
+        sent:
+          type: array
+          items:
+            $ref: '#/components/schemas/Friend'
+    FriendLink:
+      type: object
+      additionalProperties: false
+      required: [code]
+      properties:
+        code:
+          type: string
+          pattern: '^[A-Za-z0-9_-]{22}$'
+    FriendLinkOwner:
+      type: object
+      additionalProperties: false
+      required: [displayName, relation]
+      properties:
+        displayName:
+          type: string
+        relation:
+          $ref: '#/components/schemas/FriendRelation'

@@ -16,15 +16,27 @@ public record CommunityReport(UUID id, UUID eventId, String reporterId, UUID cli
   public CommunityReport {
     Objects.requireNonNull(id, "id");
     Objects.requireNonNull(eventId, "eventId");
-    Objects.requireNonNull(clientRequestId, "clientRequestId");
     Objects.requireNonNull(type, "type");
-    Objects.requireNonNull(location, "location");
     Objects.requireNonNull(status, "status");
     Objects.requireNonNull(submittedAt, "submittedAt");
     Objects.requireNonNull(updatedAt, "updatedAt");
-    if (reporterId == null || reporterId.isBlank()) {
-      throw new IllegalArgumentException("reporterId is required");
+    if (reporterId == null) {
+      // Anonymised when the account was deleted (spec US-05 D13): no content is left, in any status
+      if (clientRequestId != null || location != null) {
+        throw new IllegalArgumentException("a report is whole or anonymised");
+      }
+    } else {
+      Objects.requireNonNull(clientRequestId, "clientRequestId");
+      Objects.requireNonNull(location, "location");
+      if (reporterId.isBlank()) {
+        throw new IllegalArgumentException("reporterId is required");
+      }
     }
+  }
+
+  /** Whether the reporter's account was deleted and only the statistics are left (spec US-05 D13). */
+  public boolean isAnonymised() {
+    return reporterId == null;
   }
 
   /** A new report: Pending, with the expiry of its type (D2). */
@@ -52,13 +64,34 @@ public record CommunityReport(UUID id, UUID eventId, String reporterId, UUID cli
 
   /**
    * Confirmed becomes Unconfirmed at {@code at}, also after its expiry: it leaves the map and stops counting (spec US-51
-   * D3, D4).
+   * D3, D4). So does an Expired report when {@code confirmedBefore}: it was confirmed before its time was up (spec
+   * US-49 D4).
    */
-  public CommunityReport unconfirm(Instant at) {
+  public CommunityReport unconfirm(Instant at, boolean confirmedBefore) {
     if (status == ReportStatus.Pending) {
       throw new RequestConflictException("The report is not confirmed");
     }
-    return change(ReportStatus.Confirmed, ReportStatus.Unconfirmed, at, false);
+    var from = status == ReportStatus.Expired && confirmedBefore ? ReportStatus.Expired : ReportStatus.Confirmed;
+    return change(from, ReportStatus.Unconfirmed, at, false);
+  }
+
+  /** Whether the report is on everyone's map at {@code now}: Confirmed and before its expiry (spec US-49 D1). */
+  public boolean isOnMapAt(Instant now) {
+    return status == ReportStatus.Confirmed && !isDueAt(now);
+  }
+
+  /** Pending or Confirmed becomes Expired at {@code at}, from its expiry on; otherwise this report (US-49 D3). */
+  public CommunityReport expire(Instant at) {
+    if ((status != ReportStatus.Pending && status != ReportStatus.Confirmed) || !isDueAt(at)) {
+      return this;
+    }
+    return new CommunityReport(id, eventId, reporterId, clientRequestId, type, location, ReportStatus.Expired,
+        submittedAt, at, expiresAt, version + 1);
+  }
+
+  /** Whether the time of its type is up at {@code at}; never for a type without expiry. */
+  private boolean isDueAt(Instant at) {
+    return expiresAt != null && !expiresAt.isAfter(at);
   }
 
   /**
@@ -72,7 +105,7 @@ public record CommunityReport(UUID id, UUID eventId, String reporterId, UUID cli
     if (status != from) {
       throw new RequestConflictException("The report is already " + status);
     }
-    if (beforeExpiry && expiresAt != null && !expiresAt.isAfter(at)) {
+    if (beforeExpiry && isDueAt(at)) {
       throw new RequestConflictException("The report has expired");
     }
     return new CommunityReport(id, eventId, reporterId, clientRequestId, type, location, to, submittedAt, at,

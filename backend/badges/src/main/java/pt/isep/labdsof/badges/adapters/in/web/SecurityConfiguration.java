@@ -13,7 +13,13 @@ import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.oauth2.core.OAuth2TokenValidator;
 import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.security.oauth2.server.resource.web.authentication.BearerTokenAuthenticationFilter;
 import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.web.servlet.util.matcher.PathPatternRequestMatcher;
+import org.springframework.security.web.util.matcher.OrRequestMatcher;
+import org.springframework.security.web.util.matcher.RequestMatcher;
+import pt.isep.labdsof.badges.application.AccountStatuses;
+import tools.jackson.databind.json.JsonMapper;
 
 /**
  * Resource server (ADR-006): Boot's JwtDecoder checks signature, issuer, audience and expiry; every
@@ -21,6 +27,16 @@ import org.springframework.security.web.SecurityFilterChain;
  */
 @Configuration
 class SecurityConfiguration {
+
+  /**
+   * The paths that need no token. One definition for the authorization rule and for AccountStatusFilter (spec US-05
+   * D5: the status, the contract and the probes are not filtered), so the two cannot drift.
+   */
+  static final RequestMatcher PUBLIC_PATHS = new OrRequestMatcher(
+      PathPatternRequestMatcher.withDefaults().matcher(HttpMethod.GET, "/api/v1/status"),
+      PathPatternRequestMatcher.withDefaults().matcher(HttpMethod.GET, "/openapi.yaml"),
+      PathPatternRequestMatcher.withDefaults().matcher(HttpMethod.GET, "/actuator/health/liveness"),
+      PathPatternRequestMatcher.withDefaults().matcher(HttpMethod.GET, "/actuator/health/readiness"));
 
   /**
    * #148: health and metrics for Prometheus, without a token. In Compose they are only on the management port 8081,
@@ -42,12 +58,13 @@ class SecurityConfiguration {
 
   @Bean
   @Order(2)
-  SecurityFilterChain api(HttpSecurity http, SecurityProblems problems) {
+  SecurityFilterChain api(HttpSecurity http, SecurityProblems problems, AccountStatuses statuses, JsonMapper json) {
     return http
+        // Spec US-05 D5: after the token is validated, so the filter sees the caller's sub
+        .addFilterAfter(new AccountStatusFilter(statuses, json, PUBLIC_PATHS), BearerTokenAuthenticationFilter.class)
         .authorizeHttpRequests(auth -> auth
             .dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
-            .requestMatchers(HttpMethod.GET, "/api/v1/status", "/openapi.yaml",
-                "/actuator/health/liveness", "/actuator/health/readiness").permitAll()
+            .requestMatchers(PUBLIC_PATHS).permitAll()
             .anyRequest().authenticated())
         .oauth2ResourceServer(oauth -> oauth.jwt(Customizer.withDefaults())
             .authenticationEntryPoint(problems).accessDeniedHandler(problems))

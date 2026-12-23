@@ -139,6 +139,7 @@ class JdbcCommunityReports implements CommunityReports {
         SELECT * FROM community_report
         WHERE event_id = :eventId
           AND (reporter_id = :userId
+               OR (status = 'Confirmed' AND (expires_at IS NULL OR expires_at > :now))
                OR (type = ANY (:types)
                    AND ((status = 'Pending' AND (expires_at IS NULL OR expires_at > :now))
                         OR (status <> 'Pending' AND updated_at > CAST(:since AS timestamptz)))))
@@ -153,6 +154,68 @@ class JdbcCommunityReports implements CommunityReports {
         .list();
   }
 
+  @Override
+  public int expireDue(Instant now) {
+    // The service's job, not a member's read: across events, as the outbox publisher (spec US-49 D3). A row a decision
+    // holds is skipped and expires at the next run; each expired report gets one change by the system (empty actor).
+    return jdbc.sql("""
+        WITH due AS (
+          SELECT id, event_id, status FROM community_report
+          WHERE status IN ('Pending', 'Confirmed') AND expires_at <= :now
+          FOR UPDATE SKIP LOCKED
+        ), expired AS (
+          UPDATE community_report r SET status = 'Expired', updated_at = :now, version = r.version + 1
+          FROM due WHERE r.id = due.id
+          RETURNING r.id
+        )
+        INSERT INTO community_report_change (report_id, event_id, actor_user_id, actor_name, changed_at, old_status,
+            new_status)
+        SELECT due.id, due.event_id, '', NULL, :now, due.status, 'Expired' FROM due JOIN expired ON expired.id = due.id
+        """)
+        .param("now", Timestamp.from(now))
+        .update();
+  }
+
+  @Override
+  public int anonymiseReporter(String reporterId, Instant deletedAt, Instant now) {
+    // One statement, so the whole-or-anonymised check (V12) sees every content column go at once; each CASE reads the
+    // status as it was (D16)
+    return jdbc.sql("""
+        UPDATE community_report SET
+            status = CASE WHEN status IN ('Pending', 'Confirmed') THEN 'Expired' ELSE status END,
+            updated_at = CASE WHEN status IN ('Pending', 'Confirmed') THEN :now ELSE updated_at END,
+            version = CASE WHEN status IN ('Pending', 'Confirmed') THEN version + 1 ELSE version END,
+            reporter_id = NULL, client_request_id = NULL, map_version = NULL, x = NULL, y = NULL,
+            reporter_deleted_at = :deletedAt
+        WHERE reporter_id = :reporterId
+        """)
+        .param(REPORTER_ID, reporterId)
+        .param("deletedAt", Timestamp.from(deletedAt))
+        .param("now", Timestamp.from(now))
+        .update();
+  }
+
+  @Override
+  public boolean wasConfirmed(UUID eventId, UUID reportId) {
+    return jdbc.sql("""
+        SELECT EXISTS (SELECT 1 FROM community_report_change
+                       WHERE event_id = :eventId AND report_id = :id AND new_status = 'Confirmed')
+        """)
+        .param(EVENT_ID, eventId)
+        .param("id", reportId)
+        .query(Boolean.class)
+        .single();
+  }
+
+  @Override
+  public int forgetActorName(String userId) {
+    return jdbc.sql("""
+        UPDATE community_report_change SET actor_name = NULL WHERE actor_user_id = :userId AND actor_name IS NOT NULL
+        """)
+        .param("userId", userId)
+        .update();
+  }
+
   private static CommunityReport map(ResultSet rs, int row) throws SQLException {
     var expiresAt = rs.getTimestamp("expires_at");
     return new CommunityReport(
@@ -161,11 +224,17 @@ class JdbcCommunityReports implements CommunityReports {
         rs.getString("reporter_id"),
         rs.getObject("client_request_id", UUID.class),
         ReportType.valueOf(rs.getString("type")),
-        new Location(rs.getInt("map_version"), rs.getDouble("x"), rs.getDouble("y")),
+        location(rs),
         ReportStatus.valueOf(rs.getString(STATUS)),
         rs.getTimestamp("submitted_at").toInstant(),
         rs.getTimestamp("updated_at").toInstant(),
         expiresAt == null ? null : expiresAt.toInstant(),
         rs.getLong(VERSION));
+  }
+
+  /** Null when the account was deleted: the point went with it (spec US-05 D12). */
+  private static Location location(ResultSet rs) throws SQLException {
+    var mapVersion = rs.getObject("map_version", Integer.class);
+    return mapVersion == null ? null : new Location(mapVersion, rs.getDouble("x"), rs.getDouble("y"));
   }
 }

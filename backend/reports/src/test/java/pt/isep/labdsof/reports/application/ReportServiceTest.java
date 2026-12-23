@@ -7,6 +7,7 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -15,6 +16,9 @@ import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import pt.isep.labdsof.reports.application.AccessAudit.Refusal;
 import pt.isep.labdsof.reports.domain.Actor;
 import pt.isep.labdsof.reports.domain.CommunityReport;
@@ -31,8 +35,8 @@ import pt.isep.labdsof.reports.domain.Team;
 import pt.isep.labdsof.reports.domain.Team.TeamPermission;
 
 /**
- * US-47 (#105), US-48 (#106), US-50 (#108), US-51 (#109): the report use cases on the in-memory ports (specs US-47 D3
- * to D7, US-48 D3 to D6, US-50 D2 to D11, US-51 D2 to D9).
+ * US-47 (#105), US-48 (#106), US-49 (#107), US-50 (#108), US-51 (#109): the report use cases on the in-memory ports
+ * (specs US-47 D3 to D7, US-48 D3 to D6, US-49 D1 to D5, US-50 D2 to D11, US-51 D2 to D9).
  */
 class ReportServiceTest {
 
@@ -209,12 +213,13 @@ class ReportServiceTest {
 
     // Every pending report of a reviewed type, not only those changed after since (review of PR: G8)
     assertThat(service().list(EVENT, "sara", since).items()).containsExactly(old, fresh);
-    // A reviewed report that left Pending after since is sent once more, so the page drops it; later, not at all
+    // A reviewed report that left Pending after since is sent once more, so the page drops it
     var confirmed = new CommunityReport(old.id(), EVENT, "rita", old.clientRequestId(), old.type(), POINT,
         ReportStatus.Confirmed, old.submittedAt(), NOW.plusSeconds(3), old.expiresAt(), 2);
     ports.reports.set(ports.reports.indexOf(old), confirmed);
     assertThat(service().list(EVENT, "sara", since).items()).containsExactly(confirmed, fresh);
-    assertThat(service().list(EVENT, "sara", NOW.plusSeconds(5)).items()).containsExactly(fresh);
+    // Later, only while it is on everyone's map (US-49 D1); a rejected one would not come back at all
+    assertThat(service().list(EVENT, "sara", NOW.plusSeconds(5)).items()).containsExactly(confirmed, fresh);
     // Not reviewed by the caller: never sent, even when it changed after since
     var rejected = new CommunityReport(UUID.randomUUID(), EVENT, "rui", UUID.randomUUID(), ReportType.Hazard, POINT,
         ReportStatus.Rejected, NOW, NOW.plusSeconds(4), null, 2);
@@ -222,13 +227,15 @@ class ReportServiceTest {
     assertThat(service().list(EVENT, "sara", since).items()).containsExactly(confirmed, fresh);
     // The reporter always has their own reports, whatever their status or type
     assertThat(service().list(EVENT, "rita", NOW.plusSeconds(5)).items()).containsExactly(confirmed);
-    assertThat(service().list(EVENT, "rui", NOW.plusSeconds(5)).items()).containsExactly(rejected, fresh);
+    // and every member the confirmed ones (US-49 D1)
+    assertThat(service().list(EVENT, "rui", NOW.plusSeconds(5)).items())
+        .containsExactlyInAnyOrder(confirmed, rejected, fresh);
 
     // A member put in a reviewing team by MembershipChanged sees the older pending reports at the next poll
     member("tom", Role.RegularUser);
-    assertThat(service().list(EVENT, "tom", NOW.plusSeconds(5)).items()).isEmpty();
+    assertThat(service().list(EVENT, "tom", NOW.plusSeconds(5)).items()).containsExactly(confirmed);
     ports.upsertIfNewer(new Membership(EVENT, "tom", Role.RegularUser, Membership.Status.Active, Set.of(SECURITY), 2));
-    assertThat(service().list(EVENT, "tom", NOW.plusSeconds(5)).items()).containsExactly(fresh);
+    assertThat(service().list(EVENT, "tom", NOW.plusSeconds(5)).items()).containsExactly(confirmed, fresh);
   }
 
   @Test
@@ -464,7 +471,7 @@ class ReportServiceTest {
 
     var unconfirmed = service().unconfirm(EVENT, actor("sara"), confirmed.id());
 
-    assertThat(unconfirmed).isEqualTo(confirmed.unconfirm(at)).isEqualTo(stored(confirmed.id()));
+    assertThat(unconfirmed).isEqualTo(confirmed.unconfirm(at, false)).isEqualTo(stored(confirmed.id()));
     assertThat(unconfirmed.status()).isEqualTo(ReportStatus.Unconfirmed);
     assertThat(ports.reviews).containsExactly(
         new InMemoryPorts.Review(confirmed.id(), actor("admin"), Instant.parse("2027-05-08T23:14:05.123456Z"),
@@ -534,5 +541,149 @@ class ReportServiceTest {
     // An unconfirm only takes credit away, so one's own is published too
     assertThat(ports.outbox).filteredOn(event -> event.type().equals("ReportUnconfirmed"))
         .extracting(event -> event.payload().get("reporterUserId")).containsExactly("sara", "rita", "rita");
+  }
+
+  @Test
+  @DisplayName("US-49 AC-1 every member gets the confirmed reports that have not expired")
+  void confirmedForEveryone() {
+    var queue = confirmed(ReportType.QueueAtEntrance);
+    var hazard = confirmed(ReportType.Hazard);
+    var pending = report("rita", ReportType.QueueAtEntrance);
+    var rejected = service().reject(EVENT, actor("admin"), report("rita", ReportType.CrowdedArea).id());
+    member("ana", Role.RegularUser);
+
+    // Any type, whoever reviews it, without the reporter: the item has no field for them (US-47 D4)
+    assertThat(service().list(EVENT, "ana", null).items()).containsExactlyInAnyOrder(queue, hazard);
+    assertThat(service().list(EVENT, "rui", NOW.minusSeconds(60)).items()).containsExactlyInAnyOrder(queue, hazard);
+    assertThat(service().list(EVENT, "sara", null).items()).containsExactlyInAnyOrder(queue, hazard, pending);
+    assertThat(service().list(EVENT, "rita", null).items())
+        .containsExactlyInAnyOrder(queue, hazard, pending, rejected);
+    assertThat(refusals).isEmpty();
+  }
+
+  @Test
+  @DisplayName("US-49 AC-2 a confirmed report leaves the list at its expiry, a Hazard never")
+  void confirmedUntilExpiry() {
+    var queue = confirmed(ReportType.QueueAtEntrance);
+    var hazard = confirmed(ReportType.Hazard);
+
+    clock = Clock.fixed(queue.expiresAt().minusMillis(1), ZoneOffset.UTC);
+    assertThat(service().list(EVENT, "rui", null).items()).containsExactlyInAnyOrder(queue, hazard);
+    clock = Clock.fixed(queue.expiresAt(), ZoneOffset.UTC);
+    assertThat(service().list(EVENT, "rui", null).items()).containsExactly(hazard);
+    // Before the job stores it as Expired: the list reads the time itself (D1, D3)
+    assertThat(stored(queue.id()).status()).isEqualTo(ReportStatus.Confirmed);
+    clock = Clock.fixed(NOW.plus(Duration.ofDays(9)), ZoneOffset.UTC);
+    assertThat(service().list(EVENT, "rui", null).items()).containsExactly(hazard);
+  }
+
+  @Test
+  @DisplayName("US-49 AC-2 before the job runs, its reporter and reviewers get a confirmed report past its time as Expired")
+  void expiredBeforeTheJob() {
+    var queue = confirmed(ReportType.QueueAtEntrance);
+    clock = Clock.fixed(queue.expiresAt(), ZoneOffset.UTC);
+
+    var expired = queue.expire(queue.expiresAt());
+    assertThat(service().list(EVENT, "rita", null).items()).containsExactly(expired);
+    assertThat(service().list(EVENT, "sara", NOW.minusSeconds(60)).items()).containsExactly(expired);
+    assertThat(expired.status()).isEqualTo(ReportStatus.Expired);
+    // Only the answer: the job is what stores it (D3)
+    assertThat(stored(queue.id())).isEqualTo(queue);
+  }
+
+  @Test
+  @DisplayName("US-49 AC-2 a repeated confirm still answers once the job has expired the report")
+  void repeatedConfirmAfterTheJob() {
+    var confirmed = confirmed(ReportType.QueueAtEntrance);
+    var never = report("rita", ReportType.QueueAtEntrance).id();
+    clock = Clock.fixed(confirmed.expiresAt().plusSeconds(60), ZoneOffset.UTC);
+    service().expireDue();
+    var expired = stored(confirmed.id());
+    var reviews = ports.reviews.size();
+
+    for (var reviewer : List.of("sara", "admin")) {
+      assertThat(service().confirm(EVENT, actor(reviewer), confirmed.id())).isEqualTo(expired);
+    }
+    assertThat(expired.status()).isEqualTo(ReportStatus.Expired);
+    assertThat(ports.reviews).hasSize(reviews);
+    assertThat(ports.outbox).hasSize(1);
+
+    // Never confirmed, or the other decision: still a conflict
+    var service = service();
+    var sara = actor("sara");
+    var id = confirmed.id();
+    assertThatThrownBy(() -> service.confirm(EVENT, sara, never)).isInstanceOf(RequestConflictException.class)
+        .hasMessage("The report is already Expired");
+    assertThatThrownBy(() -> service.reject(EVENT, sara, id)).isInstanceOf(RequestConflictException.class)
+        .hasMessage("The report is already Expired");
+  }
+
+  @Test
+  @DisplayName("US-49 AC-2 the job expires the reports whose time has passed")
+  @ExtendWith(OutputCaptureExtension.class)
+  void expireDue(CapturedOutput output) {
+    var pending = report("rita", ReportType.QueueAtEntrance);
+    var confirmed = confirmed(ReportType.CrowdedArea);
+    var hazard = confirmed(ReportType.Hazard);
+    var rejected = service().reject(EVENT, actor("admin"), report("rita", ReportType.CrowdedArea).id());
+    var first = NOW.plus(Duration.ofMinutes(25));
+    clock = Clock.fixed(first, ZoneOffset.UTC);
+    var notDue = report("rui", ReportType.QueueAtEntrance);
+    var reviews = ports.reviews.size();
+    var events = ports.outbox.size();
+
+    // CrowdedArea (20 min) is due, QueueAtEntrance (30 min) not yet; at its expiry, it is
+    assertThat(service().expireDue()).isEqualTo(1);
+    var second = pending.expiresAt();
+    clock = Clock.fixed(second, ZoneOffset.UTC);
+    assertThat(service().expireDue()).isEqualTo(1);
+    assertThat(service().expireDue()).isZero();
+
+    var firstMicros = first.truncatedTo(ChronoUnit.MICROS);
+    assertThat(stored(confirmed.id())).isEqualTo(confirmed.expire(firstMicros));
+    assertThat(stored(pending.id())).isEqualTo(pending.expire(second));
+    assertThat(List.of(stored(hazard.id()), stored(rejected.id()), stored(notDue.id())))
+        .containsExactly(hazard, rejected, notDue);
+    // One change each, by the system, and nothing for Badges: an expired confirmed report keeps its credit (D3)
+    assertThat(ports.reviews.subList(reviews, ports.reviews.size())).containsExactly(
+        new InMemoryPorts.Review(confirmed.id(), null, firstMicros, ReportStatus.Confirmed, ReportStatus.Expired),
+        new InMemoryPorts.Review(pending.id(), null, second, ReportStatus.Pending, ReportStatus.Expired));
+    assertThat(ports.outbox).hasSize(events);
+    // One line for each run that expired something, none for the run that found nothing
+    assertThat(output.getAll().split(" reports expired", -1)).hasSize(3);
+  }
+
+  @Test
+  @DisplayName("US-49 AC-2 an expired report that was confirmed can be unconfirmed")
+  void unconfirmExpired() {
+    var confirmed = confirmed(ReportType.QueueAtEntrance);
+    var never = report("rui", ReportType.QueueAtEntrance);
+    clock = Clock.fixed(confirmed.expiresAt().plusSeconds(60), ZoneOffset.UTC);
+    service().expireDue();
+
+    var unconfirmed = service().unconfirm(EVENT, actor("sara"), confirmed.id());
+    assertThat(unconfirmed.status()).isEqualTo(ReportStatus.Unconfirmed);
+    assertThat(unconfirmed.version()).isEqualTo(4);
+    assertThat(ports.outbox).extracting(OutgoingEvent::type).containsExactly("ReportConfirmed", "ReportUnconfirmed");
+    assertThat(ports.outbox.getLast().payload()).containsEntry("version", 4L).containsEntry("confirmed", false);
+
+    var service = service();
+    var sara = actor("sara");
+    var id = never.id();
+    assertThatThrownBy(() -> service.unconfirm(EVENT, sara, id)).isInstanceOf(RequestConflictException.class)
+        .hasMessage("The report is already Expired");
+  }
+
+  @Test
+  @DisplayName("US-05 D13 an event for an anonymised report has an empty reporter")
+  void anonymisedReporter() {
+    var whole = report("rita", ReportType.QueueAtEntrance);
+    var anonymised = new CommunityReport(whole.id(), whole.eventId(), null, null, whole.type(), null,
+        ReportStatus.Confirmed, whole.submittedAt(), NOW, whole.expiresAt(), 2);
+
+    assertThat(OutgoingEvent.reportConfirmed(UUID.randomUUID(), anonymised, "sara").payload())
+        .containsEntry("reporterUserId", "");
+    assertThat(OutgoingEvent.reportUnconfirmed(UUID.randomUUID(), anonymised, "sara").payload())
+        .containsEntry("reporterUserId", "");
   }
 }
