@@ -113,3 +113,4 @@ Linha 502 · nenhum autocarro perto nos últimos dados
   - *Documents:* the dated note in US-43 D3.
   - *Browser check, again:* a failed poll with no warning, and with the warning of no valid data (no map); an event with a shuttle and no bus route while the source is down.
   - *Result:* 339 unit and 491 integration tests of Transports, the same coverage and mutation figures; 96 tests of the web app, with the type check and the build.
+- **23 December 2026 · Agreement to D1, and the rebase.** Tomás Oliveira approved the page in this story, as António Guerra reported on 23 December 2026, so the web app part stays in this pull request (#326). It is rebased onto `main` after US-39 (#324) was merged, with no conflict.
