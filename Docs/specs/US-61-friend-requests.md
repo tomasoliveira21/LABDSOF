@@ -17,7 +17,7 @@
 | AC-2 | Given a friend request is declined, then neither of us appears in the other's list *(issue)* | `FriendServiceTest`, `FriendsIT`, `friends_smoke.py` |
 | AC-3 | Given a link that was replaced, or that never existed, when I open it, then I get `404`, see no name and can send nothing | `FriendServiceTest`, `FriendsIT` |
 | AC-4 | Given a request sent to someone else, when I (its sender included) try to accept or decline it, then I get `404` and nothing changes *(DoD, authorisation)* | `FriendServiceTest`, `FriendsIT` |
-| AC-5 | The other person learns my display name and nothing else: no e-mail, account id, event or location *(assessment M-6)* | `FriendsIT`, `ContractIT` |
+| AC-5 | The other person learns my display name and nothing else: no e-mail, account id, event or location *(assessment M-6)* | `FriendsIT`, `friends_smoke.py` |
 | AC-6 | Given I delete my account, then my link, my friendships and my requests are gone, for me and for the others *(assessment §7)* | `DeleteAccountIT`, `friends_smoke.py` |
 | AC-7 | A link created, a request sent, accepted or declined, and a refusal each write one structured line with the correlation id, never with a name, a code or anything that joins who asked with who answered *(DoD, structured logs; M-10)* | `LoggingIT` |
 
