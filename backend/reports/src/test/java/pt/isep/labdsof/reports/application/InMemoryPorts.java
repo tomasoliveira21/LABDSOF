@@ -277,6 +277,12 @@ class InMemoryPorts implements HelpRequests, FieldTasks, LocalCopies, Outbox, Pr
   }
 
   @Override
+  public List<FieldTask> acceptedBy(UUID eventId, String userId) {
+    return tasks.stream().filter(t -> t.eventId().equals(eventId) && t.status().equals("Accepted")
+        && userId.equals(t.acceptedBy())).map(this::fieldTask).toList();
+  }
+
+  @Override
   public List<FieldTask> acceptedBy(String userId) {
     return tasks.stream().filter(t -> t.status().equals("Accepted") && userId.equals(t.acceptedBy()))
         .map(this::fieldTask).toList();

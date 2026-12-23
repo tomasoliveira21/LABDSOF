@@ -15,9 +15,10 @@ public interface LocalCopies {
   Optional<Membership> membership(UUID eventId, String userId);
 
   /**
-   * As {@link #membership}, its copy locked against a UserDeleted until the transaction ends (SELECT ... FOR SHARE), for
-   * a use case that writes: it commits wholly before the deletion's statements run, or waits for the deletion and finds
-   * no membership (spec US-05 D14). Not in a read-only transaction, where PostgreSQL refuses a row lock.
+   * As {@link #membership}, its copy locked for share until the transaction ends (SELECT ... FOR SHARE), for a use case
+   * that writes: it commits wholly before a UserDeleted's statements run, or waits for the deletion and finds no
+   * membership (spec US-05 D14); a MembershipChanged applied meanwhile waits for it, and one in flight is waited for and
+   * read (#278 review). Not in a read-only transaction, where PostgreSQL refuses a row lock.
    */
   Optional<Membership> membershipForShare(UUID eventId, String userId);
 
