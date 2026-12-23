@@ -2,6 +2,16 @@
 
 All notable changes to the repository documentation. Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [Unreleased] · 2026-12-23 · A delay per departure (#331, António Guerra)
+
+**Why:** a delay counted for every departure of the shuttle. One that had left on time was shown again with a later time, so someone could wait for a shuttle that had gone, and with several buses on one timetable the ones on time looked late too. Spec: [`Docs/specs/331-delay-per-departure.md`](Docs/specs/331-delay-per-departure.md).
+
+### Changed
+- Transports: `POST …/transport-options/{optionId}/delay` names the departures that are late (`departures`, by destination and time), and only those get the delay. **Minutes with no departure named are now `400`**, and a departure the shuttle does not have is `409`. `0` clears the departures it names, or everything, a cancellation included, when it names none. No migration.
+- Transports: a shuttle is `Delayed` while one of its departures is late, and its `delayMinutes` is the longest of those delays. Changing a shuttle keeps the delay of the departures it leaves as they were; one that is moved starts on time.
+- Web app: a delayed shuttle reads *Com atrasos* instead of *Atrasado 15 min*, only while one of the departures on the page is late.
+- Specs US-38 (D1, D5) and US-39 (D10, §7), the API outline, the domain model, the local delivery guide and the US-39 mockup.
+
 ## [Unreleased] · 2026-12-22 · Remove a friend (US-62, #121, António Guerra)
 
 **Why:** a participant can now take someone out of their friends, which completes F18. Spec: [`Docs/specs/US-62-remove-a-friend.md`](Docs/specs/US-62-remove-a-friend.md).
