@@ -92,13 +92,13 @@ Not drawn: every container sends logs, metrics and health checks to the observab
 
 | Service | Responsibility (features) | Owns (see [`domain-model.md`](domain-model.md)) |
 |---|---|---|
-| **Auth & Users** | Authentication, authorisation, accounts, the global `FarolAdmin` role, memberships of events with their role (`EventAdmin`, `RegularUser`) and team assignments, friends (F1, F2, roles and team members of F4, F18) | UserAccount, EngagementPreferences, GlobalRoleGrant, EventMembership, TeamAssignment; friendships; consent records (sign-up terms, [assessment §8.4](security-and-privacy-assessment.md#84-what-the-sign-up-terms-must-say-us-03); help-request consent, [§8.3](security-and-privacy-assessment.md#83-consent-for-help-requests)); its own audit history |
+| **Auth & Users** | Authentication, authorisation, accounts, the global `FarolAdmin` role, memberships of events with their role (`EventAdmin`, `RegularUser`) and team assignments, friends (F1, F2, roles and team members of F4, F18) | UserAccount, EngagementPreferences, GlobalRoleGrant, EventMembership, TeamAssignment; friend links and friendships; consent records (sign-up terms, [assessment §8.4](security-and-privacy-assessment.md#84-what-the-sign-up-terms-must-say-us-03); help-request consent, [§8.3](security-and-privacy-assessment.md#83-consent-for-help-requests)); its own audit history |
 | **Events** | Events, venue map and points of interest, teams with their permissions and help categories, announcements, check-in, entries (F3, teams of F4, F5, F10, F16, F17) | Event, VenueMapVersion, PointOfInterest, Team, TeamPermission, Announcement, AttendanceCheckIn; its own audit history |
 | **Reports** | Community reports and their confirmation, help requests, incident backoffice, AI triage with fallback (F6, F7, F8, F12, F13) | HelpRequest, TriageSuggestion, CommunityReport, FieldTask, AuditEntry (each service owns its own audit history, [`domain-model.md`](domain-model.md)) |
 | **Transports** | External transport integration and event shuttles (F9) | TransportOption, TransportDeparture, BusVehicle, BusObservation |
 | **Badges** | Badges (F14, F15) | BadgeProgress |
 
-Friendships (F18, a *Could*) are not in the domain model yet.
+Friend links and friendships (F18, a *Could*) are in the domain model since 22 December 2026 (US-61); no other service keeps a copy.
 
 **Where roles and permissions live** ([`features.md` §4](../Product/features.md#4-roles-teams-and-permissions-22-october-2026), confirmed by the team on 15 November 2026, [record](../Meetings/2026-11-15-sprint-a-review-and-sprint-b-planning.md), #178):
 - **Auth & Users** holds who is who: the `FarolAdmin` grant, each user's membership of each event with its role, and which members are in which team. It publishes a domain event when any of these changes.

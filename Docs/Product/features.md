@@ -39,7 +39,7 @@ MoSCoW revised on 9 October 2026. The MVP still follows the report's scope mitig
 | F15 | Badges for event attendance | — | Should | — | P1 | Third badge track. See §6.3 |
 | F16 | Event check-in at the venue | — | Should | — | P1, P3 | The logged-in participant scans the event's QR code **at the venue, during the event dates**; this is what counts as "attended" for F15. See §6.3 |
 | F17 | Entrance status per gate, updated manually by the team | C8 | Should | — | P1, P3 | **Could → Should on 30 October 2026** (#164): waiting more than 30 min to get in is the most common problem in the student survey (80 %). Manual status only; no automatic prediction |
-| F18 | Friends inside the app | — | Could | — | P1 | Add and remove friends |
+| F18 | Friends inside the app | — | Could | — | P1 | Add and remove friends. A friend is reached through a personal link or QR code (22 December 2026, US-61) |
 | F19 | Chat between friends | — | Won't (this release) | — | P1 | |
 | F20 | Link to the ticket on the ticketing partner's site | C11 | Won't (this release) | — | P1 | Ticketing is a partner, not part of the MVP (annex C11) |
 
@@ -702,7 +702,7 @@ README §1 allows four issue types. Rule used in §8.3, from the split between p
 
 **US-61** · As a **participant**, I want to send and accept friend requests, so that I can find people I know who use Farol.
 *Persona:* P1 · *Depends on:* US-03
-- Given I send a friend request and it is accepted, then each of us appears in the other's friend list.
+- Given I send a friend request and it is accepted, then each of us appears in the other's friend list. *(22 December 2026, [spec](../specs/US-61-friend-requests.md) D1: the request is sent from the other person's personal link, also shown as a QR code)*
 - Given a friend request is declined, then neither of us appears in the other's list.
 
 **US-62** · As a **participant**, I want to remove a friend, so that I control who is in my list.
@@ -737,7 +737,7 @@ Every merge to `main` is built and tested (guide H4). Delivery is local: a *rele
 
 ### 8.3 Stories on the board
 
-Each story is a GitHub issue created from the [user-story form](../../.github/ISSUE_TEMPLATE/user-story.yml), titled `[<Type>] US-XX: <Title>` (README §1). Type rule in §7.1. Created on 22 October 2026 with the label `user story` (the walking skeleton: `task`) and the milestone of their sprint (`Sprint A`, `Sprint B`, `Sprint C`; Could stories have none). Each issue's *Dependencies* links the issues it needs. The old feature issues #2 to #16 (Sprint A feature discovery) were archived from the board on 24 October 2026 (#138) and closed as *not planned* on 31 October 2026: each one is covered by the stories below or is out of scope (#6, #8, #10, #14). #11 (Problem and Opportunity Report) was closed as delivered on 24 October 2026.
+Each story is a GitHub issue created from the [user-story form](../../.github/ISSUE_TEMPLATE/user-story.yml), titled `[<Type>] US-XX: <Title>` (README §1). Type rule in §7.1. Created on 22 October 2026 with the label `user story` (the walking skeleton: `task`) and the milestone of their sprint (`Sprint A`, `Sprint B`, `Sprint C`; Could stories have none until they are planned). Each issue's *Dependencies* links the issues it needs. The old feature issues #2 to #16 (Sprint A feature discovery) were archived from the board on 24 October 2026 (#138) and closed as *not planned* on 31 October 2026: each one is covered by the stories below or is out of scope (#6, #8, #10, #14). #11 (Problem and Opportunity Report) was closed as delivered on 24 October 2026.
 
 **Board:** [GitHub Projects, *LABDSOF*](https://github.com/users/tomasoliveira21/projects/1) (project 1 of `tomasoliveira21`; private, open to the team). Every issue in the table below is on it, with the other open issues of the repository (auto-add workflow). How its fields are used, decided and applied on 24 October 2026 (#138); the board is the source of truth for the values (they are not repeated in this table):
 
@@ -814,7 +814,7 @@ Result of the rules on 24 October 2026: **P0** 28, **P1** 28, **P2** 7; **XS** 1
 | US-58 · Check in at the venue (Should) | #116 | Front Office | C |
 | US-59 · Set entrance status (Should) | #118 | Back Office | C |
 | US-60 · See entrance status (Should) | #119 | Front Office | C |
-| US-61 · Send and accept friend requests (Could) | #120 | Front Office | — |
+| US-61 · Send and accept friend requests (Could) | #120 | Front Office | C |
 | US-62 · Remove a friend (Could) | #121 | Front Office | — |
 
 ### 8.4 What still blocks *Ready*

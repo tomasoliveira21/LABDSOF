@@ -1,7 +1,7 @@
 # Farol — Domain Model
 
 > Conceptual model organised into five services: **Auth & Users**, **Events**, **Reports**, **Transports** and **Badges**. Service boundaries, attributes and cardinalities are proposed for review.
-> **22 October 2026:** roles, teams and permissions follow the role model in [`features.md` §4](../Product/features.md#4-roles-teams-and-permissions-22-october-2026) (confirmed by the team on 15 November 2026, [record](../Meetings/2026-11-15-sprint-a-review-and-sprint-b-planning.md), #178). The draw.io export [`domain-model.svg`](domain-model.svg) was redrawn on 31 October 2026 (#170) to match the diagram below: event-defined `Team`, `TeamPermission` and `TeamAssignment`, `GlobalRoleGrant` / `FarolAdmin` and per-event `EventMembership` replace the fixed `ResponseTeam` types. This is documentary alignment only: no new team vote and no implementation. Open point still shown in the diagram: which team is the default when two teams handle the same category. The Mermaid diagram and this file remain the source; the SVG opens and edits in draw.io. **31 October 2026 (#162):** the diagram below gained the help-request text, the AI reason, the e-mail, the consent fields and an optional first membership (API outline D3); `domain-model.svg` does not show them yet, nor the 2 km geo-query of the Porto Digital note (1 November 2026, #175), and must be updated in draw.io. **15 November 2026 (#188):** the AI no longer suggests a team, so `suggestedTeamId` left the diagram below (it is still in `domain-model.svg`); the help categories and the priority scale are under *How to read the model*, and the proposed states under *States and transitions*.
+> **22 October 2026:** roles, teams and permissions follow the role model in [`features.md` §4](../Product/features.md#4-roles-teams-and-permissions-22-october-2026) (confirmed by the team on 15 November 2026, [record](../Meetings/2026-11-15-sprint-a-review-and-sprint-b-planning.md), #178). The draw.io export [`domain-model.svg`](domain-model.svg) was redrawn on 31 October 2026 (#170) to match the diagram below: event-defined `Team`, `TeamPermission` and `TeamAssignment`, `GlobalRoleGrant` / `FarolAdmin` and per-event `EventMembership` replace the fixed `ResponseTeam` types. This is documentary alignment only: no new team vote and no implementation. Open point still shown in the diagram: which team is the default when two teams handle the same category. The Mermaid diagram and this file remain the source; the SVG opens and edits in draw.io. **31 October 2026 (#162):** the diagram below gained the help-request text, the AI reason, the e-mail, the consent fields and an optional first membership (API outline D3); `domain-model.svg` does not show them yet, nor the 2 km geo-query of the Porto Digital note (1 November 2026, #175), and must be updated in draw.io. **15 November 2026 (#188):** the AI no longer suggests a team, so `suggestedTeamId` left the diagram below (it is still in `domain-model.svg`); the help categories and the priority scale are under *How to read the model*, and the proposed states under *States and transitions*. **22 December 2026 (US-61, #120):** the diagram below gained `FriendLink` and `Friendship`; `domain-model.svg` does not have them yet.
 
 ```mermaid
 classDiagram
@@ -26,6 +26,14 @@ classDiagram
         }
         class TeamAssignment {
             <<association>>
+        }
+        class FriendLink {
+            +string code
+            +datetime createdAt
+        }
+        class Friendship {
+            +datetime requestedAt
+            +datetime acceptedAt
         }
     }
     namespace Events {
@@ -147,6 +155,9 @@ classDiagram
     UserAccount "1" -- "0..1" EngagementPreferences
     UserAccount "1" -- "0..*" GlobalRoleGrant
     UserAccount "1" -- "0..*" EventMembership
+    UserAccount "1" -- "0..1" FriendLink
+    UserAccount "1" -- "0..*" Friendship : asks
+    UserAccount "1" -- "0..*" Friendship : is asked
     Event "1" -- "0..*" EventMembership
     Event "1" -- "0..*" Team
     Team "1" *-- "0..*" TeamPermission
@@ -198,6 +209,8 @@ classDiagram
 | Auth & Users | **GlobalRoleGrant** | Grants the only platform-wide role, `FarolAdmin` (persona P4): creates events for verified organisations, names EventAdmins, suspends and reactivates events. It does not grant access to any event's help requests, reports or participants. |
 | Auth & Users | **EventMembership** | Links an account to one event with a role (`EventAdmin` or `RegularUser`) and a membership status. Created as `RegularUser` when the user joins the event (US-12), or as `EventAdmin` when the FarolAdmin names them (US-06, US-08). The same account can be EventAdmin in one event and RegularUser in another. Once the first EventAdmin is named, the event keeps at least one active EventAdmin: the last one cannot be removed or demoted. A new event has no membership until then (API outline D3 = B). **[PROPOSED]** (assessment §8.3): the version and time of the help-request consent given when joining. |
 | Auth & Users | **TeamAssignment** | Puts a member of an event in one of that event's teams. Only members of the event can be assigned (US-18). A member can be in several teams and gets the permissions of all of them. |
+| Auth & Users | **FriendLink** | The personal link, also shown as a QR code, through which others ask to be a friend: one random code per account, created when its owner asks and replaceable at any time (US-61). |
+| Auth & Users | **Friendship** | One row per pair of accounts: a request while `acceptedAt` is empty, a friendship after. Each of the two sees the other's display name and nothing else (US-61). |
 | Events | **Event** | A festival edition with its own organiser, dates, status and operational data. Defines the isolation boundary for event-specific information. |
 | Events | **Team** | A team created by an EventAdmin for one event (e.g. *Control room*, *Nursing*, *Security*), with a name unique in the event and the help categories it handles. The handled categories give the default team when a request is routed (the AI suggests a category, never a team). Deleting a team returns the requests routed to it to the control-room queue (US-16). Which team is the default when two teams handle the same category is still open. |
 | Events | **TeamPermission** | One permission given to a team, from the fixed list in features §4.2: `HelpRequests.Triage`, `HelpRequests.Respond`, `Reports.Review`, `Reports.Respond`, `Announcements.Publish`, `Map.Edit`, `Transport.Edit`, `Entrances.Update`. For `Reports.Review` it also lists the report types the team reviews. A change applies at the member's next action and is audited. |
@@ -275,6 +288,26 @@ stateDiagram-v2
 | `Active` | `Active` | Eligible admin changes the event role or team assignments | [US-08](https://github.com/tomasoliveira21/LABDSOF/issues/90), [US-15](https://github.com/tomasoliveira21/LABDSOF/issues/94), [US-18](https://github.com/tomasoliveira21/LABDSOF/issues/67) |
 | `Active` | Membership deleted | Auth & Users deletes memberships on account deletion. Consumers remove their copies on `UserDeleted` | [US-05](https://github.com/tomasoliveira21/LABDSOF/issues/88) |
 | — | `Removed` | The event contract supports this value. There is no MVP action that emits it | [API outline §7.4](api-outline.md#74-events) |
+
+### Friendship
+
+One row per pair of accounts ([spec US-61](../specs/US-61-friend-requests.md) D4 to D7 and D12, which decided these states; they are not part of the #198 proposals).
+
+```mermaid
+stateDiagram-v2
+    direction LR
+    [*] --> Pending : request sent
+    Pending --> Friends : accepted (US-61)
+    Pending --> [*] : declined, or an account deleted
+    Friends --> [*] : an account deleted
+```
+
+| From | To | Trigger | Story or source |
+|---|---|---|---|
+| No row | `Pending` | A user sends a request from another user's friend link | [US-61](https://github.com/tomasoliveira21/LABDSOF/issues/120) |
+| `Pending` | `Friends` | The person asked accepts, or sends a request back through the sender's link | [US-61](https://github.com/tomasoliveira21/LABDSOF/issues/120) |
+| `Pending` | Row deleted | The person asked declines, or one of the two accounts is deleted | [US-61](https://github.com/tomasoliveira21/LABDSOF/issues/120), [US-05](https://github.com/tomasoliveira21/LABDSOF/issues/88) |
+| `Friends` | Row deleted | One of the two accounts is deleted. Removing a friend is US-62, not built | [US-05](https://github.com/tomasoliveira21/LABDSOF/issues/88), [US-62](https://github.com/tomasoliveira21/LABDSOF/issues/121) |
 
 ### EventStatus
 

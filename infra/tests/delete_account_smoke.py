@@ -36,13 +36,13 @@ import signup_smoke as su  # noqa: E402
 LAST_EVENT_ADMIN = "/problems/last-event-admin"
 
 
-def sign_up(base: str, redirect_uri: str, gateway: str, email: str, password: str) -> str | None:
+def sign_up(base: str, redirect_uri: str, gateway: str, email: str, password: str, **extra: str) -> str | None:
     """Signs a new user up through Keycloak's registration form; GET /api/v1/me creates the Farol account."""
     verifier, challenge = idp.pkce_pair()
     session, action, _ = su.open_registration(base, redirect_uri, challenge)
     if not action:
         return None
-    _, location, _ = su.submit(session, action, su.form_fields(email, password, accepted=True))
+    _, location, _ = su.submit(session, action, su.form_fields(email, password, accepted=True, **extra))
     code = acc.returned(location, redirect_uri).get("code")
     token = acc.exchange(base, redirect_uri, code, verifier).get("access_token") if code else None
     status = smoke.call(gateway, "/api/v1/me", token)[0] if token else 0

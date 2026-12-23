@@ -2,6 +2,9 @@ import { useEffect, useRef, useState } from "react";
 import type { MouseEvent } from "react";
 import { Icon } from "./farol/icon";
 import { VenuePresentation } from "./farol/presentation";
+import FriendLinkPage from "./friends/FriendLinkPage";
+import Friends from "./friends/Friends";
+import { friendCode } from "./friends/friendsView";
 import Badges from "./operations/Badges";
 import Invitation, { InvitationEntry } from "./operations/Invitation";
 import PlatformAdmin from "./operations/PlatformAdmin";
@@ -19,7 +22,7 @@ import { actionMessage } from "./session/accountActions";
 import type { AccountAction } from "./session/accountActions";
 import type { Account } from "./session/client";
 import { canOpen, eventIdFromPath, isEventPath } from "./session/eventPath";
-import { adminLink, canReturnTo, invitationEventId, navigation, postLoginPath } from "./session/routes";
+import { adminLink, canReturnTo, invitationEventId, isFriendLinkPath, navigation, postLoginPath, returnPath } from "./session/routes";
 import { participantViews, staffViews, viewFromSearch } from "./session/eventViews";
 import type { EventView } from "./session/eventViews";
 import "./session/session.css";
@@ -148,6 +151,18 @@ export default function App() {
     window.scrollTo(0, 0);
   }
 
+  /** Following the link would replace the fragment, where a friend's link keeps its code (US-61 D9). */
+  function skipToContent(event: MouseEvent<HTMLAnchorElement>) {
+    event.preventDefault();
+    document.getElementById("conteudo")?.focus();
+  }
+
+  /** What the login comes back to, when it can. */
+  function rememberPage() {
+    const target = returnPath(location);
+    if (target) sessionStorage.setItem(redirectKey, target);
+  }
+
   function changeView(next: EventView) {
     if (next === view) return;
     const url = new URL(window.location.href);
@@ -161,7 +176,7 @@ export default function App() {
   async function signIn() {
     setError("");
     try {
-      if (canReturnTo(pathname)) sessionStorage.setItem(redirectKey, pathname + search);
+      rememberPage();
       await login();
     } catch { setError(loginError); }
   }
@@ -169,7 +184,7 @@ export default function App() {
   async function signUp() {
     setError("");
     try {
-      if (canReturnTo(pathname)) sessionStorage.setItem(redirectKey, pathname + search);
+      rememberPage();
       await register();
     } catch { setError(registerError); }
   }
@@ -178,7 +193,7 @@ export default function App() {
     setError("");
     setNotice("");
     try {
-      if (canReturnTo(pathname)) sessionStorage.setItem(redirectKey, pathname + search);
+      rememberPage();
       await changeAccount(action);
     } catch { setError(accountError); }
   }
@@ -228,7 +243,7 @@ export default function App() {
   const eventName = membership?.eventName;
 
   return <div className={`app${account ? " app-signed" : ""}`} onClick={followInternalLink}>
-    <a className="skip" href="#conteudo">Saltar para o conteúdo</a>
+    <a className="skip" href="#conteudo" onClick={skipToContent}>Saltar para o conteúdo</a>
     <header className="topbar">
       <a className="wordmark" href="/" aria-label="Farol, início">
         <span className="brand-symbol"><Icon name="mark" size={24} /></span><span>Farol</span>
@@ -251,7 +266,7 @@ export default function App() {
       </div>
     </header>
 
-    {!account ? <main className="welcome" id="conteudo">
+    {!account ? <main className="welcome" id="conteudo" tabIndex={-1}>
       <div className="welcome-copy">
         <div className="welcome-context"><Icon name="pin" size={17} /> Farol</div>
         <h1>Encontra o teu<br /> rumo no recinto.</h1>
@@ -301,7 +316,7 @@ export default function App() {
         </div>
       </aside>
 
-      <main id="conteudo" className={`workspace role-${operationalView ? view : "participant"}`}>
+      <main id="conteudo" tabIndex={-1} className={`workspace role-${operationalView ? view : "participant"}`}>
         <nav className="live-mobile-links" aria-label="Acessos rápidos">
           {links.map(link => <a href={link.path} key={link.path} aria-current={pathname === link.path ? "page" : undefined}>{link.title}</a>)}
         </nav>
@@ -312,6 +327,9 @@ export default function App() {
           : pathname === adminLink.path ? platformAdmin ? <PlatformAdmin /> : <section className="member-card">
               <h1>Administração da plataforma</h1><p role="alert">Não tens acesso à administração da plataforma.</p>
             </section>
+          : pathname === "/amigos" ? <Friends key={account.userId} />
+          : isFriendLinkPath(pathname)
+            ? <FriendLinkPage key={account.userId + location.hash} code={friendCode(location.hash)} />
           : pathname === "/distintivos" ? <Badges key={account.userId} memberships={memberships} />
           : pathname === "/sistema" ? <SystemStatus />
           : isEventPath(pathname) || pathname.startsWith("/join/") ? <section className="member-card">

@@ -36,7 +36,8 @@ class MigrationIT extends IntegrationTest {
         WHERE table_schema = 'public' AND table_type = 'BASE TABLE'
         """).query(String.class).list())
         .containsExactlyInAnyOrder("user_account", "user_tombstone", "global_role_grant", "event_membership",
-            "team_assignment", "outbox", "flyway_schema_history", "event_copy", "event_team_copy");
+            "team_assignment", "outbox", "flyway_schema_history", "event_copy", "event_team_copy", "friend_link",
+            "friendship");
     assertThat(jdbc.sql("SELECT success FROM flyway_schema_history WHERE version = '2'")
         .query(Boolean.class).single()).isTrue();
     assertThat(columnType("user_account", "user_id")).isEqualTo("uuid");
@@ -267,5 +268,60 @@ class MigrationIT extends IntegrationTest {
     assertThat(jdbc.sql("SELECT indexdef FROM pg_indexes WHERE indexname = 'user_account_deletion_due'")
         .query(String.class).single())
         .contains("(deletion_next_attempt_at)").contains("WHERE (status = 'DeletionPending'::text)");
+  }
+
+  @Test
+  @DisplayName("US-61 D4 the database keeps one row per pair, whoever asks first")
+  void keepsOneFriendshipRowPerPair() {
+    var rita = UUID.randomUUID();
+    var joao = UUID.randomUUID();
+    insertAccount(rita, "Rita", "Active");
+    insertAccount(joao, "Joao", "Active");
+    friendship(rita, joao);
+
+    assertThatThrownBy(() -> friendship(joao, rita))
+        .isInstanceOf(DataIntegrityViolationException.class).hasMessageContaining("friendship_pair");
+    assertThatThrownBy(() -> friendship(rita, joao))
+        .isInstanceOf(DataIntegrityViolationException.class).hasMessageContaining("friendship_pair");
+  }
+
+  @Test
+  @DisplayName("US-61 D6 the database refuses a request to oneself")
+  void refusesAFriendRequestToOneself() {
+    var rita = UUID.randomUUID();
+    insertAccount(rita, "Rita", "Active");
+
+    assertThatThrownBy(() -> friendship(rita, rita))
+        .isInstanceOf(DataIntegrityViolationException.class).hasMessageContaining("friendship_two_people");
+  }
+
+  @Test
+  @DisplayName("US-61 D2 the database refuses a code that is not 22 base64url characters, or one already used")
+  void refusesACodeThatIsNot22Base64UrlCharactersOrIsTaken() {
+    // Random, because the database is shared and a code is unique in it
+    var code = "-_" + UUID.randomUUID().toString().replace("-", "").substring(0, 20);
+    friendLink(code);
+
+    for (var wrong : List.of(code.substring(1), code + "a", "+" + code.substring(1))) {
+      assertThatThrownBy(() -> friendLink(wrong)).as(wrong)
+          .isInstanceOf(DataIntegrityViolationException.class).hasMessageContaining("\"friend_link_code\"");
+    }
+    assertThatThrownBy(() -> friendLink(code))
+        .isInstanceOf(DataIntegrityViolationException.class).hasMessageContaining("friend_link_code_key");
+  }
+
+  private void friendship(UUID requester, UUID addressee) {
+    jdbc.sql("""
+        INSERT INTO friendship (friendship_id, requester_id, addressee_id, requested_at)
+        VALUES (:id, :requester, :addressee, now())
+        """).param("id", UUID.randomUUID()).param("requester", requester).param("addressee", addressee).update();
+  }
+
+  /** A link of an account of its own, since an account has at most one. */
+  private void friendLink(String code) {
+    var user = UUID.randomUUID();
+    insertAccount(user, "Ana", "Active");
+    jdbc.sql("INSERT INTO friend_link (user_id, code, created_at) VALUES (:u, :c, now())")
+        .param("u", user).param("c", code).update();
   }
 }

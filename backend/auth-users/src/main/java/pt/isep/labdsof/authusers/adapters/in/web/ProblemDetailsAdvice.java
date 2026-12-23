@@ -18,12 +18,15 @@ import pt.isep.labdsof.authusers.application.AccountDisabledException;
 import pt.isep.labdsof.authusers.application.AccountUnavailableException;
 import pt.isep.labdsof.authusers.application.DeleteAccountService;
 import pt.isep.labdsof.authusers.application.EventNotFoundException;
+import pt.isep.labdsof.authusers.application.FriendLinkNotFoundException;
+import pt.isep.labdsof.authusers.application.FriendRequestNotFoundException;
 import pt.isep.labdsof.authusers.application.LastEventAdminException;
 import pt.isep.labdsof.authusers.application.LastFarolAdminException;
 import pt.isep.labdsof.authusers.application.MissingEmailException;
 import pt.isep.labdsof.authusers.application.AccountNotFoundException;
 import pt.isep.labdsof.authusers.application.NotAFarolAdminException;
 import pt.isep.labdsof.authusers.application.NotAnEventAdminException;
+import pt.isep.labdsof.authusers.application.OwnFriendLinkException;
 import pt.isep.labdsof.authusers.application.ReauthenticationRequiredException;
 
 /**
@@ -120,6 +123,26 @@ class ProblemDetailsAdvice extends ResponseEntityExceptionHandler {
   ResponseEntity<ProblemDetail> notAnEventAdmin(NotAnEventAdminException e) {
     return ResponseEntity.status(HttpStatus.FORBIDDEN)
         .body(ProblemDetail.forStatusAndDetail(HttpStatus.FORBIDDEN, "No permission in this event."));
+  }
+
+  /** The same 404 for a replaced link, an unknown one and an owner who is not active (US-61 AC-3, D8). */
+  @ExceptionHandler(FriendLinkNotFoundException.class)
+  ResponseEntity<ProblemDetail> friendLinkNotFound(FriendLinkNotFoundException e) {
+    return ResponseEntity.status(HttpStatus.NOT_FOUND)
+        .body(ProblemDetail.forStatusAndDetail(HttpStatus.NOT_FOUND, "Friend link not found."));
+  }
+
+  /** The same 404 for whoever is not the person asked and for a request that is gone (US-61 D7). */
+  @ExceptionHandler(FriendRequestNotFoundException.class)
+  ResponseEntity<ProblemDetail> friendRequestNotFound(FriendRequestNotFoundException e) {
+    return ResponseEntity.status(HttpStatus.NOT_FOUND)
+        .body(ProblemDetail.forStatusAndDetail(HttpStatus.NOT_FOUND, "Friend request not found."));
+  }
+
+  @ExceptionHandler(OwnFriendLinkException.class)
+  ResponseEntity<ProblemDetail> ownFriendLink(OwnFriendLinkException e) {
+    return ResponseEntity.status(HttpStatus.UNPROCESSABLE_CONTENT)
+        .body(ProblemDetail.forStatusAndDetail(HttpStatus.UNPROCESSABLE_CONTENT, "This is your own friend link."));
   }
 
   /** Never the violation text: for {@code GET /accounts} it would hold the e-mail sent. */

@@ -14,12 +14,17 @@ import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
+import org.springframework.http.ProblemDetail;
+import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.authorization.AuthorizationDecision;
 import org.springframework.security.authorization.AuthorizationDeniedException;
 import org.springframework.security.core.AuthenticationException;
 import org.springframework.security.oauth2.server.resource.InvalidBearerTokenException;
 import org.springframework.web.context.request.async.AsyncRequestNotUsableException;
+import pt.isep.labdsof.authusers.application.FriendLinkNotFoundException;
+import pt.isep.labdsof.authusers.application.FriendRequestNotFoundException;
+import pt.isep.labdsof.authusers.application.OwnFriendLinkException;
 
 @ExtendWith(OutputCaptureExtension.class)
 class ProblemDetailsAdviceTest {
@@ -37,6 +42,23 @@ class ProblemDetailsAdviceTest {
     assertThat(problem.getStatus()).isEqualTo(500);
     assertThat(problem.getDetail()).isEqualTo("Unexpected error.");
     assertThat(problem.toString()).doesNotContain("ana@farol.test");
+  }
+
+  @Test
+  @DisplayName("US-61 D7 each refusal about friends has its status and a fixed detail")
+  void refusalsAboutFriends() {
+    assertProblem(advice.friendLinkNotFound(new FriendLinkNotFoundException()), 404, "Friend link not found.");
+    assertProblem(advice.friendRequestNotFound(new FriendRequestNotFoundException()), 404,
+        "Friend request not found.");
+    assertProblem(advice.ownFriendLink(new OwnFriendLinkException()), 422, "This is your own friend link.");
+  }
+
+  private static void assertProblem(ResponseEntity<ProblemDetail> response, int status, String detail) {
+    assertThat(response.getStatusCode().value()).isEqualTo(status);
+    var problem = response.getBody();
+    assertThat(problem).isNotNull();
+    assertThat(problem.getStatus()).isEqualTo(status);
+    assertThat(problem.getDetail()).isEqualTo(detail);
   }
 
   private static Stream<Arguments> denials() {
