@@ -64,6 +64,9 @@ classDiagram
         class Announcement {
             +string message
             +datetime publishedAt
+            +datetime editedAt
+            +int version
+            +datetime removedAt
             +datetime expiresAt
         }
         class AttendanceCheckIn {
@@ -216,7 +219,7 @@ classDiagram
 | Events | **TeamPermission** | One permission given to a team, from the fixed list in features §4.2: `HelpRequests.Triage`, `HelpRequests.Respond`, `Reports.Review`, `Reports.Respond`, `Announcements.Publish`, `Map.Edit`, `Transport.Edit`, `Entrances.Update`. For `Reports.Review` it also lists the report types the team reviews. A change applies at the member's next action and is audited. |
 | Events | **VenueMapVersion** | A version of the uploaded venue image/PDF. Historical versions remain available for the requests and reports that refer to them. Uploaded by an EventAdmin or a member with `Map.Edit`. |
 | Events | **PointOfInterest** | A named place on a map version, such as an entrance, stage, WC, first-aid point or transport stop. Edited by an EventAdmin or a member with `Map.Edit`. |
-| Events | **Announcement** | Official event information published by an EventAdmin or a member with `Announcements.Publish`, with publication time and optional expiry. |
+| Events | **Announcement** | Official event information published by an EventAdmin or a member with `Announcements.Publish`, with publication time, optional expiry and latest edit time. Flyway V7 separates publication order from the change cursor. The version prevents stale edits and removals. Removal erases the text and retains a timestamp and cursor position for incremental readers. |
 | Events | **AttendanceCheckIn** | Records an authenticated participant's attendance at the venue during the event dates. Counts once per account/event; included as a Should-have feature. |
 | Reports | **HelpRequest** | A participant's request for assistance, with a map location and a required short description of 1 to 500 characters (assessment M-2), a status, and a category and priority that stay empty until the AI suggestion is accepted or a member sets them (the participant does not choose a category, 15 November 2026). Goes to the shared queue of the members with `HelpRequests.Triage` (the control room), who route it to a team with `HelpRequests.Respond`; it never earns badges. |
 | Reports | **TriageSuggestion** | Optional AI recommendation attached to a help request, with a suggested category and priority, read from the description only, and a short reason shown to the operator (ADR-005 decision 2). It suggests no team: the default team is the event's team that handles the category. A member with `HelpRequests.Triage` accepts or changes it; it never overwrites a human decision or blocks the request. |

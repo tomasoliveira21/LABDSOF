@@ -255,6 +255,12 @@ def main(env_path: str, project: str | None = None) -> int:
     idp.check(is_problem(status, headers, body, 404) and problem(body).get("detail") == NOT_FOUND,
               "POST announcements of an unrelated event gets the same 404 (US-44)")
 
+    target = f"{announcements}/{uuid.uuid4()}?version=1"
+    for method, payload in (("PATCH", '{"message":"Gate 2"}'), ("DELETE", None)):
+        status, headers, body = send_json(gateway, method, target, rita, payload)
+        idp.check(is_problem(status, headers, body, 404) and problem(body).get("detail") == NOT_FOUND,
+                  f"{method} an announcement of an unrelated event gets the same 404 (US-45)")
+
     # US-11 publishes a draft, so this path now hides an event Rita is not a member of too; no event can be
     # created yet (US-06), so a publish that goes through is only reachable in the integration tests
     publish = f"/api/v1/events/{uuid.uuid4()}/publish"

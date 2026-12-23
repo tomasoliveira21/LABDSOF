@@ -12,6 +12,12 @@ All notable changes to the repository documentation. Format based on [Keep a Cha
 - Web app: a delayed shuttle reads *Com atrasos* instead of *Atrasado 15 min*, only while one of the departures on the page is late.
 - Specs US-38 (D1, D5) and US-39 (D10, §7), the API outline, the domain model, the local delivery guide and the US-39 mockup.
 
+## [Unreleased] · 2026-12-23 · Edit or remove an announcement (US-45, #104, Tomás Oliveira)
+
+### Added
+- [Edit and remove active notices](Docs/specs/US-45-edit-or-remove-an-announcement.md) in **Avisos** with the existing publication permission. Events exposes PATCH and DELETE and Flyway V7 records edit and removal times.
+- The participant list and map banners preserve publication order and drop removed notices on the next poll. Editors keep their draft if the notice disappears, and stale changes are rejected.
+
 ## [Unreleased] · 2026-12-22 · Remove a friend (US-62, #121, António Guerra)
 
 **Why:** a participant can now take someone out of their friends, which completes F18. Spec: [`Docs/specs/US-62-remove-a-friend.md`](Docs/specs/US-62-remove-a-friend.md).
