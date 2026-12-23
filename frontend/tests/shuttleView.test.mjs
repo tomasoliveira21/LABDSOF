@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { shuttleCards } from "../src/transport/shuttleView.ts";
+import { failedRead, shuttleCards } from "../src/transport/shuttleView.ts";
 
 /** 22:45 in Lisbon, on 8 May 2027 (summer time: UTC+1). */
 const now = new Date("2027-05-08T21:45:00Z");
@@ -122,4 +122,19 @@ test("US-39 D10 bus routes are left out", () => {
 
 test("US-39 D10 names are kept as text", () => {
   assert.equal(card(shuttle({ name: "<b>A</b>" })).name, "<b>A</b>");
+});
+
+test("US-39 D9 a member removed while on the page is told the event is not available, with nothing to retry", () => {
+  assert.deepEqual(failedRead({ refused: true, answered: true }),
+    { text: "Este evento não está disponível.", retry: false });
+});
+
+test("US-39 D9 a 404 before any answer can be tried again: the copy of a new member may still be arriving", () => {
+  assert.equal(failedRead({ refused: true, answered: false }).retry, true);
+});
+
+test("US-39 D9 a read that failed can be tried again, before or after an answer", () => {
+  const failed = { text: "Não foi possível carregar os shuttles.", retry: true };
+  assert.deepEqual(failedRead({ refused: false, answered: false }), failed);
+  assert.deepEqual(failedRead({ refused: false, answered: true }), failed);
 });

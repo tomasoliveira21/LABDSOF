@@ -84,3 +84,14 @@ function departureLine({ destination, scheduledAt, expectedAt }: TransportDepart
   const before = otherLisbonDay(new Date(scheduledAt), new Date(expectedAt));
   return `${line} (em vez ${before ? `de ${before} às` : "das"} ${formatTime(scheduledAt)})`;
 }
+
+/**
+ * D9: what the section says when a read fails, and whether it offers another try. A refusal (a 404) after an answer
+ * means the event is no longer there for this user, removed or suspended, so another try would only be refused again.
+ * Before any answer it may be a member who has just joined, whose copy has not reached Transports yet.
+ */
+export function failedRead({ refused, answered }: { refused: boolean; answered: boolean }) {
+  return refused && answered
+    ? { text: "Este evento não está disponível.", retry: false }
+    : { text: "Não foi possível carregar os shuttles.", retry: true };
+}
