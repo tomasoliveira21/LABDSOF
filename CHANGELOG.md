@@ -21,6 +21,11 @@ All notable changes to the repository documentation. Format based on [Keep a Cha
 - The name lives in the row, never in the logs (assessment M-7 and M-10, as Reports did in US-50).
 - Deleting an account now clears the name it copied into the record and keeps the row (D7, revised in review): US-05 (#322) merged first and touched neither this table nor anything that cascades to it, so the name would have outlived the account. The migration is `V8` because US-05 took `V6` and the friends stories `V7` on 22 December.
 - Gates: `mvn -f backend/auth-users/pom.xml clean verify` green — 282 unit and 341 integration tests, JaCoCo and PIT above their thresholds (184 mutations, 98 % killed). No `down -v` needed; `V8` runs at start-up.
+## [Unreleased] · 2026-12-23 · Edit or remove an announcement (US-45, #104, Tomás Oliveira)
+
+### Added
+- [Edit and remove active notices](Docs/specs/US-45-edit-or-remove-an-announcement.md) in **Avisos** with the existing publication permission. Events exposes PATCH and DELETE and Flyway V7 records edit and removal times.
+- The participant list and map banners preserve publication order and drop removed notices on the next poll. Editors keep their draft if the notice disappears, and stale changes are rejected.
 
 ## [Unreleased] · 2026-12-22 · Remove a friend (US-62, #121, António Guerra)
 

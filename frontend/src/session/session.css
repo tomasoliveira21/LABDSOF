@@ -84,7 +84,9 @@ button.live-map-pin { pointer-events: auto; }
 .announcements h2 { font-size: 1.15rem; }
 .announcements .member-ops-form, .announcements .member-ops-form label { grid-template-columns: minmax(0, 1fr); }
 .announcements .information-list p { color: var(--text); margin-bottom: 0; }
-.announcements .member-ops-description { min-width: 0; }
+.announcements .member-ops-description { min-width: 0; flex: 1; }
+.announcements .notice-actions { display: flex; flex-wrap: wrap; gap: .55rem; margin-top: .65rem; }
+.announcements .notice-actions button { min-height: 44px; padding: .5rem .85rem; border-radius: 8px; }
 .announcement-banner {
   display: flex; align-items: center; gap: .75rem; width: 100%; padding: .8rem 1rem; margin-bottom: 1rem;
   background: #302b2b; color: var(--accent); border: 1px solid #6c5a3a; border-radius: 10px; text-align: left;

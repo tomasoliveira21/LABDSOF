@@ -151,13 +151,14 @@ See [EventStatus](domain-model.md#eventstatus) for transition guards and who can
 
 | Method | Path | Purpose | Requires | Story |
 |---|---|---|---|---|
-| `GET` | `/events/{eventId}/announcements?after=` | Live list of announcements; removed ones come back once as `removed: true`, so the web app drops them (polling every 10 s; SC6 ≤ 15 s) | Member | US-44, US-45 |
+| `GET` | `/events/{eventId}/announcements?after=` | Active notices in publication order, newest first. Changes include `removedIds` (polling every 10 s, SC6 ≤ 15 s) | Member | US-44, US-45 |
 | `POST` | `/events/{eventId}/announcements` | Publish an announcement (`{ message, expiresAt }`) | `Announcements.Publish` | US-44 |
-| `PATCH` | `/events/{eventId}/announcements/{announcementId}` | Edit it; it shows the time of the edit | `Announcements.Publish` | US-45 |
-| `DELETE` | `/events/{eventId}/announcements/{announcementId}` | Remove it | `Announcements.Publish` | US-45 |
+| `PATCH` | `/events/{eventId}/announcements/{announcementId}?version=` | Edit the version read and show the edit time | `Announcements.Publish` | US-45 |
+| `DELETE` | `/events/{eventId}/announcements/{announcementId}?version=` | Remove the version read | `Announcements.Publish` | US-45 |
 | `POST` | `/events/{eventId}/check-ins/me` | Check in with the venue QR code (`{ venueCode }`); a second check-in changes nothing; `422` if the event is not running | Member | US-58 |
 
-- [US-44](../specs/US-44-publish-an-announcement.md) serves GET and POST. The first read returns all active announcements, newest first. Further reads pass the preceding `cursor` unchanged as `after`. The cursor is an event-specific publication position encoded as decimal digits. Each answer includes `items`, `cursor`, `serverTime` for expiry and the caller's current `canPublish`. POST requires a published event and checks permission again. It accepts a nonblank message of up to 500 characters and an optional future expiry. Edits and removal markers belong to US-45.
+- [US-44](../specs/US-44-publish-an-announcement.md) serves GET and POST. The first read returns all active announcements, newest first. Further reads pass the preceding `cursor` unchanged as `after`. The cursor is an event-specific change position encoded as decimal digits. Each answer includes `items`, `cursor`, `serverTime` for expiry and the caller's current `canPublish`. POST requires a published event and checks permission again. It accepts a nonblank message of up to 500 characters and an optional future expiry.
+- [US-45](../specs/US-45-edit-or-remove-an-announcement.md) implements PATCH and DELETE for active notices under the same grant. PATCH preserves publication time, adds `editedAt` and can replace or clear the expiry. DELETE returns 204. Both require the version read by the caller and return 409 on a stale version. Successful changes advance the cursor and preserve publication order. A delta returns active notices in `items` and the IDs of inactive changes in `removedIds`.
 - The venue QR code is not the join link: it carries a code shown only at the venue, so nobody checks in from home.
 - Publishes `EventChanged`, `TeamChanged`, `VenueMapVersionPublished`, `PointOfInterestChanged` and `CheckInRecorded` (§7).
 - *21 December 2026 (#88, US-05 part B):* Events applies `UserStatusChanged` and `UserDeleted` (§7.4). On every path that needs a token (all but `GET /status` and `GET /openapi.yaml`), a deleted account gets `401` (`WWW-Authenticate: Bearer error="invalid_token"`) and a disabled one `403`, with the problem texts of Auth & Users. A deleted EventAdmin leaves the `eventAdmins` of `GET /events` at once. [Spec US-05](../specs/US-05-delete-my-account.md) D5, D18.
