@@ -3,6 +3,7 @@ package pt.isep.labdsof.authusers;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.net.http.HttpResponse;
+import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -125,6 +126,42 @@ class DeleteAccountIT extends IntegrationTest {
         """).param("id", UUID.randomUUID()).param("type", type)
         .param("body", "{\"payload\":{\"userId\":\"" + user + "\",\"displayName\":\"Rita Participante\"}}")
         .param("published", published).update();
+  }
+
+  @Test
+  @DisplayName("US-05 AC-1 the name this account copied into the record of a role change goes, and the record itself "
+      + "and another member's name stay")
+  void theNameCopiedIntoTheRecordOfARoleChangeGoes() {
+    seedAccount(rita, "Rita Platform");
+    seedAccount(sofia, "Sofia Platform");
+    grantFarolAdmin(rita);
+    grantFarolAdmin(sofia);
+    var member = UUID.randomUUID();
+    seedAccount(member, "Ana Organiser");
+    seedMembership(event, member, "EventAdmin");
+    var decidedAt = Instant.parse("2026-12-20T10:00:00Z");
+    roleChange(event, member, rita, "Rita Platform", decidedAt);
+    roleChange(event, member, sofia, "Sofia Platform", decidedAt);
+
+    assertThat(delete(rita).statusCode()).isEqualTo(204);
+
+    // The row stays: the record is append-only and is the event's, not the deleted member's (US-08 D7)
+    assertThat(jdbc.sql("""
+        SELECT actor_name IS NULL AND occurred_at = :at AND role = 'EventAdmin' AND event_id = :e AND user_id = :m
+        FROM event_membership_change WHERE actor_user_id = :u
+        """).param("u", rita).param("at", Timestamp.from(decidedAt)).param("e", event).param("m", member)
+        .query(Boolean.class).single())
+        .as("the name is gone, the opaque id, the role, the ids and the time stay").isTrue();
+    assertThat(jdbc.sql("SELECT actor_name FROM event_membership_change WHERE actor_user_id = :u")
+        .param("u", sofia).query(String.class).single()).isEqualTo("Sofia Platform");
+  }
+
+  private void roleChange(UUID eventId, UUID userId, UUID actor, String actorName, Instant occurredAt) {
+    jdbc.sql("""
+        INSERT INTO event_membership_change (event_id, user_id, role, actor_user_id, actor_name, occurred_at)
+        VALUES (:e, :u, 'EventAdmin', :actor, :name, :at)
+        """).param("e", eventId).param("u", userId).param("actor", actor).param("name", actorName)
+        .param("at", Timestamp.from(occurredAt)).update();
   }
 
   @Test
