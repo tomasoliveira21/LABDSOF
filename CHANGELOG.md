@@ -8,6 +8,26 @@ All notable changes to the repository documentation. Format based on [Keep a Cha
 - [Venue check-in](Docs/specs/US-58-check-in-at-the-venue.md) for event members. An EventAdmin can display or download the separate venue QR under **Configuração**.
 - Events V8 records one attendance per member and event during the local event dates. The first scan publishes `CheckInRecorded` for US-57. Account deletion removes the attendance records.
 
+## [Unreleased] · 2026-12-23 · Name a new EventAdmin (US-08, #90, Tiago Teixeira)
+
+**Why:** an event must never be left without someone in charge, and the story asks that the naming be *recorded with my name and the time*. The role change itself has worked since US-06 (#61); what was missing is the record. Spec: [`Docs/specs/US-08-name-a-new-eventadmin.md`](Docs/specs/US-08-name-a-new-eventadmin.md).
+
+### Added
+- Auth & Users: Flyway `V8` `event_membership_change`, one **append-only** row per change of a membership's role that happened — the event, the user, the new role, the member who decided it, **their display name copied at the time** and the time. Written in the same transaction as the membership and the `MembershipChanged`.
+- `Docs/specs/US-08-name-a-new-eventadmin.md`; the acceptance-criteria tests of US-08 on `POST /api/v1/events/{eventId}/members` (naming on an event that already has members, the record itself, nothing recorded for a repeat or a refusal, one record for two calls at once); one check in `infra/tests/auth_users_smoke.py`.
+
+### Fixed
+- **Naming an EventAdmin could answer `201` having promoted nobody.** When the insert of the first membership lost its race, the write it lost to was assumed to be another naming — but a **join** (US-12) inserts a `RegularUser` through the same key, and that row was answered as it stood: no promotion, no record, no `MembershipChanged`, and a `201`. The loser now takes the row's lock and promotes it. This is AC-1 of this story, so it is fixed here rather than left to a follow-up; found in the review of #257 and unfixed on its merge (2026-11-27).
+
+### Changed
+- The API outline (§2, a dated note) and `local-delivery.md`.
+
+### Notes
+- **Nothing reads the record through the API**: the back office acts on `GET /events`, whose `eventAdmins` US-07 already serves, and showing the history is US-15's (#94). The record exists because the criterion asks for it.
+- The name lives in the row, never in the logs (assessment M-7 and M-10, as Reports did in US-50).
+- Deleting an account now clears the name it copied into the record and keeps the row (D7, revised in review): US-05 (#322) merged first and touched neither this table nor anything that cascades to it, so the name would have outlived the account. The migration is `V8` because US-05 took `V6` and the friends stories `V7` on 22 December.
+- Gates: `mvn -f backend/auth-users/pom.xml clean verify` green — 282 unit and 341 integration tests, JaCoCo and PIT above their thresholds (184 mutations, 98 % killed). No `down -v` needed; `V8` runs at start-up.
+
 ## [Unreleased] · 2026-12-23 · Edit or remove an announcement (US-45, #104, Tomás Oliveira)
 
 ### Added
@@ -235,6 +255,7 @@ All notable changes to the repository documentation. Format based on [Keep a Cha
 - D16 (an anonymised report stored as `Expired`) was agreed in Bruno de Abreu Lopes's review; a `Confirmed` one leaves the confirmed-report statistics. The overlap with #278 (D15) is still open for him.
 - The comments in the applied migrations `V5` and `V11` that say removal *is not built* stay: Flyway checksums them.
 - The account-wide statements of the deletion are the one exception to ADR-003's per-event filter, run only by the `UserDeleted` handler. The known limits (a deadlock with a concurrent team deletion, which the retry heals, and no index on the per-account columns) are in the spec's §10.
+
 ## [Unreleased] · 2026-12-20 · Mark a shuttle delayed or cancelled (US-38, #99, Tiago Teixeira)
 
 **Why:** a shuttle that is late or will not come must be known to the team as such, with the time it was decided, before the participant can be told (US-39). Sprint C planning of 15 December 2026 puts US-37 and US-38 first. Spec: [`Docs/specs/US-38-shuttle-delayed-or-cancelled.md`](Docs/specs/US-38-shuttle-delayed-or-cancelled.md).
