@@ -43,6 +43,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 import pt.isep.labdsof.events.Infrastructure;
 import pt.isep.labdsof.events.IntegrationTest;
 import pt.isep.labdsof.events.adapters.out.persistence.JdbcOutbox;
+import pt.isep.labdsof.events.application.CheckInService;
 import pt.isep.labdsof.events.application.EventEvents;
 import pt.isep.labdsof.events.application.EventService;
 import pt.isep.labdsof.events.application.Events;
@@ -95,6 +96,7 @@ class EventContractIT extends IntegrationTest {
   @Autowired Events events;
   @Autowired Teams teamsPort;
   @Autowired EventService eventService;
+  @Autowired CheckInService checkIns;
   @Autowired MapService mapService;
   @Autowired PointService pointService;
 
@@ -107,6 +109,30 @@ class EventContractIT extends IntegrationTest {
     jdbc.sql("UPDATE outbox SET published_at = now() WHERE published_at IS NULL").update();
     var admin = new RabbitAdmin(ADMIN.getConnectionFactory());
     QUEUES.forEach(queue -> admin.purgeQueue(queue, false));
+  }
+
+  @Test
+  @DisplayName("US-58 AC-1 only Badges receives CheckInRecorded and the venue code stays in Events")
+  void attendanceMessage() {
+    var event = insertEvent("Published", null, UUID.randomUUID().toString());
+    jdbc.sql("UPDATE event SET start_date = current_date - 2, end_date = current_date + 2 WHERE event_id = ?")
+        .param(event).update();
+    var user = UUID.randomUUID();
+    member(event, user, Membership.Role.EventAdmin, Membership.Status.Active, 1);
+    var code = checkIns.venueCode(user, event);
+    assertThat(checkIns.checkIn(user, event, code)).isTrue();
+    assertThat(new OutboxPublisher(outbox, rabbit, tx, Clock.systemUTC(), 50, Duration.ofSeconds(2)).publishDue())
+        .isEqualTo(1);
+    var messages = drain("badges.events-events");
+    assertThat(messages).hasSize(1);
+    var body = text(messages.get(0));
+    assertThat(schema("check-in.recorded.schema.json").validate(body, InputFormat.JSON)).isEmpty();
+    assertThat(body).doesNotContain(code.toString());
+    var envelope = json.readTree(body);
+    assertThat(envelope.get("eventId").asString()).isEqualTo(event.toString());
+    assertThat(envelope.get("payload").get("userId").asString()).isEqualTo(user.toString());
+    assertThat(envelope.get("payload").get("checkedInAt")).isEqualTo(envelope.get("occurredAt"));
+    for (var queue : QUEUES) assertThat(drain(queue)).as(queue).isEmpty();
   }
 
   static JsonSchema schema(String file) {

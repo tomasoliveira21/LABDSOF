@@ -9,8 +9,7 @@ import pt.isep.labdsof.events.domain.AccountDeletion;
 /**
  * Applies UserDeleted (spec US-05 D6, D18): in one transaction with its processed_message row, the tombstone, then the
  * user's membership copies in every event and the copy of their FarolAdmin grant. A second UserDeleted for the account
- * finds nothing left to change. There are no check-ins or name copies yet: US-57 and the first consumer of
- * UserProfileChanged add their deletion here.
+ * finds nothing left to change. Deleting the membership copies also deletes the user’s check-ins (US-58, V8).
  */
 @Service
 public class AccountDeletionService {
@@ -22,13 +21,15 @@ public class AccountDeletionService {
   private final AccountStatuses accounts;
   private final LocalCopies copies;
   private final GlobalRoles globalRoles;
+  private final Outbox outbox;
 
   public AccountDeletionService(ProcessedMessages processed, AccountStatuses accounts, LocalCopies copies,
-      GlobalRoles globalRoles) {
+      GlobalRoles globalRoles, Outbox outbox) {
     this.processed = processed;
     this.accounts = accounts;
     this.copies = copies;
     this.globalRoles = globalRoles;
+    this.outbox = outbox;
   }
 
   @Transactional
@@ -39,6 +40,10 @@ public class AccountDeletionService {
     var userId = deletion.userId();
     // The tombstone first: a MembershipChanged, GlobalRoleChanged or UserStatusChanged that comes later is dropped
     accounts.markDeleted(userId, deletion.version(), deletion.deletedAt());
-    return new Result(Outcome.APPLIED, copies.deleteMemberships(userId), globalRoles.deleteGrants(userId));
+    // A check-in holds a shared membership lock until its outbox insert commits.
+    // Wait for that writer before deleting its messages, across every event.
+    int memberships = copies.deleteMemberships(userId);
+    outbox.deleteCheckIns(userId);
+    return new Result(Outcome.APPLIED, memberships, globalRoles.deleteGrants(userId));
   }
 }

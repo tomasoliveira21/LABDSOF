@@ -247,6 +247,15 @@ def main(env_path: str, project: str | None = None) -> int:
               "GET /api/v1/events/{id}/teams of an event Rita is not a member of gets the same 404 (US-16)"
               + ("" if status == 404 else f" (got {status})"))
 
+    check_ins = f"/api/v1/events/{uuid.uuid4()}/check-ins"
+    status, headers, body = call(gateway, check_ins + "/venue-code", rita)
+    idp.check(is_problem(status, headers, body, 404) and problem(body).get("detail") == NOT_FOUND,
+              "GET venue QR code hides an unrelated event (US-58)")
+    status, headers, body = send_json(gateway, "POST", check_ins + "/me", rita,
+                                      '{"venueCode":"' + str(uuid.uuid4()) + '"}')
+    idp.check(is_problem(status, headers, body, 404) and problem(body).get("detail") == NOT_FOUND,
+              "POST check-in hides an unrelated event (US-58)")
+
     announcements = f"/api/v1/events/{uuid.uuid4()}/announcements"
     status, headers, body = call(gateway, announcements, rita)
     idp.check(is_problem(status, headers, body, 404) and problem(body).get("detail") == NOT_FOUND,

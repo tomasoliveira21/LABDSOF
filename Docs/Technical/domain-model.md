@@ -247,6 +247,10 @@ classDiagram
 
 The lifecycle proposals below come from the [15 November planning record](../Meetings/2026-11-15-sprint-a-review-and-sprint-b-planning.md#4-proposed-states-of-the-domain-entities-decision-4) and are pending team confirmation in [#198](https://github.com/tomasoliveira21/LABDSOF/issues/198). The [Definition of Ready](../Process/definition-of-ready-and-done.md#definition-of-ready-backlog-item) requires the linked mockups to cover empty, loading, error and each status visible to the story's persona.
 
+### AttendanceCheckIn
+
+A first valid scan during a published event creates one immutable record per member and event. Repeated scans leave its timestamp unchanged. A membership removal retains it. Account deletion removes it across all events ([US-58](../specs/US-58-check-in-at-the-venue.md)).
+
 ### AccountStatus
 
 ```mermaid

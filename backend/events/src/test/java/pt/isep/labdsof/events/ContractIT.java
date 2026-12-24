@@ -32,6 +32,7 @@ import org.yaml.snakeyaml.Yaml;
 import pt.isep.labdsof.events.adapters.in.web.generated.model.Announcement;
 import pt.isep.labdsof.events.adapters.in.web.generated.model.AnnouncementFeed;
 import pt.isep.labdsof.events.adapters.in.web.generated.model.DateRange;
+import pt.isep.labdsof.events.adapters.in.web.generated.model.VenueCode;
 import pt.isep.labdsof.events.adapters.in.web.generated.model.EditAnnouncement;
 import pt.isep.labdsof.events.adapters.in.web.generated.model.Event;
 import pt.isep.labdsof.events.adapters.in.web.generated.model.EventStatus;
@@ -147,6 +148,7 @@ class ContractIT extends IntegrationTest {
   private static Stream<Arguments> models() {
     return Stream.of(
         model(new ServiceStatus(ServiceStatus.ServiceEnum.EVENTS, ServiceStatus.StatusEnum.OK), "service", "status"),
+        model(new VenueCode(ID), "venueCode"),
         model(new Announcement(ID, "Gate 1", UPLOADED, UPLOADED.plusHours(1), UPLOADED.plusMinutes(1), 2),
             "announcementId", "message", "publishedAt", "expiresAt", "editedAt", "version"),
         model(new EditAnnouncement("Gate 2", UPLOADED, false), "message", "expiresAt", "clearExpiry"),
@@ -302,6 +304,8 @@ class ContractIT extends IntegrationTest {
         "POST /api/v1/events",
         "GET /api/v1/events/{eventId}",
         "POST /api/v1/events/{eventId}/publish",
+        "GET /api/v1/events/{eventId}/check-ins/venue-code",
+        "POST /api/v1/events/{eventId}/check-ins/me",
         "GET /api/v1/events/{eventId}/announcements",
         "POST /api/v1/events/{eventId}/announcements",
         "PATCH /api/v1/events/{eventId}/announcements/{announcementId}",
@@ -334,6 +338,7 @@ class ContractIT extends IntegrationTest {
       Map.entry("GET /api/v1/events/{eventId}/map-versions/{version}", "US-27"));
 
   private static final Map<String, String> BODIES = Map.of(
+      "POST /api/v1/events/{eventId}/check-ins/me", "{\"venueCode\":\"" + ID + "\"}",
       "PATCH /api/v1/events/{eventId}/announcements/{announcementId}", "{\"message\":\"Gate 2\"}",
       "POST /api/v1/events/{eventId}/announcements", "{\"message\":\"Gate 1\"}",
       "POST /api/v1/events", "{\"name\":\"Queima das Fitas 2027\",\"organiserName\":\"FAP\","

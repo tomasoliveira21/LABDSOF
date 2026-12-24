@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { MouseEvent } from "react";
 import { Icon } from "./farol/icon";
 import { VenuePresentation } from "./farol/presentation";
@@ -12,6 +12,8 @@ import SystemStatus from "./operations/SystemStatus";
 import { Feedback, Loading } from "./operations/ui";
 import { useApi } from "./operations/useApi";
 import EventPage from "./session/EventPage";
+import VenueCheckIn from "./session/VenueCheckIn";
+import { type ActiveScan, visitEvent } from "./session/checkIn";
 import MembershipList, { eventStatuses } from "./session/MembershipList";
 import type { Membership } from "./session/MembershipList";
 import DeleteAccount from "./session/DeleteAccount";
@@ -57,6 +59,7 @@ export default function App() {
   const view = viewFromSearch(search);
   const invitation = invitationEventId(pathname);
   const explicitEvent = eventIdFromPath(pathname);
+  const [scan, setScan] = useState<ActiveScan>();
   const home = pathname === "/";
   const platformAdmin = account?.globalRoles.includes("FarolAdmin");
   const memberships = useApi<Membership[]>(account ? "/api/v1/me/memberships" : undefined);
@@ -66,6 +69,16 @@ export default function App() {
   const teamMember = membership?.role === "EventAdmin" || Boolean(membership?.teamIds.length);
   const operationalView = Object.hasOwn(staffViews, view);
   const links = platformAdmin ? [...navigation, adminLink] : navigation;
+
+  useLayoutEffect(() => {
+    const visit = visitEvent(location, account?.userId, scan);
+    if (visit.location !== location) {
+      // Consume the fragment before a profile edit or a new login can save it as a return address.
+      window.history.replaceState(window.history.state, "", visit.location.href);
+      setLocation(visit.location);
+    }
+    if (visit.scan !== scan) setScan(visit.scan);
+  }, [location, account?.userId, scan]);
 
   useEffect(() => {
     const request = new AbortController();
@@ -124,10 +137,12 @@ export default function App() {
       setLocation(new URL(window.location.href));
     }
     window.addEventListener("popstate", restoreLocation);
+    window.addEventListener("hashchange", restoreLocation);
     return () => {
       request.abort();
       unsubscribe();
       window.removeEventListener("popstate", restoreLocation);
+      window.removeEventListener("hashchange", restoreLocation);
     };
   }, []);
 
@@ -321,6 +336,8 @@ export default function App() {
           {links.map(link => <a href={link.path} key={link.path} aria-current={pathname === link.path ? "page" : undefined}>{link.title}</a>)}
         </nav>
         <Feedback error={error} notice={notice} />
+        {scan && scan.userId === account.userId && scan.eventId === explicitEvent && membership &&
+          <VenueCheckIn key={scan.sequence} eventId={scan.eventId} venueCode={scan.venueCode} />}
         {invitation ? <Invitation key={invitation} eventId={invitation} />
           : membership ? <EventPage key={membership.eventId} membership={membership} view={view} userId={account.userId}
               onView={changeView} onEventChange={memberships.refresh} />

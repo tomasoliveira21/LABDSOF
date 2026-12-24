@@ -323,6 +323,12 @@ class InMemoryPorts implements Events, LocalCopies, ProcessedMessages, AccessAud
   }
 
   @Override
+  public void deleteCheckIns(UUID userId) {
+    published.removeIf(message -> message.type().equals("CheckInRecorded")
+        && userId.toString().equals(message.payload().get("userId")));
+  }
+
+  @Override
   public void permissionsReplaced(UUID userId, UUID eventId, UUID teamId, Instant at,
       List<TeamPermission> permissions) {
     audited.add(new Audited(userId, eventId, teamId, at, permissions));

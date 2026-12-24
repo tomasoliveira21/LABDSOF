@@ -155,11 +155,12 @@ See [EventStatus](domain-model.md#eventstatus) for transition guards and who can
 | `POST` | `/events/{eventId}/announcements` | Publish an announcement (`{ message, expiresAt }`) | `Announcements.Publish` | US-44 |
 | `PATCH` | `/events/{eventId}/announcements/{announcementId}?version=` | Edit the version read and show the edit time | `Announcements.Publish` | US-45 |
 | `DELETE` | `/events/{eventId}/announcements/{announcementId}?version=` | Remove the version read | `Announcements.Publish` | US-45 |
-| `POST` | `/events/{eventId}/check-ins/me` | Check in with the venue QR code (`{ venueCode }`); a second check-in changes nothing; `422` if the event is not running | Member | US-58 |
+| `GET` | `/events/{eventId}/check-ins/venue-code` | Get the code for display at the venue of a published event | EventAdmin | US-58 |
+| `POST` | `/events/{eventId}/check-ins/me` | Submit `{ venueCode }`. A first check-in during the event and any valid repeat return 204. A first scan outside the running period returns 422. | Member | US-58 |
 
 - [US-44](../specs/US-44-publish-an-announcement.md) serves GET and POST. The first read returns all active announcements, newest first. Further reads pass the preceding `cursor` unchanged as `after`. The cursor is an event-specific change position encoded as decimal digits. Each answer includes `items`, `cursor`, `serverTime` for expiry and the caller's current `canPublish`. POST requires a published event and checks permission again. It accepts a nonblank message of up to 500 characters and an optional future expiry.
 - [US-45](../specs/US-45-edit-or-remove-an-announcement.md) implements PATCH and DELETE for active notices under the same grant. PATCH preserves publication time, adds `editedAt` and can replace or clear the expiry. DELETE returns 204. Both require the version read by the caller and return 409 on a stale version. Successful changes advance the cursor and preserve publication order. A delta returns active notices in `items` and the IDs of inactive changes in `removedIds`.
-- The venue QR code is not the join link: it carries a code shown only at the venue, so nobody checks in from home.
+- [US-58](../specs/US-58-check-in-at-the-venue.md) uses a separate venue code in the event page fragment. The invitation and the normal event link never register attendance. Only a first check-in during the inclusive Europe/Lisbon dates publishes `CheckInRecorded`.
 - Publishes `EventChanged`, `TeamChanged`, `VenueMapVersionPublished`, `PointOfInterestChanged` and `CheckInRecorded` (§7).
 - *21 December 2026 (#88, US-05 part B):* Events applies `UserStatusChanged` and `UserDeleted` (§7.4). On every path that needs a token (all but `GET /status` and `GET /openapi.yaml`), a deleted account gets `401` (`WWW-Authenticate: Bearer error="invalid_token"`) and a disabled one `403`, with the problem texts of Auth & Users. A deleted EventAdmin leaves the `eventAdmins` of `GET /events` at once. [Spec US-05](../specs/US-05-delete-my-account.md) D5, D18.
 
@@ -401,7 +402,7 @@ Every payload except `HelpRequestSubmitted` also carries `version` (§7.3). `eve
 - Transports and Badges publish nothing. The status of a help request reaches the participant by polling (§1.6), not by an event.
 - `ReportConfirmed` and `ReportUnconfirmed` carry the same full state. Badges upserts one row per report, so repeat confirmation events count once. An `Unconfirmed` report cannot be confirmed again: no transition leaves `Unconfirmed` ([spec US-51](../specs/US-51-unconfirm-a-report.md) D5; #198 closed without adding one). After its reporter deletes the account, a report is published with an empty `reporterUserId`, and Badges ignores it. Built in Reports on 21 December 2026 (US-05 part A): `ReportConfirmed` and `ReportUnconfirmed` carry `""` for an anonymised report.
 - Auth & Users publishes `UserStatusChanged` and `UserDeleted` since 21 December 2026 (US-05 part D, D9 and D24 to D26). Step 4 removes every outbox row about the user before it writes `UserDeleted`, so when the whole deletion ends before the outbox publisher runs, the consumers see only `UserDeleted`.
-- `UserStatusChanged` and `UserDeleted` are built in Reports on 21 December 2026 (US-05 part A, [spec](../specs/US-05-delete-my-account.md) D14), and in Events, Transports (part B, D18 and D19) and Badges (part C, D20 to D22) the same day. A `ReportConfirmed` or `ReportUnconfirmed` that waited in `badges.reports-events` from before the deletion is dropped. Events has no check-ins or display-name copies yet, so its `UserDeleted` deletes the copies of the memberships and of the `FarolAdmin` grant; the stories that add the others add their deletion to the same handler.
+- `UserStatusChanged` and `UserDeleted` are built in Reports on 21 December 2026 (US-05 part A, [spec](../specs/US-05-delete-my-account.md) D14), and in Events, Transports (part B, D18 and D19) and Badges (part C, D20 to D22) the same day. A `ReportConfirmed` or `ReportUnconfirmed` that waited in `badges.reports-events` from before the deletion is dropped. In Events, `UserDeleted` deletes the membership and `FarolAdmin` copies. Events V8 also removes check-ins through the membership foreign key.
 
 ### 7.5 Queues
 
@@ -482,7 +483,7 @@ Every Must and Should story (US-01 to US-58, except the Could US-46) has at leas
 | US-55 | `GET /me/badges` | `EventChanged`, `ReportConfirmed`, `ReportUnconfirmed` |
 | US-56 | `GET /me/badges/preferences`, `PUT /me/badges/preferences` | — |
 | US-57 | `GET /me/badges` | `CheckInRecorded` |
-| US-58 | `POST …/check-ins/me` | — |
+| US-58 | `GET …/check-ins/venue-code`, `POST …/check-ins/me` | `CheckInRecorded` |
 | US-61 | `GET /me/friends`, `POST /me/friend-link`, `GET /me/friend-links`, `POST /me/friend-requests`, `POST /me/friend-requests/{friendshipId}/accept`, `POST /me/friend-requests/{friendshipId}/decline` | — |
 | US-62 | `DELETE /me/friends` | — |
 
