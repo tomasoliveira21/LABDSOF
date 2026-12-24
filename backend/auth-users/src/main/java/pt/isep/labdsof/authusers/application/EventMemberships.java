@@ -6,6 +6,7 @@ import java.util.Optional;
 import java.util.UUID;
 import pt.isep.labdsof.authusers.domain.EventMembership;
 import pt.isep.labdsof.authusers.domain.EventRole;
+import pt.isep.labdsof.authusers.domain.MembershipChange;
 
 /** Port: the memberships of an event and the teams each member is in (US-18, API outline §2). */
 public interface EventMemberships {
@@ -31,6 +32,13 @@ public interface EventMemberships {
    * untouched, so a promoted member keeps them.
    */
   void upsertRole(EventMembership updated, UUID actorUserId, Instant at);
+
+  /**
+   * Records a change of a membership's role that happened, with the member who decided it, their name as it was at
+   * the time and when (US-08 D2 to D4). Runs in the caller's transaction, so the record and the membership are
+   * stored together or not at all; a naming that changed nothing records nothing.
+   */
+  void recordRoleChange(MembershipChange change);
 
   /** Stores the assignment and the membership's new version, with who made the change and when (D6, D8). */
   void addToTeam(EventMembership updated, UUID teamId, UUID actorUserId, Instant at);
