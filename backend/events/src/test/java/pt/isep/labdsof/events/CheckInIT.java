@@ -96,15 +96,37 @@ class CheckInIT extends IntegrationTest {
     var sql = "SELECT checked_in_at FROM attendance_check_in WHERE event_id = ? AND user_id = ?";
     var at = jdbc.sql(sql).params(event, user).query(java.time.OffsetDateTime.class).single();
     assertThat(scan(event, code).statusCode()).isEqualTo(204);
+    jdbc.sql("UPDATE event SET status = 'Closed' WHERE event_id = ?").param(event).update();
+    assertThat(scan(event, code).statusCode()).isEqualTo(204);
+    ApiClient.assertProblem(scan(event, UUID.randomUUID().toString()), 403);
     assertThat(jdbc.sql(sql).params(event, user).query(java.time.OffsetDateTime.class).single()).isEqualTo(at);
     assertThat(jdbc.sql("SELECT count(*) FROM outbox WHERE type = 'CheckInRecorded' AND body->>'eventId' = ?")
         .param(event.toString()).query(Integer.class).single()).isOne();
+  }
+
+  private int messages(UUID account) {
+    return jdbc.sql("SELECT count(*) FROM outbox WHERE type = 'CheckInRecorded' AND body->'payload'->>'userId' = ?")
+        .param(account.toString()).query(Integer.class).single();
+  }
+
+  @Test
+  void deletionErasesPublishedAndPendingCheckInsAcrossEventsForThisUserOnly() {
+    var event = event();
+    var code = code(event);
+    assertThat(scan(event, code).statusCode()).isEqualTo(204);
+    jdbc.sql("UPDATE outbox SET published_at = now() WHERE type = 'CheckInRecorded' AND body->>'eventId' = ?")
+        .param(event.toString()).update();
     var other = event();
     assertThat(scan(other, code(other)).statusCode()).isEqualTo(204);
+    assertThat(new ApiClient(port).send("POST", path(event) + "me", "Bearer " + token(admin),
+        "{\"venueCode\":\"" + code + "\"}").statusCode()).isEqualTo(204);
+    assertThat(messages(user)).isEqualTo(2);
     assertThat(count(other)).isOne();
     deletion.apply(UUID.randomUUID(), new AccountDeletion(user, Instant.now(), 2));
     assertThat(count(event)).isZero();
     assertThat(count(other)).isZero();
+    assertThat(messages(user)).isZero();
+    assertThat(messages(admin)).isOne();
   }
 
   @Test

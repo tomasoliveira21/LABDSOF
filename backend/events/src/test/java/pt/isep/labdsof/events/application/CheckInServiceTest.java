@@ -61,6 +61,16 @@ class CheckInServiceTest {
   }
 
   @Test
+  void aLateRepeatConfirmsTheOriginalWithoutAnotherMessage() {
+    var first = service(Role.RegularUser, live, "2027-05-02T10:00:00Z");
+    assertThat(first.checkIn(user, event, code)).isTrue();
+    var later = service(Role.RegularUser, live, "2027-05-03T10:00:00Z");
+    assertThat(later.checkIn(user, event, code)).isFalse();
+    assertThatThrownBy(() -> later.checkIn(user, event, event)).isInstanceOf(ForbiddenException.class);
+    assertThat(ports.published).hasSize(1);
+  }
+
+  @Test
   void onlyPublishedEventsHaveAVenueQr() {
     var service = service(Role.EventAdmin, draft, "2027-05-02T10:00:00Z");
     assertThatThrownBy(() -> service.venueCode(user, event)).isInstanceOf(EventNotOpenException.class);
@@ -82,6 +92,12 @@ class CheckInServiceTest {
       assertThat(state.eventId()).isEqualTo(event);
       assertThat(member.userId()).isEqualTo(user);
       return changed ? Optional.empty() : Optional.of(code);
+    }
+
+    @Override public boolean alreadyRecorded(UUID eventId, UUID userId) {
+      assertThat(eventId).isEqualTo(event);
+      assertThat(userId).isEqualTo(user);
+      return recorded != null;
     }
 
     @Override public boolean recordOnce(UUID eventId, UUID userId, Instant at) {

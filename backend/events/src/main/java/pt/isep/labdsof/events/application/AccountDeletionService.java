@@ -21,13 +21,15 @@ public class AccountDeletionService {
   private final AccountStatuses accounts;
   private final LocalCopies copies;
   private final GlobalRoles globalRoles;
+  private final Outbox outbox;
 
   public AccountDeletionService(ProcessedMessages processed, AccountStatuses accounts, LocalCopies copies,
-      GlobalRoles globalRoles) {
+      GlobalRoles globalRoles, Outbox outbox) {
     this.processed = processed;
     this.accounts = accounts;
     this.copies = copies;
     this.globalRoles = globalRoles;
+    this.outbox = outbox;
   }
 
   @Transactional
@@ -38,6 +40,10 @@ public class AccountDeletionService {
     var userId = deletion.userId();
     // The tombstone first: a MembershipChanged, GlobalRoleChanged or UserStatusChanged that comes later is dropped
     accounts.markDeleted(userId, deletion.version(), deletion.deletedAt());
-    return new Result(Outcome.APPLIED, copies.deleteMemberships(userId), globalRoles.deleteGrants(userId));
+    // A check-in holds a shared membership lock until its outbox insert commits.
+    // Wait for that writer before deleting its messages, across every event.
+    int memberships = copies.deleteMemberships(userId);
+    outbox.deleteCheckIns(userId);
+    return new Result(Outcome.APPLIED, memberships, globalRoles.deleteGrants(userId));
   }
 }

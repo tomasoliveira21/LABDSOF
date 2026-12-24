@@ -6,7 +6,9 @@ All notable changes to the repository documentation. Format based on [Keep a Cha
 
 ### Added
 - [Venue check-in](Docs/specs/US-58-check-in-at-the-venue.md) for event members. An EventAdmin can display or download the separate venue QR under **Configuração**.
-- Events V8 records one attendance per member and event during the local event dates. The first scan publishes `CheckInRecorded` for US-57. Account deletion removes the attendance records.
+- Events V8 records one attendance per member and event during the local event dates. The first scan publishes `CheckInRecorded` for US-57. Account deletion removes the attendance records and their pending and published outbox messages.
+- A scan survives view changes and temporary membership delays. A new login or profile edit cannot replay it. A valid repeat confirms an existing attendance even after the event ends.
+- Sign-up terms `2026-12-24` cover the check-in data, badge purpose, visibility and retention.
 
 ## [Unreleased] · 2026-12-23 · Name a new EventAdmin (US-08, #90, Tiago Teixeira)
 

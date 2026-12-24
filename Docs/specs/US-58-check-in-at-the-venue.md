@@ -9,8 +9,8 @@ Rita has joined the event (US-12). She scans the QR at the entrance with her pho
 | Case | Expected result | Automated check |
 |---|---|---|
 | AC-1 · First scan in a running event | The participant sees *Presença registada.* Events records the server time and sends one message to Badges. | `CheckInIT.checkIn`, `EventContractIT.attendanceMessage`, `checkIn.test.mjs` |
-| AC-2 · A repeated scan, including concurrent requests | 204 with the original timestamp unchanged. One row and one message per event and user. | `CheckInIT.repeat` |
-| AC-3 · Before the first day, after the last day or closed | The event still opens. 422 and no new attendance. | `CheckInIT.outside`, `checkIn.test.mjs` |
+| AC-2 · A repeated scan, including concurrent requests | 204 with the original timestamp unchanged, even after the event ends. One row and one message per event and user. | `CheckInIT.repeat` |
+| AC-3 · First scan before the first day, after the last day or closed | The event still opens. 422 and no new attendance. | `CheckInIT.outside`, `checkIn.test.mjs` |
 | Single-day event, midnight and summer time | Both dates are inclusive in Europe/Lisbon. | `CheckInServiceTest.bothEndsOfASingleLisbonDayCount`, `outsideTheLocalDayDoesNotCount` |
 | Ordinary page, invitation or friend link | No check-in request | `checkIn.test.mjs` |
 | Missing token, wrong issuer or audience | 401 | `SecurityIT` over the [Events contract](../../backend/events/contracts/openapi.yaml) |
@@ -19,14 +19,14 @@ Rita has joined the event (US-12). She scans the QR at the entrance with her pho
 | Missing or malformed code, extra user ID | 400 | `CheckInIT.accessAndInput` |
 | Event or membership changes between access check and lock | No write with stale permissions | `CheckInServiceTest.onlyPublishedEventsHaveAVenueQr` |
 | Connection failure or lost response | Retry is offered. A repeated POST is safe. | `checkIn.test.mjs`, `CheckInIT.repeat` |
-| Account deletion | The participant’s check-ins in all events are deleted. | `CheckInIT.repeat` |
+| Account deletion | The participant’s check-ins and pending and published outbox messages are deleted across events. | `CheckInIT.deletionErasesPublishedAndPendingCheckInsAcrossEventsForThisUserOnly` |
 
 ## Decisions and contracts
 
 1. **Venue QR.** Events V8 gives each existing and new event a random UUID independent of its join code. In **Configuração**, an EventAdmin can reveal or save the QR via `GET /api/v1/events/{eventId}/check-ins/venue-code` for a published event. Printing before opening day is allowed. The response has `Cache-Control: no-store`. Only display the code at the venue. A static QR can be photographed and forwarded, so it proves possession of the code, not physical location.
-2. **Opening the map.** The QR encodes `/events/{eventId}#check-in={venueCode}`. The fragment survives sign-in and stays out of HTTP request paths. The browser removes it from the address when handling a scan. The page remains available independently of check-in. The invitation flow still handles membership. Scanning never joins an event.
+2. **Opening the map.** The QR encodes `/events/{eventId}#check-in={venueCode}`. The fragment survives sign-in and stays out of HTTP request paths. Once signed in, the app removes the fragment from both the address and the return path. The current account’s scan survives view changes within the event. Reading the same QR again starts a fresh request. A 404 triggers bounded retries for a delayed membership update, then offers a manual retry. The page remains available independently of check-in. The invitation flow still handles membership. Scanning never joins an event.
 3. **Identity and time.** `POST /api/v1/events/{eventId}/check-ins/me` accepts only `{ "venueCode": "…" }`. The token subject identifies the member. Events uses the server clock, the published status and the local dates. Shared locks on the checked event and membership versions keep those decisions valid through commit. The participant can still see a closed event under existing access rules.
-4. **Exactly one attendance.** The primary key of `attendance_check_in` is `(event_id, user_id)`. Only the successful insert enqueues [CheckInRecorded](../../backend/events/contracts/events/check-in.recorded.schema.json) in the same transaction. The existing outbox routes it via `farol.events` and `check-in.recorded` to `badges.events-events`. The structured log and outbox carry the correlation ID. Neither contains the code. Removing membership keeps the versioned copy and the original attendance. `UserDeleted` deletes the copy and cascades to attendance (US-05 D18).
+4. **Exactly one attendance.** The primary key of `attendance_check_in` is `(event_id, user_id)`. Only the successful insert enqueues [CheckInRecorded](../../backend/events/contracts/events/check-in.recorded.schema.json) in the same transaction. The existing outbox routes it via `farol.events` and `check-in.recorded` to `badges.events-events`. The structured log and outbox carry the correlation ID. Neither contains the code. Removing membership keeps the versioned copy and the original attendance. `UserDeleted` deletes the copy and cascades to attendance. Events then deletes that account’s pending and published check-in messages (US-05 D18). The sign-up terms (`2026-12-24`) describe the data, badge purpose and retention period in [the assessment §7](../Technical/security-and-privacy-assessment.md).
 
 ## Verification and handoff
 

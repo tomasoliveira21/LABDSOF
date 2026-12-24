@@ -45,6 +45,10 @@ public class CheckInService {
     var today = now.atZone(VENUE_ZONE).toLocalDate();
     var dates = member.event().dates();
     if (member.event().status() != EventStatus.Published || today.isBefore(dates.start()) || today.isAfter(dates.end())) {
+      // The window limits new attendance. A valid repeat still confirms the original record.
+      if (checkIns.alreadyRecorded(eventId, userId)) {
+        return false;
+      }
       throw new EventNotRunningException();
     }
 

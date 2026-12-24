@@ -30,6 +30,12 @@ class JdbcCheckIns implements CheckIns {
   }
 
   @Override
+  public boolean alreadyRecorded(UUID eventId, UUID userId) {
+    return jdbc.sql("SELECT EXISTS (SELECT 1 FROM attendance_check_in WHERE event_id = ? AND user_id = ?)")
+        .params(eventId, userId).query(Boolean.class).single();
+  }
+
+  @Override
   public boolean recordOnce(UUID eventId, UUID userId, Instant at) {
     return jdbc.sql("""
         INSERT INTO attendance_check_in (event_id, user_id, checked_in_at) VALUES (?, ?, ?)

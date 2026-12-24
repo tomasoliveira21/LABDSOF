@@ -1,7 +1,6 @@
 import { useEffect, useState } from "react";
-import { eventApi } from "../operations/api";
+import { ApiError, awaitProjection, eventApi, jsonApi } from "../operations/api";
 import { Feedback, Loading } from "../operations/ui";
-import { apiFetch } from "./client";
 import { checkInFeedback } from "./checkIn";
 
 export default function VenueCheckIn({ eventId, venueCode }: { eventId: string; venueCode?: string }) {
@@ -9,20 +8,18 @@ export default function VenueCheckIn({ eventId, venueCode }: { eventId: string; 
   const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
-    // Keep the scan in this visit only. Reloading or sharing the event page must not replay it.
-    window.history.replaceState(window.history.state, "", window.location.pathname + window.location.search);
     if (!venueCode) {
       setStatus(400);
       return;
     }
     const request = new AbortController();
     const { signal } = request;
-    void apiFetch(`${eventApi(eventId)}/check-ins/me`, {
+    void awaitProjection(() => jsonApi<void>(`${eventApi(eventId)}/check-ins/me`, {
       method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ venueCode }), signal,
-    }).then(response => {
-      if (!signal.aborted) setStatus(response.status);
-    }).catch(() => {
-      if (!signal.aborted) setStatus(0);
+    }), signal).then(() => {
+      if (!signal.aborted) setStatus(204);
+    }).catch(failure => {
+      if (!signal.aborted) setStatus(failure instanceof ApiError ? failure.response.status : 0);
     });
     return () => request.abort();
   }, [eventId, venueCode, attempt]);

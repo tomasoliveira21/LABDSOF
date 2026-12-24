@@ -564,7 +564,7 @@ paths:
         '404':
           $ref: '#/components/responses/NotFound'
         '422':
-          description: Event is not published or outside its inclusive Europe/Lisbon dates
+          description: No existing attendance and the event is not running on this Europe/Lisbon date
           content:
             application/problem+json:
               schema:

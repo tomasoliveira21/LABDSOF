@@ -51,6 +51,14 @@ public class JdbcOutbox implements Outbox {
         .update();
   }
 
+  @Override
+  public void deleteCheckIns(UUID userId) {
+    jdbc.sql("""
+        DELETE FROM outbox
+        WHERE type = 'CheckInRecorded' AND body->'payload'->>'userId' = ?
+        """).param(userId.toString()).update();
+  }
+
   /**
    * Locks up to {@code limit} due rows in publishing order. Call inside a transaction: the locks last until
    * it ends, and rows locked by another publisher are skipped.
