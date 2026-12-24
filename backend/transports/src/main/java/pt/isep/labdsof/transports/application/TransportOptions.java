@@ -43,8 +43,16 @@ public interface TransportOptions {
   Optional<StoredOption> find(UUID eventId, UUID optionId);
 
   /**
-   * Replaces the option's name, stops and departures with {@code updated}, if the stored version is still the one
-   * {@code updated} was built from ({@code STALE} otherwise, D6). Under the same lock and status check as the adds.
+   * As {@link #find}, once this transaction holds the event's lock. No other write of the event can come between this
+   * read and the write that follows, so what the caller works out from the option — which departures are late, and the
+   * status that follows from them — is worked out from the row it replaces (#331 D3, D5, D7).
+   */
+  Optional<StoredOption> findForWriting(UUID eventId, UUID optionId);
+
+  /**
+   * Replaces the option's name, stops, departures and status with {@code updated}, if the stored version is still the
+   * one {@code updated} was built from ({@code STALE} otherwise, D6). {@code by} is recorded as who decided the status
+   * only when the change moves it (#331 D5). Under the same lock and status check as the adds.
    */
   Write change(StoredOption updated, UUID by, Instant at);
 
@@ -56,9 +64,10 @@ public interface TransportOptions {
    * (US-38 D1, D5). The option's version is not touched, and no version is compared: the last write wins. Under the
    * same lock and status check as the other writes.
    *
-   * <p>The cancellation is guarded in the write itself, not only in the domain: a delay reads the option before it
-   * takes the lock, so a cancellation committed in between would otherwise be overwritten with a 200 and the
-   * {@code 409} of D4 would never happen. A delay that is not a clear against a cancelled row is {@code CANCELLED}.
+   * <p>The cancellation is guarded in the write itself, not only in the domain: a delay worked out from an option read
+   * with {@link #find}, before the lock, would otherwise overwrite a cancellation committed in between with a 200, and
+   * the {@code 409} of D4 would never happen. A delay that is not a clear against a cancelled row is
+   * {@code CANCELLED}.
    */
   Write setStatus(StoredOption shuttle, UUID by, Instant at);
 

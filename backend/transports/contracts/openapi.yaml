@@ -179,10 +179,10 @@ paths:
         and added again). A stop the option does not already hold and Transports does not know yet is
         409; a stop it already holds is kept whatever became of it in Events, so a stop removed there
         never blocks a later change (D5). An option of another event, an unknown one and one already
-        removed get the same 404; a closed event is 409 (US-37 D6, D8). The status is not this
-        operation's to touch (US-38 D5): a delayed shuttle stays delayed, and the expectedAt of the
-        departures the body sends is worked out again from the stored delay, so changing a shuttle
-        never silently puts it back on time.
+        removed get the same 404; a closed event is 409 (US-37 D6, D8). A departure sent with the
+        destination and the time it had keeps its delay; one with a new time or destination, or a new
+        one, starts on time (#331 D7). A cancelled shuttle stays cancelled, and a delayed one stays
+        delayed while one of its departures is late.
       requestBody:
         required: true
         content:
@@ -235,14 +235,19 @@ paths:
     post:
       tags: [TransportOptions]
       operationId: delayShuttle
-      summary: Mark a shuttle delayed, or clear it with 0 (US-38); EventAdmin or Transport.Edit
+      summary: Mark departures of a shuttle delayed, or clear them with 0 (US-38, #331); EventAdmin or Transport.Edit
       description: >-
-        delayMinutes 1 to 1440 marks the shuttle delayed and sets each departure's expectedAt to its
-        scheduled time plus the delay; 0 clears the delay and, with it, a cancellation, so the shuttle
-        is scheduled again (US-38 D4). The change is stored with the time it was made and the member
-        who made it. The optional note is for the team and is never logged. A delay on a cancelled
-        shuttle is 409: clear it with 0 first, and that holds even for a cancellation committed while
-        this request was in flight. Shuttles only: a bus route is 400. An option of another
+        delayMinutes 1 to 1440 sets the expectedAt of the departures the body names to their scheduled
+        time plus the delay; the others keep their time and any delay they had, so a departure that
+        already left is not delayed (#331 D1). At least one departure is required then: none is 400,
+        never read as all of them. 0 clears the delay of the departures it names; with none named it
+        clears every delay and, with them, a cancellation, so the shuttle is scheduled again (US-38
+        D4). A departure this shuttle does not have is 409 and nothing is written: its timetable
+        changed, so read it again (#331 D3). The shuttle is Delayed while one of its departures is
+        late (#331 D5). The change is stored with the time it was made and the member
+        who made it. The optional note is for the team and is never logged. Naming departures of a
+        cancelled shuttle is 409: clear it with 0 first, and that holds even for a cancellation
+        committed while this request was in flight. Shuttles only: a bus route is 400. An option of another
         event, an unknown one and one already removed get the same 404; a closed event is 409. The
         200 describes the stored shuttle, read again after the write, so it carries whatever a
         concurrent PATCH left behind rather than the state this request read.
@@ -498,7 +503,7 @@ components:
         expectedAt:
           type: string
           format: date-time
-          description: Set when the shuttle is delayed (US-38)
+          description: Set while this departure is delayed (US-38, #331 D1)
     NewTransportOption:
       type: object
       additionalProperties: false
@@ -534,7 +539,7 @@ components:
             $ref: '#/components/schemas/NewDeparture'
     ShuttleStatus:
       type: string
-      description: A shuttle runs as entered, is delayed by its minutes, or was cancelled (US-38 D1)
+      description: A shuttle runs as entered, has at least one late departure, or was cancelled (US-38 D1, #331 D5)
       enum: [Scheduled, Delayed, Cancelled]
     ShuttleDelay:
       type: object
@@ -545,7 +550,17 @@ components:
           type: integer
           minimum: 0
           maximum: 1440
-          description: 0 clears the delay and a cancellation (US-38 D4)
+          description: >-
+            0 clears the delay of the departures named; with none named, every delay and a cancellation
+            (US-38 D4, #331 D4)
+        departures:
+          type: array
+          maxItems: 50
+          description: >-
+            The departures the delay is for, each by its destination and scheduled time; at least one
+            unless delayMinutes is 0 (#331 D2)
+          items:
+            $ref: '#/components/schemas/NewDeparture'
         note:
           type: string
           minLength: 1
@@ -630,7 +645,7 @@ components:
           type: integer
           minimum: 1
           maximum: 1440
-          description: Present only while the shuttle is delayed (US-38)
+          description: The longest delay of its departures; present only while the shuttle is delayed (US-38, #331 D5)
         note:
           type: string
           description: The team's note on the last status change, if any (US-38 D3)

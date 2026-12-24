@@ -136,7 +136,8 @@ class TransportOptionListIT extends IntegrationTest {
     var reader = participant(eventId);
     var option = path(eventId) + "/" + add(eventId, admin, shuttle("", TRINDADE));
 
-    var delayed = ApiClient.json(send("POST", option + "/delay", admin, "{\"delayMinutes\":15}"));
+    var delayed = ApiClient.json(send("POST", option + "/delay", admin,
+        "{\"delayMinutes\":15,\"departures\":[" + TRINDADE + "]}"));
     assertThat(only(eventId, reader)).containsEntry("status", "Delayed").containsEntry("delayMinutes", 15)
         .containsEntry("statusChangedAt", delayed.get("statusChangedAt"))
         .containsEntry("lastUpdatedAt", delayed.get("statusChangedAt"))
@@ -161,7 +162,7 @@ class TransportOptionListIT extends IntegrationTest {
     var admin = admin(eventId);
     var optionId = add(eventId, admin, shuttle("", TRINDADE));
     send("POST", path(eventId) + "/" + optionId + "/delay", admin,
-        "{\"delayMinutes\":15,\"note\":\"driver on the way\"}");
+        "{\"delayMinutes\":15,\"departures\":[" + TRINDADE + "],\"note\":\"driver on the way\"}");
 
     assertThat(only(eventId, admin)).containsEntry("note", "driver on the way");
     var seen = get(eventId, participant(eventId));
@@ -213,8 +214,9 @@ class TransportOptionListIT extends IntegrationTest {
     var admin = admin(eventId);
     var added = send("POST", path(eventId), admin, shuttle("", TRINDADE));
     var option = path(eventId) + "/" + ApiClient.json(added).get("optionId");
-    var changed = send("PATCH", option, admin, "{\"version\":1,\"name\":\"Shuttle\"}");
-    var delayed = send("POST", option + "/delay", admin, "{\"delayMinutes\":15}");
+    var changed = send("PATCH", option, admin,
+        "{\"version\":1,\"name\":\"Shuttle\",\"departures\":[" + TRINDADE + "]}");
+    var delayed = send("POST", option + "/delay", admin, "{\"delayMinutes\":15,\"departures\":[" + TRINDADE + "]}");
 
     assertThat(List.of(added.statusCode(), changed.statusCode(), delayed.statusCode())).containsExactly(201, 200, 200);
     assertThat(List.of(added, changed, delayed))

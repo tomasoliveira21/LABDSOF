@@ -2,6 +2,16 @@
 
 All notable changes to the repository documentation. Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [Unreleased] · 2026-12-23 · A delay per departure (#331, António Guerra)
+
+**Why:** a delay counted for every departure of the shuttle. One that had left on time was shown again with a later time, so someone could wait for a shuttle that had gone, and with several buses on one timetable the ones on time looked late too. Spec: [`Docs/specs/331-delay-per-departure.md`](Docs/specs/331-delay-per-departure.md).
+
+### Changed
+- Transports: `POST …/transport-options/{optionId}/delay` names the departures that are late (`departures`, by destination and time), and only those get the delay. **Minutes with no departure named are now `400`**, and a departure the shuttle does not have is `409`. `0` clears the departures it names, or everything, a cancellation included, when it names none. No migration.
+- Transports: a shuttle is `Delayed` while one of its departures is late, and its `delayMinutes` is the longest of those delays. Changing a shuttle keeps the delay of the departures it leaves as they were; one that is moved starts on time.
+- Web app: a delayed shuttle reads *Com atrasos* instead of *Atrasado 15 min*, only while one of the departures on the page is late.
+- Specs US-38 (D1, D5) and US-39 (D10, §7), the API outline, the domain model, the local delivery guide and the US-39 mockup.
+
 ## [Unreleased] · 2026-12-23 · Name a new EventAdmin (US-08, #90, Tiago Teixeira)
 
 **Why:** an event must never be left without someone in charge, and the story asks that the naming be *recorded with my name and the time*. The role change itself has worked since US-06 (#61); what was missing is the record. Spec: [`Docs/specs/US-08-name-a-new-eventadmin.md`](Docs/specs/US-08-name-a-new-eventadmin.md).
@@ -21,6 +31,7 @@ All notable changes to the repository documentation. Format based on [Keep a Cha
 - The name lives in the row, never in the logs (assessment M-7 and M-10, as Reports did in US-50).
 - Deleting an account now clears the name it copied into the record and keeps the row (D7, revised in review): US-05 (#322) merged first and touched neither this table nor anything that cascades to it, so the name would have outlived the account. The migration is `V8` because US-05 took `V6` and the friends stories `V7` on 22 December.
 - Gates: `mvn -f backend/auth-users/pom.xml clean verify` green — 282 unit and 341 integration tests, JaCoCo and PIT above their thresholds (184 mutations, 98 % killed). No `down -v` needed; `V8` runs at start-up.
+
 ## [Unreleased] · 2026-12-23 · Edit or remove an announcement (US-45, #104, Tomás Oliveira)
 
 ### Added

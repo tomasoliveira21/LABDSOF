@@ -98,6 +98,12 @@ class JdbcTransportOptions implements TransportOptions {
         .optional();
   }
 
+  @Override
+  public Optional<StoredOption> findForWriting(UUID eventId, UUID optionId) {
+    lock(eventId); // Its own statement: the read after it sees what was committed while this one waited
+    return find(eventId, optionId);
+  }
+
   /** The version the caller read is {@code updated.version() - 1}: the row moves on only if it is still that one. */
   @Override
   public Write change(StoredOption updated, UUID by, Instant at) {
@@ -107,9 +113,16 @@ class JdbcTransportOptions implements TransportOptions {
     }
     var changed = jdbc.sql("""
         UPDATE transport_option
-           SET name = :name, stop_poi_ids = :stops, version = :version, last_updated_at = :at, last_updated_by = :by
+           SET name = :name, stop_poi_ids = :stops, version = :version, last_updated_at = :at, last_updated_by = :by,
+               status = :status, delay_minutes = :delayMinutes, status_note = :note, status_changed_at = :changedAt,
+               -- The change decided the status only if it moved it, as when it takes the last late departure (#331 D5)
+               status_changed_by = CASE WHEN status = :status THEN status_changed_by ELSE :by END
          WHERE event_id = :eventId AND option_id = :optionId AND version = :readVersion
         """)
+        .param("status", updated.status().status().name())
+        .param("delayMinutes", updated.status().delayMinutes())
+        .param("note", updated.status().note())
+        .param("changedAt", timestamp(updated.status().changedAt()))
         .param("name", updated.name())
         .param("stops", updated.stopPoiIds().toArray(UUID[]::new))
         .param(VERSION, updated.version())
@@ -127,29 +140,8 @@ class JdbcTransportOptions implements TransportOptions {
         .param(OPTION_ID, updated.optionId())
         .param(EVENT_ID, updated.eventId())
         .update();
-    insertDepartures(updated);
-    // The departures are new rows with no expectedAt, so a delayed shuttle would read as on time (US-39 reads
-    // expected_at instead of recomputing it). The row's own delay_minutes, under this lock, puts them back.
-    applyDelayToDepartures(updated.eventId(), updated.optionId());
+    insertDepartures(updated); // Each with the delay it kept (#331 D7)
     return Write.DONE;
-  }
-
-  /**
-   * US-38 D1: each departure's expected time from the row's stored delay — the shuttle's, not the request's, so a
-   * {@code PATCH} that knows nothing of the status cannot wipe a delay. A row that is not delayed clears them.
-   */
-  private void applyDelayToDepartures(UUID eventId, UUID optionId) {
-    jdbc.sql("""
-        UPDATE transport_departure d
-           SET expected_at = CASE WHEN o.delay_minutes IS NULL THEN NULL
-                                  ELSE d.scheduled_at + make_interval(mins => o.delay_minutes) END
-          FROM transport_option o
-         WHERE o.event_id = d.event_id AND o.option_id = d.option_id
-           AND d.event_id = :eventId AND d.option_id = :optionId
-        """)
-        .param(EVENT_ID, eventId)
-        .param(OPTION_ID, optionId)
-        .update();
   }
 
   @Override
@@ -173,8 +165,8 @@ class JdbcTransportOptions implements TransportOptions {
       return open == Added.CLOSED ? Write.CLOSED : Write.EVENT_GONE;
     }
     var status = shuttle.status();
-    // D4 is guarded here and not only in the domain: the delay read the option before this lock, so a cancellation
-    // committed in between would be overwritten with a 200. A clear (Scheduled, no minutes) is what may undo one.
+    // D4 is guarded here and not only in the domain: a delay worked out from a read before this lock would overwrite a
+    // cancellation committed in between with a 200. A clear (Scheduled, no minutes) is what may undo one.
     var delays = status.status() == ShuttleStatus.Delayed;
     var changed = jdbc.sql("""
         UPDATE transport_option
@@ -203,10 +195,25 @@ class JdbcTransportOptions implements TransportOptions {
       // A cancelled shuttle keeps the expected times it had: nobody waits for it (US-38 D4)
       return Write.DONE;
     }
-    // The expected times the delay moved, or cleared (US-38 D1), from the row this write has just stored — the same
-    // statement a PATCH runs, so the two cannot drift apart
-    applyDelayToDepartures(shuttle.eventId(), shuttle.optionId());
+    writeExpectedTimes(shuttle);
     return Write.DONE;
+  }
+
+  /** Each departure's own delay, or none (#331 D1); destination and time are what tells two apart (US-37 D4). */
+  private void writeExpectedTimes(StoredOption shuttle) {
+    for (var departure : shuttle.departures()) {
+      jdbc.sql("""
+          UPDATE transport_departure SET expected_at = :expectedAt
+           WHERE event_id = :eventId AND option_id = :optionId
+             AND destination = :destination AND scheduled_at = :scheduledAt
+          """)
+          .param("expectedAt", timestamp(departure.expectedAt()))
+          .param(EVENT_ID, shuttle.eventId())
+          .param(OPTION_ID, shuttle.optionId())
+          .param("destination", departure.destination())
+          .param("scheduledAt", Timestamp.from(departure.scheduledAt()))
+          .update();
+    }
   }
 
   /** One row per departure, and one for an option that has none: the rows of an option come together. */
@@ -263,12 +270,17 @@ class JdbcTransportOptions implements TransportOptions {
    * @return null when the event still takes writes, or the answer it refuses them with
    */
   private Added openForWriting(UUID eventId) {
-    var status = jdbc.sql("SELECT status FROM event_copy WHERE event_id = :eventId FOR UPDATE")
-        .param(EVENT_ID, eventId).query(String.class).optional();
+    var status = lock(eventId);
     if (status.isEmpty() || EventStatus.Suspended.name().equals(status.get())) {
       return Added.GONE;
     }
     return EventStatus.Closed.name().equals(status.get()) ? Added.CLOSED : null;
+  }
+
+  /** Takes the event's lock, until the transaction ends, and reads its status under it; empty for an unknown event. */
+  private Optional<String> lock(UUID eventId) {
+    return jdbc.sql("SELECT status FROM event_copy WHERE event_id = :eventId FOR UPDATE")
+        .param(EVENT_ID, eventId).query(String.class).optional();
   }
 
   private int held(UUID eventId, TransportMode mode) {
@@ -287,9 +299,13 @@ class JdbcTransportOptions implements TransportOptions {
           .param(EVENT_ID, option.eventId())
           .param("destination", departure.destination())
           .param("scheduledAt", Timestamp.from(departure.scheduledAt()))
-          .param("expectedAt", departure.expectedAt() == null ? null : Timestamp.from(departure.expectedAt()))
+          .param("expectedAt", timestamp(departure.expectedAt()))
           .update();
     }
+  }
+
+  private static Timestamp timestamp(Instant at) {
+    return at == null ? null : Timestamp.from(at);
   }
 
   private static StoredOption option(ResultSet rs, List<Departure> departures) throws SQLException {
