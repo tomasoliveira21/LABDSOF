@@ -44,7 +44,8 @@ class TeamServiceTest {
 
   private void event(EventStatus status) {
     ports.events.put(eventId, new Event(eventId, "Queima das Fitas 2027", "FAP",
-        new DateRange(LocalDate.of(2027, 5, 2), LocalDate.of(2027, 5, 9)), "Semana academica", status, null, 1));
+        new DateRange(LocalDate.of(2027, 5, 2), LocalDate.of(2027, 5, 9)), "Semana academica", status,
+        status == EventStatus.Suspended ? EventStatus.Draft : null, null, 1));
   }
 
   private long membershipVersion = 1;

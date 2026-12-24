@@ -2,6 +2,26 @@
 
 All notable changes to the repository documentation. Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [Unreleased] · 2026-12-24 · Suspend and reactivate an event (US-09, #91, Tiago Teixeira)
+
+**Why:** an abandoned or misused event must stop being usable without being destroyed, and the story asks that reactivating it *return it to the status it had before*. Spec: [`Docs/specs/US-09-suspend-and-reactivate-an-event.md`](Docs/specs/US-09-suspend-and-reactivate-an-event.md).
+
+### Added
+- Events: `POST /api/v1/events/{eventId}/suspend` and `POST /api/v1/events/{eventId}/reactivate`, both the **FarolAdmin's**, each answering the whole event as the publish does. The suspend remembers the status the event came from; the reactivate restores it and forgets it. Each publishes one `EventChanged` in the same transaction and writes one `INFO` line with who acted and when.
+- `Docs/specs/US-09-suspend-and-reactivate-an-event.md`; the acceptance-criteria tests of US-09 (the two transitions from and to each status, the round trip, every refusal, the two lost races and the invariant of the remembered status); two refusal checks in `infra/tests/events_smoke.py`.
+
+### Changed
+- `Event` carries the status a suspended event returns to, with the invariant of the table's `event_previous_status_only_suspended` in its constructor, so `reactivated()` is a method of the domain as `published()` is. An eight-field constructor keeps every call site of the other statuses as it was.
+- `Events.Write.NOT_DRAFT` is now `WRONG_STATUS`: three writes share the outcome since this story, and each turns it into the refusal its own operation names. The references in the US-11 spec are its record of that pull request and stay as they were.
+- The API outline (§3, a dated note).
+
+### Notes
+- **No migration.** `V1__events.sql` has held `previous_status`, its value check, `event_previous_status_only_suspended` and the `previous_status` arm of `event_join_code_once_published` since #192 — all written for this story.
+- **AC-1's visibility needed no code at all.** `EventStatus.visibleToParticipants()` and `Membership.canSee` have said since #192 that a suspended event is not one participants may see; nothing could reach `Suspended` before this story, so a participant losing it and an EventAdmin still reading it both followed from rules already in place. The consumers honour the status on their own copies too (Transports reads it directly, Auth & Users requires a published event to join).
+- The join code is kept through the suspension and simply not answered while it lasts, so the links and QR codes already printed work again once the event is back. Clearing it would have broken them for a suspension meant to be temporary — and `event_join_code_once_published` would then have refused the reactivation.
+- Neither operation is idempotent: a second suspend and a second reactivate are both `409`, as a second publish is.
+- Gates: `mvn -f backend/events/pom.xml clean verify` green — 461 unit and 897 integration tests, JaCoCo and PIT above their thresholds (423 mutations, 98 % killed). No migration, so no `down -v` is needed.
+
 ## [Unreleased] · 2026-12-23 · Edit or remove an announcement (US-45, #104, Tomás Oliveira)
 
 ### Added

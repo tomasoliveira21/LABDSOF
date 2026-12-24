@@ -52,6 +52,7 @@ class PointServiceTest {
   /** An open event with one map version, and an EventAdmin of it — who has every permission (features.md §4.2). */
   private void eventWithAMap(EventStatus status) {
     ports.events.put(event, new Event(event, "Queima das Fitas 2027", "FAP", DATES, "", status,
+        status == EventStatus.Suspended ? EventStatus.Published : null,
         status == EventStatus.Draft ? null : "CODE", 1));
     ports.upsertIfNewer(new Membership(event, admin, Role.EventAdmin, Status.Active, Set.of(), 1));
     ports.add(VenueMapVersion.uploaded(event, 1, MapSourceType.PNG, 1024, NOW, admin));
@@ -241,7 +242,7 @@ class PointServiceTest {
     eventWithAMap(EventStatus.Published);
     var point = placed("Posto medico");
     ports.events.put(event, new Event(event, "Queima", "FAP", DATES, "", status,
-        "CODE", 2));
+        status == EventStatus.Suspended ? EventStatus.Published : null, "CODE", 2));
     ports.pointWrites.clear();
     ports.published.clear();
     ports.pointAudits.clear();

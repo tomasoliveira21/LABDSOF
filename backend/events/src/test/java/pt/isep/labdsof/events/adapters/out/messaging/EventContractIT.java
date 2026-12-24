@@ -316,6 +316,40 @@ class EventContractIT extends IntegrationTest {
   }
 
   @Test
+  @DisplayName("US-09 AC-1 suspending and reactivating an event publish an EventChanged each that matches its "
+      + "JSON Schema, in every queue bound to event.changed")
+  void suspendingAndReactivatingSendValidEventChanged() {
+    var eventId = insertEvent("Published", null, "ec-" + UUID.randomUUID());
+    var daniel = UUID.randomUUID();
+    jdbc.sql("""
+        INSERT INTO global_role_copy (user_id, role, granted, version) VALUES (:user, 'FarolAdmin', true, 1)
+        ON CONFLICT (user_id, role) DO UPDATE SET granted = excluded.granted, version = excluded.version
+        """).param("user", daniel).update();
+    eventService.suspend(daniel, eventId);
+    eventService.reactivate(daniel, eventId);
+
+    var sent = new OutboxPublisher(outbox, rabbit, tx, Clock.systemUTC(), 50, Duration.ofSeconds(2)).publishDue();
+
+    assertThat(sent).isEqualTo(2);
+    for (var queue : QUEUES) {
+      var messages = drain(queue);
+      assertThat(messages).as(queue).hasSize(2);
+      for (var message : messages) {
+        assertThat(message.getMessageProperties().getType()).isEqualTo("EventChanged");
+        assertThat(message.getMessageProperties().getAppId()).isEqualTo("events");
+        assertThat(schema(EVENT).validate(text(message), InputFormat.JSON)).as(queue).isEmpty();
+        assertThat(schema(ENVELOPE).validate(text(message), InputFormat.JSON)).as(queue + " envelope").isEmpty();
+        // The remembered status is the event's own business: no consumer needs it (US-09 D6)
+        assertThat(json.readTree(text(message)).get("payload").has("previousStatus")).isFalse();
+      }
+      assertThat(messages).extracting(message -> json.readTree(text(message)).get("payload").get("status")
+          .asString()).containsExactly("Suspended", "Published");
+      assertThat(messages).extracting(message -> json.readTree(text(message)).get("payload").get("version")
+          .asInt()).containsExactly(2, 3);
+    }
+  }
+
+  @Test
   @DisplayName("US-19 AC-1 uploading a map publishes a VenueMapVersionPublished that matches its JSON Schema")
   void uploadingAMapSendsAValidVenueMapVersionPublished() {
     var eventId = insertEvent("Published", null, "map-" + UUID.randomUUID());

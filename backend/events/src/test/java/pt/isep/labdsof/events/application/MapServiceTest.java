@@ -55,6 +55,7 @@ class MapServiceTest {
 
   private Event event(EventStatus status) {
     var event = new Event(UUID.randomUUID(), "Queima das Fitas 2027", "FAP", DATES, "Semana academica", status,
+        status == EventStatus.Suspended ? EventStatus.Published : null,
         status == EventStatus.Draft ? null : "CODE", 1);
     ports.events.put(event.eventId(), event);
     return event;
@@ -271,8 +272,7 @@ class MapServiceTest {
     // A PDF renders for up to 20 s, outside the transaction (review of #253), so D6 is checked again once the
     // event's row is locked. Here the suspension lands while the file is being decoded
     MapImages suspendsWhileRendering = (source, type) -> {
-      ports.events.put(event.eventId(), new Event(event.eventId(), event.name(), event.organiserName(),
-          event.dates(), event.description(), EventStatus.Suspended, event.joinCode(), event.version() + 1));
+      ports.events.put(event.eventId(), event.suspended());
       return ports.toPng(source, type);
     };
     var slowRender = new MapService(reader, suspendsWhileRendering, store, clock);

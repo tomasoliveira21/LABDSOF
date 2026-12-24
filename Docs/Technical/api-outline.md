@@ -118,6 +118,8 @@ See [EventStatus](domain-model.md#eventstatus) for transition guards and who can
 | `POST` | `/events/{eventId}/suspend` | Suspend a draft or published event, remembering its previous status. Participants lose access | FarolAdmin | US-09 |
 | `POST` | `/events/{eventId}/reactivate` | Restore a suspended event to its recorded previous status (draft or published) | FarolAdmin | US-09 |
 
+- *24 December 2026 (#91, US-09):* the two status changes above are served ([spec US-09](../specs/US-09-suspend-and-reactivate-an-event.md) D1 to D9). Both answer the whole event, as the publish does. Only a draft or a published event suspends and only a suspended one reactivates; everything else, a second call of either included, is `409` (D2). They are the **FarolAdmin's**, who is a member of no event (US-06 D3), so a caller the role copy does not hold gets `403` and an event that is not there the same `404` as one hidden — read directly, not through the event's own visibility rules (D3). The join code is kept through the suspension and simply not answered while it lasts, so the links and QR codes already printed work again on the reactivation (D5). No migration: `V1` has held `previous_status` and its three checks since #192 (D1). `EventChanged` carries the new status and version, and never where the suspension came from (D6).
+
 **Teams and permissions**
 
 | Method | Path | Purpose | Requires | Story |

@@ -3,9 +3,12 @@ package pt.isep.labdsof.events.domain;
 import java.util.Objects;
 import java.util.UUID;
 
-/** An event; the join code is null until it is published (US-11). */
+/**
+ * An event; the join code is null until it is published (US-11), and {@code previousStatus} holds the status a
+ * suspended event returns to when it is reactivated (US-09).
+ */
 public record Event(UUID eventId, String name, String organiserName, DateRange dates, String description,
-    EventStatus status, String joinCode, long version) {
+    EventStatus status, EventStatus previousStatus, String joinCode, long version) {
 
   /** The database's event_name and event_organiser_name checks: 1 to 100 characters once trimmed. */
   public static final int MAX_NAME_LENGTH = 100;
@@ -20,9 +23,19 @@ public record Event(UUID eventId, String name, String organiserName, DateRange d
     Objects.requireNonNull(dates, "dates");
     description = boundedDescription(description);
     Objects.requireNonNull(status, "status");
+    requirePreviousStatusOfASuspendedEvent(status, previousStatus);
     if (version < 1) {
       throw new IllegalArgumentException("version must be at least 1");
     }
+  }
+
+  /**
+   * An event in any status but {@code Suspended}, which is every one that has no status to return to (US-09 D3).
+   * It keeps the call sites of the eight fields the record had before US-09 unchanged.
+   */
+  public Event(UUID eventId, String name, String organiserName, DateRange dates, String description,
+      EventStatus status, String joinCode, long version) {
+    this(eventId, name, organiserName, dates, description, status, null, joinCode, version);
   }
 
   /**
@@ -51,6 +64,53 @@ public record Event(UUID eventId, String name, String organiserName, DateRange d
     }
     return new Event(eventId, name, organiserName, dates, description, EventStatus.Published, joinCode,
         version + 1);
+  }
+
+  /**
+   * The same event suspended, remembering the status it came from so that a reactivation can restore it
+   * (US-09 AC-1), one version later. Only a draft or a published event is suspended: a closed event is terminal
+   * and a suspended one is already suspended, so both are refused here and never reach the database (US-09 D2).
+   *
+   * <p>The join code is kept as it is: an event suspended after it was published keeps the link it printed, so
+   * reactivating it does not break the QR codes already in the street (US-09 D5). It is simply not answered while
+   * the event is suspended, because {@code EventView} only carries it for a published event.
+   */
+  public Event suspended() {
+    if (!status.acceptsChanges()) {
+      throw new EventNotSuspendableException();
+    }
+    return new Event(eventId, name, organiserName, dates, description, EventStatus.Suspended, status, joinCode,
+        version + 1);
+  }
+
+  /**
+   * The same event back in the status it was suspended from, which is what US-09 AC-2 asks for, one version
+   * later. Only a suspended event is reactivated: nothing else has a status to return to (US-09 D2).
+   */
+  public Event reactivated() {
+    if (status != EventStatus.Suspended) {
+      throw new EventNotSuspendedException();
+    }
+    return new Event(eventId, name, organiserName, dates, description, previousStatus, null, joinCode,
+        version + 1);
+  }
+
+  /**
+   * The invariant of the database's {@code event_previous_status_only_suspended} and
+   * {@code event_previous_status_value}: a suspended event remembers exactly one status, a draft or a published
+   * one, and no other event remembers any.
+   */
+  private static void requirePreviousStatusOfASuspendedEvent(EventStatus status, EventStatus previousStatus) {
+    if (status == EventStatus.Suspended) {
+      if (previousStatus == null) {
+        throw new InvalidEventException("a suspended event remembers the status it came from");
+      }
+      if (!previousStatus.acceptsChanges()) {
+        throw new InvalidEventException("an event is only suspended from a draft or a published event");
+      }
+    } else if (previousStatus != null) {
+      throw new InvalidEventException("only a suspended event remembers a previous status");
+    }
   }
 
   private static String bounded(String value, String what) {
