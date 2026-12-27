@@ -141,6 +141,66 @@ paths:
           $ref: '#/components/responses/NotFound'
         '409':
           $ref: '#/components/responses/Conflict'
+  /api/v1/events/{eventId}/suspend:
+    parameters:
+      - $ref: '#/components/parameters/EventId'
+    post:
+      tags: [Events]
+      summary: Suspend a draft or published event (US-09); FarolAdmin only
+      operationId: suspendEvent
+      description: >-
+        The event is suspended and the status it came from is remembered, so that a reactivation can restore it.
+        Participants lose it at once: a suspended event is not one they may see, so GET /events/{eventId} answers
+        them 404, while its EventAdmins read it and see that it is suspended. Only a draft or a published event
+        is suspended; a suspended one, a second suspend of the same event included, and a closed one are 409. A
+        caller who is not the FarolAdmin gets 403, and an event that is not there the same 404 as one hidden
+        (US-09 D2, D3).
+      responses:
+        '200':
+          description: The suspended event
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Event'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /api/v1/events/{eventId}/reactivate:
+    parameters:
+      - $ref: '#/components/parameters/EventId'
+    post:
+      tags: [Events]
+      summary: Restore a suspended event to the status it had before (US-09); FarolAdmin only
+      operationId: reactivateEvent
+      description: >-
+        The event returns to the status it was suspended from, a draft to a draft and a published event to a
+        published one, with the join link it already had. Only a suspended event is reactivated: everything else,
+        a second reactivate of the same event included, is 409, because nothing else has a status to return to
+        (US-09 D2, D5).
+      responses:
+        '200':
+          description: The reactivated event, in the status it had before
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Event'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
   /api/v1/events/{eventId}/teams:
     parameters:
       - $ref: '#/components/parameters/EventId'

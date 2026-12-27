@@ -11,11 +11,14 @@ public interface Events {
 
   /**
    * What a write did. As every write of this service (US-16 D3, decision 3 of 21 November 2026), the statement
-   * carries the version it read, and the publish its status too: {@code NOT_DRAFT} means the row moved on and is
-   * no longer a draft, {@code CONFLICT} that it is still a draft at another version, and {@code GONE} that there
-   * is no such event. None of them writes anything.
+   * carries the version it read, and a status change the status it read too: {@code WRONG_STATUS} means the row
+   * moved on and is no longer in the status the write expected, {@code CONFLICT} that it is still in it but at
+   * another version, and {@code GONE} that there is no such event. None of them writes anything.
+   *
+   * <p>It was {@code NOT_DRAFT} while the publish was the only status change (US-11 D4); US-09 added two more and
+   * the three share the outcome, each turning {@code WRONG_STATUS} into the refusal its own operation names.
    */
-  enum Write { STORED, NOT_DRAFT, CONFLICT, GONE }
+  enum Write { STORED, WRONG_STATUS, CONFLICT, GONE }
 
   Optional<Event> findById(UUID eventId);
 
@@ -33,4 +36,16 @@ public interface Events {
    * draft the use case read (US-11 D4).
    */
   Write publish(Event event, UUID actor, Instant at);
+
+  /**
+   * Stores the suspended event — {@code Suspended}, the status it came from and its next version — only if the
+   * row is still in that status, and at the version the use case read (US-09 D4).
+   */
+  Write suspend(Event event, UUID actor, Instant at);
+
+  /**
+   * Stores the reactivated event — the status it returns to, no remembered status and its next version — only if
+   * the row is still suspended from that same status, and at the version the use case read (US-09 D4).
+   */
+  Write reactivate(Event event, UUID actor, Instant at);
 }

@@ -29,6 +29,18 @@ class LoggingEventAudit implements EventAudit {
         .log("Published an event (US-11)");
   }
 
+  /** US-09 D7: the status the FarolAdmin moved the event to, which says whether it was suspended or reactivated. */
+  @Override
+  public void statusChanged(UUID userId, UUID eventId, Instant at, EventStatus status, long version) {
+    log.atInfo()
+        .addKeyValue("userId", userId.toString())
+        .addKeyValue("eventId", eventId.toString())
+        .addKeyValue("at", at.toString())
+        .addKeyValue("status", status.name())
+        .addKeyValue("version", version)
+        .log("Changed an event's status (US-09)");
+  }
+
   @Override
   public void created(UUID userId, UUID eventId, Instant at) {
     log.atInfo()

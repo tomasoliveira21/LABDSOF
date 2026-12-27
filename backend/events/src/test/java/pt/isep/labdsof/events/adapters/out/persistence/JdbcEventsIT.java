@@ -67,7 +67,7 @@ class JdbcEventsIT extends IntegrationTest {
 
     // Both publishes start from the same read, as two requests arriving together do.
     assertThat(events.publish(read.published(first), UUID.randomUUID(), AT)).isEqualTo(Write.STORED);
-    assertThat(events.publish(read.published(code()), UUID.randomUUID(), AT)).isEqualTo(Write.NOT_DRAFT);
+    assertThat(events.publish(read.published(code()), UUID.randomUUID(), AT)).isEqualTo(Write.WRONG_STATUS);
 
     // Without the guard the second would have stored version 2 a second time, with another join code, and every
     // consumer that applies only a strictly newer version would have kept whichever arrived first.
@@ -99,7 +99,7 @@ class JdbcEventsIT extends IntegrationTest {
     var attempt = new Event(eventId, event.name(), event.organiserName(), event.dates(), event.description(),
         EventStatus.Published, code(), event.version() + 1);
 
-    assertThat(events.publish(attempt, UUID.randomUUID(), AT)).isEqualTo(Write.NOT_DRAFT);
+    assertThat(events.publish(attempt, UUID.randomUUID(), AT)).isEqualTo(Write.WRONG_STATUS);
     assertThat(storedStatusAndCode(eventId)).isEqualTo(status + " " + (stored == null ? "-" : stored));
   }
 
@@ -115,6 +115,136 @@ class JdbcEventsIT extends IntegrationTest {
     assertThatThrownBy(() -> events.publish(draft.published(taken), UUID.randomUUID(), AT))
         .isInstanceOf(DuplicateKeyException.class);
     assertThat(storedStatusAndCode(draft.eventId())).isEqualTo("Draft -");
+  }
+
+  private Event stored(String status, String previousStatus, String joinCode) {
+    return events.findById(insertEvent(status, previousStatus, joinCode)).orElseThrow();
+  }
+
+  private String storedStatusAndPrevious(UUID eventId) {
+    return jdbc.sql("SELECT status || ' ' || coalesce(previous_status, '-') FROM event WHERE event_id = :id")
+        .param("id", eventId).query(String.class).single();
+  }
+
+  @ParameterizedTest(name = "[{index}] from {0}")
+  @CsvSource({"Draft", "Published"})
+  @DisplayName("US-09 AC-1 suspending writes the status it came from, keeps the join code and takes the next "
+      + "version")
+  void suspendingWritesThePreviousStatusAndKeepsTheJoinCode(String from) {
+    var joinCode = "Published".equals(from) ? code() : null;
+    var event = stored(from, null, joinCode);
+    var actor = UUID.randomUUID();
+
+    assertThat(events.suspend(event.suspended(), actor, AT)).isEqualTo(Write.STORED);
+
+    var suspended = events.findById(event.eventId()).orElseThrow();
+    assertThat(suspended.status()).isEqualTo(EventStatus.Suspended);
+    assertThat(suspended.previousStatus()).isEqualTo(EventStatus.valueOf(from));
+    assertThat(suspended.joinCode()).isEqualTo(joinCode);
+    assertThat(suspended.version()).isEqualTo(2);
+    assertThat(jdbc.sql("SELECT updated_by FROM event WHERE event_id = :id").param("id", event.eventId())
+        .query(UUID.class).single()).isEqualTo(actor);
+  }
+
+  @ParameterizedTest(name = "[{index}] back to {0}")
+  @CsvSource({"Draft", "Published"})
+  @DisplayName("US-09 AC-2 reactivating writes the status the event came from and forgets it")
+  void reactivatingWritesTheRememberedStatusAndForgetsIt(String previous) {
+    var joinCode = "Published".equals(previous) ? code() : null;
+    var event = stored("Suspended", previous, joinCode);
+
+    assertThat(events.reactivate(event.reactivated(), UUID.randomUUID(), AT)).isEqualTo(Write.STORED);
+
+    var reactivated = events.findById(event.eventId()).orElseThrow();
+    assertThat(reactivated.status()).isEqualTo(EventStatus.valueOf(previous));
+    assertThat(reactivated.previousStatus()).isNull();
+    assertThat(reactivated.joinCode()).isEqualTo(joinCode);
+    assertThat(reactivated.version()).isEqualTo(2);
+  }
+
+  @Test
+  @DisplayName("US-09 AC-1 the second suspend from the same read is refused, and the first one stands")
+  void secondSuspendFromTheSameReadIsRefused() {
+    var read = stored("Published", null, code());
+
+    // Both suspends start from the same read, as two requests arriving together do
+    assertThat(events.suspend(read.suspended(), UUID.randomUUID(), AT)).isEqualTo(Write.STORED);
+    assertThat(events.suspend(read.suspended(), UUID.randomUUID(), AT)).isEqualTo(Write.WRONG_STATUS);
+
+    assertThat(storedStatusAndPrevious(read.eventId())).isEqualTo("Suspended Published");
+    assertThat(events.findById(read.eventId()).orElseThrow().version()).isEqualTo(2);
+  }
+
+  @Test
+  @DisplayName("US-09 AC-2 the second reactivate from the same read is refused, and the first one stands")
+  void secondReactivateFromTheSameReadIsRefused() {
+    var read = stored("Suspended", "Published", code());
+
+    assertThat(events.reactivate(read.reactivated(), UUID.randomUUID(), AT)).isEqualTo(Write.STORED);
+    assertThat(events.reactivate(read.reactivated(), UUID.randomUUID(), AT)).isEqualTo(Write.WRONG_STATUS);
+
+    assertThat(storedStatusAndPrevious(read.eventId())).isEqualTo("Published -");
+    assertThat(events.findById(read.eventId()).orElseThrow().version()).isEqualTo(2);
+  }
+
+  @Test
+  @DisplayName("US-09 AC-2 a reactivate that lands on a suspended event at another version is a conflict")
+  void reactivateLandingOnAnotherVersionIsAConflict() {
+    var read = stored("Suspended", "Published", code());
+    // The row is still suspended, but another request has moved it on, so a reactivate built from the earlier
+    // read cannot land: without the version guard it would write the status a second time (D4)
+    jdbc.sql("UPDATE event SET version = 2 WHERE event_id = :id").param("id", read.eventId()).update();
+
+    assertThat(events.reactivate(read.reactivated(), UUID.randomUUID(), AT)).isEqualTo(Write.CONFLICT);
+    assertThat(storedStatusAndPrevious(read.eventId())).isEqualTo("Suspended Published");
+  }
+
+  @Test
+  @DisplayName("US-09 AC-2 a reactivate does not land on an event suspended from another status meanwhile")
+  void reactivateOfAnEventSuspendedFromAnotherStatusDoesNotLand() {
+    var read = stored("Suspended", "Published", code());
+    // Another request reactivated it to Published, published nothing new and suspended it again from a draft:
+    // the row no longer returns to the status this request read, so its write must not land on it
+    jdbc.sql("UPDATE event SET previous_status = 'Draft', join_code = NULL WHERE event_id = :id")
+        .param("id", read.eventId()).update();
+
+    assertThat(events.reactivate(read.reactivated(), UUID.randomUUID(), AT)).isEqualTo(Write.CONFLICT);
+    assertThat(storedStatusAndPrevious(read.eventId())).isEqualTo("Suspended Draft");
+  }
+
+  @Test
+  @DisplayName("US-09 AC-1 a suspend of an event that is not in the status it read writes nothing")
+  void suspendOfAnEventInAnotherStatusWritesNothing() {
+    var read = stored("Published", null, code());
+    // Another request closed it, which is terminal: the suspend this one built from Published cannot land
+    jdbc.sql("UPDATE event SET status = 'Closed' WHERE event_id = :id").param("id", read.eventId()).update();
+
+    assertThat(events.suspend(read.suspended(), UUID.randomUUID(), AT)).isEqualTo(Write.WRONG_STATUS);
+    assertThat(storedStatusAndPrevious(read.eventId())).isEqualTo("Closed -");
+  }
+
+  @ParameterizedTest(name = "[{index}] {0} after {1}")
+  @CsvSource(value = {"Draft,", "Published,", "Closed,"})
+  @DisplayName("US-09 AC-2 a reactivate of an event that is not suspended writes nothing")
+  void reactivateOfSomethingThatIsNotSuspendedWritesNothing(String status, String previous) {
+    var joinCode = "Draft".equals(status) ? null : code();
+    var event = stored(status, previous, joinCode);
+    // The event the use case would build from a suspended row, aimed at a row that is not suspended any more
+    var attempt = new Event(event.eventId(), event.name(), event.organiserName(), event.dates(),
+        event.description(), EventStatus.Published, joinCode, event.version() + 1);
+
+    assertThat(events.reactivate(attempt, UUID.randomUUID(), AT)).isEqualTo(Write.WRONG_STATUS);
+    assertThat(storedStatusAndPrevious(event.eventId())).isEqualTo(status + " -");
+  }
+
+  @Test
+  @DisplayName("US-09 AC-1 a suspend and a reactivate of an event that is not there are both reported as gone")
+  void statusChangesOfAnUnknownEventAreGone() {
+    var unknown = stored("Published", null, code()).suspended();
+    jdbc.sql("DELETE FROM event WHERE event_id = :id").param("id", unknown.eventId()).update();
+
+    assertThat(events.suspend(unknown, UUID.randomUUID(), AT)).isEqualTo(Write.GONE);
+    assertThat(events.reactivate(unknown.reactivated(), UUID.randomUUID(), AT)).isEqualTo(Write.GONE);
   }
 
   @Test

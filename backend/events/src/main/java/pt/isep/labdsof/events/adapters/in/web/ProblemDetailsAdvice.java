@@ -22,6 +22,8 @@ import pt.isep.labdsof.events.application.ForbiddenException;
 import pt.isep.labdsof.events.application.NotPlatformAdminException;
 import pt.isep.labdsof.events.application.PointChangedConcurrentlyException;
 import pt.isep.labdsof.events.domain.EventNotDraftException;
+import pt.isep.labdsof.events.domain.EventNotSuspendableException;
+import pt.isep.labdsof.events.domain.EventNotSuspendedException;
 import pt.isep.labdsof.events.application.TeamChangedConcurrentlyException;
 import pt.isep.labdsof.events.application.TeamNameTakenException;
 import pt.isep.labdsof.events.application.TeamNotFoundException;
@@ -89,6 +91,21 @@ class ProblemDetailsAdvice extends ResponseEntityExceptionHandler {
   ResponseEntity<ProblemDetail> eventNotDraft(EventNotDraftException e) {
     return ResponseEntity.status(HttpStatus.CONFLICT)
         .body(ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, "This event is not a draft."));
+  }
+
+  /** US-09 D2: only a draft or a published event is suspended; a suspended and a closed one land here. */
+  @ExceptionHandler(EventNotSuspendableException.class)
+  ResponseEntity<ProblemDetail> eventNotSuspendable(EventNotSuspendableException e) {
+    return ResponseEntity.status(HttpStatus.CONFLICT)
+        .body(ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT,
+            "Only a draft or a published event is suspended."));
+  }
+
+  /** US-09 D2: only a suspended event is reactivated, because nothing else has a status to return to. */
+  @ExceptionHandler(EventNotSuspendedException.class)
+  ResponseEntity<ProblemDetail> eventNotSuspended(EventNotSuspendedException e) {
+    return ResponseEntity.status(HttpStatus.CONFLICT)
+        .body(ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, "This event is not suspended."));
   }
 
   /** US-11 D4: another request changed the event between this one's read and its write; nothing was published. */

@@ -52,4 +52,16 @@ class EventsController implements EventsApi {
   public ResponseEntity<Event> publishEvent(UUID eventId) {
     return ResponseEntity.ok(EventResponse.of(service.publish(TokenIdentity.currentUserId(), eventId)));
   }
+
+  /** The suspended event, with no join link while it is suspended (US-09 D5, D6). */
+  @Override
+  public ResponseEntity<Event> suspendEvent(UUID eventId) {
+    return ResponseEntity.ok(EventResponse.of(service.suspend(TokenIdentity.currentUserId(), eventId)));
+  }
+
+  /** The event back in the status it had before, with the join link again if that status is Published (US-09). */
+  @Override
+  public ResponseEntity<Event> reactivateEvent(UUID eventId) {
+    return ResponseEntity.ok(EventResponse.of(service.reactivate(TokenIdentity.currentUserId(), eventId)));
+  }
 }

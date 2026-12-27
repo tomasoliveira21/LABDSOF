@@ -49,6 +49,7 @@ class MapReaderTest {
 
   private Event event(EventStatus status) {
     var event = new Event(UUID.randomUUID(), "Queima das Fitas 2027", "FAP", DATES, "Semana academica", status,
+        status == EventStatus.Suspended ? EventStatus.Published : null,
         status == EventStatus.Draft ? null : "CODE", 1);
     ports.events.put(event.eventId(), event);
     return event;
