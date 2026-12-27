@@ -14,6 +14,12 @@ public interface EventAudit {
 
   void published(UUID userId, UUID eventId, Instant at, EventStatus status, long version);
 
+  /**
+   * US-09 D7: the FarolAdmin suspended or reactivated an event. One method for both, because the line's new
+   * status already says which — {@code Suspended} for the first, the restored status for the second.
+   */
+  void statusChanged(UUID userId, UUID eventId, Instant at, EventStatus status, long version);
+
   /** US-06: the FarolAdmin created an event. The name is never logged (M-10), only the id. */
   void created(UUID userId, UUID eventId, Instant at);
 

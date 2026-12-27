@@ -34,7 +34,8 @@ class EventQueryServiceTest {
 
   private Event event(EventStatus status) {
     var event = new Event(UUID.randomUUID(), "Queima das Fitas 2027", "FAP",
-        new DateRange(LocalDate.of(2027, 5, 2), LocalDate.of(2027, 5, 9)), "Semana academica", status, CODE, 3);
+        new DateRange(LocalDate.of(2027, 5, 2), LocalDate.of(2027, 5, 9)), "Semana academica", status,
+        status == EventStatus.Suspended ? EventStatus.Published : null, CODE, 3);
     ports.events.put(event.eventId(), event);
     return event;
   }

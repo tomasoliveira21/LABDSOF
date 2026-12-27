@@ -38,7 +38,8 @@ class JdbcEvents implements Events {
   @Override
   public Optional<Event> findById(UUID eventId) {
     return jdbc.sql("""
-        SELECT event_id, name, organiser_name, start_date, end_date, description, status, join_code, version
+        SELECT event_id, name, organiser_name, start_date, end_date, description, status, previous_status,
+               join_code, version
         FROM event WHERE event_id = :eventId
         """)
         .param(EVENT_ID, eventId)
@@ -104,20 +105,62 @@ class JdbcEvents implements Events {
         .param("at", Timestamp.from(at))
         .param("actor", actor)
         .param(EVENT_ID, event.eventId())
-        .update() == 1 ? Write.STORED : missed(event);
+        .update() == 1 ? Write.STORED : missed(event, EventStatus.Draft);
   }
 
   /**
-   * Why the publish changed no row: there is no such event, it is no longer a draft, or it is still a draft at
-   * another version, which is a lost race against a publish this one never saw. Read in the same transaction as
-   * the UPDATE that missed, so it sees the row that blocked it.
+   * The suspend of US-09, guarded the same way: the row must still be in the status the event remembers having
+   * come from, at the version the use case read. {@code previous_status IS NULL} is implied by that status — the
+   * table's {@code event_previous_status_only_suspended} ties the two — and is stated anyway, so the statement
+   * reads as the one transition it is.
    */
-  private Write missed(Event event) {
+  @Override
+  public Write suspend(Event event, UUID actor, Instant at) {
+    return jdbc.sql("""
+        UPDATE event SET status = 'Suspended', previous_status = :previous, version = :version, updated_at = :at,
+                         updated_by = :actor
+        WHERE event_id = :eventId AND status = :previous AND previous_status IS NULL AND version = :version - 1
+        """)
+        .param("previous", event.previousStatus().name())
+        .param(VERSION, event.version())
+        .param("at", Timestamp.from(at))
+        .param("actor", actor)
+        .param(EVENT_ID, event.eventId())
+        .update() == 1 ? Write.STORED : missed(event, event.previousStatus());
+  }
+
+  /**
+   * The reactivate of US-09: the row must still be suspended <em>from the status this event returns to</em>, at
+   * the version the use case read. The join code is left as it is, which is what keeps a link printed before the
+   * suspension working again (US-09 D5).
+   */
+  @Override
+  public Write reactivate(Event event, UUID actor, Instant at) {
+    return jdbc.sql("""
+        UPDATE event SET status = :status, previous_status = NULL, version = :version, updated_at = :at,
+                         updated_by = :actor
+        WHERE event_id = :eventId AND status = 'Suspended' AND previous_status = :status
+          AND version = :version - 1
+        """)
+        .param("status", event.status().name())
+        .param(VERSION, event.version())
+        .param("at", Timestamp.from(at))
+        .param("actor", actor)
+        .param(EVENT_ID, event.eventId())
+        .update() == 1 ? Write.STORED : missed(event, EventStatus.Suspended);
+  }
+
+  /**
+   * Why a status change wrote no row: there is no such event, it is no longer in the status the write expected,
+   * or it is still in it at another version, which is a lost race against a write this one never saw. Read in the
+   * same transaction as the UPDATE that missed, so it sees the row that blocked it.
+   */
+  private Write missed(Event event, EventStatus expected) {
     return jdbc.sql("SELECT status FROM event WHERE event_id = :eventId")
         .param(EVENT_ID, event.eventId())
         .query(String.class)
         .optional()
-        .map(status -> EventStatus.Draft.name().equals(status) ? Write.CONFLICT : Write.NOT_DRAFT)
+        .map(status -> expected.name().equals(status) ? Write.CONFLICT : Write.WRONG_STATUS)
         .orElse(Write.GONE);
   }
 
@@ -140,7 +183,14 @@ class JdbcEvents implements Events {
         new DateRange(rs.getObject("start_date", LocalDate.class), rs.getObject("end_date", LocalDate.class)),
         rs.getString("description"),
         EventStatus.valueOf(rs.getString("status")),
+        previousStatus(rs),
         rs.getString("join_code"),
         rs.getLong("version"));
+  }
+
+  /** Null for every event but a suspended one, which is what the table's check guarantees (US-09). */
+  private static EventStatus previousStatus(ResultSet rs) throws SQLException {
+    var previous = rs.getString("previous_status");
+    return previous == null ? null : EventStatus.valueOf(previous);
   }
 }

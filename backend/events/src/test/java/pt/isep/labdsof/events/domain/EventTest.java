@@ -23,7 +23,101 @@ class EventTest {
   private static Event event(EventStatus status) {
     return new Event(UUID.randomUUID(), "Queima das Fitas 2027", "FAP",
         new DateRange(LocalDate.of(2027, 5, 2), LocalDate.of(2027, 5, 9)), "Semana academica", status,
+        status == EventStatus.Suspended ? EventStatus.Published : null,
         status == EventStatus.Draft ? null : "OLD-CODE", 3);
+  }
+
+  /** A suspended event that came from {@code previous}, which is what a reactivation returns it to (US-09). */
+  private static Event suspendedFrom(EventStatus previous) {
+    return new Event(UUID.randomUUID(), "Queima das Fitas 2027", "FAP",
+        new DateRange(LocalDate.of(2027, 5, 2), LocalDate.of(2027, 5, 9)), "Semana academica",
+        EventStatus.Suspended, previous, previous == EventStatus.Draft ? null : "OLD-CODE", 3);
+  }
+
+  @ParameterizedTest(name = "{0}")
+  @EnumSource(value = EventStatus.class, names = {"Draft", "Published"})
+  @DisplayName("US-09 AC-1 a suspended event keeps its details and remembers the status it came from")
+  void suspendedEventRemembersTheStatusItCameFrom(EventStatus status) {
+    var event = event(status);
+
+    var suspended = event.suspended();
+
+    assertThat(suspended).isEqualTo(new Event(event.eventId(), event.name(), event.organiserName(),
+        event.dates(), event.description(), EventStatus.Suspended, status, event.joinCode(), 4));
+    assertThat(suspended.status().visibleToParticipants()).isFalse(); // participants can no longer open it
+    assertThat(event.status()).isEqualTo(status); // the event itself is unchanged
+    // The join code is kept, so a link printed before the suspension works again once the event is back (D5)
+    assertThat(suspended.joinCode()).isEqualTo(event.joinCode());
+  }
+
+  @ParameterizedTest(name = "{0}")
+  @EnumSource(value = EventStatus.class, names = {"Suspended", "Closed"})
+  @DisplayName("US-09 AC-1 only a draft or a published event is suspended")
+  void onlyADraftOrAPublishedEventIsSuspended(EventStatus status) {
+    var event = event(status);
+
+    assertThatThrownBy(event::suspended).isInstanceOf(EventNotSuspendableException.class)
+        .hasMessage("event is not a draft or a published event");
+  }
+
+  @ParameterizedTest(name = "back to {0}")
+  @EnumSource(value = EventStatus.class, names = {"Draft", "Published"})
+  @DisplayName("US-09 AC-2 a reactivated event returns to the status it had before and remembers nothing")
+  void reactivatedEventReturnsToTheStatusItHadBefore(EventStatus previous) {
+    var suspended = suspendedFrom(previous);
+
+    var reactivated = suspended.reactivated();
+
+    assertThat(reactivated).isEqualTo(new Event(suspended.eventId(), suspended.name(),
+        suspended.organiserName(), suspended.dates(), suspended.description(), previous, suspended.joinCode(), 4));
+    assertThat(reactivated.previousStatus()).isNull();
+    assertThat(reactivated.joinCode()).isEqualTo(suspended.joinCode());
+  }
+
+  @Test
+  @DisplayName("US-09 AC-2 suspending and reactivating takes an event through two versions back to where it was")
+  void suspendAndReactivateIsARoundTrip() {
+    var published = event(EventStatus.Published);
+
+    var back = published.suspended().reactivated();
+
+    assertThat(back).isEqualTo(new Event(published.eventId(), published.name(), published.organiserName(),
+        published.dates(), published.description(), EventStatus.Published, published.joinCode(), 5));
+  }
+
+  @ParameterizedTest(name = "{0}")
+  @EnumSource(value = EventStatus.class, names = {"Draft", "Published", "Closed"})
+  @DisplayName("US-09 AC-2 only a suspended event is reactivated")
+  void onlyASuspendedEventIsReactivated(EventStatus status) {
+    var event = event(status);
+
+    assertThatThrownBy(event::reactivated).isInstanceOf(EventNotSuspendedException.class)
+        .hasMessage("event is not suspended");
+  }
+
+  @Test
+  @DisplayName("US-09 AC-2 a suspended event remembers exactly one status, and no other event remembers any")
+  void onlyASuspendedEventRemembersAPreviousStatus() {
+    var eventId = UUID.randomUUID();
+    var dates = new DateRange(LocalDate.of(2027, 5, 2), LocalDate.of(2027, 5, 9));
+
+    // The invariant of event_previous_status_only_suspended and event_previous_status_value
+    assertThatThrownBy(() -> new Event(eventId, "Queima", "FAP", dates, "", EventStatus.Suspended, null, "C", 1))
+        .isInstanceOf(InvalidEventException.class)
+        .hasMessage("a suspended event remembers the status it came from");
+    assertThatThrownBy(() -> new Event(eventId, "Queima", "FAP", dates, "", EventStatus.Suspended,
+        EventStatus.Closed, "C", 1)).isInstanceOf(InvalidEventException.class)
+        .hasMessage("an event is only suspended from a draft or a published event");
+    assertThatThrownBy(() -> new Event(eventId, "Queima", "FAP", dates, "", EventStatus.Suspended,
+        EventStatus.Suspended, "C", 1)).isInstanceOf(InvalidEventException.class)
+        .hasMessage("an event is only suspended from a draft or a published event");
+    assertThatThrownBy(() -> new Event(eventId, "Queima", "FAP", dates, "", EventStatus.Published,
+        EventStatus.Draft, "C", 1)).isInstanceOf(InvalidEventException.class)
+        .hasMessage("only a suspended event remembers a previous status");
+
+    // The eight-field constructor is the same event with nothing remembered, which is every status but Suspended
+    assertThat(new Event(eventId, "Queima", "FAP", dates, "", EventStatus.Closed, "C", 1).previousStatus())
+        .isNull();
   }
 
   @Test

@@ -302,6 +302,8 @@ class ContractIT extends IntegrationTest {
         "POST /api/v1/events",
         "GET /api/v1/events/{eventId}",
         "POST /api/v1/events/{eventId}/publish",
+        "POST /api/v1/events/{eventId}/suspend",
+        "POST /api/v1/events/{eventId}/reactivate",
         "GET /api/v1/events/{eventId}/announcements",
         "POST /api/v1/events/{eventId}/announcements",
         "PATCH /api/v1/events/{eventId}/announcements/{announcementId}",
@@ -403,7 +405,8 @@ class ContractIT extends IntegrationTest {
   void laterStoriesAreTheContractOperationsButWhatIsImplemented() {
     assertThat(laterStoryOperations().toList()).hasSize(1).doesNotContain("GET /api/v1/status",
         "POST /api/v1/events", "GET /api/v1/events",
-        "POST /api/v1/events/{eventId}/publish", "POST /api/v1/events/{eventId}/map-versions",
+        "POST /api/v1/events/{eventId}/publish", "POST /api/v1/events/{eventId}/suspend",
+        "POST /api/v1/events/{eventId}/reactivate", "POST /api/v1/events/{eventId}/map-versions",
         "GET /api/v1/events/{eventId}/map-versions/current", "GET /api/v1/events/{eventId}/map-versions/{version}/image",
         "GET /api/v1/events/{eventId}", "GET /api/v1/events/{eventId}/teams",
         "POST /api/v1/events/{eventId}/teams", "PATCH /api/v1/events/{eventId}/teams/{teamId}",
