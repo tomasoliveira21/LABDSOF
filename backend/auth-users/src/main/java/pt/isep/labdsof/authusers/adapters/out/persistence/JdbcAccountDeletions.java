@@ -137,6 +137,11 @@ class JdbcAccountDeletions implements AccountDeletions {
    * their foreign keys. The memberships and then the friendships are locked first, because the cascade takes them in
    * no given order (US-61 D12). The outbox is cleaned last: these locks wait for a team change in progress, whose row
    * is in the outbox only then.
+   *
+   * <p>The role changes this account decided (US-08, {@code event_membership_change}) are not deleted: the record is
+   * append-only and belongs to the event, not to the member who wrote it. Only the display name copied into it goes
+   * (US-08 D7, assessment §7.4), which leaves the opaque {@code actor_user_id} and the time. No deletion touches
+   * another's rows, so this takes no lock of its own.
    */
   @Override
   public void delete(UUID userId, Instant deletedAt) {
@@ -146,6 +151,10 @@ class JdbcAccountDeletions implements AccountDeletions {
         SELECT 1 FROM friendship WHERE requester_id = :user OR addressee_id = :user
         ORDER BY friendship_id FOR UPDATE
         """).param(USER, userId).query(Integer.class).list();
+    jdbc.sql("""
+        UPDATE event_membership_change SET actor_name = NULL
+        WHERE actor_user_id = :user AND actor_name IS NOT NULL
+        """).param(USER, userId).update();
     jdbc.sql("DELETE FROM user_account WHERE user_id = :user").param(USER, userId).update();
     jdbc.sql("DELETE FROM outbox WHERE body -> 'payload' ->> 'userId' = :user")
         .param(USER, userId.toString()).update();
