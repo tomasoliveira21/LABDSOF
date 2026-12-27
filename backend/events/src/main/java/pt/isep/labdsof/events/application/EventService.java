@@ -148,9 +148,10 @@ public class EventService {
   }
 
   /**
-   * The dates of an edit: both ends or neither (D2). The generated record cannot tell an absent {@code dates}
-   * from one whose ends are missing — the generator is configured with {@code openApiNullable=false} — so a lone
-   * end is refused here rather than read as *keep the other*, which is what the contract's {@code required} says.
+   * The dates of an edit: both ends or neither (D2). Neither end means the range is left alone. Over HTTP a lone
+   * end is already {@code 400} from the generated {@code @NotNull} on the contract's required ends, so the refusal
+   * below is this layer stating the same rule for any caller that does not come through the web adapter — it is
+   * not the only thing standing between the API and a half-given range.
    */
   private static DateRange editedRange(LocalDate start, LocalDate end) {
     if (start == null && end == null) {

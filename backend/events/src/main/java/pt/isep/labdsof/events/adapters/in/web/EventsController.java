@@ -49,9 +49,10 @@ class EventsController implements EventsApi {
   }
 
   /**
-   * The edited event, the same body GET answers (US-10). The generated record cannot tell an absent {@code dates}
-   * from one with no ends — {@code openApiNullable} is off — so the two ends travel on as they arrived and the use
-   * case refuses a lone one (D2).
+   * The edited event, the same body GET answers (US-10). An absent {@code dates} arrives as a null and is the one
+   * way to leave the range alone; a {@code dates} with only one end never reaches here at all, because the
+   * contract makes both ends required and the generated {@code @NotNull} answers {@code 400} first (D2). The two
+   * ends are passed on separately so the use case states the same rule for callers that are not the web layer.
    */
   @Override
   public ResponseEntity<Event> editEvent(UUID eventId, Long version, EventChange change) {

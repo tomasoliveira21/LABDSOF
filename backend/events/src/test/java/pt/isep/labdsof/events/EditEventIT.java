@@ -158,6 +158,17 @@ class EditEventIT extends IntegrationTest {
       "{\"dates\":{\"start\":\"2028-05-08\",\"end\":\"2028-05-01\"}}",
       "{\"name\":\"\"}",
       "{\"name\":\"   \"}",
+      // Names that only look like names: trim() leaves them non-empty, but Auth & Users reads the name with
+      // isBlank and would dead-letter every later message for this event, the suspension included, leaving it
+      // with a Published copy that goes on accepting joins (review of #337). The backslashes are doubled so the
+      // JSON escape itself reaches the server: as a Java unicode escape the compiler would put the character in
+      // the body, and a raw NUL is invalid JSON, so the NUL cases would pass on a parse error instead of on the
+      // rule they are meant to check
+      "{\"name\":\"\\u3000\"}",
+      "{\"name\":\"\\u2003\\u2028\"}",
+      // PostgreSQL cannot store a NUL in a text column, so these must be 400 from the domain, never 500
+      "{\"name\":\"Queima\\u00002028\"}",
+      "{\"description\":\"Outra\\u0000semana\"}",
       "{\"organiserName\":\"Outra\"}",
       "{\"status\":\"Closed\"}",
       "{\"version\":9}",

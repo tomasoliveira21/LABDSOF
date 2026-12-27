@@ -130,17 +130,35 @@ public record Event(UUID eventId, String name, String organiserName, DateRange d
     }
   }
 
+  /**
+   * A name or an organiser name, checked as {@code Announcement} checks its message and for the same reasons
+   * (found in the review of #337).
+   *
+   * <p>{@code isBlank} and {@code strip}, not {@code isEmpty} and {@code trim}: {@code trim} only removes
+   * characters up to U+0020, so a name of one ideographic space (U+3000) used to pass here — and the table's
+   * {@code btrim} strips ordinary spaces only, so it passed there too. **Auth &amp; Users reads the name with
+   * {@code isBlank}**, which is true for it, so it refused the {@code EventChanged} and dead-lettered it. Because
+   * the copy is a full-state upsert, every later message for that event carried the same name and was refused
+   * too — including a suspension, leaving Auth &amp; Users with a {@code Published} copy that goes on accepting
+   * joins (US-09 AC-1 defeated). Only the FarolAdmin could set a name before US-10, and only at creation; an
+   * EventAdmin can now set one at any time, and cannot correct it once the event is suspended, because edits are
+   * then {@code 409}.
+   *
+   * <p>A NUL is refused for a plainer reason: PostgreSQL cannot store it in a {@code text} column, so it would
+   * leave the request as a {@code 500} instead of the {@code 400} the caller earned.
+   */
   private static String bounded(String value, String what) {
-    var trimmed = Objects.requireNonNull(value, what).trim();
-    if (trimmed.isEmpty() || trimmed.length() > MAX_NAME_LENGTH) {
+    var stripped = Objects.requireNonNull(value, what).strip();
+    if (stripped.isBlank() || stripped.length() > MAX_NAME_LENGTH || stripped.indexOf(0) >= 0) {
       throw new InvalidEventException(what + " has 1 to " + MAX_NAME_LENGTH + " characters");
     }
-    return trimmed;
+    return stripped;
   }
 
+  /** The description may be empty — that is how it is cleared (US-10 D6) — so only its length and NUL are checked. */
   private static String boundedDescription(String description) {
     Objects.requireNonNull(description, "description");
-    if (description.length() > MAX_DESCRIPTION_LENGTH) {
+    if (description.length() > MAX_DESCRIPTION_LENGTH || description.indexOf(0) >= 0) {
       throw new InvalidEventException("a description has at most " + MAX_DESCRIPTION_LENGTH + " characters");
     }
     return description;

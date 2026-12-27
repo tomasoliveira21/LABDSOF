@@ -10,6 +10,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 class EventTest {
 
@@ -91,6 +92,39 @@ class EventTest {
     var edited = "NAME_101".equals(name) ? "n".repeat(101) : name;
 
     assertThatThrownBy(() -> event.edited(edited, null, null)).isInstanceOf(InvalidEventException.class);
+  }
+
+  @ParameterizedTest(name = "[{index}] blank \"{0}\"")
+  @ValueSource(strings = {"\u3000", "\u2003", "\u2028", "\u3000\u2003", " \u3000 "})
+  @DisplayName("US-10 AC-1 a name that is blank only to Unicode is refused, so no consumer can be poisoned by it")
+  void aNameBlankOnlyToUnicodeIsRefused(String blank) {
+    var event = event(EventStatus.Published);
+
+    // trim() leaves all of these non-empty and the table's btrim accepts them, but Auth & Users reads the name
+    // with isBlank and dead-letters the EventChanged — and then every later message for the event, the
+    // suspension included, so it keeps a Published copy and goes on accepting joins (review of #337)
+    assertThat(blank.trim()).isNotEmpty();
+    assertThat(blank.isBlank()).isTrue();
+    assertThatThrownBy(() -> event.edited(blank, null, null)).isInstanceOf(InvalidEventException.class);
+    assertThatThrownBy(() -> Event.created(UUID.randomUUID(), blank, "FAP", event.dates(), ""))
+        .isInstanceOf(InvalidEventException.class);
+  }
+
+  @Test
+  @DisplayName("US-10 AC-1 a NUL in a name or a description is refused, because PostgreSQL cannot store it")
+  void aNulIsRefused() {
+    var event = event(EventStatus.Published);
+
+    // In the middle and, as the boundary of indexOf(0) >= 0, at the very start
+    for (var name : new String[] {"Queima\u00002028", "\u0000Queima 2028"}) {
+      assertThatThrownBy(() -> event.edited(name, null, null)).isInstanceOf(InvalidEventException.class);
+      assertThatThrownBy(() -> Event.created(UUID.randomUUID(), name, "FAP", event.dates(), ""))
+          .isInstanceOf(InvalidEventException.class);
+    }
+    for (var description : new String[] {"Outra\u0000semana", "\u0000Outra semana"}) {
+      assertThatThrownBy(() -> event.edited(null, null, description))
+          .isInstanceOf(InvalidEventException.class);
+    }
   }
 
   @Test
