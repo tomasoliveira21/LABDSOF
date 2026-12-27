@@ -1,10 +1,10 @@
 # #331 · A delay belongs to a departure, not to the whole shuttle
 
-> **Status:** approved by the owner on 23 December 2026 (D1 to D8, as built). The two agreements below are still needed before the merge.
+> **Status:** approved by the owner on 23 December 2026 (D1 to D8, as built), and agreed by the two owners below.
 > **Issue:** [#331](https://github.com/tomasoliveira21/LABDSOF/issues/331) · **Type:** task (bugfix) · **Services:** Transports and the web app · **Owner:** António Guerra · **Spec rules:** [README](README.md)
 > **Sources:** issue #331; the specs [US-37](US-37-shuttles-and-stops.md) (D4, D6), [US-38](US-38-shuttle-delayed-or-cancelled.md) (D1, D3 to D7) and [US-39](US-39-see-event-shuttles.md) (D10 and §7, *Final review*); the review of PR #324; [ADR-003](../Technical/adr/0003-database-and-data-ownership.md) point 4 (*expand and contract*).
 > **Decided by the owner on 23 December 2026:** a delay per departure (D1), because several buses run on one shuttle's timetable at the same time and usually only one of them is late.
-> **Needed before the merge:** the agreement of **Tiago Teixeira**, since this replaces US-38 D1 and part of its D5, and of **Tomás Oliveira**, for the participant's page (D6).
+> **Agreed by** ([record of 27 December 2026](../Meetings/2026-12-27-delay-per-departure-agreements.md))**:** **Tiago Teixeira**, since this replaces US-38 D1 and part of its D5, and **Tomás Oliveira**, for the participant's page (D6).
 
 ## 1. Source
 
@@ -120,3 +120,4 @@ Campanhã · às 23:40
   - A delay naming no departure is `400`, and one naming a departure the shuttle does not have is `409`.
   - At 375 px the page does not scroll sideways. The console had only the `404` for the map of the event that has none.
 - **23 December 2026 · Approved.** António Guerra approved D2 to D8 as built, the addition to D5 included; D1 was decided before the draft. Still needed before the merge: Tiago Teixeira's agreement to the changes of US-38 and Tomás Oliveira's to the page (D6).
+- **27 December 2026 · Agreed.** Tomás Oliveira approved the pull request (#332) on 24 December 2026. Tiago Teixeira agreed to the changes of US-38, as António Guerra reported on 27 December 2026 ([record](../Meetings/2026-12-27-delay-per-departure-agreements.md)).

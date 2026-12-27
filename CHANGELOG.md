@@ -32,6 +32,9 @@ All notable changes to the repository documentation. Format based on [Keep a Cha
 - Web app: a delayed shuttle reads *Com atrasos* instead of *Atrasado 15 min*, only while one of the departures on the page is late.
 - Specs US-38 (D1, D5) and US-39 (D10, §7), the API outline, the domain model, the local delivery guide and the US-39 mockup.
 
+### Added
+- `Docs/Meetings/2026-12-27-delay-per-departure-agreements.md`: Tiago Teixeira agreed to the changes of US-38, and Tomás Oliveira to the participant's page.
+
 ## [Unreleased] · 2026-12-23 · Name a new EventAdmin (US-08, #90, Tiago Teixeira)
 
 **Why:** an event must never be left without someone in charge, and the story asks that the naming be *recorded with my name and the time*. The role change itself has worked since US-06 (#61); what was missing is the record. Spec: [`Docs/specs/US-08-name-a-new-eventadmin.md`](Docs/specs/US-08-name-a-new-eventadmin.md).
