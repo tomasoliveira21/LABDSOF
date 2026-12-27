@@ -67,6 +67,23 @@ public record Event(UUID eventId, String name, String organiserName, DateRange d
   }
 
   /**
+   * The same event with the details its EventAdmin changed, one version later (US-10 AC-1). A null argument leaves
+   * that field as it is, which is how an absent field of the {@code PATCH} reaches here (US-10 D6); all three null
+   * is a request that asks for nothing and must not cost a version, so it is refused here (US-10 D8).
+   *
+   * <p>The status, the remembered status and the join code are untouched: this is the one write of an event that
+   * changes no status at all, and whether the status allows the change is the use case's gate (US-10 D4). The
+   * constructor re-checks the bounds and the range's order, so an edited event is as valid as a created one.
+   */
+  public Event edited(String name, DateRange dates, String description) {
+    if (name == null && dates == null && description == null) {
+      throw new InvalidEventException("an edit changes the name, the dates or the description");
+    }
+    return new Event(eventId, name == null ? this.name : name, organiserName, dates == null ? this.dates : dates,
+        description == null ? this.description : description, status, previousStatus, joinCode, version + 1);
+  }
+
+  /**
    * The same event suspended, remembering the status it came from so that a reactivation can restore it
    * (US-09 AC-1), one version later. Only a draft or a published event is suspended: a closed event is terminal
    * and a suspended one is already suspended, so both are refused here and never reach the database (US-09 D2).

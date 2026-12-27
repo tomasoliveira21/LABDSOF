@@ -70,6 +70,14 @@ class EventServiceTest {
     assertThat(ports.published).isEmpty();
     assertThat(ports.publishes).isEmpty();
     assertThat(ports.statusChanges).isEmpty();
+    assertThat(ports.edits).isEmpty();
+  }
+
+  /** An event of {@code status} whose EventAdmin is {@link #admin}, for the edit of US-10. */
+  private Event eventOfAdmin(EventStatus status) {
+    var event = event(status);
+    member(event, admin, Role.EventAdmin, Status.Active);
+    return event;
   }
 
   /** A suspended event that came from {@code previous}, stored as the row holds it (US-09). */
@@ -84,6 +92,162 @@ class EventServiceTest {
     var farolAdmin = UUID.randomUUID();
     ports.farolAdmin(farolAdmin);
     return farolAdmin;
+  }
+
+  @ParameterizedTest(name = "{0}")
+  @EnumSource(value = EventStatus.class, names = {"Draft", "Published"})
+  @DisplayName("US-10 AC-1 the EventAdmin edits a draft or a published event, which is stored, published and recorded")
+  void theEventAdminEditsADraftOrAPublishedEvent(EventStatus status) {
+    var event = eventOfAdmin(status);
+    var moved = new DateRange(LocalDate.of(2027, 6, 1), LocalDate.of(2027, 6, 3));
+
+    var view = service.edit(admin, event.eventId(), 1, "Queima 2028", moved.start(), moved.end(), "Outra semana");
+
+    assertThat(view).extracting(EventView::name, EventView::dates, EventView::description, EventView::status,
+        EventView::version).containsExactly("Queima 2028", moved, "Outra semana", status, 2L);
+    assertThat(ports.findById(event.eventId()).orElseThrow())
+        .isEqualTo(event.edited("Queima 2028", moved, "Outra semana"));
+    assertThat(ports.eventWrites).containsExactly(new EventWrite(event.eventId(), admin, NOW, 2));
+    assertThat(ports.published).singleElement()
+        .extracting(OutgoingEvent::type, OutgoingEvent::payload)
+        .containsExactly("EventChanged", EventEvents.payload(view(event, "Queima 2028", moved, status)));
+    assertThat(ports.edits).containsExactly(new InMemoryPorts.Edited(admin, event.eventId(), NOW,
+        List.of("name", "dates", "description"), 2));
+  }
+
+  private Event view(Event event, String name, DateRange dates, EventStatus status) {
+    return new Event(event.eventId(), name, "FAP", dates, "Outra semana", status, event.previousStatus(),
+        event.joinCode(), 2);
+  }
+
+  @Test
+  @DisplayName("US-10 AC-1 an edit names only the fields it changed, and the line never carries a value")
+  void anEditRecordsOnlyTheFieldsItChanged() {
+    var event = eventOfAdmin(EventStatus.Published);
+
+    service.edit(admin, event.eventId(), 1, "Queima 2028", null, null, null);
+
+    assertThat(ports.edits).singleElement()
+        .extracting(InMemoryPorts.Edited::fields, InMemoryPorts.Edited::version)
+        .containsExactly(List.of("name"), 2L);
+    assertThat(ports.edits.getFirst().fields()).doesNotContain("Queima 2028");
+  }
+
+  @Test
+  @DisplayName("US-10 AC-1 an edit that asks for nothing, or moves one end of the dates, writes nothing")
+  void anEditThatAsksForNothingWritesNothing() {
+    var event = eventOfAdmin(EventStatus.Published);
+
+    assertThatThrownBy(() -> service.edit(admin, event.eventId(), 1, null, null, null, null))
+        .isInstanceOf(InvalidEventException.class);
+    assertThatThrownBy(() -> service.edit(admin, event.eventId(), 1, null, LocalDate.of(2027, 6, 1), null, null))
+        .isInstanceOf(InvalidEventException.class);
+    assertThatThrownBy(() -> service.edit(admin, event.eventId(), 1, null, null, LocalDate.of(2027, 6, 3), null))
+        .isInstanceOf(InvalidEventException.class);
+    assertThatThrownBy(() -> service.edit(admin, event.eventId(), 1, null,
+        LocalDate.of(2027, 6, 3), LocalDate.of(2027, 6, 1), null)).isInstanceOf(InvalidEventException.class);
+    assertNothingHappened();
+  }
+
+  @Test
+  @DisplayName("US-10 AC-1 an edit that sets the values the event already has is still a version and an event")
+  void anEditThatChangesNothingStillCostsAVersion() {
+    var event = eventOfAdmin(EventStatus.Published);
+
+    var view = service.edit(admin, event.eventId(), 1, event.name(), DATES.start(), DATES.end(),
+        event.description());
+
+    assertThat(view.version()).isEqualTo(2);
+    assertThat(ports.published).hasSize(1);
+    assertThat(ports.edits).hasSize(1);
+  }
+
+  @ParameterizedTest(name = "{0}")
+  @EnumSource(value = EventStatus.class, names = {"Suspended", "Closed"})
+  @DisplayName("US-10 AC-1 a suspended or closed event takes no edit")
+  void aSuspendedOrClosedEventTakesNoEdit(EventStatus status) {
+    var event = eventOfAdmin(status);
+
+    assertThatThrownBy(() -> service.edit(admin, event.eventId(), 1, "Queima 2028", null, null, null))
+        .isInstanceOf(EventNotOpenException.class);
+    assertNothingHappened();
+  }
+
+  @Test
+  @DisplayName("US-10 AC-1 an edit from a version the event has moved past is a conflict, and writes nothing")
+  void anEditFromAStaleVersionIsAConflict() {
+    var event = eventOfAdmin(EventStatus.Published);
+
+    assertThatThrownBy(() -> service.edit(admin, event.eventId(), 99, "Queima 2028", null, null, null))
+        .isInstanceOf(EventChangedConcurrentlyException.class);
+    assertNothingHappened();
+  }
+
+  @Test
+  @DisplayName("US-10 AC-1 an edit that matched no row publishes and records nothing")
+  void anEditThatMatchedNoRowPublishesNothing() {
+    var event = eventOfAdmin(EventStatus.Published);
+    ports.publishOutcome = Events.Write.CONFLICT;
+
+    assertThatThrownBy(() -> service.edit(admin, event.eventId(), 1, "Queima 2028", null, null, null))
+        .isInstanceOf(EventChangedConcurrentlyException.class);
+
+    ports.publishOutcome = Events.Write.WRONG_STATUS;
+    assertThatThrownBy(() -> service.edit(admin, event.eventId(), 1, "Queima 2028", null, null, null))
+        .isInstanceOf(EventNotOpenException.class);
+
+    ports.publishOutcome = Events.Write.GONE;
+    assertThatThrownBy(() -> service.edit(admin, event.eventId(), 1, "Queima 2028", null, null, null))
+        .isInstanceOf(EventNotFoundException.class);
+    assertNothingHappened();
+  }
+
+  @ParameterizedTest(name = "{0}")
+  @EnumSource(value = EventStatus.class, names = {"Draft", "Published"})
+  @DisplayName("US-10 AC-2 a participant of a published event is refused, and one of a draft is not even told")
+  void aParticipantIsRefusedAndOneOfADraftIsNotToldTheEventExists(EventStatus status) {
+    var event = event(status);
+    var participant = UUID.randomUUID();
+    member(event, participant, Role.RegularUser, Status.Active);
+
+    var thrown = org.assertj.core.api.Assertions.catchThrowable(
+        () -> service.edit(participant, event.eventId(), 1, "Queima 2028", null, null, null));
+
+    // Visibility runs first (US-11 D3), so a draft is a 404 and a published event the 403 of not administering it
+    if (status == EventStatus.Draft) {
+      assertThat(thrown).isInstanceOf(EventNotFoundException.class);
+      assertThat(ports.refusals).containsExactly(new Refused(participant, event.eventId(), NOW,
+          Refusal.NOT_VISIBLE));
+    } else {
+      assertThat(thrown).isInstanceOf(ForbiddenException.class);
+      assertThat(ports.refusals).isEmpty();
+    }
+    assertNothingHappened();
+  }
+
+  @Test
+  @DisplayName("US-10 AC-2 a non-member and a member of another event are the same not-found, and are recorded")
+  void aNonMemberIsTheSameNotFound() {
+    var event = event(EventStatus.Published);
+    var stranger = UUID.randomUUID();
+
+    assertThatThrownBy(() -> service.edit(stranger, event.eventId(), 1, "Queima 2028", null, null, null))
+        .isInstanceOf(EventNotFoundException.class);
+
+    assertThat(ports.refusals).containsExactly(new Refused(stranger, event.eventId(), NOW, Refusal.NOT_A_MEMBER));
+    assertNothingHappened();
+  }
+
+  @Test
+  @DisplayName("US-10 AC-2 an event that is not there is the same not-found for an edit, and is recorded")
+  void anUnknownEventIsNotFoundForAnEdit() {
+    var unknown = UUID.randomUUID();
+
+    assertThatThrownBy(() -> service.edit(admin, unknown, 1, "Queima 2028", null, null, null))
+        .isInstanceOf(EventNotFoundException.class);
+
+    assertThat(ports.refusals).containsExactly(new Refused(admin, unknown, NOW, Refusal.NO_SUCH_EVENT));
+    assertNothingHappened();
   }
 
   @Test
@@ -194,7 +358,7 @@ class EventServiceTest {
     var view = service.publish(admin, event.eventId());
 
     assertThat(view).isEqualTo(new EventView(event.eventId(), "Queima das Fitas 2027", "FAP", DATES,
-        "Semana academica", EventStatus.Published, CODE));
+        "Semana academica", EventStatus.Published, CODE, event.version() + 1));
     assertThat(ports.findById(event.eventId()).orElseThrow())
         .isEqualTo(event.published(CODE))
         .extracting(Event::status, Event::joinCode, Event::version)

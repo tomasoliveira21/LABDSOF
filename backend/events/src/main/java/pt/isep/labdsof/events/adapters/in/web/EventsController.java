@@ -7,6 +7,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.RestController;
 import pt.isep.labdsof.events.adapters.in.web.generated.api.EventsApi;
 import pt.isep.labdsof.events.adapters.in.web.generated.model.Event;
+import pt.isep.labdsof.events.adapters.in.web.generated.model.EventChange;
 import pt.isep.labdsof.events.adapters.in.web.generated.model.EventSummary;
 import pt.isep.labdsof.events.adapters.in.web.generated.model.NewEvent;
 import pt.isep.labdsof.events.application.EventQueryService;
@@ -45,6 +46,19 @@ class EventsController implements EventsApi {
     return ResponseEntity.ok(service.list(TokenIdentity.currentUserId()).stream()
         .map(EventResponse::summaryOf)
         .toList());
+  }
+
+  /**
+   * The edited event, the same body GET answers (US-10). The generated record cannot tell an absent {@code dates}
+   * from one with no ends — {@code openApiNullable} is off — so the two ends travel on as they arrived and the use
+   * case refuses a lone one (D2).
+   */
+  @Override
+  public ResponseEntity<Event> editEvent(UUID eventId, Long version, EventChange change) {
+    var dates = change.dates();
+    return ResponseEntity.ok(EventResponse.of(service.edit(TokenIdentity.currentUserId(), eventId, version,
+        change.name(), dates == null ? null : dates.start(), dates == null ? null : dates.end(),
+        change.description())));
   }
 
   /** The published event with its join link, the same body GET answers (US-11 D6). */

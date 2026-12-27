@@ -3,6 +3,7 @@ package pt.isep.labdsof.events.application;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 import java.util.function.Supplier;
@@ -114,6 +115,60 @@ public class EventService {
     outbox.add(EventEvents.changed(published, userId, at));
     audit.published(userId, published.eventId(), at, published.status(), published.version());
     return EventView.of(published);
+  }
+
+  /**
+   * Edits the name, the dates or the description of a draft or published event, for its EventAdmin (US-10 AC-1).
+   * This is the one write of an event that changes no status, so it is also the first one whose caller has to say
+   * which version it read: without that comparison the {@code ?version=} of D3 would be a parameter the service
+   * ignores, because {@link Event#edited} takes its next version from the row this transaction just read.
+   *
+   * <p>The order is the one US-11 D3 fixed and {@code TeamService} follows: who may see the event, then whether
+   * they administer it, then whether its status takes changes at all (D4) — so a participant of a draft is the
+   * {@code 404} of US-14 and one of a published event the {@code 403} of not being an EventAdmin (D9). The guarded
+   * write then protects against a change between that read and this write, including a suspend that lands in
+   * between (D3).
+   */
+  @Transactional
+  public EventView edit(UUID userId, UUID eventId, long version, String name, LocalDate start, LocalDate end,
+      String description) {
+    var event = reader.administrator(userId, eventId).event();
+    if (!event.status().acceptsChanges()) {
+      throw new EventNotOpenException();
+    }
+    if (event.version() != version) {
+      throw new EventChangedConcurrentlyException();
+    }
+    var at = clock.instant();
+    var edited = event.edited(name, editedRange(start, end), description);
+    stored(events.edit(edited, userId, at), edited, userId, EventNotOpenException::new);
+    outbox.add(EventEvents.changed(edited, userId, at));
+    audit.edited(userId, edited.eventId(), at, changedFields(name, start, description), edited.version());
+    return EventView.of(edited);
+  }
+
+  /**
+   * The dates of an edit: both ends or neither (D2). The generated record cannot tell an absent {@code dates}
+   * from one whose ends are missing — the generator is configured with {@code openApiNullable=false} — so a lone
+   * end is refused here rather than read as *keep the other*, which is what the contract's {@code required} says.
+   */
+  private static DateRange editedRange(LocalDate start, LocalDate end) {
+    if (start == null && end == null) {
+      return null;
+    }
+    return dateRange(start, end);
+  }
+
+  /**
+   * The field names of D7, in the order of the contract, for the one line this edit writes. The values never
+   * reach it, so the dates are one field here, as they are one field in the body.
+   */
+  private static List<String> changedFields(String name, LocalDate start, String description) {
+    var fields = new ArrayList<String>(3);
+    if (name != null) fields.add("name");
+    if (start != null) fields.add("dates");
+    if (description != null) fields.add("description");
+    return List.copyOf(fields);
   }
 
   /**

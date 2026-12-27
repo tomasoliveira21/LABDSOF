@@ -5,6 +5,7 @@ import java.sql.SQLException;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.util.EnumSet;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -109,6 +110,30 @@ class JdbcEvents implements Events {
   }
 
   /**
+   * The edit of US-10, guarded on the version the caller read and on the status still taking changes. It is the
+   * only write here that accepts <em>two</em> statuses, because it moves the event between none: the row must be
+   * at the version this transaction read and still be a draft or a published event, so a suspend or a close that
+   * landed in between makes this write miss and be reported as a status that takes no change (US-10 D3, D4).
+   */
+  @Override
+  public Write edit(Event event, UUID actor, Instant at) {
+    return jdbc.sql("""
+        UPDATE event SET name = :name, start_date = :start, end_date = :end, description = :description,
+                         version = :version, updated_at = :at, updated_by = :actor
+        WHERE event_id = :eventId AND status IN ('Draft', 'Published') AND version = :version - 1
+        """)
+        .param("name", event.name())
+        .param("start", event.dates().start())
+        .param("end", event.dates().end())
+        .param("description", event.description())
+        .param(VERSION, event.version())
+        .param("at", Timestamp.from(at))
+        .param("actor", actor)
+        .param(EVENT_ID, event.eventId())
+        .update() == 1 ? Write.STORED : missed(event, EventStatus.Draft, EventStatus.Published);
+  }
+
+  /**
    * The suspend of US-09, guarded the same way: the row must still be in the status the event remembers having
    * come from, at the version the use case read. {@code previous_status IS NULL} is implied by that status — the
    * table's {@code event_previous_status_only_suspended} ties the two — and is stated anyway, so the statement
@@ -151,16 +176,21 @@ class JdbcEvents implements Events {
   }
 
   /**
-   * Why a status change wrote no row: there is no such event, it is no longer in the status the write expected,
-   * or it is still in it at another version, which is a lost race against a write this one never saw. Read in the
+   * Why a write wrote no row: there is no such event, it is no longer in a status the write would have accepted,
+   * or it is still in one at another version, which is a lost race against a write this one never saw. Read in the
    * same transaction as the UPDATE that missed, so it sees the row that blocked it.
+   *
+   * <p>{@code accepted} is a set since US-10, which is the first write that takes more than one status because it
+   * changes none: with a single expected status an edit would report a suspended event as a lost race, and a
+   * published event edited from a stale read as a status that takes no change — both the wrong way round.
    */
-  private Write missed(Event event, EventStatus expected) {
+  private Write missed(Event event, EventStatus... accepted) {
+    var statuses = EnumSet.copyOf(List.of(accepted));
     return jdbc.sql("SELECT status FROM event WHERE event_id = :eventId")
         .param(EVENT_ID, event.eventId())
         .query(String.class)
         .optional()
-        .map(status -> expected.name().equals(status) ? Write.CONFLICT : Write.WRONG_STATUS)
+        .map(status -> statuses.contains(EventStatus.valueOf(status)) ? Write.CONFLICT : Write.WRONG_STATUS)
         .orElse(Write.GONE);
   }
 
