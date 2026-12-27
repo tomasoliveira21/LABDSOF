@@ -124,7 +124,8 @@ class ContractIT extends IntegrationTest {
             "mode", "name", "externalRoute", "stopPoiIds", "departures"),
         model(new TransportOptionUpdate(2L, "Shuttle A", List.of(ID), List.of(new NewDeparture("Trindade", AT))),
             "version", "name", "stopPoiIds", "departures"),
-        model(new ShuttleDelay(15, "driver on the way"), "delayMinutes", "note"),
+        model(new ShuttleDelay(15, List.of(new NewDeparture("Trindade", AT)), "driver on the way"),
+            "delayMinutes", "departures", "note"),
         model(OPTION, "optionId", "version", "status", "delayMinutes", "note", "statusChangedAt", "lastUpdatedAt",
             "mode", "name", "externalRoute", "stopPoiIds", "departures"),
         model(STOP, "poiId", "name"),
@@ -263,7 +264,9 @@ class ContractIT extends IntegrationTest {
   private static final Map<String, String> BODIES = Map.of(
       "POST /api/v1/events/{eventId}/transport-options", "{\"mode\":\"ExternalBus\",\"externalRoute\":\"205\"}",
       "PATCH /api/v1/events/{eventId}/transport-options/{optionId}", "{\"version\":1,\"name\":\"Hospital\"}",
-      "POST /api/v1/events/{eventId}/transport-options/{optionId}/delay", "{\"delayMinutes\":15}");
+      "POST /api/v1/events/{eventId}/transport-options/{optionId}/delay",
+      "{\"delayMinutes\":15,\"departures\":[{\"destination\":\"Trindade\","
+          + "\"scheduledAt\":\"2027-05-08T23:00:00Z\"}]}");
 
   /** The sample request of an operation ("METHOD path" of the contract), with fresh ids. */
   static SampleRequest sampleRequest(String operation) {

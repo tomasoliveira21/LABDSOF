@@ -1,13 +1,17 @@
 package pt.isep.labdsof.transports;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.catchThrowable;
+import static org.awaitility.Awaitility.await;
 
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.Callable;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
@@ -18,6 +22,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
+import pt.isep.labdsof.transports.application.TransportOptionService;
 import pt.isep.labdsof.transports.application.TransportOptions;
 import pt.isep.labdsof.transports.application.TransportOptions.Added;
 import pt.isep.labdsof.transports.application.TransportOptions.Write;
@@ -26,12 +31,17 @@ import pt.isep.labdsof.transports.domain.Departure;
 import pt.isep.labdsof.transports.domain.EventCopy;
 import pt.isep.labdsof.transports.domain.EventStatus;
 import pt.isep.labdsof.transports.domain.ListedOption;
+import pt.isep.labdsof.transports.domain.Membership;
+import pt.isep.labdsof.transports.domain.Membership.Role;
+import pt.isep.labdsof.transports.domain.Membership.Status;
 import pt.isep.labdsof.transports.domain.NewShuttle;
 import pt.isep.labdsof.transports.domain.OptionChange;
+import pt.isep.labdsof.transports.domain.OptionStatus;
 import pt.isep.labdsof.transports.domain.ShuttleDelay;
 import pt.isep.labdsof.transports.domain.ShuttleStatus;
 import pt.isep.labdsof.transports.domain.StoredOption;
 import pt.isep.labdsof.transports.domain.TransportMode;
+import pt.isep.labdsof.transports.domain.UnknownDepartureException;
 
 /**
  * Spec US-41 D4, D6 and US-37 D4, D6 to D8: one route once per event, at most 20 of each kind, the change under the
@@ -40,8 +50,13 @@ import pt.isep.labdsof.transports.domain.TransportMode;
 class TransportOptionDataIT extends IntegrationTest {
 
   private static final int LIMIT = 20;
+  /** 23:00 in Lisbon. */
+  private static final Instant ELEVEN = Instant.parse("2027-05-08T22:00:00Z");
+  private static final Departure FIRST = new Departure("Campanhã", ELEVEN);
+  private static final Departure SECOND = new Departure("Campanhã", ELEVEN.plusSeconds(1200));
 
   @Autowired private TransportOptions options;
+  @Autowired private TransportOptionService service;
   @Autowired private PlatformTransactionManager transactions;
 
   private UUID event() {
@@ -237,11 +252,11 @@ class TransportOptionDataIT extends IntegrationTest {
     var first = shuttle(eventId, "Shuttle Trindade");
     addShuttle(first, at);
     var updated = first.changed(new OptionChange(1, "Shuttle Boavista", List.of(),
-        List.of(new Departure("Boavista", at))));
+        List.of(new Departure("Boavista", at))), at);
 
     assertThat(change(updated, at)).isEqualTo(Write.DONE);
     // The second change was built from the same read, so it is the one that loses
-    assertThat(change(first.changed(new OptionChange(1, "Shuttle Campanhã", List.of(), List.of())), at))
+    assertThat(change(first.changed(new OptionChange(1, "Shuttle Campanhã", List.of(), List.of()), at), at))
         .isEqualTo(Write.STALE);
 
     var stored = new TransactionTemplate(transactions)
@@ -293,7 +308,7 @@ class TransportOptionDataIT extends IntegrationTest {
     addShuttle(shuttle, at);
     copies.upsertIfNewer(new EventCopy(eventId, EventStatus.Closed, 2));
 
-    assertThat(change(shuttle.changed(new OptionChange(1, "Other", List.of(), List.of())), at))
+    assertThat(change(shuttle.changed(new OptionChange(1, "Other", List.of(), List.of()), at), at))
         .isEqualTo(Write.CLOSED);
     assertThat(remove(eventId, shuttle.optionId())).isEqualTo(Write.CLOSED);
 
@@ -313,7 +328,7 @@ class TransportOptionDataIT extends IntegrationTest {
     addShuttle(shuttle, at);
     var by = UUID.randomUUID();
 
-    var delayed = shuttle.delayed(ShuttleDelay.of(15, "driver on the way"), at);
+    var delayed = shuttle.delayed(ShuttleDelay.of(15, shuttle.departures(), "driver on the way"), at);
     Write written = new TransactionTemplate(transactions).execute(tx -> options.setStatus(delayed, by, at));
     assertThat(written).isEqualTo(Write.DONE);
 
@@ -339,7 +354,7 @@ class TransportOptionDataIT extends IntegrationTest {
         new NewShuttle("Shuttle Trindade", List.of(), List.of(new Departure("Trindade", at))));
     addShuttle(shuttle, at);
     // What a delay holding a read from before the cancellation would send
-    var delayed = shuttle.delayed(ShuttleDelay.of(15, null), at);
+    var delayed = shuttle.delayed(ShuttleDelay.of(15, shuttle.departures(), null), at);
     assertThat(setStatus(shuttle.cancelled(at), at)).isEqualTo(Write.DONE);
 
     assertThat(setStatus(delayed, at.plusSeconds(1))).isEqualTo(Write.CANCELLED);
@@ -348,31 +363,176 @@ class TransportOptionDataIT extends IntegrationTest {
         .execute(status -> options.find(eventId, shuttle.optionId())).orElseThrow();
     assertThat(stored.status().status()).isEqualTo(ShuttleStatus.Cancelled);
     // A clear is the one write that may undo it (D4)
-    assertThat(setStatus(shuttle.delayed(ShuttleDelay.of(0, null), at), at)).isEqualTo(Write.DONE);
+    assertThat(setStatus(shuttle.delayed(ShuttleDelay.of(0, List.of(), null), at), at)).isEqualTo(Write.DONE);
+  }
+
+  private UUID admin(UUID eventId) {
+    var userId = UUID.randomUUID();
+    copies.upsertIfNewer(new Membership(eventId, userId, Role.EventAdmin, Status.Active, Set.of(), 1));
+    return userId;
+  }
+
+  /** A shuttle to Campanhã at 23:00 and at 23:20, stored. */
+  private UUID campanha(UUID eventId) {
+    var shuttle = shuttle(eventId, "Shuttle Campanhã", List.of(FIRST, SECOND));
+    addShuttle(shuttle, T);
+    return shuttle.optionId();
+  }
+
+  private static ShuttleDelay delay(int minutes, Departure... departures) {
+    return ShuttleDelay.of(minutes, List.of(departures), null);
+  }
+
+  private static Departure late(Departure departure, int minutes) {
+    return new Departure(departure.destination(), departure.scheduledAt(),
+        departure.scheduledAt().plusSeconds(minutes * 60L));
+  }
+
+  private static OptionChange change(long version, Departure... departures) {
+    return OptionChange.of(version, "Shuttle Norte", List.of(), List.of(departures));
+  }
+
+  private StoredOption stored(UUID eventId, UUID optionId) {
+    return options.find(eventId, optionId).orElseThrow();
+  }
+
+  private UUID statusChangedBy(UUID optionId) {
+    return jdbc.sql("SELECT status_changed_by FROM transport_option WHERE option_id = :o").param("o", optionId)
+        .query(UUID.class).single();
+  }
+
+  /**
+   * Two requests at the same time: {@code second} starts while the transaction of {@code first} still holds the
+   * event's lock, and goes on once it has committed.
+   */
+  private <R> R overlapping(Runnable first, Callable<R> second) throws Exception {
+    try (var pool = Executors.newSingleThreadExecutor()) {
+      var waiting = new TransactionTemplate(transactions).execute(tx -> {
+        first.run();
+        var started = pool.submit(second);
+        await().atMost(WAIT).until(() -> jdbc.sql("""
+            SELECT count(*) FROM pg_stat_activity
+            WHERE datname = current_database() AND wait_event_type = 'Lock' AND query LIKE '%event_copy%FOR UPDATE%'
+            """).query(Integer.class).single() == 1);
+        return started;
+      });
+      return waiting.get(30, TimeUnit.SECONDS);
+    }
   }
 
   @Test
-  @DisplayName("US-38 D5 a change to a delayed shuttle works the expected times out again from the stored delay, "
-      + "instead of leaving the reinserted departures on time")
-  void aChangeKeepsTheStoredDelay() {
+  @DisplayName("#331 D1, D5 a delay writes the expected time of the departures it names and of no other")
+  void delayOfOneDeparture() {
     var eventId = event();
-    var at = Instant.parse("2027-05-08T22:00:00Z");
-    var shuttle = StoredOption.newShuttle(UUID.randomUUID(), eventId,
-        new NewShuttle("Shuttle Trindade", List.of(), List.of(new Departure("Trindade", at))));
-    addShuttle(shuttle, at);
-    assertThat(setStatus(shuttle.delayed(ShuttleDelay.of(15, null), at), at)).isEqualTo(Write.DONE);
-    var moved = at.plusSeconds(600);
+    var ana = admin(eventId);
+    var optionId = campanha(eventId);
 
-    // A PATCH built from the read, which carries no expected time of its own
-    var updated = shuttle.changed(OptionChange.of(1L, "Shuttle Boavista", List.of(),
-        List.of(new Departure("Trindade", moved))).forMode(TransportMode.Shuttle));
-    assertThat(change(updated, at)).isEqualTo(Write.DONE);
+    service.delay(eventId, ana, optionId, delay(30, FIRST));
+    service.delay(eventId, ana, optionId, delay(10, SECOND));
 
-    var stored = new TransactionTemplate(transactions)
-        .execute(status -> options.find(eventId, shuttle.optionId())).orElseThrow();
-    assertThat(stored.status().status()).isEqualTo(ShuttleStatus.Delayed);
-    assertThat(stored.status().delayMinutes()).isEqualTo(15);
-    assertThat(stored.departures()).containsExactly(new Departure("Trindade", moved, moved.plusSeconds(900)));
+    var stored = stored(eventId, optionId);
+    assertThat(stored.departures()).containsExactly(late(FIRST, 30), late(SECOND, 10));
+    assertThat(stored.status().delayMinutes()).isEqualTo(30);
+    assertThat(statusChangedBy(optionId)).isEqualTo(ana);
+  }
+
+  @Test
+  @DisplayName("#331 AC-3 two members who delay different departures at the same time: both delays are kept")
+  void delaysTogether() throws Exception {
+    var eventId = event();
+    var ana = admin(eventId);
+    var rui = admin(eventId);
+    var optionId = campanha(eventId);
+
+    var answered = overlapping(() -> service.delay(eventId, ana, optionId, delay(30, FIRST)),
+        () -> service.delay(eventId, rui, optionId, delay(10, SECOND)));
+
+    assertThat(answered.departures()).containsExactly(late(FIRST, 30), late(SECOND, 10));
+    assertThat(answered.status().delayMinutes()).isEqualTo(30);
+    assertThat(stored(eventId, optionId)).isEqualTo(answered);
+    assertThat(statusChangedBy(optionId)).isEqualTo(rui);
+  }
+
+  @Test
+  @DisplayName("#331 D3 a departure that a change moved before the delay took the lock refuses the whole delay")
+  void departureMovedBeforeTheLock() throws Exception {
+    var eventId = event();
+    var ana = admin(eventId);
+    var optionId = campanha(eventId);
+    var moved = new Departure("Campanhã", ELEVEN.plusSeconds(600));
+
+    var refused = overlapping(() -> service.change(eventId, ana, optionId, change(1, moved, SECOND)),
+        () -> catchThrowable(() -> service.delay(eventId, ana, optionId, delay(30, FIRST, SECOND))));
+
+    assertThat(refused).isInstanceOf(UnknownDepartureException.class);
+    var stored = stored(eventId, optionId);
+    assertThat(stored.departures()).containsExactly(moved, SECOND);
+    assertThat(stored.status()).isEqualTo(OptionStatus.scheduled());
+  }
+
+  @Test
+  @DisplayName("#331 D7 a delay committed between a change's read and its lock is kept")
+  void delayBeforeTheLockOfAChange() throws Exception {
+    var eventId = event();
+    var ana = admin(eventId);
+    var optionId = campanha(eventId);
+
+    var changed = overlapping(() -> service.delay(eventId, ana, optionId, delay(30, FIRST)),
+        () -> service.change(eventId, ana, optionId, change(1, FIRST, SECOND)));
+
+    assertThat(changed.name()).isEqualTo("Shuttle Norte");
+    assertThat(changed.departures()).containsExactly(late(FIRST, 30), SECOND);
+    assertThat(changed.status().status()).isEqualTo(ShuttleStatus.Delayed);
+    assertThat(changed.status().delayMinutes()).isEqualTo(30);
+  }
+
+  @Test
+  @DisplayName("#331 D5, D7 a change keeps the delays it leaves alone, with who decided them; one that ends the last "
+      + "delay is the status change, with its own author")
+  void changesOfADelayedShuttle() {
+    var eventId = event();
+    var ana = admin(eventId);
+    var rui = admin(eventId);
+    var optionId = campanha(eventId);
+    service.delay(eventId, ana, optionId, ShuttleDelay.of(30, List.of(FIRST), "flat tyre"));
+    var decided = stored(eventId, optionId).status();
+
+    service.change(eventId, rui, optionId, change(1, FIRST, SECOND));
+    assertThat(stored(eventId, optionId).departures()).containsExactly(late(FIRST, 30), SECOND);
+    assertThat(stored(eventId, optionId).status()).isEqualTo(decided);
+    assertThat(statusChangedBy(optionId)).isEqualTo(ana);
+
+    service.change(eventId, rui, optionId, change(2, SECOND));
+    var onTime = stored(eventId, optionId);
+    assertThat(onTime.departures()).containsExactly(SECOND);
+    assertThat(onTime.status().status()).isEqualTo(ShuttleStatus.Scheduled);
+    assertThat(onTime.status().delayMinutes()).isNull();
+    assertThat(onTime.status().note()).isNull();
+    assertThat(onTime.status().changedAt()).isAfter(decided.changedAt());
+    assertThat(statusChangedBy(optionId)).isEqualTo(rui);
+  }
+
+  @Test
+  @DisplayName("#331 D1 a shuttle delayed under the old rule, every departure at once, reads as before, and one "
+      + "departure of it can be put back on time")
+  void delayedUnderTheOldRule() {
+    var eventId = event();
+    var ana = admin(eventId);
+    var optionId = campanha(eventId);
+    // The two statements the previous version ran for a delay of 15 minutes
+    jdbc.sql("""
+        UPDATE transport_option SET status = 'Delayed', delay_minutes = 15, status_changed_at = now(),
+               status_changed_by = :by WHERE option_id = :o
+        """).param("by", ana).param("o", optionId).update();
+    jdbc.sql("UPDATE transport_departure SET expected_at = scheduled_at + interval '15 min' WHERE option_id = :o")
+        .param("o", optionId).update();
+
+    assertThat(stored(eventId, optionId).departures()).containsExactly(late(FIRST, 15), late(SECOND, 15));
+    assertThat(stored(eventId, optionId).status().delayMinutes()).isEqualTo(15);
+
+    var cleared = service.delay(eventId, ana, optionId, delay(0, FIRST));
+    assertThat(cleared.departures()).containsExactly(FIRST, late(SECOND, 15));
+    assertThat(cleared.status().delayMinutes()).isEqualTo(15);
   }
 
   @Test
@@ -385,7 +545,7 @@ class TransportOptionDataIT extends IntegrationTest {
     addShuttle(shuttle, at);
 
     var updated = shuttle.changed(OptionChange.of(1L, "Shuttle Boavista", List.of(),
-        List.of(new Departure("Trindade", at))).forMode(TransportMode.Shuttle));
+        List.of(new Departure("Trindade", at))).forMode(TransportMode.Shuttle), at);
     assertThat(change(updated, at)).isEqualTo(Write.DONE);
 
     var stored = new TransactionTemplate(transactions)
@@ -478,15 +638,17 @@ class TransportOptionDataIT extends IntegrationTest {
     addShuttle(shuttle, T);
     assertThat(lastUpdate(eventId)).isEqualTo("2027-05-08T18:00:00Z");
 
-    var renamed = shuttle.changed(OptionChange.of(1L, "Shuttle Trindade", List.of(), shuttle.departures()));
+    var renamed = shuttle.changed(OptionChange.of(1L, "Shuttle Trindade", List.of(), shuttle.departures()),
+        T.plusSeconds(60));
     assertThat(change(renamed, T.plusSeconds(60))).isEqualTo(Write.DONE);
     assertThat(lastUpdate(eventId)).isEqualTo("2027-05-08T18:01:00Z");
 
-    var delayed = renamed.delayed(ShuttleDelay.of(15, null), T.plusSeconds(120));
+    var delayed = renamed.delayed(ShuttleDelay.of(15, shuttle.departures(), null), T.plusSeconds(120));
     assertThat(setStatus(delayed, T.plusSeconds(120))).isEqualTo(Write.DONE);
     assertThat(lastUpdate(eventId)).isEqualTo("2027-05-08T18:02:00Z");
 
-    var again = delayed.changed(OptionChange.of(2L, "Shuttle Campanhã", List.of(), shuttle.departures()));
+    var again = delayed.changed(OptionChange.of(2L, "Shuttle Campanhã", List.of(), shuttle.departures()),
+        T.plusSeconds(180));
     assertThat(change(again, T.plusSeconds(180))).isEqualTo(Write.DONE);
     assertThat(lastUpdate(eventId)).isEqualTo("2027-05-08T18:03:00Z");
     var status = options.list(eventId).getFirst().option().status();

@@ -22,6 +22,19 @@ All notable changes to the repository documentation. Format based on [Keep a Cha
 - Neither operation is idempotent: a second suspend and a second reactivate are both `409`, as a second publish is.
 - Gates: `mvn -f backend/events/pom.xml clean verify` green — 461 unit and 897 integration tests, JaCoCo and PIT above their thresholds (423 mutations, 98 % killed). No migration, so no `down -v` is needed.
 
+## [Unreleased] · 2026-12-23 · A delay per departure (#331, António Guerra)
+
+**Why:** a delay counted for every departure of the shuttle. One that had left on time was shown again with a later time, so someone could wait for a shuttle that had gone, and with several buses on one timetable the ones on time looked late too. Spec: [`Docs/specs/331-delay-per-departure.md`](Docs/specs/331-delay-per-departure.md).
+
+### Changed
+- Transports: `POST …/transport-options/{optionId}/delay` names the departures that are late (`departures`, by destination and time), and only those get the delay. **Minutes with no departure named are now `400`**, and a departure the shuttle does not have is `409`. `0` clears the departures it names, or everything, a cancellation included, when it names none. No migration.
+- Transports: a shuttle is `Delayed` while one of its departures is late, and its `delayMinutes` is the longest of those delays. Changing a shuttle keeps the delay of the departures it leaves as they were; one that is moved starts on time.
+- Web app: a delayed shuttle reads *Com atrasos* instead of *Atrasado 15 min*, only while one of the departures on the page is late.
+- Specs US-38 (D1, D5) and US-39 (D10, §7), the API outline, the domain model, the local delivery guide and the US-39 mockup.
+
+### Added
+- `Docs/Meetings/2026-12-27-delay-per-departure-agreements.md`: Tiago Teixeira agreed to the changes of US-38, and Tomás Oliveira to the participant's page.
+
 ## [Unreleased] · 2026-12-23 · Name a new EventAdmin (US-08, #90, Tiago Teixeira)
 
 **Why:** an event must never be left without someone in charge, and the story asks that the naming be *recorded with my name and the time*. The role change itself has worked since US-06 (#61); what was missing is the record. Spec: [`Docs/specs/US-08-name-a-new-eventadmin.md`](Docs/specs/US-08-name-a-new-eventadmin.md).
