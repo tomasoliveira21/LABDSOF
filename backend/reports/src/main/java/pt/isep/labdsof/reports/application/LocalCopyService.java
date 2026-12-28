@@ -156,7 +156,7 @@ public class LocalCopyService {
   /** The reports of these checks stay Pending: their reviewers see them Cancelled and may send them again. */
   private static void logCancelled(int checks, UUID eventId) {
     if (checks > 0) {
-      log.info("{} report checks in event {} cancelled: no one of their team can end them", checks, eventId);
+      log.info("{} report checks in event {} cancelled: who had them can no longer answer", checks, eventId);
     }
   }
 

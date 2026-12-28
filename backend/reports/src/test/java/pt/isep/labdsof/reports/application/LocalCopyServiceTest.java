@@ -19,7 +19,10 @@ import java.util.UUID;
 import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.slf4j.LoggerFactory;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import pt.isep.labdsof.reports.application.LocalCopyService.Outcome;
 import pt.isep.labdsof.reports.domain.AccountDeletion;
 import pt.isep.labdsof.reports.domain.AccountStatus;
@@ -517,7 +520,8 @@ class LocalCopyServiceTest {
 
   @Test
   @DisplayName("US-52 AC-1 a team that can no longer check loses its live checks")
-  void teamCannotCheck() {
+  @ExtendWith(OutputCaptureExtension.class)
+  void teamCannotCheck(CapturedOutput output) {
     var respond = List.of(new TeamPermission(Permission.REPORTS_RESPOND, Set.of()));
     var other = check(UUID.randomUUID(), null);
     var open = check(TEAM, null);
@@ -525,10 +529,12 @@ class LocalCopyServiceTest {
     service.apply(UUID.randomUUID(), new Team(TEAM, EVENT, "Security", respond, Set.of(), false, 1));
     assertThat(List.of(status(open), status(accepted))).containsExactly(ReportTask.Status.Open,
         ReportTask.Status.Accepted);
+    assertThat(output.getAll()).doesNotContain("report checks");
 
     // It loses the permission
     service.apply(UUID.randomUUID(), team("Security", 2));
     assertThat(List.of(status(open), status(accepted))).containsOnly(ReportTask.Status.Cancelled);
+    assertThat(output.getAll()).contains("2 report checks in event " + EVENT + " cancelled");
     assertThat(checks.findCheck(EVENT, open.id()).orElseThrow().updatedAt()).isEqualTo(NOW);
 
     // It is deleted
@@ -541,7 +547,8 @@ class LocalCopyServiceTest {
 
   @Test
   @DisplayName("US-52 AC-1 a member who leaves the team hands back the check they accepted")
-  void memberLeavesTheirCheck() {
+  @ExtendWith(OutputCaptureExtension.class)
+  void memberLeavesTheirCheck(CapturedOutput output) {
     var open = check(TEAM, null);
     var hers = check(TEAM, "ana");
     var his = check(TEAM, "rui");
@@ -550,6 +557,7 @@ class LocalCopyServiceTest {
 
     service.apply(UUID.randomUUID(), membership(Role.RegularUser, 2));
     assertThat(status(hers)).isEqualTo(ReportTask.Status.Cancelled);
+    assertThat(output.getAll()).contains("1 report checks in event " + EVENT + " cancelled");
 
     // Out of the event, whatever teams the message still lists
     service.apply(UUID.randomUUID(), new Membership(EVENT, "rui", Role.RegularUser, Status.Removed, Set.of(TEAM), 1));

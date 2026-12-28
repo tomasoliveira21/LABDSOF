@@ -767,7 +767,7 @@ class ReportServiceTest {
     service.dispatch(EVENT, sara, id, STEWARDS);
     var first = tasks.tasks.getFirst();
 
-    service.dispatch(EVENT, sara, id, STEWARDS);
+    assertThat(service.dispatch(EVENT, sara, id, STEWARDS)).isEqualTo(stored(id));
     assertThat(tasks.tasks).containsExactly(first);
 
     service.dispatch(EVENT, sara, id, LOGISTICS);
