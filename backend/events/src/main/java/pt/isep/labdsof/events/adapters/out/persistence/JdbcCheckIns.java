@@ -6,12 +6,14 @@ import java.util.Optional;
 import java.util.UUID;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
+import org.springframework.transaction.annotation.Transactional;
+import pt.isep.labdsof.events.application.CheckInRetention;
 import pt.isep.labdsof.events.application.CheckIns;
 import pt.isep.labdsof.events.domain.Event;
 import pt.isep.labdsof.events.domain.Membership;
 
 @Repository
-class JdbcCheckIns implements CheckIns {
+class JdbcCheckIns implements CheckIns, CheckInRetention {
   private final JdbcClient jdbc;
 
   JdbcCheckIns(JdbcClient jdbc) {
@@ -27,6 +29,24 @@ class JdbcCheckIns implements CheckIns {
         FOR SHARE OF e, m
         """).params(event.eventId(), event.version(), member.userId(), member.version())
         .query(UUID.class).optional();
+  }
+
+  @Override
+  @Transactional
+  public Deleted deleteClosedThrough(Instant latestClosure) {
+    // Closed is terminal. Only the transition into Closed sets updated_at for a closed event.
+    var cutoff = Timestamp.from(latestClosure);
+    int attendances = jdbc.sql("""
+        DELETE FROM attendance_check_in a USING event e
+        WHERE a.event_id = e.event_id AND e.status = 'Closed' AND e.updated_at <= :cutoff
+        """).param("cutoff", cutoff).update();
+    // Use the envelope's event ID independently so a leftover message also expires on its own.
+    int messages = jdbc.sql("""
+        DELETE FROM outbox o USING event e
+        WHERE o.type = 'CheckInRecorded' AND o.body->>'eventId' = e.event_id::text
+          AND e.status = 'Closed' AND e.updated_at <= :cutoff
+        """).param("cutoff", cutoff).update();
+    return new Deleted(attendances, messages);
   }
 
   @Override

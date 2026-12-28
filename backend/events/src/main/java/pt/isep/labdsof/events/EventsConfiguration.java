@@ -7,7 +7,7 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.scheduling.annotation.EnableScheduling;
 
-// Only the outbox publisher is scheduled, and it exists only when farol.outbox.enabled=true
+// The outbox publisher and the check-in retention job have independent schedules.
 @EnableScheduling
 @Configuration
 class EventsConfiguration {
