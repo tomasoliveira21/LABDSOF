@@ -44,6 +44,7 @@ export type ControlRequest = Omit<ParticipantRequest, "description"> & {
 };
 export type FieldTask = {
   id: string;
+  purpose: "Assist" | "Verify";
   status: keyof typeof taskStatuses;
   teamId: string;
   acceptedBy: string | null;

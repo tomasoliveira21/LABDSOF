@@ -14,7 +14,8 @@ All notable changes to the repository documentation. Format based on [Keep a Cha
 
 ### Changed
 - `GET …/field-tasks` and `POST …/field-tasks/{taskId}/accept` also serve the reports to check, as *Verify* tasks with the report's type and point and never its reporter. Both are open to members with `HelpRequests.Respond` or `Reports.Respond`; before, only the first.
-- A check is cancelled when its report is decided, expires or is anonymised, when its team is deleted or loses `Reports.Respond`, and when the member who accepted it leaves the team or deletes the account (*Proposed*, D9).
+- A check is cancelled when its report is decided, expires or is anonymised, when its team is deleted or loses `Reports.Respond`, and when the member who accepted it leaves the team or their account is disabled or deleted (*Proposed*, D9). A member cannot check a report they made (*Proposed*, D13).
+- The web app's field-team page keeps listing only the help requests, until it can answer a check (D14).
 - `openapi.yaml`, the API outline §4, the domain model's `FieldTaskStatus` and the security and privacy assessment §6.
 
 ### Notes
