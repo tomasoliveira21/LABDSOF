@@ -114,6 +114,53 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '404':
           $ref: '#/components/responses/NotFound'
+    patch:
+      tags: [Events]
+      operationId: editEvent
+      summary: Edit the name, dates or description of a draft or published event (US-10); EventAdmin only
+      description: >-
+        The fields sent replace what the event holds; those left out are unchanged, and a body with
+        none of the three is 400. The dates are replaced as a pair or not at all (US-10 D2). The
+        organiser's name is not editable here (D1, #335). A suspended or closed event takes no change
+        and is 409, as its teams and its map are (US-16 D2, US-19 D6). A RegularUser of a published
+        event is 403; one of a draft gets the same 404 as a non-member, because a draft is not visible
+        to participants (D9). The answer is the whole event, exactly as GET /events/{eventId} returns
+        it. Shrinking the dates does not remove a check-in or a shuttle already on a dropped day (D5,
+        #336).
+      parameters:
+        - name: version
+          in: query
+          required: true
+          description: >-
+            Version read from GET /events/{eventId}. A stale version returns 409 and changes nothing
+            (US-10 D3).
+          schema:
+            type: integer
+            format: int64
+            minimum: 1
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EventChange'
+      responses:
+        '200':
+          description: The edited event
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Event'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
   /api/v1/events/{eventId}/publish:
     parameters:
       - $ref: '#/components/parameters/EventId'
@@ -847,7 +894,7 @@ components:
     Event:
       type: object
       additionalProperties: false
-      required: [eventId, name, organiserName, dates, description, status]
+      required: [eventId, name, organiserName, dates, description, status, version]
       properties:
         eventId:
           type: string
@@ -868,10 +915,33 @@ components:
           description: Empty when none was given
         status:
           $ref: '#/components/schemas/EventStatus'
+        version:
+          type: integer
+          format: int64
+          minimum: 1
+          description: >-
+            Send it back as ?version= to edit the event (US-10). The FarolAdmin's EventSummary has no
+            version: that role reads the list and does not edit
         joinLink:
           type: string
           description: >-
             The link the QR code encodes (US-11, US-12); present only while the event is Published
+    EventChange:
+      type: object
+      additionalProperties: false
+      description: >-
+        The details to change; at least one, or 400. A field left out is unchanged, and an empty
+        description clears it (US-10 D6). organiserName and status are not here on purpose (D1)
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 100
+        dates:
+          $ref: '#/components/schemas/DateRange'
+        description:
+          type: string
+          maxLength: 2000
     TeamPermission:
       type: object
       additionalProperties: false

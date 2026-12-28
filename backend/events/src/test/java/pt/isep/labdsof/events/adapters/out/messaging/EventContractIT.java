@@ -350,6 +350,38 @@ class EventContractIT extends IntegrationTest {
   }
 
   @Test
+  @DisplayName("US-10 AC-1 editing an event publishes an EventChanged that matches its JSON Schema, with the new "
+      + "details and the status it already had")
+  void editingAnEventSendsAValidEventChanged() {
+    var eventId = insertEvent("Published", null, "ec-" + UUID.randomUUID());
+    var actor = UUID.randomUUID();
+    member(eventId, actor, Membership.Role.EventAdmin, Membership.Status.Active, 1);
+
+    eventService.edit(actor, eventId, 1, "Queima 2028", LocalDate.of(2028, 5, 1), LocalDate.of(2028, 5, 8),
+        "Outra semana");
+
+    var sent = new OutboxPublisher(outbox, rabbit, tx, Clock.systemUTC(), 50, Duration.ofSeconds(2)).publishDue();
+
+    assertThat(sent).isEqualTo(1);
+    for (var queue : QUEUES) {
+      var messages = drain(queue);
+      assertThat(messages).as(queue).hasSize(1);
+      var message = messages.getFirst();
+      assertThat(message.getMessageProperties().getType()).isEqualTo("EventChanged");
+      assertThat(schema(EVENT).validate(text(message), InputFormat.JSON)).as(queue).isEmpty();
+      assertThat(schema(ENVELOPE).validate(text(message), InputFormat.JSON)).as(queue + " envelope").isEmpty();
+      var payload = json.readTree(text(message)).get("payload");
+      assertThat(payload.get("name").asString()).isEqualTo("Queima 2028");
+      assertThat(payload.get("dates").get("start").asString()).isEqualTo("2028-05-01");
+      assertThat(payload.get("dates").get("end").asString()).isEqualTo("2028-05-08");
+      assertThat(payload.get("status").asString()).isEqualTo("Published");
+      assertThat(payload.get("version").asInt()).isEqualTo(2);
+      // The description is not carried to any consumer (#192 D7), edited or not
+      assertThat(payload.has("description")).isFalse();
+    }
+  }
+
+  @Test
   @DisplayName("US-19 AC-1 uploading a map publishes a VenueMapVersionPublished that matches its JSON Schema")
   void uploadingAMapSendsAValidVenueMapVersionPublished() {
     var eventId = insertEvent("Published", null, "map-" + UUID.randomUUID());

@@ -38,6 +38,14 @@ public interface Events {
   Write publish(Event event, UUID actor, Instant at);
 
   /**
+   * Stores the edited name, dates and description with the next version, only if the row is still at the version
+   * the use case read <em>and</em> still in a status that takes changes (US-10 D3, D4). It is the one write that
+   * names <em>two</em> acceptable statuses, because it moves the event between none: a row that was suspended or
+   * closed meanwhile is {@code WRONG_STATUS}, not a lost race.
+   */
+  Write edit(Event event, UUID actor, Instant at);
+
+  /**
    * Stores the suspended event — {@code Suspended}, the status it came from and its next version — only if the
    * row is still in that status, and at the version the use case read (US-09 D4).
    */

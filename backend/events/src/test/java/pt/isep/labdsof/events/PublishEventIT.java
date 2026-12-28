@@ -81,7 +81,9 @@ class PublishEventIT extends IntegrationTest {
     var joinCode = storedJoinCode(event);
     assertThat(body).containsEntry("joinLink", "/join/" + event + "?code=" + joinCode);
     assertThat(body.keySet()).containsExactlyInAnyOrder("eventId", "name", "organiserName", "dates",
-        "description", "status", "joinLink");
+        "description", "status", "version", "joinLink");
+    // The publish answers the version it wrote, which is the one an edit of US-10 would have to send back
+    assertThat(body).containsEntry("version", 2);
     assertThat(jdbc.sql("SELECT version FROM event WHERE event_id = :id").param("id", event)
         .query(Long.class).single()).isEqualTo(2);
     assertThat(jdbc.sql("SELECT updated_by FROM event WHERE event_id = :id").param("id", event)

@@ -41,6 +41,82 @@ class JdbcEventsIT extends IntegrationTest {
         .param("id", eventId).query(String.class).single();
   }
 
+  private Event stored(String status, String previousStatus) {
+    return events.findById(insertEvent(status, previousStatus, "Draft".equals(status) ? null : code()))
+        .orElseThrow();
+  }
+
+  @ParameterizedTest(name = "[{index}] {0}")
+  @CsvSource({"Draft", "Published"})
+  @DisplayName("US-10 AC-1 editing writes the details and the next version, and leaves the status and the code")
+  void editingWritesTheDetailsAndTheNextVersion(String status) {
+    var event = stored(status, null);
+    var actor = UUID.randomUUID();
+
+    assertThat(events.edit(event.edited("Queima 2028", null, "Outra semana"), actor, AT)).isEqualTo(Write.STORED);
+
+    var edited = events.findById(event.eventId()).orElseThrow();
+    assertThat(edited.name()).isEqualTo("Queima 2028");
+    assertThat(edited.description()).isEqualTo("Outra semana");
+    assertThat(edited.version()).isEqualTo(2);
+    assertThat(edited.status()).isEqualTo(event.status());
+    assertThat(edited.joinCode()).isEqualTo(event.joinCode());
+    assertThat(jdbc.sql("SELECT updated_by FROM event WHERE event_id = :id").param("id", event.eventId())
+        .query(UUID.class).single()).isEqualTo(actor);
+  }
+
+  @Test
+  @DisplayName("US-10 AC-1 the second edit from the same read is refused as a conflict, and the first one stands")
+  void secondEditFromTheSameReadIsAConflict() {
+    var read = stored("Published", null);
+
+    // Both edits start from the same read, as two requests arriving together do.
+    assertThat(events.edit(read.edited("First", null, null), UUID.randomUUID(), AT)).isEqualTo(Write.STORED);
+    assertThat(events.edit(read.edited("Second", null, null), UUID.randomUUID(), AT)).isEqualTo(Write.CONFLICT);
+
+    var event = events.findById(read.eventId()).orElseThrow();
+    assertThat(event.name()).isEqualTo("First");
+    assertThat(event.version()).isEqualTo(2);
+  }
+
+  @ParameterizedTest(name = "[{index}] {0}")
+  @CsvSource({"Suspended,Published", "Closed,"})
+  @DisplayName("US-10 AC-1 an edit of an event that takes no change writes nothing and names the status, not a "
+      + "lost race")
+  void anEditOfAnEventThatTakesNoChangeIsWrongStatus(String status, String previousStatus) {
+    var event = stored(status, previousStatus);
+
+    assertThat(events.edit(event.edited("Queima 2028", null, null), UUID.randomUUID(), AT))
+        .isEqualTo(Write.WRONG_STATUS);
+
+    assertThat(events.findById(event.eventId()).orElseThrow())
+        .extracting(Event::name, Event::version).containsExactly("Queima das Fitas 2027", 1L);
+  }
+
+  @Test
+  @DisplayName("US-10 AC-1 an event suspended between the read and the edit takes the edit no further")
+  void anEventSuspendedBetweenTheReadAndTheEditIsRefused() {
+    var read = stored("Published", null);
+
+    assertThat(events.suspend(read.suspended(), UUID.randomUUID(), AT)).isEqualTo(Write.STORED);
+    // The row is now Suspended at version 2: the edit matches neither the status nor the version it read
+    assertThat(events.edit(read.edited("Queima 2028", null, null), UUID.randomUUID(), AT))
+        .isEqualTo(Write.WRONG_STATUS);
+
+    assertThat(events.findById(read.eventId()).orElseThrow())
+        .extracting(Event::name, Event::status, Event::version)
+        .containsExactly("Queima das Fitas 2027", EventStatus.Suspended, 2L);
+  }
+
+  @Test
+  @DisplayName("US-10 AC-1 an edit of an event that is not there is reported as gone")
+  void anEditOfAnEventThatIsNotThereIsGone() {
+    var event = stored("Published", null);
+    jdbc.sql("DELETE FROM event WHERE event_id = :id").param("id", event.eventId()).update();
+
+    assertThat(events.edit(event.edited("Queima 2028", null, null), UUID.randomUUID(), AT)).isEqualTo(Write.GONE);
+  }
+
   @Test
   @DisplayName("US-11 AC-1 publishing a draft writes the status, the join code and the next version")
   void publishingADraftWritesEverything() {

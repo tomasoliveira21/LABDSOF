@@ -34,6 +34,7 @@ import pt.isep.labdsof.events.adapters.in.web.generated.model.AnnouncementFeed;
 import pt.isep.labdsof.events.adapters.in.web.generated.model.DateRange;
 import pt.isep.labdsof.events.adapters.in.web.generated.model.EditAnnouncement;
 import pt.isep.labdsof.events.adapters.in.web.generated.model.Event;
+import pt.isep.labdsof.events.adapters.in.web.generated.model.EventChange;
 import pt.isep.labdsof.events.adapters.in.web.generated.model.EventStatus;
 import pt.isep.labdsof.events.adapters.in.web.generated.model.EventSummary;
 import pt.isep.labdsof.events.adapters.in.web.generated.model.HelpCategory;
@@ -156,9 +157,11 @@ class ContractIT extends IntegrationTest {
         model(DATES, "start", "end"),
         model(new NewEvent("Queima das Fitas", "FAP", DATES, "Semana academica"),
             "name", "organiserName", "dates", "description"),
-        model(new Event(ID, "Queima das Fitas", "FAP", DATES, "Semana academica", EventStatus.PUBLISHED,
+        model(new Event(ID, "Queima das Fitas", "FAP", DATES, "Semana academica", EventStatus.PUBLISHED, 2L,
             "https://farol.test/join/ABC"),
-            "eventId", "name", "organiserName", "dates", "description", "status", "joinLink"),
+            "eventId", "name", "organiserName", "dates", "description", "status", "version", "joinLink"),
+        model(new EventChange("Queima das Fitas 2027", DATES, "Semana academica"),
+            "name", "dates", "description"),
         model(new EventSummary(ID, "Queima das Fitas", "FAP", DATES, EventStatus.DRAFT, List.of(OTHER)),
             "eventId", "name", "organiserName", "dates", "status", "eventAdmins"),
         model(REVIEW, "permission", "reportTypes"),
@@ -301,6 +304,7 @@ class ContractIT extends IntegrationTest {
         "GET /api/v1/events",
         "POST /api/v1/events",
         "GET /api/v1/events/{eventId}",
+        "PATCH /api/v1/events/{eventId}",
         "POST /api/v1/events/{eventId}/publish",
         "POST /api/v1/events/{eventId}/suspend",
         "POST /api/v1/events/{eventId}/reactivate",
@@ -335,7 +339,11 @@ class ContractIT extends IntegrationTest {
   private static final Map<String, String> STORIES = Map.ofEntries(
       Map.entry("GET /api/v1/events/{eventId}/map-versions/{version}", "US-27"));
 
+  /** The edit of US-10 carries the version it read in the query, so the path keeps its own suffix. */
+  private static final String EDIT_EVENT = "PATCH /api/v1/events/{eventId}";
+
   private static final Map<String, String> BODIES = Map.of(
+      EDIT_EVENT, "{\"name\":\"Queima das Fitas 2027\"}",
       "PATCH /api/v1/events/{eventId}/announcements/{announcementId}", "{\"message\":\"Gate 2\"}",
       "POST /api/v1/events/{eventId}/announcements", "{\"message\":\"Gate 1\"}",
       "POST /api/v1/events", "{\"name\":\"Queima das Fitas 2027\",\"organiserName\":\"FAP\","
@@ -359,7 +367,8 @@ class ContractIT extends IntegrationTest {
     var path = operation.substring(operation.indexOf(' ') + 1)
         .replace("{eventId}", UUID.randomUUID().toString()).replace("{teamId}", UUID.randomUUID().toString())
         .replace("{announcementId}", UUID.randomUUID() + "?version=1")
-        .replace("{poiId}", UUID.randomUUID().toString()).replace("{version}", "1");
+        .replace("{poiId}", UUID.randomUUID().toString()).replace("{version}", "1")
+        + (operation.equals(EDIT_EVENT) ? "?version=1" : "");
     if (operation.equals("POST /api/v1/events/{eventId}/map-versions")) {
       return new SampleRequest(method, path, MULTIPART_BODY, MULTIPART_TYPE, STORIES.get(operation));
     }
@@ -443,8 +452,8 @@ class ContractIT extends IntegrationTest {
   @Test
   @DisplayName("192 AC-5 an event without a join link is written without the joinLink key")
   void eventWithoutJoinLinkOmitsTheKey() {
-    var without = new Event(ID, "Queima das Fitas", "FAP", DATES, "Semana academica", EventStatus.DRAFT, null);
-    var with = new Event(ID, "Queima das Fitas", "FAP", DATES, "Semana academica", EventStatus.PUBLISHED,
+    var without = new Event(ID, "Queima das Fitas", "FAP", DATES, "Semana academica", EventStatus.DRAFT, 1L, null);
+    var with = new Event(ID, "Queima das Fitas", "FAP", DATES, "Semana academica", EventStatus.PUBLISHED, 2L,
         "/join/x?code=y");
 
     assertThat(json.readValue(json.writeValueAsString(without), Map.class)).doesNotContainKey("joinLink");

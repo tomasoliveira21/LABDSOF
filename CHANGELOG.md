@@ -11,6 +11,31 @@ All notable changes to the repository documentation. Format based on [Keep a Cha
 - Web app, control room and field team: where the location came from (*Telemóvel · ± 12 m* or *Marcado no mapa*) and, on the current map version, a circle with its accuracy.
 - Web app, *Configuração*: the three reference points of the current map version. Without them the phone's location is not used, and each new map version needs its own.
 
+## [Unreleased] · 2026-12-27 · Edit event details (US-10, #92, Tiago Teixeira)
+
+**Why:** participants must see the right name, dates and description, and until now nothing could change them once the event existed. Spec: [`Docs/specs/US-10-edit-event-details.md`](Docs/specs/US-10-edit-event-details.md).
+
+### Added
+- Events: `PATCH /api/v1/events/{eventId}?version=`, the event's **EventAdmin's**, answering the whole event as the publish does. The fields sent replace what the event holds and those left out are unchanged; the dates are replaced as a pair or not at all, an empty description clears it, and a body with none of the three is `400`. It publishes one `EventChanged` in the same transaction and writes one `INFO` line naming **which fields changed, never their values**.
+- **`version` on `GET /api/v1/events/{eventId}`.** The edit is guarded on the version its caller read, and the read did not answer one — so the guard would have been a parameter nobody could supply. The FarolAdmin's `GET /api/v1/events` summary deliberately does not carry it (`features.md` §4.1 allows that role five fields, and it does not edit).
+- `Docs/specs/US-10-edit-event-details.md`; the acceptance-criteria tests of US-10 (each field alone and all three together on a draft and on a published event, the participant reading the new details, every refusal, the two concurrent edits, an edit racing a suspend); three refusal checks in `infra/tests/events_smoke.py`.
+
+### Fixed
+- **A name that was blank only to Unicode could stop Auth & Users ever seeing the event again, suspension included.** `Event` checked names with `trim()`, which removes nothing above U+0020, and the table's `btrim` strips ordinary spaces only — so a name of one ideographic space (U+3000) was accepted. Auth & Users reads the name with `isBlank()`, refused the `EventChanged` and dead-lettered it; because the copy is a full-state upsert, **every later message for that event carried the same name and was refused too**, so a suspension never arrived and `POST /events/{id}/members/me` went on accepting joins — US-09 AC-1 defeated by a name, and uncorrectable, because edits of a suspended event are `409`. Names are now checked with `isBlank()` and `strip()`, and a NUL is refused in the name and the description (PostgreSQL cannot store one in `text`, so it was a `500` where the caller earned a `400`). This is how `Announcement` has always checked its message. Found in the review of #337 by António Guerra.
+
+### Changed
+- `Event.edited(name, dates, description)` is a method of the domain, as `published()` and `reactivated()` are: a null argument leaves that field alone and all three null is refused, so an edit that asks for nothing never costs a version.
+- `JdbcEvents.missed` takes the **set** of statuses a write would have accepted. Every write before this one moved the event between two named statuses; the edit accepts two and changes neither, so with a single expected status a suspended event would have been reported as a lost race and a stale read as a status that takes no change — both the wrong way round.
+- The API outline (§3, a dated note).
+
+### Notes
+- **No migration.** `V1__events.sql` has held `version`, `updated_at`, `updated_by` and the `event_dates` check (`end_date >= start_date`) since #192.
+- **`organiserName` is not editable**, here or anywhere in the product: the issue and the API outline both name three fields and omit it, and it is the FarolAdmin's, not the EventAdmin's. A permanent typo in it is a real gap and is now tracked as **#335** rather than fixed by widening this story.
+- **Shrinking the dates orphans nothing automatically**: a check-in (US-58) recorded on a dropped day stays, and so does a shuttle (US-37) scheduled on one. The guard was weighed and cannot be a write-time refusal — shuttles live in Transports' database and the only channel is `EventChanged` (ADR-003), and the check-in half would be a validation against another table decided before the guarded write, which is exactly the lost update of US-20 D9. Tracked as **#336**.
+- An edit that sets the values the event already has is still a version and still an `EventChanged`, as US-20's point is: the write happened, and deciding otherwise would make the answer depend on state the caller cannot see.
+- Gates: `mvn -f backend/events/pom.xml clean verify` green — 488 unit and 951 integration tests, JaCoCo 1998/2005 lines (99.7 %) and 551/557 branches (98.9 %), PIT 437 of 448 mutations killed (98 %). No threshold lowered and no test disabled. No migration, so no `down -v` is needed.
+- **Four existing tests had to change, and they are the reason the contract gap was safe to close:** `CreateEventIT`, `EventsIT` and `PublishEventIT` pin the exact key set of the event body, so adding `version` failed them until each was updated. `ListEventsIT` pins the FarolAdmin's summary and passed untouched, which is the proof that the summary did not inherit the field.
+
 ## [Unreleased] · 2026-12-24 · Suspend and reactivate an event (US-09, #91, Tiago Teixeira)
 
 **Why:** an abandoned or misused event must stop being usable without being destroyed, and the story asks that reactivating it *return it to the status it had before*. Spec: [`Docs/specs/US-09-suspend-and-reactivate-an-event.md`](Docs/specs/US-09-suspend-and-reactivate-an-event.md).

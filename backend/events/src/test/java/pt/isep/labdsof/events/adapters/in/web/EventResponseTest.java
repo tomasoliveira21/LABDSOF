@@ -20,7 +20,8 @@ class EventResponseTest {
 
   private static EventView view(EventStatus status, String description, String joinCode) {
     return new EventView(EVENT, "Queima das Fitas 2027", "FAP",
-        new DateRange(LocalDate.parse("2027-05-02"), LocalDate.parse("2027-05-09")), description, status, joinCode);
+        new DateRange(LocalDate.parse("2027-05-02"), LocalDate.parse("2027-05-09")), description, status, joinCode,
+        3);
   }
 
   @ParameterizedTest(name = "[{index}] description \"{0}\"")
