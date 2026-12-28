@@ -800,7 +800,7 @@ class ReportServiceTest {
     var sent = report("rita", ReportType.QueueAtEntrance);
     var never = report("rita", ReportType.QueueAtEntrance);
     service().dispatch(EVENT, actor("sara"), sent.id(), STEWARDS);
-    var reader = new ReportTaskService(tasks, ports, ports, audit, clock);
+    var reader = new ReportTaskService(tasks, ports, ports, ports, audit, clock);
 
     for (var reviewer : List.of("sara", "admin")) {
       assertThat(reader.checks(EVENT, reviewer, List.of(sent, never))).containsOnlyKeys(sent.id())

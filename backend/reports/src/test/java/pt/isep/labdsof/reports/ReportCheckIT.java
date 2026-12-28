@@ -13,8 +13,11 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.Callable;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicReference;
 import javax.sql.DataSource;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -24,8 +27,11 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.transaction.support.TransactionTemplate;
 import pt.isep.labdsof.reports.application.LocalCopyService;
 import pt.isep.labdsof.reports.application.ReportService;
+import pt.isep.labdsof.reports.domain.AccountStatus;
+import pt.isep.labdsof.reports.domain.AccountStatusChange;
 import pt.isep.labdsof.reports.domain.Category;
 import pt.isep.labdsof.reports.domain.EventState;
 import pt.isep.labdsof.reports.domain.Membership;
@@ -42,6 +48,7 @@ class ReportCheckIT extends IntegrationTest {
   @Autowired DataSource dataSource;
   @Autowired ReportService reportService;
   @Autowired LocalCopyService localCopies;
+  @Autowired TransactionTemplate transactions;
 
   final UUID event = UUID.randomUUID();
   final UUID security = UUID.randomUUID();
@@ -507,6 +514,26 @@ class ReportCheckIT extends IntegrationTest {
     assertThat(jdbc.sql(open).param("event", event).param("team", stewards).update()).isEqualTo(1);
     var second = jdbc.sql(open).param("event", event).param("team", logistics);
     assertThatThrownBy(second::update).isInstanceOf(DataIntegrityViolationException.class);
+  }
+
+  @Test
+  @DisplayName("US-52 AC-1 an accept that waits for the disable of its account is refused")
+  void acceptDuringDisable() throws Exception {
+    var id = report("QueueAtEntrance");
+    var task = sent(id);
+    var accept = new AtomicReference<CompletableFuture<HttpResponse<String>>>();
+    transactions.executeWithoutResult(tx -> {
+      localCopies.apply(UUID.randomUUID(), new AccountStatusChange(ines, AccountStatus.Disabled, 2));
+      // The filter still lets the member in: the disable is not committed yet
+      accept.set(AccountDeletionIT.async(() -> accept(ines, task)));
+      await().atMost(WAIT).until(() -> jdbc.sql("SELECT count(*) FROM pg_stat_activity WHERE wait_event_type = 'Lock' "
+          + "AND query ILIKE '%membership_copy%FOR SHARE%'").query(Long.class).single() == 1);
+    });
+
+    var refused = accept.get().get(WAIT.toSeconds(), TimeUnit.SECONDS);
+    assertThat(refused.statusCode()).as(refused.body()).isEqualTo(403);
+    assertThat(rows(id)).singleElement().satisfies(row -> assertThat(row).containsEntry("status", "Open"));
+    assertThat(accept(rui, task).statusCode()).isEqualTo(200);
   }
 
   @Test

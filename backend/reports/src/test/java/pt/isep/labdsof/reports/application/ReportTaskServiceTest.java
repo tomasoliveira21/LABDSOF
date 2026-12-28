@@ -18,6 +18,8 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
 import pt.isep.labdsof.reports.application.AccessAudit.Refusal;
+import pt.isep.labdsof.reports.domain.AccountStatus;
+import pt.isep.labdsof.reports.domain.AccountStatusChange;
 import pt.isep.labdsof.reports.domain.CommunityReport;
 import pt.isep.labdsof.reports.domain.Location;
 import pt.isep.labdsof.reports.domain.Membership;
@@ -46,7 +48,7 @@ class ReportTaskServiceTest {
   final ReportTaskService service = service(tasks);
 
   ReportTaskService service(ReportTasks over) {
-    return new ReportTaskService(over, ports, ports, (user, event, at, refusal) -> refusals.add(refusal),
+    return new ReportTaskService(over, ports, ports, ports, (user, event, at, refusal) -> refusals.add(refusal),
         Clock.fixed(LATER, ZoneOffset.UTC));
   }
 
@@ -134,6 +136,20 @@ class ReportTaskServiceTest {
     assertThatThrownBy(() -> service.answer(EVENT, "nurse", id, true)).isInstanceOf(ForbiddenException.class);
     assertThatThrownBy(() -> service.answer(EVENT, "cleaner", id, true)).isInstanceOf(NotFoundException.class);
     assertThat(tasks.tasks).containsExactly(answered);
+  }
+
+  @Test
+  @DisplayName("US-52 AC-1 an account disabled after the filter let it in accepts and answers nothing")
+  void disabledMeanwhile() {
+    var open = check(SECURITY);
+    ports.upsertIfNewer(new AccountStatusChange("ines", AccountStatus.Active, 1), NOW);
+    var accepted = service.accept(EVENT, "ines", check(SECURITY).id());
+    ports.upsertIfNewer(new AccountStatusChange("ines", AccountStatus.Disabled, 2), NOW);
+
+    assertThatThrownBy(() -> service.accept(EVENT, "ines", open.id())).isInstanceOf(ForbiddenException.class);
+    assertThatThrownBy(() -> service.answer(EVENT, "ines", accepted.id(), true))
+        .isInstanceOf(ForbiddenException.class);
+    assertThat(tasks.tasks).containsExactly(open, accepted);
   }
 
   @Test

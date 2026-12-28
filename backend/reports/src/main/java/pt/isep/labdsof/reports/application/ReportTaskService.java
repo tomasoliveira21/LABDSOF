@@ -13,6 +13,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import pt.isep.labdsof.reports.application.AccessAudit.Refusal;
+import pt.isep.labdsof.reports.domain.AccountStatus;
 import pt.isep.labdsof.reports.domain.CommunityReport;
 import pt.isep.labdsof.reports.domain.EventAccess;
 import pt.isep.labdsof.reports.domain.Permission;
@@ -32,14 +33,16 @@ public class ReportTaskService {
   private final ReportTasks tasks;
   private final CommunityReports reports;
   private final LocalCopies copies;
+  private final AccountStatuses accounts;
   private final AccessAudit audit;
   private final Clock clock;
 
-  public ReportTaskService(ReportTasks tasks, CommunityReports reports, LocalCopies copies, AccessAudit audit,
-      Clock clock) {
+  public ReportTaskService(ReportTasks tasks, CommunityReports reports, LocalCopies copies, AccountStatuses accounts,
+      AccessAudit audit, Clock clock) {
     this.tasks = tasks;
     this.reports = reports;
     this.copies = copies;
+    this.accounts = accounts;
     this.audit = audit;
     this.clock = clock;
   }
@@ -80,6 +83,10 @@ public class ReportTaskService {
   private ReportTask change(UUID eventId, String userId, UUID taskId, Predicate<EventAccess> allowed,
       BiFunction<ReportTask, Instant, ReportTask> action) {
     var access = Members.accessToWrite(copies, audit, clock, eventId, userId);
+    // Read again under the membership's lock: a disable that held it has ended this member's checks already (D9)
+    if (accounts.find(userId).filter(AccountStatus.Disabled::equals).isPresent()) {
+      throw new ForbiddenException();
+    }
     if (!allowed.test(access)) {
       audit.refused(userId, eventId, clock.instant(), Refusal.MISSING_PERMISSION);
       throw new ForbiddenException();
