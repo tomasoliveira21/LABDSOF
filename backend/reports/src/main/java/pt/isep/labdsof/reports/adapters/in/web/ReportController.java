@@ -5,6 +5,7 @@ import static pt.isep.labdsof.reports.adapters.in.web.HelpRequestController.acto
 import com.fasterxml.jackson.annotation.JsonInclude;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Pattern;
 import java.net.URI;
 import java.time.Instant;
 import java.util.List;
@@ -72,9 +73,7 @@ class ReportController {
       Instant updatedAt) {}
 
   /** Fix is US-53 (US-52 D1). */
-  enum Purpose { Verify }
-
-  record DispatchBody(@NotNull UUID teamId, @NotNull Purpose purpose) {}
+  record DispatchBody(@NotNull UUID teamId, @NotNull @Pattern(regexp = "Verify") String purpose) {}
 
   @PostMapping(consumes = "application/json", produces = "application/json")
   ResponseEntity<ReportView> submit(@PathVariable UUID eventId, @AuthenticationPrincipal Jwt jwt,

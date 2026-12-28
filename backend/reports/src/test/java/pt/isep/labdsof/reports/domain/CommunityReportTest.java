@@ -277,12 +277,13 @@ class CommunityReportTest {
   @Test
   @DisplayName("US-52 AC-1 only a pending report before its expiry can be checked")
   void checkable() {
+    var expiry = NOW.plusSeconds(60);
     for (var status : ReportStatus.values()) {
       var report = new CommunityReport(UUID.randomUUID(), UUID.randomUUID(), "ana", UUID.randomUUID(),
-          ReportType.QueueAtEntrance, POINT, status, NOW, NOW, NOW.plusSeconds(60), 1);
+          ReportType.QueueAtEntrance, POINT, status, NOW, NOW, expiry, 1);
       if (status == ReportStatus.Pending) {
-        report.requireCheckableAt(NOW.plusSeconds(60).minusMillis(1));
-        assertThatThrownBy(() -> report.requireCheckableAt(NOW.plusSeconds(60)))
+        report.requireCheckableAt(expiry.minusMillis(1));
+        assertThatThrownBy(() -> report.requireCheckableAt(expiry))
             .isInstanceOf(RequestConflictException.class).hasMessage("The report has expired");
       } else {
         assertThatThrownBy(() -> report.requireCheckableAt(NOW)).isInstanceOf(RequestConflictException.class)

@@ -734,7 +734,8 @@ class ReportServiceTest {
     var due = report("rita", ReportType.QueueAtEntrance);
     clock = Clock.fixed(due.expiresAt(), ZoneOffset.UTC);
     var late = service();
-    assertThatThrownBy(() -> late.dispatch(EVENT, sara, due.id(), STEWARDS))
+    var dueId = due.id();
+    assertThatThrownBy(() -> late.dispatch(EVENT, sara, dueId, STEWARDS))
         .isInstanceOf(RequestConflictException.class).hasMessage("The report has expired");
     assertThat(tasks.tasks).hasSize(2);
   }

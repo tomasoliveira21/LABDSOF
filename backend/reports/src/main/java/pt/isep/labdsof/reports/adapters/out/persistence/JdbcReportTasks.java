@@ -30,6 +30,13 @@ class JdbcReportTasks implements ReportTasks {
       WHERE f.purpose = 'Verify' AND f.event_id = :eventId
       """;
 
+  /** Ends live checks, followed by which ones and {@link #IN_ORDER}. */
+  private static final String CANCEL = "UPDATE field_task SET status = 'Cancelled', updated_at = :at, "
+      + "version = version + 1 WHERE id IN (SELECT id FROM field_task "
+      + "WHERE purpose = 'Verify' AND status IN ('Open', 'Accepted') AND ";
+  /** Locks the rows by id, so two cancels at once never wait for each other (D10). */
+  private static final String IN_ORDER = " ORDER BY id FOR UPDATE)";
+
   private final JdbcClient jdbc;
 
   JdbcReportTasks(JdbcClient jdbc) {
@@ -112,42 +119,38 @@ class JdbcReportTasks implements ReportTasks {
 
   @Override
   public int cancelOfReport(UUID eventId, UUID reportId, Instant at) {
-    return cancel("event_id = :eventId AND report_id = :reportId", at,
+    return cancel(CANCEL + "event_id = :eventId AND report_id = :reportId" + IN_ORDER, at,
         Map.of(EVENT_ID, eventId, "reportId", reportId));
   }
 
   @Override
   public int cancelOfTeam(UUID eventId, UUID teamId, Instant at) {
-    return cancel("event_id = :eventId AND team_id = :teamId", at, Map.of(EVENT_ID, eventId, "teamId", teamId));
+    return cancel(CANCEL + "event_id = :eventId AND team_id = :teamId" + IN_ORDER, at,
+        Map.of(EVENT_ID, eventId, "teamId", teamId));
   }
 
   @Override
   public int cancelAcceptedOutside(UUID eventId, String userId, Collection<UUID> teamIds, Instant at) {
-    return cancel("event_id = :eventId AND accepted_by = :userId AND team_id::text <> ALL (:teamIds)", at,
+    return cancel(CANCEL + "event_id = :eventId AND accepted_by = :userId AND team_id::text <> ALL (:teamIds)"
+        + IN_ORDER, at,
         Map.of(EVENT_ID, eventId, USER_ID, userId, "teamIds",
             teamIds.stream().map(UUID::toString).toArray(String[]::new)));
   }
 
   @Override
   public int cancelAcceptedBy(String userId, Instant at) {
-    return cancel("accepted_by = :userId", at, Map.of(USER_ID, userId));
+    return cancel(CANCEL + "accepted_by = :userId" + IN_ORDER, at, Map.of(USER_ID, userId));
   }
 
   @Override
   public int cancelOfEndedReports(Instant at) {
-    return cancel("""
-        EXISTS (SELECT 1 FROM community_report r WHERE r.id = field_task.report_id AND r.status <> 'Pending')""", at,
-        Map.of());
+    return cancel(CANCEL + "EXISTS (SELECT 1 FROM community_report r WHERE r.id = field_task.report_id "
+        + "AND r.status <> 'Pending')" + IN_ORDER, at, Map.of());
   }
 
-  /**
-   * Ends the live checks of {@code where}, a constant of this class; its values go as parameters. The rows are locked
-   * by id, so two cancels at once never wait for each other (D10).
-   */
-  private int cancel(String where, Instant at, Map<String, Object> params) {
-    return jdbc.sql("UPDATE field_task SET status = 'Cancelled', updated_at = :at, version = version + 1 "
-        + "WHERE id IN (SELECT id FROM field_task WHERE purpose = 'Verify' AND status IN ('Open', 'Accepted') AND "
-        + where + " ORDER BY id FOR UPDATE)")
+  /** {@code sql} is a constant: {@link #CANCEL}, which checks, {@link #IN_ORDER}. Its values go as parameters. */
+  private int cancel(String sql, Instant at, Map<String, Object> params) {
+    return jdbc.sql(sql)
         .params(params)
         .param("at", Timestamp.from(at))
         .update();

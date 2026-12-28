@@ -65,7 +65,7 @@ public record ReportTask(UUID id, UUID teamId, Status status, String acceptedBy,
     if (status == Status.Accepted) {
       return change(Status.Answered, acceptedBy, answer, now);
     }
-    if (found != answer) {
+    if (!found.equals(answer)) {
       throw new RequestConflictException("You already answered this task");
     }
     return this;

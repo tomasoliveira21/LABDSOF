@@ -182,10 +182,10 @@ class ReportCheckIT extends IntegrationTest {
       assertThat(tasks(member)).singleElement().satisfies(task -> {
         assertThat(task).containsOnlyKeys("id", "purpose", "status", "teamId", "target", "acceptedBy", "dispatchedAt",
             "updatedAt").containsEntry("id", taskId).containsEntry("purpose", "Verify").containsEntry("status", "Open")
-            .containsEntry("acceptedBy", null);
+            .containsEntry("acceptedBy", null)
+            .containsEntry("target", Map.of("kind", "CommunityReport", "id", id, "type", "QueueAtEntrance",
+                "location", Map.of("mapVersion", 3, "x", 0.42, "y", 0.77)));
         assertThat(Instant.parse((String) task.get("dispatchedAt"))).isEqualTo(Instant.parse(at));
-        assertThat(task.get("target")).isEqualTo(Map.of("kind", "CommunityReport", "id", id, "type",
-            "QueueAtEntrance", "location", Map.of("mapVersion", 3, "x", 0.42, "y", 0.77)));
       });
     }
     for (var other : List.of(cleaner, nurse, admin)) {
@@ -208,9 +208,6 @@ class ReportCheckIT extends IntegrationTest {
       var answered = answer(ines, task, found);
       assertThat(answered.statusCode()).as(answered.body()).isEqualTo(200);
       assertThat(JsonPath.<String>read(answered.body(), "$.status")).isEqualTo("Answered");
-      assertThat(answer(ines, task, found).body()).isEqualTo(answered.body());
-      assertThat(detail(answer(ines, task, !found))).isEqualTo("You already answered this task");
-      assertThat(detail(answer(rui, task, found))).isEqualTo("Another member accepted this task");
       assertThat(tasks(ines)).isEmpty();
       assertThat(rows(id)).singleElement().satisfies(row -> assertThat(row).containsEntry("found", found)
           .containsEntry("accepted_by", ines).containsEntry("version", 3L));
@@ -230,6 +227,25 @@ class ReportCheckIT extends IntegrationTest {
         // On everyone's map, still without the check
         assertThat(listed(nurse, id)).containsEntry("status", "Confirmed").doesNotContainKey("check");
       }
+    }
+  }
+
+  @Test
+  @DisplayName("US-52 AC-2 a check is answered once, by who accepted it")
+  void answeredOnce() throws Exception {
+    for (var found : List.of(true, false)) {
+      var id = report("QueueAtEntrance");
+      var task = sent(id);
+      assertThat(accept(ines, task).statusCode()).isEqualTo(200);
+      var answered = answer(ines, task, found);
+      assertThat(answered.statusCode()).as(answered.body()).isEqualTo(200);
+      assertThat(answer(ines, task, found).body()).isEqualTo(answered.body());
+      assertThat(detail(answer(ines, task, !found))).isEqualTo("You already answered this task");
+      assertThat(detail(answer(rui, task, found))).isEqualTo("Another member accepted this task");
+      assertThat(rows(id)).singleElement().satisfies(row -> assertThat(row).containsEntry("version", 3L));
+
+      assertThat(post(reports() + "/" + id + "/" + (found ? "confirm" : "reject"), JWKS.valid(guard), "")
+          .statusCode()).isEqualTo(200);
       assertThat(detail(answer(ines, task, found))).startsWith("The report is already ");
     }
   }
@@ -317,13 +333,10 @@ class ReportCheckIT extends IntegrationTest {
   void noLongerUseful() throws Exception {
     var decided = report("QueueAtEntrance");
     var expired = report("CrowdedArea");
-    var left = report("QueueAtEntrance");
-    var other = report("QueueAtEntrance");
     var decidedTask = sent(decided);
     var expiredTask = sent(expired);
-    assertThat(accept(ines, sent(left)).statusCode()).isEqualTo(200);
-    sent(other);
-    assertThat(tasks(rui)).hasSize(4);
+    var live = sent(report("QueueAtEntrance"));
+    assertThat(tasks(rui)).hasSize(3);
 
     assertThat(post(reports() + "/" + decided + "/confirm", JWKS.valid(guard), "").statusCode()).isEqualTo(200);
     assertThat(detail(accept(ines, decidedTask))).isEqualTo("The task is no longer open");
@@ -331,10 +344,21 @@ class ReportCheckIT extends IntegrationTest {
     // Past its time: off the phones and refused at once, Cancelled when the job runs
     jdbc.sql("UPDATE community_report SET expires_at = now() WHERE id = :id").param("id", UUID.fromString(expired))
         .update();
-    assertThat(tasks(rui)).hasSize(2);
+    assertThat(tasks(rui)).extracting(t -> t.get("id")).containsExactly(live);
     assertThat(detail(accept(ines, expiredTask))).isEqualTo("The report has expired");
     reportService.expireDue();
     assertThat(rows(expired)).extracting(r -> r.get("status")).containsExactly("Cancelled");
+    assertThat(tasks(rui)).extracting(t -> t.get("id")).containsExactly(live);
+  }
+
+  @Test
+  @DisplayName("US-52 AC-1 a check nobody can answer any more can be sent again")
+  void nobodyLeftToAnswer() throws Exception {
+    var left = report("QueueAtEntrance");
+    var other = report("QueueAtEntrance");
+    assertThat(accept(ines, sent(left)).statusCode()).isEqualTo(200);
+    sent(other);
+    assertThat(tasks(rui)).hasSize(2);
 
     // Who accepted it leaves the team: the reviewer sees it Cancelled and sends the report again
     localCopies.apply(UUID.randomUUID(), new Membership(event, ines, Role.RegularUser, Membership.Status.Active,
