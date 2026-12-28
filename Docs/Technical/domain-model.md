@@ -430,6 +430,8 @@ stateDiagram-v2
         Accepted --> Resolved : Assist or Fix task (US-33, US-53)
         Open --> Cancelled : team deleted or requester account deleted (US-16, US-05)
         Accepted --> Cancelled : team deleted (US-16)
+        Open --> Cancelled : report decided or expired (US-52, proposed)
+        Accepted --> Cancelled : report decided or expired, member left (US-52, proposed)
     }
 ```
 
@@ -441,5 +443,6 @@ stateDiagram-v2
 | `Accepted` | `Resolved` | The member who accepted an Assist or Fix task resolves it, and Reports resolves the target | [US-33](https://github.com/tomasoliveira21/LABDSOF/issues/80), US-53 |
 | `Open` or `Accepted` | `Cancelled` | Reports consumes the team deletion event. A help request routed to that team returns to the control-room queue | [US-16](https://github.com/tomasoliveira21/LABDSOF/issues/65), [#177](https://github.com/tomasoliveira21/LABDSOF/issues/177) |
 | `Open` | `Cancelled` | Reports consumes `UserDeleted` for the requester and cancels their open tasks | [US-05](https://github.com/tomasoliveira21/LABDSOF/issues/88), [API outline §7.4](api-outline.md#74-events) |
+| `Open` or `Accepted` | `Cancelled` | A Verify task whose report is confirmed, rejected, expired or anonymised, or whose team lost `Reports.Respond`; an `Accepted` one also when its member leaves the team or deletes the account. The report stays as it is and can be sent again while `Pending`. *Proposed* ([spec US-52](../specs/US-52-check-a-report-on-site.md) D9) | US-52 |
 
 `Answered`, `Resolved` and `Cancelled` end the task. A Verify answer supplies evidence to the reviewer, who decides the report's status.
