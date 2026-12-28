@@ -2,6 +2,7 @@ package pt.isep.labdsof.reports.application;
 
 import java.time.Clock;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -33,15 +34,17 @@ public class LocalCopyService {
   private final LocalCopies copies;
   private final HelpRequests helpRequests;
   private final FieldTasks fieldTasks;
+  private final ReportTasks reportTasks;
   private final AccountStatuses accounts;
   private final Clock clock;
 
   public LocalCopyService(ProcessedMessages processed, LocalCopies copies, HelpRequests helpRequests,
-      FieldTasks fieldTasks, AccountStatuses accounts, Clock clock) {
+      FieldTasks fieldTasks, ReportTasks reportTasks, AccountStatuses accounts, Clock clock) {
     this.processed = processed;
     this.copies = copies;
     this.helpRequests = helpRequests;
     this.fieldTasks = fieldTasks;
+    this.reportTasks = reportTasks;
     this.accounts = accounts;
     this.clock = clock;
   }
@@ -60,6 +63,10 @@ public class LocalCopyService {
       return Outcome.STALE;
     }
     handBackTasks(membership);
+    // The checks of reports too (US-52 D9): the member's copy is locked, so they accept or answer none meanwhile
+    var teams = membership.status() == Membership.Status.Active ? membership.teamIds() : Set.<UUID>of();
+    logCancelled(reportTasks.cancelAcceptedOutside(membership.eventId(), membership.userId(), teams, clock.instant()),
+        membership.eventId());
     return Outcome.APPLIED;
   }
 
@@ -132,7 +139,17 @@ public class LocalCopyService {
     if (!team.grants(Permission.HELP_REQUESTS_RESPOND)) {
       returnToQueue(team);
     }
+    if (!team.grants(Permission.REPORTS_RESPOND)) {
+      logCancelled(reportTasks.cancelOfTeam(team.eventId(), team.teamId(), clock.instant()), team.eventId());
+    }
     return Outcome.APPLIED;
+  }
+
+  /** The reports of these checks stay Pending: their reviewers see them Cancelled and may send them again. */
+  private static void logCancelled(int checks, UUID eventId) {
+    if (checks > 0) {
+      log.info("{} report checks in event {} cancelled: no one of their team can end them", checks, eventId);
+    }
   }
 
   /**

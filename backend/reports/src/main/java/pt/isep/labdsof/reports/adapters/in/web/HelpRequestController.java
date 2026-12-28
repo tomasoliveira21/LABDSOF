@@ -10,8 +10,10 @@ import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import java.net.URI;
 import java.time.Instant;
+import java.util.Comparator;
 import java.util.List;
 import java.util.UUID;
+import java.util.stream.Stream;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
@@ -32,6 +34,7 @@ import pt.isep.labdsof.reports.application.TooManyHelpRequestsException;
 import pt.isep.labdsof.reports.application.ForbiddenException;
 import pt.isep.labdsof.reports.application.HelpRequestService;
 import pt.isep.labdsof.reports.application.NotFoundException;
+import pt.isep.labdsof.reports.application.ReportTaskService;
 import pt.isep.labdsof.reports.application.TriageService;
 import pt.isep.labdsof.reports.domain.Actor;
 import pt.isep.labdsof.reports.domain.ActorKind;
@@ -46,12 +49,14 @@ import pt.isep.labdsof.reports.domain.Location;
 import pt.isep.labdsof.reports.domain.LocationSource;
 import pt.isep.labdsof.reports.domain.NotTriagedReason;
 import pt.isep.labdsof.reports.domain.Priority;
+import pt.isep.labdsof.reports.domain.ReportTask;
+import pt.isep.labdsof.reports.domain.ReportType;
 import pt.isep.labdsof.reports.domain.RequestConflictException;
 import pt.isep.labdsof.reports.domain.TriageState;
 
 /**
- * Help requests, the control room's triage decisions, acknowledge, route, close and history, the field team's tasks and
- * their acceptance and resolve, and the triage status (API outline §4, contracts/openapi.yaml). The caller is always the token's
+ * Help requests, the control room's triage decisions, acknowledge, route, close and history, the field team's tasks
+ * (of help requests, and of reports to check on site, US-52) and their acceptance, resolve and answer, and the triage status (API outline §4, contracts/openapi.yaml). The caller is always the token's
  * sub.
  */
 @RestController
@@ -59,10 +64,12 @@ import pt.isep.labdsof.reports.domain.TriageState;
 class HelpRequestController {
 
   private final HelpRequestService service;
+  private final ReportTaskService checks;
   private final TriageService triage;
 
-  HelpRequestController(HelpRequestService service, TriageService triage) {
+  HelpRequestController(HelpRequestService service, ReportTaskService checks, TriageService triage) {
     this.service = service;
+    this.checks = checks;
     this.triage = triage;
   }
 
@@ -235,21 +242,42 @@ class HelpRequestController {
   record FieldTasksView(List<FieldTaskView> items) {}
 
   /** A field task as its team reads it (API outline §4.1, spec US-31 D3). */
-  record FieldTaskView(UUID id, String purpose, FieldTask.Status status, UUID teamId, TargetView target,
+  record FieldTaskView(UUID id, String purpose, String status, UUID teamId, TargetView target,
       String acceptedBy, Instant dispatchedAt, Instant updatedAt) {}
 
-  record TargetView(String kind, UUID id, Category category, HelpLocationBody location, String description) {}
+  /** What the task is about: a help request, or a report without its reporter (US-52 D5). */
+  sealed interface TargetView {}
+
+  record RequestTarget(String kind, UUID id, Category category, HelpLocationBody location, String description)
+      implements TargetView {}
+
+  record ReportTarget(String kind, UUID id, ReportType type, LocationBody location) implements TargetView {}
+
+  /** True: the problem was there (US-52 D7). */
+  record AnswerBody(@NotNull Boolean found) {}
 
   @GetMapping(value = "/field-tasks", produces = "application/json")
   FieldTasksView fieldTasks(@PathVariable UUID eventId, @AuthenticationPrincipal Jwt jwt) {
-    return new FieldTasksView(service.fieldTasks(eventId, jwt.getSubject()).stream()
-        .map(HelpRequestController::fieldTask).toList());
+    // Each list is in dispatch order, and the sort is stable
+    return new FieldTasksView(Stream.concat(
+        service.fieldTasks(eventId, jwt.getSubject()).stream().map(HelpRequestController::fieldTask),
+        checks.list(eventId, jwt.getSubject()).stream().map(HelpRequestController::fieldTask))
+        .sorted(Comparator.comparing(FieldTaskView::dispatchedAt)).toList());
   }
 
-  /** A member of the task's team accepts it, and its request goes on the way (US-32 AC-1, spec D1 to D3). */
+  /** A member of the task's team accepts it, and its request goes on the way (US-32 AC-1; a check, US-52 D6). */
   @PostMapping(value = "/field-tasks/{taskId}/accept", produces = "application/json")
   FieldTaskView accept(@PathVariable UUID eventId, @PathVariable UUID taskId, @AuthenticationPrincipal Jwt jwt) {
-    return fieldTask(service.accept(eventId, actor(jwt), taskId));
+    var member = actor(jwt);
+    return checks.isCheck(eventId, taskId) ? fieldTask(checks.accept(eventId, member.userId(), taskId))
+        : fieldTask(service.accept(eventId, member, taskId));
+  }
+
+  /** The member who accepted a check says whether the problem is there (US-52 AC-2, spec D7). */
+  @PostMapping(value = "/field-tasks/{taskId}/answer", consumes = "application/json", produces = "application/json")
+  FieldTaskView answer(@PathVariable UUID eventId, @PathVariable UUID taskId, @AuthenticationPrincipal Jwt jwt,
+      @Valid @RequestBody AnswerBody body) {
+    return fieldTask(checks.answer(eventId, actor(jwt).userId(), taskId, body.found()));
   }
 
   /** The member who accepted the task resolves it, and its request (US-33 AC-1, spec D1 to D3). */
@@ -260,10 +288,16 @@ class HelpRequestController {
 
   private static FieldTaskView fieldTask(FieldTask task) {
     var r = task.request();
-    // Assist is the only purpose until community reports bring Verify and Fix (US-52)
-    return new FieldTaskView(task.id(), "Assist", task.status(), task.teamId(),
-        new TargetView("HelpRequest", r.id(), r.effectiveCategory(),
+    return new FieldTaskView(task.id(), "Assist", task.status().name(), task.teamId(),
+        new RequestTarget("HelpRequest", r.id(), r.effectiveCategory(),
             HelpLocationBody.of(r.location()), r.description()),
+        task.acceptedBy(), task.dispatchedAt(), task.updatedAt());
+  }
+
+  private static FieldTaskView fieldTask(ReportTask task) {
+    var r = task.report();
+    return new FieldTaskView(task.id(), "Verify", task.status().name(), task.teamId(),
+        new ReportTarget("CommunityReport", r.id(), r.type(), LocationBody.of(r.location())),
         task.acceptedBy(), task.dispatchedAt(), task.updatedAt());
   }
 

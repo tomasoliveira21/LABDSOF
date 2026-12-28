@@ -89,6 +89,16 @@ public record CommunityReport(UUID id, UUID eventId, String reporterId, UUID cli
         submittedAt, at, expiresAt, version + 1);
   }
 
+  /** A conflict unless the report can be sent to be checked, or its check go on: Pending, before its expiry (US-52 D2). */
+  public void requireCheckableAt(Instant at) {
+    if (status != ReportStatus.Pending) {
+      throw new RequestConflictException("The report is already " + status);
+    }
+    if (isDueAt(at)) {
+      throw new RequestConflictException("The report has expired");
+    }
+  }
+
   /** Whether the time of its type is up at {@code at}; never for a type without expiry. */
   private boolean isDueAt(Instant at) {
     return expiresAt != null && !expiresAt.isAfter(at);

@@ -273,4 +273,24 @@ class CommunityReportTest {
     }
     assertThat(hazard.expire(NOW.plus(Duration.ofDays(9)))).isSameAs(hazard);
   }
+
+  @Test
+  @DisplayName("US-52 AC-1 only a pending report before its expiry can be checked")
+  void checkable() {
+    for (var status : ReportStatus.values()) {
+      var report = new CommunityReport(UUID.randomUUID(), UUID.randomUUID(), "ana", UUID.randomUUID(),
+          ReportType.QueueAtEntrance, POINT, status, NOW, NOW, NOW.plusSeconds(60), 1);
+      if (status == ReportStatus.Pending) {
+        report.requireCheckableAt(NOW.plusSeconds(60).minusMillis(1));
+        assertThatThrownBy(() -> report.requireCheckableAt(NOW.plusSeconds(60)))
+            .isInstanceOf(RequestConflictException.class).hasMessage("The report has expired");
+      } else {
+        assertThatThrownBy(() -> report.requireCheckableAt(NOW)).isInstanceOf(RequestConflictException.class)
+            .hasMessage("The report is already " + status);
+      }
+    }
+    // A Hazard has no expiry
+    CommunityReport.submit(UUID.randomUUID(), UUID.randomUUID(), "ana", UUID.randomUUID(), ReportType.Hazard, POINT,
+        NOW).requireCheckableAt(NOW.plus(Duration.ofDays(3)));
+  }
 }

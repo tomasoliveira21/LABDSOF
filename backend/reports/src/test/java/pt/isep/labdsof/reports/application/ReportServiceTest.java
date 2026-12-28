@@ -2,6 +2,7 @@ package pt.isep.labdsof.reports.application;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.tuple;
 
 import java.time.Clock;
 import java.time.Duration;
@@ -23,11 +24,13 @@ import pt.isep.labdsof.reports.application.AccessAudit.Refusal;
 import pt.isep.labdsof.reports.domain.Actor;
 import pt.isep.labdsof.reports.domain.CommunityReport;
 import pt.isep.labdsof.reports.domain.EventState;
+import pt.isep.labdsof.reports.domain.IneligibleTeamException;
 import pt.isep.labdsof.reports.domain.Location;
 import pt.isep.labdsof.reports.domain.Membership;
 import pt.isep.labdsof.reports.domain.Membership.Role;
 import pt.isep.labdsof.reports.domain.Permission;
 import pt.isep.labdsof.reports.domain.ReportStatus;
+import pt.isep.labdsof.reports.domain.ReportTask;
 import pt.isep.labdsof.reports.domain.ReportType;
 import pt.isep.labdsof.reports.domain.RequestConflictException;
 import pt.isep.labdsof.reports.domain.SubmitLimit;
@@ -46,12 +49,13 @@ class ReportServiceTest {
   static final Location POINT = new Location(3, 0.42, 0.77);
 
   final InMemoryPorts ports = new InMemoryPorts();
+  final InMemoryReportTasks tasks = new InMemoryReportTasks(ports);
   final List<Refusal> refusals = new ArrayList<>();
   final AccessAudit audit = (user, event, at, refusal) -> refusals.add(refusal);
   Clock clock = Clock.fixed(NOW, ZoneOffset.UTC);
 
   ReportService service() {
-    return new ReportService(ports, ports, ports, audit, new SubmitLimit(5, Duration.ofMinutes(10)), clock);
+    return new ReportService(ports, tasks, ports, ports, audit, new SubmitLimit(5, Duration.ofMinutes(10)), clock);
   }
 
   void member(String user, Role role, UUID... teams) {
@@ -685,5 +689,151 @@ class ReportServiceTest {
         .containsEntry("reporterUserId", "");
     assertThat(OutgoingEvent.reportUnconfirmed(UUID.randomUUID(), anonymised, "sara").payload())
         .containsEntry("reporterUserId", "");
+  }
+
+  static final UUID STEWARDS = UUID.randomUUID();
+  static final UUID LOGISTICS = UUID.randomUUID();
+
+  /** Two teams that can check a report on site (US-52). */
+  void checkingTeams() {
+    for (var id : List.of(STEWARDS, LOGISTICS)) {
+      ports.upsertIfNewer(new Team(id, EVENT, "Field", List.of(new TeamPermission(Permission.REPORTS_RESPOND,
+          Set.of())), Set.of(), false, 1));
+    }
+  }
+
+  @Test
+  @DisplayName("US-52 AC-1 a reviewer sends a pending report to a team that can check it")
+  void dispatch() {
+    checkingTeams();
+    var report = report("rita", ReportType.QueueAtEntrance);
+
+    assertThat(service().dispatch(EVENT, actor("sara"), report.id(), STEWARDS)).isEqualTo(report);
+
+    var at = NOW.truncatedTo(ChronoUnit.MICROS);
+    assertThat(tasks.tasks).singleElement().satisfies(task -> {
+      assertThat(task).isEqualTo(ReportTask.dispatch(task.id(), STEWARDS, report, at));
+      assertThat(tasks.dispatchedBy).containsEntry(task.id(), "sara");
+    });
+    assertThat(stored(report.id())).isEqualTo(report);
+    assertThat(ports.reviews).isEmpty();
+    assertThat(ports.outbox).isEmpty();
+    // The access of confirm (D2): the EventAdmin too; not who reviews no type or another type
+    service().dispatch(EVENT, actor("admin"), report("rita", ReportType.Hazard).id(), STEWARDS);
+    var service = service();
+    var id = report.id();
+    var hazard = report("rui", ReportType.Hazard).id();
+    var sara = actor("sara");
+    var rui = actor("rui");
+    assertThatThrownBy(() -> service.dispatch(EVENT, rui, id, STEWARDS)).isInstanceOf(ForbiddenException.class);
+    assertThatThrownBy(() -> service.dispatch(EVENT, sara, hazard, STEWARDS)).isInstanceOf(NotFoundException.class);
+    // Decided or expired: nothing to check
+    service.reject(EVENT, sara, id);
+    assertThatThrownBy(() -> service.dispatch(EVENT, sara, id, STEWARDS)).isInstanceOf(RequestConflictException.class)
+        .hasMessage("The report is already Rejected");
+    var due = report("rita", ReportType.QueueAtEntrance);
+    clock = Clock.fixed(due.expiresAt(), ZoneOffset.UTC);
+    var late = service();
+    assertThatThrownBy(() -> late.dispatch(EVENT, sara, due.id(), STEWARDS))
+        .isInstanceOf(RequestConflictException.class).hasMessage("The report has expired");
+    assertThat(tasks.tasks).hasSize(2);
+  }
+
+  @Test
+  @DisplayName("US-52 AC-1 a team that cannot check a report is refused")
+  void dispatchToAnotherTeam() {
+    var gone = UUID.randomUUID();
+    var elsewhere = UUID.randomUUID();
+    var respond = List.of(new TeamPermission(Permission.REPORTS_RESPOND, Set.of()));
+    ports.upsertIfNewer(new Team(gone, EVENT, "Gone", respond, Set.of(), true, 1));
+    ports.upsertIfNewer(new Team(elsewhere, UUID.randomUUID(), "Elsewhere", respond, Set.of(), false, 1));
+    var id = report("rita", ReportType.QueueAtEntrance).id();
+    var service = service();
+    var sara = actor("sara");
+    for (var team : List.of(UUID.randomUUID(), SECURITY, gone, elsewhere)) {
+      assertThatThrownBy(() -> service.dispatch(EVENT, sara, id, team)).isInstanceOf(IneligibleTeamException.class)
+          .hasMessage("The team cannot check reports");
+    }
+    assertThat(tasks.tasks).isEmpty();
+  }
+
+  @Test
+  @DisplayName("US-52 AC-1 a report sent again keeps, moves or renews its check")
+  void dispatchAgain() {
+    checkingTeams();
+    var id = report("rita", ReportType.QueueAtEntrance).id();
+    var service = service();
+    var sara = actor("sara");
+    service.dispatch(EVENT, sara, id, STEWARDS);
+    var first = tasks.tasks.getFirst();
+
+    service.dispatch(EVENT, sara, id, STEWARDS);
+    assertThat(tasks.tasks).containsExactly(first);
+
+    service.dispatch(EVENT, sara, id, LOGISTICS);
+    assertThat(tasks.tasks).extracting(ReportTask::teamId, ReportTask::status).containsExactly(
+        tuple(STEWARDS, ReportTask.Status.Cancelled), tuple(LOGISTICS, ReportTask.Status.Open));
+
+    var second = tasks.tasks.getLast();
+    var accepted = second.accept("ines", NOW);
+    tasks.save(accepted, ReportTask.Status.Open);
+    assertThatThrownBy(() -> service.dispatch(EVENT, sara, id, STEWARDS))
+        .isInstanceOf(RequestConflictException.class).hasMessage("A member of another team already accepted the check");
+    service.dispatch(EVENT, sara, id, LOGISTICS);
+    assertThat(tasks.tasks).hasSize(2).last().isEqualTo(accepted);
+
+    // Answered: sent again, even to the same team, it is a new check
+    tasks.save(accepted.answer("ines", true, NOW), ReportTask.Status.Accepted);
+    service.dispatch(EVENT, sara, id, LOGISTICS);
+    assertThat(tasks.tasks).extracting(ReportTask::status).containsExactly(ReportTask.Status.Cancelled,
+        ReportTask.Status.Answered, ReportTask.Status.Open);
+  }
+
+  @Test
+  @DisplayName("US-52 AC-2 only the reviewers of the type read the check")
+  void checks() {
+    checkingTeams();
+    ports.upsertIfNewer(new Team(LOGISTICS, EVENT, "Logistics", List.of(new TeamPermission(Permission.REPORTS_REVIEW,
+        Set.of("WcProblem"))), Set.of(), false, 2));
+    member("cleaner", Role.RegularUser, LOGISTICS);
+    var sent = report("rita", ReportType.QueueAtEntrance);
+    var never = report("rita", ReportType.QueueAtEntrance);
+    service().dispatch(EVENT, actor("sara"), sent.id(), STEWARDS);
+    var reader = new ReportTaskService(tasks, ports, ports, audit, clock);
+
+    for (var reviewer : List.of("sara", "admin")) {
+      assertThat(reader.checks(EVENT, reviewer, List.of(sent, never))).containsOnlyKeys(sent.id())
+          .containsEntry(sent.id(), tasks.tasks.getFirst());
+    }
+    for (var other : List.of("rita", "rui", "cleaner", "stranger")) {
+      assertThat(reader.checks(EVENT, other, List.of(sent, never))).as(other).isEmpty();
+    }
+  }
+
+  @Test
+  @DisplayName("US-52 AC-2 a decision or an expiry ends a live check and keeps an answer")
+  void decisionEndsTheCheck() {
+    checkingTeams();
+    var sara = actor("sara");
+    var confirmed = report("rita", ReportType.QueueAtEntrance).id();
+    var rejected = report("rita", ReportType.QueueAtEntrance).id();
+    var expired = report("rita", ReportType.QueueAtEntrance);
+    var hazard = report("rui", ReportType.Hazard).id();
+    var answered = report("rui", ReportType.QueueAtEntrance).id();
+    for (var id : List.of(confirmed, rejected, expired.id(), hazard, answered)) {
+      service().dispatch(EVENT, actor("admin"), id, STEWARDS);
+    }
+    var last = tasks.tasks.getLast();
+    tasks.save(last.accept("ines", NOW).answer("ines", true, NOW), ReportTask.Status.Open);
+
+    service().confirm(EVENT, sara, confirmed);
+    service().reject(EVENT, sara, rejected);
+    service().confirm(EVENT, sara, answered);
+    clock = Clock.fixed(expired.expiresAt(), ZoneOffset.UTC);
+    service().expireDue();
+
+    assertThat(tasks.tasks).extracting(ReportTask::status).containsExactly(ReportTask.Status.Cancelled,
+        ReportTask.Status.Cancelled, ReportTask.Status.Cancelled, ReportTask.Status.Open, ReportTask.Status.Answered);
+    assertThat(tasks.tasks.get(2).updatedAt()).isEqualTo(expired.expiresAt());
   }
 }

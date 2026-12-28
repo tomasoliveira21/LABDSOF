@@ -4,6 +4,7 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -14,9 +15,13 @@ import pt.isep.labdsof.reports.application.AccessAudit.Refusal;
 import pt.isep.labdsof.reports.domain.Actor;
 import pt.isep.labdsof.reports.domain.CommunityReport;
 import pt.isep.labdsof.reports.domain.EventState;
+import pt.isep.labdsof.reports.domain.IneligibleTeamException;
 import pt.isep.labdsof.reports.domain.Location;
+import pt.isep.labdsof.reports.domain.Permission;
 import pt.isep.labdsof.reports.domain.ReportStatus;
+import pt.isep.labdsof.reports.domain.ReportTask;
 import pt.isep.labdsof.reports.domain.ReportType;
+import pt.isep.labdsof.reports.domain.RequestConflictException;
 import pt.isep.labdsof.reports.domain.SubmitLimit;
 
 /**
@@ -24,7 +29,7 @@ import pt.isep.labdsof.reports.domain.SubmitLimit;
  * the pending reports of the types they review and their own (spec US-47); the account's reports are limited in time
  * (spec US-48); who reviews its type confirms or rejects a report (spec US-50) and unconfirms a confirmed one (spec
  * US-51); every member sees the confirmed ones on the map until they expire, when Reports stores them Expired (spec
- * US-49). The reporter is never shown or logged (US-47 D4).
+ * US-49); who reviews its type sends a pending one to a team to be checked on site (spec US-52). The reporter is never shown or logged (US-47 D4).
  */
 @Service
 public class ReportService {
@@ -32,15 +37,17 @@ public class ReportService {
   private static final Logger log = LoggerFactory.getLogger(ReportService.class);
 
   private final CommunityReports reports;
+  private final ReportTasks tasks;
   private final LocalCopies copies;
   private final Outbox outbox;
   private final AccessAudit audit;
   private final SubmitLimit limit;
   private final Clock clock;
 
-  public ReportService(CommunityReports reports, LocalCopies copies, Outbox outbox, AccessAudit audit,
-      @Qualifier("reportLimit") SubmitLimit limit, Clock clock) {
+  public ReportService(CommunityReports reports, ReportTasks tasks, LocalCopies copies, Outbox outbox,
+      AccessAudit audit, @Qualifier("reportLimit") SubmitLimit limit, Clock clock) {
     this.reports = reports;
+    this.tasks = tasks;
     this.copies = copies;
     this.outbox = outbox;
     this.audit = audit;
@@ -153,11 +160,45 @@ public class ReportService {
     return unconfirmed;
   }
 
+  /**
+   * The same access as {@link #confirm}: a pending report is sent to a team with Reports.Respond, to be checked on site
+   * (spec US-52 D2 to D4), and stays Pending. Sent again to the team that has it, nothing changes; an Open check of
+   * another team is cancelled; an Accepted one is a conflict, as someone is on the way. The team's copy is locked
+   * before the report, the order a team deletion takes too (D10).
+   */
+  @Transactional
+  public CommunityReport dispatch(UUID eventId, Actor reviewer, UUID reportId, UUID teamId) {
+    var types = reviewedTypes(eventId, reviewer.userId());
+    var team = copies.teamForShare(eventId, teamId).filter(t -> t.grants(Permission.REPORTS_RESPOND));
+    var report = lockedReport(eventId, reviewer.userId(), reportId, types);
+    var now = clock.instant().truncatedTo(ChronoUnit.MICROS);
+    report.requireCheckableAt(now);
+    if (team.isEmpty()) {
+      throw new IneligibleTeamException("The team cannot check reports");
+    }
+    var last = tasks.latestChecks(eventId, List.of(reportId)).get(reportId);
+    if (last != null && last.isLive()) {
+      if (last.teamId().equals(teamId)) {
+        return report;
+      }
+      if (last.status() == ReportTask.Status.Accepted) {
+        throw new RequestConflictException("A member of another team already accepted the check");
+      }
+      tasks.cancelOfReport(eventId, reportId, now);
+    }
+    var task = ReportTask.dispatch(UUID.randomUUID(), teamId, report, now);
+    tasks.dispatch(task, reviewer.userId());
+    log.info("Report {} sent to team {} to be checked: task {}", reportId, teamId, task.id());
+    return report;
+  }
+
   /** One run of the expiry job (spec US-49 D3): the reports whose time has passed become Expired. */
   @Transactional
   public int expireDue() {
-    var expired = reports.expireDue(clock.instant().truncatedTo(ChronoUnit.MICROS));
+    var now = clock.instant().truncatedTo(ChronoUnit.MICROS);
+    var expired = reports.expireDue(now);
     if (expired > 0) {
+      tasks.cancelOfEndedReports(now);
       log.info("{} reports expired", expired);
     }
     return expired;
@@ -168,11 +209,19 @@ public class ReportService {
    * for a report of another type, as for one that does not exist, and for a non-member.
    */
   private CommunityReport lockedReport(UUID eventId, String userId, UUID reportId) {
+    return lockedReport(eventId, userId, reportId, reviewedTypes(eventId, userId));
+  }
+
+  private Set<ReportType> reviewedTypes(UUID eventId, String userId) {
     var types = Members.accessToWrite(copies, audit, clock, eventId, userId).reviewedTypes();
     if (types.isEmpty()) {
       audit.refused(userId, eventId, clock.instant(), Refusal.MISSING_PERMISSION);
       throw new ForbiddenException();
     }
+    return types;
+  }
+
+  private CommunityReport lockedReport(UUID eventId, String userId, UUID reportId, Set<ReportType> types) {
     return reports.findReportForUpdate(eventId, reportId).filter(r -> types.contains(r.type()))
         .orElseThrow(() -> {
           audit.refused(userId, eventId, clock.instant(), Refusal.NOT_VISIBLE);
@@ -180,12 +229,13 @@ public class ReportService {
         });
   }
 
-  /** Records a decision and logs it without naming anyone; false when it was already taken, and nothing is written. */
+  /** Records a decision, which ends the report's live check (US-52 D9), and logs it without naming anyone; false when it was already taken, and nothing is written. */
   private boolean saved(CommunityReport before, CommunityReport decided, Actor reviewer) {
     if (decided == before) {
       return false;
     }
     reports.saveReview(decided, before.status(), reviewer);
+    tasks.cancelOfReport(decided.eventId(), decided.id(), decided.updatedAt());
     log.info("Report {} reviewed: {} -> {}", decided.id(), before.status(), decided.status());
     return true;
   }

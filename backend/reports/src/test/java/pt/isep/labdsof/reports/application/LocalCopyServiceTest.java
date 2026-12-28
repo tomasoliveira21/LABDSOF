@@ -24,6 +24,7 @@ import pt.isep.labdsof.reports.application.LocalCopyService.Outcome;
 import pt.isep.labdsof.reports.domain.AccountDeletion;
 import pt.isep.labdsof.reports.domain.AccountStatus;
 import pt.isep.labdsof.reports.domain.AccountStatusChange;
+import pt.isep.labdsof.reports.domain.CommunityReport;
 import pt.isep.labdsof.reports.domain.EventState;
 import pt.isep.labdsof.reports.domain.FieldTask;
 import pt.isep.labdsof.reports.domain.Membership;
@@ -33,7 +34,10 @@ import pt.isep.labdsof.reports.domain.HelpRequest;
 import pt.isep.labdsof.reports.domain.HelpRequestStatus;
 import pt.isep.labdsof.reports.domain.Location;
 import pt.isep.labdsof.reports.domain.Permission;
+import pt.isep.labdsof.reports.domain.ReportTask;
+import pt.isep.labdsof.reports.domain.ReportType;
 import pt.isep.labdsof.reports.domain.Team;
+import pt.isep.labdsof.reports.domain.Team.TeamPermission;
 
 class LocalCopyServiceTest {
 
@@ -42,7 +46,9 @@ class LocalCopyServiceTest {
   static final Instant NOW = Instant.parse("2027-05-08T23:14:05Z");
 
   final InMemoryPorts ports = new InMemoryPorts();
-  final LocalCopyService service = new LocalCopyService(ports, ports, ports, ports, ports, Clock.fixed(NOW, ZoneOffset.UTC));
+  final InMemoryReportTasks checks = new InMemoryReportTasks(ports);
+  final LocalCopyService service = new LocalCopyService(ports, ports, ports, ports, checks, ports,
+      Clock.fixed(NOW, ZoneOffset.UTC));
 
   static Membership membership(Role role, long version) {
     return new Membership(EVENT, "ana", role, Status.Active, Set.of(), version);
@@ -108,7 +114,7 @@ class LocalCopyServiceTest {
       }
     };
     var racing = new LocalCopyService(listsEveryRequest, listsEveryRequest, listsEveryRequest, listsEveryRequest,
-        listsEveryRequest, Clock.fixed(NOW, ZoneOffset.UTC));
+        new InMemoryReportTasks(listsEveryRequest), listsEveryRequest, Clock.fixed(NOW, ZoneOffset.UTC));
     var other = UUID.randomUUID();
     var r = HelpRequest.submit(UUID.randomUUID(), EVENT, "ana", UUID.randomUUID(), "help", new Location(1, 0.5, 0.5),
         NOW.minusSeconds(60));
@@ -345,7 +351,7 @@ class LocalCopyServiceTest {
         return time.get();
       }
     };
-    var slow = new LocalCopyService(waits, waits, waits, waits, waits, clock);
+    var slow = new LocalCopyService(waits, waits, waits, waits, new InMemoryReportTasks(waits), waits, clock);
     var left = accepted(TEAM, "ana");
     waits.requests.putAll(ports.requests);
     waits.tasks.addAll(ports.tasks);
@@ -379,7 +385,7 @@ class LocalCopyServiceTest {
         stale.dispatchedAt(), stale.at()));
     listsStale.tasks.add(new InMemoryPorts.Task(UUID.randomUUID(), EVENT, request.id(), TEAM, "Accepted", "bea",
         NOW, NOW));
-    var racing = new LocalCopyService(listsStale, listsStale, listsStale, listsStale, listsStale,
+    var racing = new LocalCopyService(listsStale, listsStale, listsStale, listsStale, new InMemoryReportTasks(listsStale), listsStale,
         Clock.fixed(NOW, ZoneOffset.UTC));
 
     assertThat(racing.apply(UUID.randomUUID(), ana(Status.Removed, 1))).isEqualTo(Outcome.APPLIED);
@@ -490,5 +496,64 @@ class LocalCopyServiceTest {
     assertThatThrownBy(() -> new AccountDeletion("ana", null, 1)).isInstanceOf(IllegalArgumentException.class);
     assertThatThrownBy(() -> new AccountDeletion("ana", NOW, 0)).isInstanceOf(IllegalArgumentException.class);
     assertThat(new AccountDeletion("ana", NOW, 1).userId()).isEqualTo("ana");
+  }
+
+  /** A pending report of the event sent to {@code teamId}, accepted by {@code member} when there is one. */
+  ReportTask check(UUID teamId, String member) {
+    var report = CommunityReport.submit(UUID.randomUUID(), EVENT, "rita", UUID.randomUUID(), ReportType.Hazard,
+        new Location(1, 0.5, 0.5), NOW.minusSeconds(60));
+    ports.reports.add(report);
+    var task = ReportTask.dispatch(UUID.randomUUID(), teamId, report, NOW.minusSeconds(50));
+    checks.dispatch(task, "sara");
+    if (member != null) {
+      checks.save(task.accept(member, NOW.minusSeconds(40)), ReportTask.Status.Open);
+    }
+    return task;
+  }
+
+  ReportTask.Status status(ReportTask task) {
+    return checks.findCheck(EVENT, task.id()).orElseThrow().status();
+  }
+
+  @Test
+  @DisplayName("US-52 AC-1 a team that can no longer check loses its live checks")
+  void teamCannotCheck() {
+    var respond = List.of(new TeamPermission(Permission.REPORTS_RESPOND, Set.of()));
+    var other = check(UUID.randomUUID(), null);
+    var open = check(TEAM, null);
+    var accepted = check(TEAM, "ana");
+    service.apply(UUID.randomUUID(), new Team(TEAM, EVENT, "Security", respond, Set.of(), false, 1));
+    assertThat(List.of(status(open), status(accepted))).containsExactly(ReportTask.Status.Open,
+        ReportTask.Status.Accepted);
+
+    // It loses the permission
+    service.apply(UUID.randomUUID(), team("Security", 2));
+    assertThat(List.of(status(open), status(accepted))).containsOnly(ReportTask.Status.Cancelled);
+    assertThat(checks.findCheck(EVENT, open.id()).orElseThrow().updatedAt()).isEqualTo(NOW);
+
+    // It is deleted
+    service.apply(UUID.randomUUID(), new Team(TEAM, EVENT, "Security", respond, Set.of(), false, 3));
+    var last = check(TEAM, null);
+    service.apply(UUID.randomUUID(), new Team(TEAM, EVENT, "Security", respond, Set.of(), true, 4));
+    assertThat(status(last)).isEqualTo(ReportTask.Status.Cancelled);
+    assertThat(status(other)).isEqualTo(ReportTask.Status.Open);
+  }
+
+  @Test
+  @DisplayName("US-52 AC-1 a member who leaves the team hands back the check they accepted")
+  void memberLeavesTheirCheck() {
+    var open = check(TEAM, null);
+    var hers = check(TEAM, "ana");
+    var his = check(TEAM, "rui");
+    service.apply(UUID.randomUUID(), new Membership(EVENT, "ana", Role.RegularUser, Status.Active, Set.of(TEAM), 1));
+    assertThat(status(hers)).isEqualTo(ReportTask.Status.Accepted);
+
+    service.apply(UUID.randomUUID(), membership(Role.RegularUser, 2));
+    assertThat(status(hers)).isEqualTo(ReportTask.Status.Cancelled);
+
+    // Out of the event, whatever teams the message still lists
+    service.apply(UUID.randomUUID(), new Membership(EVENT, "rui", Role.RegularUser, Status.Removed, Set.of(TEAM), 1));
+    assertThat(status(his)).isEqualTo(ReportTask.Status.Cancelled);
+    assertThat(status(open)).isEqualTo(ReportTask.Status.Open);
   }
 }
