@@ -16,7 +16,9 @@ paths:
           description: >-
             The account's badges. ReportHistory counts confirmed reports across events.
             EventReporter counts the same credits separately for each eventId.
-            A withdrawal changes only that event and the account total.
+            A withdrawal changes only that event and the account report total.
+            EventAttendance counts distinct events checked into during eligible earning periods.
+            This account-wide track discloses no event IDs, dates or locations.
             The tier starts at Wood (1), Bronze (3), Silver (10), Gold (50), Platinum (100)
             or Diamond (500). Withdrawals lower the count. At zero this badge is absent.
           content:
@@ -126,7 +128,7 @@ components:
       properties:
         earningEnabled:
           type: boolean
-          description: Off by default. Re-enabling only counts new confirmations.
+          description: Off by default. Re-enabling only counts new confirmations and first check-ins.
         visibility:
           type: string
           enum: [Private, Hidden]

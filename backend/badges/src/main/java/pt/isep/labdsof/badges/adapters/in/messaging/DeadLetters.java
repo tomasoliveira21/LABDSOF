@@ -38,19 +38,22 @@ class DeadLetters implements MessageRecoverer {
     var properties = message.getMessageProperties();
     // Publishing an invalid message can itself exhaust the listener's retries.
     if (!invalidText(message).equals(properties.getHeader(ERROR))) {
-      properties.setHeader(ERROR, isAccountEvent(message)
-          ? "Account event processing failed after retries" : "Report processing failed after retries");
+      properties.setHeader(ERROR, switch (properties.getConsumerQueue()) {
+        case AccountListener.QUEUE -> "Account event processing failed after retries";
+        case AttendanceListener.QUEUE -> "Attendance processing failed after retries";
+        default -> "Report processing failed after retries";
+      });
       properties.setHeader(EXCEPTION, NestedExceptionUtils.getMostSpecificCause(cause).getClass().getSimpleName());
     }
     send(message);
   }
 
   private static String invalidText(Message message) {
-    return isAccountEvent(message) ? "Invalid account event" : "Invalid report decision";
-  }
-
-  private static boolean isAccountEvent(Message message) {
-    return AccountListener.QUEUE.equals(message.getMessageProperties().getConsumerQueue());
+    return switch (message.getMessageProperties().getConsumerQueue()) {
+      case AccountListener.QUEUE -> "Invalid account event";
+      case AttendanceListener.QUEUE -> "Invalid attendance event";
+      default -> "Invalid report decision";
+    };
   }
 
   private void send(Message message) {

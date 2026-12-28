@@ -44,8 +44,8 @@ function BadgeSettings({ initial, memberships }: Events & { initial: Preferences
           <input type="checkbox" checked={draft.earningEnabled}
             onChange={event => setDraft({ ...draft, earningEnabled: event.target.checked })} />
           <span>Ganhar distintivos
-            <small>Se ativares esta opção, as novas confirmações das tuas ocorrências contam para o teu progresso.
-              Podes parar a qualquer momento. As confirmações durante a pausa ficam de fora.</small>
+            <small>Contam as novas confirmações das tuas ocorrências e a primeira leitura válida do QR de presença em cada evento.
+              Se fizeres uma pausa, manténs o progresso. As presenças e confirmações durante a pausa ficam de fora.</small>
           </span>
         </label>
         <label>
@@ -78,7 +78,7 @@ function BadgeList({ earning, memberships }: Events & { earning: boolean }) {
   return <>
     {badges.loading && <Loading />}
     <Feedback error={badges.error} retry={badges.refresh} />
-    {earning && badges.data?.length === 0 && <p>Ainda não ganhaste distintivos. A primeira ocorrência confirmada pela equipa vale o nível Madeira.</p>}
+    {earning && badges.data?.length === 0 && <p>Ainda não ganhaste distintivos. A primeira presença ou ocorrência confirmada vale o nível Madeira.</p>}
     {totals.length > 0 && <BadgeRows items={badgeView(totals, [])} />}
     {byEvent.length > 0 && <>
       <h3>Ocorrências por evento</h3>
@@ -95,6 +95,7 @@ function BadgeRows({ items }: { items: ReturnType<typeof badgeView> }) {
     <strong>{item.href ? <a href={item.href}>{item.title}</a> : item.title}</strong>
     <span>{item.tier}</span>
     <p>{item.description}</p>
+    {item.track === "EventAttendance" && <small>Cada evento conta uma vez, mesmo que leias o QR várias vezes.</small>}
     {item.track === "ReportHistory" && <small>O histórico reúne as tuas ocorrências de todos os eventos.</small>}
   </li>)}</ul>;
 }

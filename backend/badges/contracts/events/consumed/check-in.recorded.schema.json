@@ -1,0 +1,47 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "check-in.recorded.schema.json",
+  "title": "CheckInRecorded",
+  "description": "Events publishes the first check-in via farol.events / check-in.recorded. Badges reads it from badges.events-events. The participant must be the actor. Unknown fields are ignored.",
+  "allOf": [
+    {
+      "$ref": "../envelope.schema.json"
+    }
+  ],
+  "properties": {
+    "type": {
+      "const": "CheckInRecorded"
+    },
+    "schemaVersion": {
+      "const": 1
+    },
+    "producer": {
+      "const": "events"
+    },
+    "eventId": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "payload": {
+      "type": "object",
+      "required": [
+        "userId",
+        "checkedInAt"
+      ],
+      "properties": {
+        "userId": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "checkedInAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      }
+    },
+    "actorUserId": {
+      "type": "string",
+      "format": "uuid"
+    }
+  }
+}
