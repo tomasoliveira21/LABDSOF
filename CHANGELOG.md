@@ -60,6 +60,15 @@ All notable changes to the repository documentation. Format based on [Keep a Cha
 ### Added
 - `Docs/Meetings/2026-12-27-delay-per-departure-agreements.md`: Tiago Teixeira agreed to the changes of US-38, and Tomás Oliveira to the participant's page.
 
+## [Unreleased] · 2026-12-23 · Check in at the venue (US-58, #116, Tomás Oliveira)
+
+### Added
+- [Venue check-in](Docs/specs/US-58-check-in-at-the-venue.md) for event members. An EventAdmin can display or download the separate venue QR under **Configuração**.
+- Events V8 records one attendance per member and event during the local event dates. The first scan publishes `CheckInRecorded` for US-57. Account deletion removes the attendance records and their pending and published outbox messages.
+- A scan survives view changes and temporary membership delays. A new login or profile edit cannot replay it. A valid repeat confirms an existing attendance even after the event ends.
+- Sign-up terms `2026-12-24` cover the check-in data, badge purpose, visibility and retention.
+- Events V9 indexes check-in messages by account for deletion. Logs distinguish a new attendance from a repeat during or outside the event window. Suspended events follow the visibility rules of US-09.
+
 ## [Unreleased] · 2026-12-23 · Name a new EventAdmin (US-08, #90, Tiago Teixeira)
 
 **Why:** an event must never be left without someone in charge, and the story asks that the naming be *recorded with my name and the time*. The role change itself has worked since US-06 (#61); what was missing is the record. Spec: [`Docs/specs/US-08-name-a-new-eventadmin.md`](Docs/specs/US-08-name-a-new-eventadmin.md).
