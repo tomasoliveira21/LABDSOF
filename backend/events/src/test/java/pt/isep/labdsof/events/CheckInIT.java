@@ -49,7 +49,11 @@ class CheckInIT extends IntegrationTest {
   }
 
   private HttpResponse<String> scan(UUID event, String code) {
-    return new ApiClient(port).send("POST", path(event) + "me", "Bearer " + token(user),
+    return scanAs(user, event, code);
+  }
+
+  private HttpResponse<String> scanAs(UUID account, UUID event, String code) {
+    return new ApiClient(port).send("POST", path(event) + "me", "Bearer " + token(account),
         "{\"venueCode\":\"" + code + "\"}");
   }
 
@@ -78,13 +82,15 @@ class CheckInIT extends IntegrationTest {
         .param(event.toString()).query(String.class).single()).isEqualTo(correlation);
     assertThat(logLines(output)).anySatisfy(line -> assertThat(line)
         .containsEntry("correlationId", correlation).containsEntry("userId", user.toString())
-        .containsEntry("eventId", event.toString()).containsEntry("recorded", true));
+        .containsEntry("eventId", event.toString()).containsEntry("recorded", true)
+        .containsEntry("outcome", "RECORDED"));
     assertThat(output.getOut()).doesNotContain(code);
   }
 
   @Test
+  @ExtendWith(OutputCaptureExtension.class)
   @DisplayName("US-58 AC-2 parallel scans and retries create one attendance and one message per event")
-  void repeat() throws Exception {
+  void repeat(CapturedOutput output) throws Exception {
     var event = event();
     var code = code(event);
     try (var pool = Executors.newFixedThreadPool(2)) {
@@ -99,9 +105,35 @@ class CheckInIT extends IntegrationTest {
     jdbc.sql("UPDATE event SET status = 'Closed' WHERE event_id = ?").param(event).update();
     assertThat(scan(event, code).statusCode()).isEqualTo(204);
     ApiClient.assertProblem(scan(event, UUID.randomUUID().toString()), 403);
+    for (var outcome : List.of("REPEAT", "REPEAT_OUTSIDE_WINDOW")) {
+      assertThat(logLines(output)).anySatisfy(line -> assertThat(line)
+          .containsEntry("eventId", event.toString()).containsEntry("recorded", false)
+          .containsEntry("outcome", outcome));
+    }
     assertThat(jdbc.sql(sql).params(event, user).query(java.time.OffsetDateTime.class).single()).isEqualTo(at);
     assertThat(jdbc.sql("SELECT count(*) FROM outbox WHERE type = 'CheckInRecorded' AND body->>'eventId' = ?")
         .param(event.toString()).query(Integer.class).single()).isOne();
+  }
+
+  @Test
+  @DisplayName("US-09 and US-58 suspension hides existing attendance from participants until reactivation")
+  void suspended() {
+    var event = event();
+    var code = code(event);
+    assertThat(scan(event, code).statusCode()).isEqualTo(204);
+    assertThat(scanAs(admin, event, code).statusCode()).isEqualTo(204);
+
+    jdbc.sql("UPDATE event SET previous_status = status, status = 'Suspended' WHERE event_id = ?")
+        .param(event).update();
+    ApiClient.assertProblem(scan(event, code), 404);
+    assertThat(scanAs(admin, event, code).statusCode()).isEqualTo(204);
+    assertThat(messages(admin)).isOne();
+
+    jdbc.sql("UPDATE event SET status = previous_status, previous_status = NULL WHERE event_id = ?")
+        .param(event).update();
+    assertThat(scan(event, code).statusCode()).isEqualTo(204);
+    assertThat(count(event)).isOne();
+    assertThat(messages(user)).isOne();
   }
 
   private int messages(UUID account) {
@@ -118,8 +150,7 @@ class CheckInIT extends IntegrationTest {
         .param(event.toString()).update();
     var other = event();
     assertThat(scan(other, code(other)).statusCode()).isEqualTo(204);
-    assertThat(new ApiClient(port).send("POST", path(event) + "me", "Bearer " + token(admin),
-        "{\"venueCode\":\"" + code + "\"}").statusCode()).isEqualTo(204);
+    assertThat(scanAs(admin, event, code).statusCode()).isEqualTo(204);
     assertThat(messages(user)).isEqualTo(2);
     assertThat(count(other)).isOne();
     deletion.apply(UUID.randomUUID(), new AccountDeletion(user, Instant.now(), 2));

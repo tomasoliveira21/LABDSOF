@@ -11,6 +11,8 @@ import pt.isep.labdsof.events.domain.EventStatus;
 
 @Service
 public class CheckInService {
+  public enum Outcome { RECORDED, REPEAT, REPEAT_OUTSIDE_WINDOW }
+
   private static final ZoneId VENUE_ZONE = ZoneId.of("Europe/Lisbon");
 
   private final EventReader reader;
@@ -35,7 +37,7 @@ public class CheckInService {
   }
 
   @Transactional
-  public boolean checkIn(UUID userId, UUID eventId, UUID venueCode) {
+  public Outcome checkIn(UUID userId, UUID eventId, UUID venueCode) {
     var member = reader.of(userId, eventId);
     if (!codeFor(member).equals(venueCode)) {
       throw new ForbiddenException();
@@ -47,17 +49,17 @@ public class CheckInService {
     if (member.event().status() != EventStatus.Published || today.isBefore(dates.start()) || today.isAfter(dates.end())) {
       // The window limits new attendance. A valid repeat still confirms the original record.
       if (checkIns.alreadyRecorded(eventId, userId)) {
-        return false;
+        return Outcome.REPEAT_OUTSIDE_WINDOW;
       }
       throw new EventNotRunningException();
     }
 
     if (!checkIns.recordOnce(eventId, userId, now)) {
-      return false;
+      return Outcome.REPEAT;
     }
     outbox.add(new OutgoingEvent(UUID.randomUUID(), OutgoingEvent.EXCHANGE, "check-in.recorded", "CheckInRecorded",
         1, now, eventId, userId.toString(), Map.of("userId", userId.toString(), "checkedInAt", now.toString())));
-    return true;
+    return Outcome.RECORDED;
   }
 
   private UUID codeFor(EventReader.Reader member) {

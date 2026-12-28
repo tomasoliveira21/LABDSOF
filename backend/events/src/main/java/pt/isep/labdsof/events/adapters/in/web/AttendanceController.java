@@ -28,9 +28,10 @@ class AttendanceController implements AttendanceApi {
   @Override
   public ResponseEntity<Void> checkIn(UUID eventId, VenueCode request) {
     var user = TokenIdentity.currentUserId();
-    var recorded = service.checkIn(user, eventId, request.venueCode());
+    var outcome = service.checkIn(user, eventId, request.venueCode());
     log.atInfo().addKeyValue("userId", user.toString()).addKeyValue("eventId", eventId.toString())
-        .addKeyValue("recorded", recorded).log("Venue check-in (US-58)");
+        .addKeyValue("recorded", outcome == CheckInService.Outcome.RECORDED)
+        .addKeyValue("outcome", outcome.name()).log("Venue check-in (US-58)");
     return ResponseEntity.noContent().build();
   }
 }

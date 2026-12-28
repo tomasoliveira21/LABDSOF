@@ -120,7 +120,7 @@ class EventContractIT extends IntegrationTest {
     var user = UUID.randomUUID();
     member(event, user, Membership.Role.EventAdmin, Membership.Status.Active, 1);
     var code = checkIns.venueCode(user, event);
-    assertThat(checkIns.checkIn(user, event, code)).isTrue();
+    assertThat(checkIns.checkIn(user, event, code)).isEqualTo(CheckInService.Outcome.RECORDED);
     assertThat(new OutboxPublisher(outbox, rabbit, tx, Clock.systemUTC(), 50, Duration.ofSeconds(2)).publishDue())
         .isEqualTo(1);
     var messages = drain("badges.events-events");

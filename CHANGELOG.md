@@ -67,6 +67,7 @@ All notable changes to the repository documentation. Format based on [Keep a Cha
 - Events V8 records one attendance per member and event during the local event dates. The first scan publishes `CheckInRecorded` for US-57. Account deletion removes the attendance records and their pending and published outbox messages.
 - A scan survives view changes and temporary membership delays. A new login or profile edit cannot replay it. A valid repeat confirms an existing attendance even after the event ends.
 - Sign-up terms `2026-12-24` cover the check-in data, badge purpose, visibility and retention.
+- Events V9 indexes check-in messages by account for deletion. Logs distinguish a new attendance from a repeat during or outside the event window. Suspended events follow the visibility rules of US-09.
 
 ## [Unreleased] · 2026-12-23 · Name a new EventAdmin (US-08, #90, Tiago Teixeira)
 

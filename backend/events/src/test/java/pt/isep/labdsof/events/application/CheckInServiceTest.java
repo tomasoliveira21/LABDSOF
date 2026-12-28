@@ -40,8 +40,8 @@ class CheckInServiceTest {
   @ValueSource(strings = {"2027-05-01T23:00:00Z", "2027-05-02T22:59:59.999999Z"})
   void bothEndsOfASingleLisbonDayCount(String time) {
     var service = service(Role.RegularUser, live, time);
-    assertThat(service.checkIn(user, event, code)).isTrue();
-    assertThat(service.checkIn(user, event, code)).isFalse();
+    assertThat(service.checkIn(user, event, code)).isEqualTo(CheckInService.Outcome.RECORDED);
+    assertThat(service.checkIn(user, event, code)).isEqualTo(CheckInService.Outcome.REPEAT);
     assertThat(store.recorded).isEqualTo(Instant.parse(time));
     assertThat(ports.published).singleElement().satisfies(message -> {
       assertThat(message.eventId()).isEqualTo(event);
@@ -63,9 +63,9 @@ class CheckInServiceTest {
   @Test
   void aLateRepeatConfirmsTheOriginalWithoutAnotherMessage() {
     var first = service(Role.RegularUser, live, "2027-05-02T10:00:00Z");
-    assertThat(first.checkIn(user, event, code)).isTrue();
+    assertThat(first.checkIn(user, event, code)).isEqualTo(CheckInService.Outcome.RECORDED);
     var later = service(Role.RegularUser, live, "2027-05-03T10:00:00Z");
-    assertThat(later.checkIn(user, event, code)).isFalse();
+    assertThat(later.checkIn(user, event, code)).isEqualTo(CheckInService.Outcome.REPEAT_OUTSIDE_WINDOW);
     assertThatThrownBy(() -> later.checkIn(user, event, event)).isInstanceOf(ForbiddenException.class);
     assertThat(ports.published).hasSize(1);
   }

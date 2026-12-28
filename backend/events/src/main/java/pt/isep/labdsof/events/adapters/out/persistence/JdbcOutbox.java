@@ -13,8 +13,8 @@ import pt.isep.labdsof.events.application.OutgoingEvent;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
- * The outbox table (spec D4, ADR-004). {@link #add} runs in the caller's transaction; the rest is for the
- * publisher, inside its transaction.
+ * The outbox table (spec D4, ADR-004). {@link #add} runs in the caller's transaction; account deletion removes its
+ * attendance messages in the deletion transaction. The publisher claims and updates rows in its own transaction.
  */
 @Repository
 public class JdbcOutbox implements Outbox {
@@ -55,8 +55,10 @@ public class JdbcOutbox implements Outbox {
   public void deleteCheckIns(UUID userId) {
     jdbc.sql("""
         DELETE FROM outbox
-        WHERE type = 'CheckInRecorded' AND body->'payload'->>'userId' = ?
-        """).param(userId.toString()).update();
+        WHERE type = 'CheckInRecorded' AND body->'payload'->>'userId' = :userId
+        """)
+        .param("userId", userId.toString())
+        .update();
   }
 
   /**
