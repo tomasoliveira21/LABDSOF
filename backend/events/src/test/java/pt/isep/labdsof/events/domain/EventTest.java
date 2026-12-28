@@ -10,6 +10,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 class EventTest {
 
@@ -32,6 +33,110 @@ class EventTest {
     return new Event(UUID.randomUUID(), "Queima das Fitas 2027", "FAP",
         new DateRange(LocalDate.of(2027, 5, 2), LocalDate.of(2027, 5, 9)), "Semana academica",
         EventStatus.Suspended, previous, previous == EventStatus.Draft ? null : "OLD-CODE", 3);
+  }
+
+  @ParameterizedTest(name = "{0}")
+  @EnumSource(value = EventStatus.class, names = {"Draft", "Published"})
+  @DisplayName("US-10 AC-1 an edit changes only the details it names, one version later")
+  void anEditChangesOnlyTheDetailsItNames(EventStatus status) {
+    var event = event(status);
+    var moved = new DateRange(LocalDate.of(2027, 6, 1), LocalDate.of(2027, 6, 3));
+
+    assertThat(event.edited("Queima 2028", null, null))
+        .isEqualTo(new Event(event.eventId(), "Queima 2028", event.organiserName(), event.dates(),
+            event.description(), status, event.previousStatus(), event.joinCode(), 4));
+    assertThat(event.edited(null, moved, null))
+        .isEqualTo(new Event(event.eventId(), event.name(), event.organiserName(), moved, event.description(),
+            status, event.previousStatus(), event.joinCode(), 4));
+    assertThat(event.edited(null, null, "Outra semana"))
+        .isEqualTo(new Event(event.eventId(), event.name(), event.organiserName(), event.dates(), "Outra semana",
+            status, event.previousStatus(), event.joinCode(), 4));
+    assertThat(event.edited("Queima 2028", moved, "Outra semana"))
+        .extracting(Event::name, Event::dates, Event::description, Event::version)
+        .containsExactly("Queima 2028", moved, "Outra semana", 4L);
+  }
+
+  @Test
+  @DisplayName("US-10 AC-1 an edit never touches the status, the remembered status or the join code")
+  void anEditNeverTouchesTheStatusOrTheJoinCode() {
+    var published = event(EventStatus.Published);
+    var suspended = suspendedFrom(EventStatus.Published);
+
+    assertThat(published.edited("Queima 2028", null, null))
+        .extracting(Event::status, Event::previousStatus, Event::joinCode)
+        .containsExactly(EventStatus.Published, null, "OLD-CODE");
+    // The domain takes the edit in any status: whether the status allows it is the use case's gate (D4)
+    assertThat(suspended.edited("Queima 2028", null, null))
+        .extracting(Event::status, Event::previousStatus, Event::joinCode)
+        .containsExactly(EventStatus.Suspended, EventStatus.Published, "OLD-CODE");
+  }
+
+  @Test
+  @DisplayName("US-10 AC-1 an empty description clears it, and an edit that asks for nothing is refused")
+  void anEmptyDescriptionClearsItAndAnEmptyEditIsRefused() {
+    var event = event(EventStatus.Published);
+
+    assertThat(event.edited(null, null, "").description()).isEmpty();
+    assertThat(event.edited(null, null, "").version()).isEqualTo(4);
+    assertThatThrownBy(() -> event.edited(null, null, null))
+        .isInstanceOf(InvalidEventException.class)
+        .hasMessageContaining("an edit changes the name, the dates or the description");
+    assertThat(event.version()).isEqualTo(3);
+  }
+
+  @ParameterizedTest(name = "name \"{0}\"")
+  @CsvSource(value = {"''", "'   '", "NAME_101"})
+  @DisplayName("US-10 AC-1 an edited event is as valid as a created one: a blank or over-long name is refused")
+  void anEditedNameKeepsTheBounds(String name) {
+    var event = event(EventStatus.Published);
+    var edited = "NAME_101".equals(name) ? "n".repeat(101) : name;
+
+    assertThatThrownBy(() -> event.edited(edited, null, null)).isInstanceOf(InvalidEventException.class);
+  }
+
+  @ParameterizedTest(name = "[{index}] blank \"{0}\"")
+  @ValueSource(strings = {"\u3000", "\u2003", "\u2028", "\u3000\u2003", " \u3000 "})
+  @DisplayName("US-10 AC-1 a name that is blank only to Unicode is refused, so no consumer can be poisoned by it")
+  void aNameBlankOnlyToUnicodeIsRefused(String blank) {
+    var event = event(EventStatus.Published);
+
+    // trim() leaves all of these non-empty and the table's btrim accepts them, but Auth & Users reads the name
+    // with isBlank and dead-letters the EventChanged — and then every later message for the event, the
+    // suspension included, so it keeps a Published copy and goes on accepting joins (review of #337)
+    assertThat(blank.trim()).isNotEmpty();
+    assertThat(blank.isBlank()).isTrue();
+    assertThatThrownBy(() -> event.edited(blank, null, null)).isInstanceOf(InvalidEventException.class);
+    assertThatThrownBy(() -> Event.created(UUID.randomUUID(), blank, "FAP", event.dates(), ""))
+        .isInstanceOf(InvalidEventException.class);
+  }
+
+  @Test
+  @DisplayName("US-10 AC-1 a NUL in a name or a description is refused, because PostgreSQL cannot store it")
+  void aNulIsRefused() {
+    var event = event(EventStatus.Published);
+
+    // In the middle and, as the boundary of indexOf(0) >= 0, at the very start
+    for (var name : new String[] {"Queima\u00002028", "\u0000Queima 2028"}) {
+      assertThatThrownBy(() -> event.edited(name, null, null)).isInstanceOf(InvalidEventException.class);
+      assertThatThrownBy(() -> Event.created(UUID.randomUUID(), name, "FAP", event.dates(), ""))
+          .isInstanceOf(InvalidEventException.class);
+    }
+    for (var description : new String[] {"Outra\u0000semana", "\u0000Outra semana"}) {
+      assertThatThrownBy(() -> event.edited(null, null, description))
+          .isInstanceOf(InvalidEventException.class);
+    }
+  }
+
+  @Test
+  @DisplayName("US-10 AC-1 an edited event keeps the description bound and the trimmed name of a created one")
+  void anEditedEventKeepsTheBoundsOfACreatedOne() {
+    var event = event(EventStatus.Published);
+
+    assertThat(event.edited("  Queima 2028  ", null, null).name()).isEqualTo("Queima 2028");
+    assertThat(event.edited(null, null, "d".repeat(2000)).description()).hasSize(2000);
+    assertThatThrownBy(() -> event.edited(null, null, "d".repeat(2001)))
+        .isInstanceOf(InvalidEventException.class);
+    assertThat(event.edited("n".repeat(100), null, null).name()).hasSize(100);
   }
 
   @ParameterizedTest(name = "{0}")

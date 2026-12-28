@@ -73,9 +73,10 @@ class CreateEventIT extends IntegrationTest {
     assertThat(body).containsEntry("status", "Draft").containsEntry("name", "Queima das Fitas 2027")
         .containsEntry("organiserName", "FAP").containsEntry("description", "Semana academica")
         .containsEntry("dates", Map.of("start", "2027-05-02", "end", "2027-05-09"));
-    // A draft has no join code, so no join link reaches the body (US-11 D1)
+    // A draft has no join code, so no join link reaches the body (US-11 D1); the version is carried since US-10
     assertThat(body.keySet()).containsExactlyInAnyOrder("eventId", "name", "organiserName", "dates",
-        "description", "status");
+        "description", "status", "version");
+    assertThat(body).containsEntry("version", 1);
     var eventId = (String) body.get("eventId");
     assertThat(jdbc.sql("SELECT version FROM event WHERE event_id = CAST(:id AS uuid)").param("id", eventId)
         .query(Long.class).single()).isEqualTo(1);

@@ -67,6 +67,23 @@ public record Event(UUID eventId, String name, String organiserName, DateRange d
   }
 
   /**
+   * The same event with the details its EventAdmin changed, one version later (US-10 AC-1). A null argument leaves
+   * that field as it is, which is how an absent field of the {@code PATCH} reaches here (US-10 D6); all three null
+   * is a request that asks for nothing and must not cost a version, so it is refused here (US-10 D8).
+   *
+   * <p>The status, the remembered status and the join code are untouched: this is the one write of an event that
+   * changes no status at all, and whether the status allows the change is the use case's gate (US-10 D4). The
+   * constructor re-checks the bounds and the range's order, so an edited event is as valid as a created one.
+   */
+  public Event edited(String name, DateRange dates, String description) {
+    if (name == null && dates == null && description == null) {
+      throw new InvalidEventException("an edit changes the name, the dates or the description");
+    }
+    return new Event(eventId, name == null ? this.name : name, organiserName, dates == null ? this.dates : dates,
+        description == null ? this.description : description, status, previousStatus, joinCode, version + 1);
+  }
+
+  /**
    * The same event suspended, remembering the status it came from so that a reactivation can restore it
    * (US-09 AC-1), one version later. Only a draft or a published event is suspended: a closed event is terminal
    * and a suspended one is already suspended, so both are refused here and never reach the database (US-09 D2).
@@ -113,17 +130,35 @@ public record Event(UUID eventId, String name, String organiserName, DateRange d
     }
   }
 
+  /**
+   * A name or an organiser name, checked as {@code Announcement} checks its message and for the same reasons
+   * (found in the review of #337).
+   *
+   * <p>{@code isBlank} and {@code strip}, not {@code isEmpty} and {@code trim}: {@code trim} only removes
+   * characters up to U+0020, so a name of one ideographic space (U+3000) used to pass here — and the table's
+   * {@code btrim} strips ordinary spaces only, so it passed there too. **Auth &amp; Users reads the name with
+   * {@code isBlank}**, which is true for it, so it refused the {@code EventChanged} and dead-lettered it. Because
+   * the copy is a full-state upsert, every later message for that event carried the same name and was refused
+   * too — including a suspension, leaving Auth &amp; Users with a {@code Published} copy that goes on accepting
+   * joins (US-09 AC-1 defeated). Only the FarolAdmin could set a name before US-10, and only at creation; an
+   * EventAdmin can now set one at any time, and cannot correct it once the event is suspended, because edits are
+   * then {@code 409}.
+   *
+   * <p>A NUL is refused for a plainer reason: PostgreSQL cannot store it in a {@code text} column, so it would
+   * leave the request as a {@code 500} instead of the {@code 400} the caller earned.
+   */
   private static String bounded(String value, String what) {
-    var trimmed = Objects.requireNonNull(value, what).trim();
-    if (trimmed.isEmpty() || trimmed.length() > MAX_NAME_LENGTH) {
+    var stripped = Objects.requireNonNull(value, what).strip();
+    if (stripped.isBlank() || stripped.length() > MAX_NAME_LENGTH || stripped.indexOf(0) >= 0) {
       throw new InvalidEventException(what + " has 1 to " + MAX_NAME_LENGTH + " characters");
     }
-    return trimmed;
+    return stripped;
   }
 
+  /** The description may be empty — that is how it is cleared (US-10 D6) — so only its length and NUL are checked. */
   private static String boundedDescription(String description) {
     Objects.requireNonNull(description, "description");
-    if (description.length() > MAX_DESCRIPTION_LENGTH) {
+    if (description.length() > MAX_DESCRIPTION_LENGTH || description.indexOf(0) >= 0) {
       throw new InvalidEventException("a description has at most " + MAX_DESCRIPTION_LENGTH + " characters");
     }
     return description;

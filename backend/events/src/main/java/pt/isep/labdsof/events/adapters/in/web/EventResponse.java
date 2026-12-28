@@ -17,10 +17,11 @@ final class EventResponse {
 
   private EventResponse() {}
 
+  /** The version is carried since US-10 (D3): its {@code PATCH} is guarded on the version its caller read here. */
   static Event of(EventView view) {
     return new Event(view.eventId(), view.name(), view.organiserName(),
         new DateRange(view.dates().start(), view.dates().end()), view.description(),
-        EventStatus.fromValue(view.status().name()),
+        EventStatus.fromValue(view.status().name()), view.version(),
         view.joinCode() == null ? null : JOIN_LINK.formatted(view.eventId(),
             URLEncoder.encode(view.joinCode(), StandardCharsets.UTF_8)));
   }
