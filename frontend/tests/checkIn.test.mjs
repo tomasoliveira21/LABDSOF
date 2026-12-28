@@ -14,7 +14,14 @@ test("US-58 AC-1 the venue QR opens the event and keeps its code in the fragment
   assert.equal(url.search, "");
   const target = new URL(postLoginPath(returnPath(url)), origin);
   assert.deepEqual(venueScan(target), { eventId, venueCode: code });
-  assert.equal(checkInFeedback(204).notice, "Presença registada.");
+});
+
+test("US-57 a successful scan confirms attendance and explains the first check-in rule", () => {
+  const result = checkInFeedback(204);
+  assert.match(result.notice, /^Presença registada\./);
+  assert.match(result.notice, /Ganhar distintivos.*ativa na primeira leitura válida/);
+  assert.equal(result.retry, false);
+  assert.equal(result.error, undefined);
 });
 
 test("US-58 only the first login carries the QR, never a profile edit or a later login", () => {

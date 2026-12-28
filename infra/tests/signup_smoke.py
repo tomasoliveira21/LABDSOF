@@ -1,7 +1,7 @@
 """Smoke test of the sign-up (US-03): run against a stack started with `docker compose up --wait`.
 
 Drives Keycloak's real registration form, as the web app's Criar conta button opens it: the page shows the terms
-of version 2026-12-24, with the contact for personal data, and the box; without the box, with a short password or
+of version 2026-12-28, with the contact for personal data, and the box; without the box, with a short password or
 with an e-mail already used (any case) no account is created and the page says why in Portuguese; with the box,
 and a forged `farol_terms_version` field that must be ignored, the user is signed in, the access token carries the
 terms version and time, and the first GET /api/v1/me creates the Farol account with the terms, the accented name
@@ -31,7 +31,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import auth_users_smoke as au  # noqa: E402 - path set above (python -I leaves the script's folder out)
 import identity_smoke as idp  # noqa: E402
 
-TERMS_VERSION = "2026-12-24"
+TERMS_VERSION = "2026-12-28"
 CONTACT = "1190409@isep.ipp.pt"  # the contact for personal data in the terms (D13)
 FORWARDED = "a equipa encaminha o pedido para a organização desse evento"
 NOT_ACCEPTED = "Para criar a conta tens de aceitar os termos."
@@ -104,6 +104,9 @@ def main(env_path: str, project: str | None = None) -> int:
         idp.check("QR de presença" in page and "uma presença por evento para os teus distintivos" in page
                   and "30 dias após o encerramento do evento" in page,
                   "US-58 the terms explain venue check-ins, badge counting and retention")
+        idp.check("Se ativares a opção de ganhar distintivos" in page
+                  and "uma chave por evento contabilizado" in page and "a contagem e as chaves" in page,
+                  "US-57 the terms cover opt-in, duplicate prevention and account deletion")
         if action is None:
             print("::error::Keycloak did not offer the registration form")
             return 1

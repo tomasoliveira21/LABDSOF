@@ -22,7 +22,7 @@ public class AccountService {
     int deleteProgress(UUID userId);
     /** Every report credit of the account, in every event; the number deleted. */
     int deleteCredits(UUID userId);
-    /** The account's badge preferences (US-56); the number deleted, 0 when it never changed them. */
+    /** The account's preferences and, by cascade, US-57 attendance keys. Returns the preference row count. */
     int deletePreferences(UUID userId);
   }
 
@@ -58,7 +58,7 @@ public class AccountService {
       return new Result(Outcome.DUPLICATE, 0, 0, 0);
     }
     var userId = deletion.userId();
-    // ReportHistory and BadgePreferencesService take the same lock: what is in progress ends first and is deleted
+    // Both badge listeners and BadgePreferencesService take the same lock: what is in progress ends first and is deleted
     // here, and what comes later finds the tombstone. One comes by another queue and the other by HTTP, so only the
     // lock orders them.
     store.lockAccount(userId);
