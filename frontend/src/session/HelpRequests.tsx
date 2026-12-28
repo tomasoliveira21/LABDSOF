@@ -34,6 +34,9 @@ export default function HelpRequests({ eventId, canSubmit, open, showList, onClo
   const recent = items?.find(item => item.id === detail.data?.id);
   const request = recent && detail.data && recent.updatedAt > detail.data.updatedAt ? recent : detail.data;
   const pending = useRef<Pending>(undefined);
+  const fields = mapVersion !== undefined && point
+    ? { description: description.trim(), location: { mapVersion, ...point } } : undefined;
+  const retrying = Boolean(pending.current?.uncertain) && pending.current?.fingerprint === JSON.stringify(fields);
   const submission = useRef<AbortController>(undefined);
   const revision = useRef(0);
   const dialog = useRef<HTMLDialogElement>(null);
@@ -75,10 +78,8 @@ export default function HelpRequests({ eventId, canSubmit, open, showList, onClo
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const text = description.trim();
-    if (!canSubmit || !map.data || !point || !text || text.length > 500 || submission.current) return;
+    if (!canSubmit || !fields?.description || fields.description.length > 500 || submission.current) return;
 
-    const fields = { description: text, location: { mapVersion: map.data.version, ...point } };
     const controller = new AbortController();
     submission.current = controller;
     setBusy(true);
@@ -131,7 +132,7 @@ export default function HelpRequests({ eventId, canSubmit, open, showList, onClo
         {map.loading && <Loading>A carregar a planta do recinto…</Loading>}
         <Feedback error={map.error} retry={map.refresh} />
         {map.data && <HelpLocation key={JSON.stringify([map.data.version, map.data.referencePoints])} eventId={eventId}
-          map={map.data} point={point} busy={busy} pins={firstAid} retrying={Boolean(pending.current?.uncertain)}
+          map={map.data} point={point} busy={busy} pins={firstAid} retrying={retrying}
           onChange={(place, version) => setPicked(place && { point: place, version })} />}
         <Feedback error={busy ? undefined : submitError} />
         {submitError && map.data && <p className="help-first-aid">{firstAid.length

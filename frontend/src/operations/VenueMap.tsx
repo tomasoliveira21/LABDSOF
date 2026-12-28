@@ -64,7 +64,8 @@ export function VenueMapImage({ eventId, version, pins = [], onSelect, onPick, p
 
   function pick(event: MouseEvent<HTMLButtonElement>) {
     if (event.detail === 0) {
-      onPick?.(point ?? center);
+      const { x, y } = point ?? center;
+      onPick?.({ x, y });
       return;
     }
     const bounds = event.currentTarget.getBoundingClientRect();

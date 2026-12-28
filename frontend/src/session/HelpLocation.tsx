@@ -10,20 +10,23 @@ type Place = Point | PhonePoint;
 /** Where the participant is: the phone's location first, the map when it cannot be used (US-23 AC-2). */
 export default function HelpLocation({ eventId, map, point, busy, pins, retrying, onChange }: {
   eventId: string; map: MapVersion; point?: Place; busy: boolean; pins: ComponentProps<typeof VenueMapImage>["pins"];
-  /** An earlier send may have arrived: its retry must carry the same location (US-25). */
+  /** Sending again what may already have arrived: it must carry the same location (US-25). */
   retrying: boolean;
   onChange: (point: Place | undefined, version: number) => void;
 }) {
   const phone = point && "source" in point ? point : undefined;
-  // Mounted each time the form opens or the map changes: a phone's position from before may be old by now.
-  const [locating, setLocating] = useState(!point || (Boolean(phone) && !retrying));
+  const [locating, setLocating] = useState(!retrying);
   const [problem, setProblem] = useState<string>();
   const cancelled = useRef(false);
+  const placed = useRef(false);
   const status = useRef<HTMLParagraphElement>(null);
 
   useEffect(() => {
+    // Once each time the form opens: a place from before may be old by now. A retry waits until its content changes.
+    if (retrying || placed.current) return;
+    placed.current = true;
     cancelled.current = false;
-    if (!locating) return;
+    setLocating(true);
     onChange(undefined, map.version);
     void locatePhone(navigator.geolocation, map.referencePoints).then(place => {
       if (cancelled.current) return;
@@ -32,10 +35,10 @@ export default function HelpLocation({ eventId, map, point, busy, pins, retrying
       onChange(place.point, map.version);
     });
     return () => { cancelled.current = true; };
-    // Once per mount: marking the place by hand must not ask again.
-  }, []);
+  }, [retrying]);
 
   function markByHand(position?: Point) {
+    placed.current = true;
     cancelled.current = true;
     setLocating(false);
     onChange(position, map.version);

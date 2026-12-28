@@ -25,7 +25,7 @@ Run `npm test` and `npm run build` in `frontend/`. [phoneLocation.test.mjs](../.
 | # | Decision | Why |
 |---|---|---|
 | D1 | **The accuracy is rounded up before the 50 m limit**, and `x` and `y` to 4 decimals | Part 1 §6: 50.2 m falls back instead of being refused by Reports |
-| D2 | **Opening the form asks for a new position** *(Proposed)*, even when the draft kept one | The participant may have walked since. The exception is a request whose reply was lost: its retry must carry the same location, or US-25 would save it twice |
+| D2 | **Opening the form asks for a new position** *(Proposed)*, even when the draft kept one, from the phone or marked by hand | The participant may have walked since. The exception is sending again, unchanged, a request whose reply was lost: it must carry the same location, or US-25 would save it twice. Changing its description makes it a new request, and the form asks again |
 | D3 | ***Corrigir* clears the point** *(Proposed)* | Kept as it was, a phone's point would reach the control room as *Marcado no mapa* without anyone marking it |
 | D4 | **The circle is drawn on the current map version only**, from the reference points it has now. A request on an older version keeps its point and its *Telemóvel · ± 12 m*, without the circle | `GET …/map-versions/{version}` still answers `501`; the owner of Events builds it ([2 December 2026](../Meetings/2026-12-02-review-decisions-and-open-points.md), decision 15). If the points are set again, the circles change size, but the requests do not move |
 | D5 | **The circle is an ellipse when the map is stretched** | It is the ground's circle through the same transform as the point. On a large map a small circle can be hidden by the marker; the accuracy is always written too, and the map can be zoomed |
@@ -40,6 +40,6 @@ On `localhost`, with a position set by the browser (DevTools *Sensors* or Playwr
 1. As an EventAdmin, upload a map. Open *Pedir ajuda* as a participant: the page falls back to the map without asking for the permission.
 2. Set the three points with the coordinates of two swapped: the message names the mistake. Correct them and save.
 3. Ask for help from inside the map. Check the point, the circle and the body of the POST: `mapVersion`, `x`, `y`, `source` and `accuracyMetres`, and no latitude or longitude.
-4. Close and reopen the form after moving: the new position is used. Lose the reply of a request, move, reopen and send again: both bodies are the same.
+4. Close and reopen the form after moving: the new position is used. Lose the reply of a request, move, reopen and send again: both bodies are the same. Lose another reply, reopen and change the description: the new position is used.
 5. Repeat with 140 m of accuracy, from outside the map, with the permission refused and with the prompt left open.
 6. Open the requests in the control room and route one to a field team: the source, the accuracy and the circle are on both pages.
