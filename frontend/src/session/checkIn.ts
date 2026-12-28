@@ -26,7 +26,10 @@ export function visitEvent(location: URL, userId: string | undefined, previous?:
 }
 
 export function checkInFeedback(status: number) {
-  if (status === 204) return { notice: "Presença registada.", retry: false };
+  if (status === 204) return {
+    notice: "Presença registada. Para este evento contar, a opção «Ganhar distintivos» tem de estar ativa na primeira leitura válida do QR.",
+    retry: false,
+  };
   if (status === 422) return { notice: "O evento não está a decorrer. A presença não foi registada.", retry: false };
   if (status === 400 || status === 403) return { error: "Código inválido. Lê o QR de presença no recinto.", retry: false };
   if (status === 404) return { error: "Ainda não foi possível confirmar o acesso ao evento.", retry: true };
