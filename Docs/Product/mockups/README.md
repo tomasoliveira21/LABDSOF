@@ -41,6 +41,7 @@ The artboards use fictitious requests and locations. The QR flow uses the same u
 | Story | Artboards |
 |---|---|
 | [US-23 AC-2 · Use the phone's location when asking for help](https://github.com/tomasoliveira21/LABDSOF/issues/251) | [Phone location](US-23-AC-2-phone-location.svg): permission, locating, found, refused or unavailable, too inaccurate (above 50 m), outside the venue, the control room's accuracy circle and the backoffice reference points ([record of 18 December 2026](../../Meetings/2026-12-18-phone-location-decisions.md)) |
+| [US-58 · Check in at the venue](https://github.com/tomasoliveira21/LABDSOF/issues/116) | [Venue QR and scan outcomes](US-58-venue-check-in.svg) |
 | [US-61 · Send and accept friend requests](https://github.com/tomasoliveira21/LABDSOF/issues/120) | [Friends and friend link](US-61-friends.svg) |
 | [US-62 · Remove a friend](https://github.com/tomasoliveira21/LABDSOF/issues/121) | [Removing a friend](US-62-remove-friend.svg) |
 

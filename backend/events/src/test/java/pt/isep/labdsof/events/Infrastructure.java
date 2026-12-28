@@ -70,6 +70,7 @@ public final class Infrastructure {
     // The shared context and every startEvents context have no publisher unless a test turns it on;
     // OutboxIT builds its own
     properties.put("farol.outbox.enabled", "false");
+    properties.put("farol.check-in.retention-cron", "-");
     return properties;
   }
 

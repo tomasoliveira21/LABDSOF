@@ -222,8 +222,8 @@ def main(env_path: str) -> int:
     config_id = terms[0].get("authenticationConfig") if terms else None
     status, _, body = request(plain, f"{base}/admin/realms/{REALM}/authentication/config/{config_id}", headers=admin) \
         if config_id else (0, {}, "{}")
-    check(status == 200 and json.loads(body).get("config", {}).get("termsVersion") == "2026-12-22",
-          "US-03 the terms version is 2026-12-22")
+    check(status == 200 and json.loads(body).get("config", {}).get("termsVersion") == "2026-12-24",
+          "US-03 the terms version is 2026-12-24")
     status, _, body = request(plain, f"{base}/admin/realms/{REALM}/users/profile", headers=admin)
     check(status == 200 and json.loads(body).get("unmanagedAttributePolicy") is None,
           "US-03 the user profile leaves unmanaged attributes off (users cannot write the terms attributes)")
