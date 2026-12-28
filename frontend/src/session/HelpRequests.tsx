@@ -10,7 +10,7 @@ import { Feedback, Loading } from "../operations/ui";
 import { useApi } from "../operations/useApi";
 import { apiFetch } from "./client";
 import HelpLocation from "./HelpLocation";
-import { firstAidPins, sendHelpRequest } from "./helpSubmission";
+import { firstAidPins, isUnconfirmedPlace, sendHelpRequest } from "./helpSubmission";
 import type { Pending } from "./helpSubmission";
 import { startVisiblePolling } from "./polling";
 
@@ -33,10 +33,9 @@ export default function HelpRequests({ eventId, canSubmit, open, showList, onClo
   const detail = useApi<ParticipantRequest>(selected && showList && !denied ? `${path}/help-requests/${selected}` : undefined);
   const recent = items?.find(item => item.id === detail.data?.id);
   const request = recent && detail.data && recent.updatedAt > detail.data.updatedAt ? recent : detail.data;
-  const pending = useRef<Pending>(undefined);
+  const [pending, setPending] = useState<Pending>();
   const fields = mapVersion !== undefined && point
     ? { description: description.trim(), location: { mapVersion, ...point } } : undefined;
-  const retrying = Boolean(pending.current?.uncertain) && pending.current?.fingerprint === JSON.stringify(fields);
   const submission = useRef<AbortController>(undefined);
   const revision = useRef(0);
   const dialog = useRef<HTMLDialogElement>(null);
@@ -85,12 +84,12 @@ export default function HelpRequests({ eventId, canSubmit, open, showList, onClo
     setBusy(true);
     try {
       const result = await sendHelpRequest({
-        fields, previous: pending.current, online: navigator.onLine !== false, signal: controller.signal,
+        fields, previous: pending, online: navigator.onLine !== false, signal: controller.signal,
         post: init => apiFetch(`${path}/help-requests`, init),
       });
       if (controller.signal.aborted) return;
       if ("error" in result) {
-        pending.current = result.pending;
+        setPending(result.pending);
         setSubmitError(result.error);
         if (result.refreshMap) {
           setPicked(undefined);
@@ -101,7 +100,7 @@ export default function HelpRequests({ eventId, canSubmit, open, showList, onClo
       const { saved } = result;
       setSubmitError("");
       revision.current += 1;
-      pending.current = undefined;
+      setPending(undefined);
       setItems(previous => [...(previous ?? []).filter(item => item.id !== saved.id), saved]);
       setDescription("");
       setPicked(undefined);
@@ -132,7 +131,8 @@ export default function HelpRequests({ eventId, canSubmit, open, showList, onClo
         {map.loading && <Loading>A carregar a planta do recinto…</Loading>}
         <Feedback error={map.error} retry={map.refresh} />
         {map.data && <HelpLocation key={JSON.stringify([map.data.version, map.data.referencePoints])} eventId={eventId}
-          map={map.data} point={point} busy={busy} pins={firstAid} retrying={retrying}
+          map={map.data} point={point} busy={busy} pins={firstAid}
+          unconfirmed={isUnconfirmedPlace(pending, fields?.location)}
           onChange={(place, version) => setPicked(place && { point: place, version })} />}
         <Feedback error={busy ? undefined : submitError} />
         {submitError && map.data && <p className="help-first-aid">{firstAid.length

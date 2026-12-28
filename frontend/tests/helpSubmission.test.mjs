@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { firstAidPins, sendHelpRequest } from "../src/session/helpSubmission.ts";
+import { firstAidPins, isUnconfirmedPlace, sendHelpRequest } from "../src/session/helpSubmission.ts";
 
 const fields = { description: "Junto ao palco", location: { mapVersion: 4, x: 0.1, y: 0.7 } };
 const saved = { id: "4af4ee32-c3bf-46bf-8cf0-af970477adaa", description: fields.description,
@@ -53,6 +53,29 @@ test("US-25 AC-1 a changed description, location, map or new request gets a fres
     assert.notEqual(next.pending.id, pending.id);
   }
   assert.notEqual((await send(lostReply)).pending.id, pending.id);
+});
+
+test("US-23 AC-2 the place of an unconfirmed request stays while only its description changes", async () => {
+  const phone = { ...fields.location, source: "Gps", accuracyMetres: 12 };
+  const { pending } = await send(lostReply, { fields: { ...fields, location: phone } });
+  assert.equal(isUnconfirmedPlace(pending, { ...phone }), true);
+  // One letter typed and undone is the same request again, not a second one for the same incident.
+  const again = await send(lostReply, { fields: { ...fields, location: phone }, previous: pending });
+  assert.equal(again.pending.id, pending.id);
+  // The changed request is sent from the same place, and its lost reply keeps that place too.
+  const changed = await send(lostReply, { fields: { description: "À entrada", location: phone }, previous: pending });
+  assert.notEqual(changed.pending.id, pending.id);
+  assert.equal(isUnconfirmedPlace(changed.pending, phone), true);
+});
+
+test("US-23 AC-2 a new position is asked for when no unconfirmed request has this place", async () => {
+  const { pending } = await send(lostReply);
+  assert.equal(isUnconfirmedPlace(undefined, fields.location), false);
+  assert.equal(isUnconfirmedPlace(pending, undefined), false);
+  assert.equal(isUnconfirmedPlace(pending, { ...fields.location, x: 0.5 }), false);
+  assert.equal(isUnconfirmedPlace(pending, { ...fields.location, mapVersion: 5 }), false);
+  // A definite refusal: the request did not arrive, so nothing can be sent twice.
+  assert.equal(isUnconfirmedPlace((await rejected(400)).pending, fields.location), false);
 });
 
 test("US-25 AC-1 a stalled POST aborts at 15 seconds without AbortSignal.any or timeout", async t => {

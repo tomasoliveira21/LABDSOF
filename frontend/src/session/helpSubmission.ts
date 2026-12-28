@@ -13,6 +13,16 @@ type Submission = {
   post: (init: RequestInit) => Promise<Response>;
 };
 
+/**
+ * Whether this is still the place of a request whose reply was lost (US-23 AC-2 D2). The form keeps such a place until
+ * the participant changes it, whatever happens to the description: a new position would send the request twice (US-25).
+ */
+export function isUnconfirmedPlace(pending: Pending | undefined, location: Fields["location"] | undefined) {
+  if (!pending?.uncertain || !location) return false;
+  const { location: sent } = JSON.parse(pending.fingerprint) as Fields;
+  return JSON.stringify(sent) === JSON.stringify(location);
+}
+
 export function firstAidPins(map?: MapVersion) {
   return map?.pointsOfInterest.filter(poi => poi.type === "FirstAid")
     .map(poi => ({ id: poi.poiId, label: poi.name, icon: "cross", ...poi.position })) ?? [];

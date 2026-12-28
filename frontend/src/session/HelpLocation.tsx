@@ -8,23 +8,21 @@ import { VenueMapImage } from "../operations/VenueMap";
 type Place = Point | PhonePoint;
 
 /** Where the participant is: the phone's location first, the map when it cannot be used (US-23 AC-2). */
-export default function HelpLocation({ eventId, map, point, busy, pins, retrying, onChange }: {
+export default function HelpLocation({ eventId, map, point, busy, pins, unconfirmed, onChange }: {
   eventId: string; map: MapVersion; point?: Place; busy: boolean; pins: ComponentProps<typeof VenueMapImage>["pins"];
-  /** Sending again what may already have arrived: it must carry the same location (US-25). */
-  retrying: boolean;
+  /** The point is that of a request that may already have arrived: it stays until the participant changes it (D2). */
+  unconfirmed: boolean;
   onChange: (point: Place | undefined, version: number) => void;
 }) {
   const phone = point && "source" in point ? point : undefined;
-  const [locating, setLocating] = useState(!retrying);
+  const [locating, setLocating] = useState(!unconfirmed);
   const [problem, setProblem] = useState<string>();
   const cancelled = useRef(false);
-  const placed = useRef(false);
   const status = useRef<HTMLParagraphElement>(null);
 
   useEffect(() => {
-    // Once each time the form opens: a place from before may be old by now. A retry waits until its content changes.
-    if (retrying || placed.current) return;
-    placed.current = true;
+    // Once each time the form opens: a place from before may be old by now.
+    if (unconfirmed) return;
     cancelled.current = false;
     setLocating(true);
     onChange(undefined, map.version);
@@ -35,10 +33,9 @@ export default function HelpLocation({ eventId, map, point, busy, pins, retrying
       onChange(place.point, map.version);
     });
     return () => { cancelled.current = true; };
-  }, [retrying]);
+  }, []);
 
   function markByHand(position?: Point) {
-    placed.current = true;
     cancelled.current = true;
     setLocating(false);
     onChange(position, map.version);
@@ -49,13 +46,14 @@ export default function HelpLocation({ eventId, map, point, busy, pins, retrying
   return <div className="help-location">
     {locating && <p>Para a equipa te encontrar, o Farol usa a localização do telemóvel só neste pedido.</p>}
     <p role="status" ref={status} tabIndex={-1}>{locating ? "A procurar a tua posição…"
+      : unconfirmed ? `Localização do pedido que não foi confirmado. ${phone ? "Usa «Corrigir»" : "Toca no mapa"} para a mudar.`
       : phone ? `Estás aqui · precisão ± ${phone.accuracyMetres} m`
       : point ? "Localização assinalada."
       : problem ?? "Toca no mapa ou usa as setas e Enter para marcar o local."}</p>
     {locating && <button type="button" className="secondary-action" onClick={() => markByHand()}>Assinalar na planta em vez disso</button>}
     {phone && !locating && <button type="button" className="secondary-action" disabled={busy}
       onClick={() => { setProblem(undefined); markByHand(); }}>Corrigir</button>}
-    <VenueMapImage eventId={eventId} version={map.version} point={point} compact pins={pins}
+    <VenueMapImage eventId={eventId} version={map.version} point={point} references={map.referencePoints} compact pins={pins}
       onPick={busy || phone ? undefined : markByHand} />
   </div>;
 }

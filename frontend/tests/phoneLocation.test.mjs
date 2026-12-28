@@ -99,6 +99,7 @@ test("US-23 AC-2 the accuracy circle has the map's scale", () => {
 test("US-23 AC-2 the control room reads where the location came from", () => {
   assert.equal(locationSource({ source: "Gps", accuracyMetres: 12 }), "Telemóvel · ±\u00a012\u00a0m");
   assert.equal(locationSource({ source: "Map", accuracyMetres: null }), "Marcado no mapa");
+  assert.equal(locationSource({ source: "Gps", accuracyMetres: null }), "Telemóvel");
 });
 
 test("US-23 AC-2 coordinates are read as maps copy them and nothing else is", () => {

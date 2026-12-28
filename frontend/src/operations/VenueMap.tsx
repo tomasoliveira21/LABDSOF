@@ -5,7 +5,7 @@ import { apiFetch } from "../session/client";
 import { assertOk, errorMessage, eventApi } from "./api";
 import { poiTypes } from "./labels";
 import { accuracyMatrix } from "./phoneLocation";
-import type { MapVersion, Point } from "./types";
+import type { MapVersion, Point, ReferencePoint } from "./types";
 import { Feedback, Loading } from "./ui";
 import { useApi } from "./useApi";
 
@@ -24,9 +24,11 @@ type ImageResult = { key: string; url?: string; error?: string };
 const center = { x: 0.5, y: 0.5 };
 const coordinate = (value: number) => Math.round(Math.min(1, Math.max(0, value)) * 10_000) / 10_000;
 
-export function VenueMapImage({ eventId, version, pins = [], onSelect, onPick, point, compact = false }: {
+export function VenueMapImage({ eventId, version, pins = [], onSelect, onPick, point, references: given, compact = false }: {
   eventId: string; version: number; pins?: Pin[]; onSelect?: (id: string) => void; onPick?: (position: Point) => void;
   point?: Located; compact?: boolean;
+  /** Those of this version, when the caller has them; otherwise they are read when a circle needs them. */
+  references?: ReferencePoint[];
 }) {
   const path = `${eventApi(eventId)}/map-versions/${version}/image` as const;
   const [image, setImage] = useState<ImageResult>();
@@ -35,8 +37,8 @@ export function VenueMapImage({ eventId, version, pins = [], onSelect, onPick, p
   const scroll = useRef<HTMLDivElement>(null);
   const circles = [...pins, ...(point ? [point] : [])].filter(item => item.accuracyMetres);
   // Events does not serve an older version's reference points yet (501), so an older map has no circles.
-  const current = useApi<MapVersion>(circles.length ? `${eventApi(eventId)}/map-versions/current` : undefined);
-  const references = current.data?.version === version ? current.data.referencePoints : [];
+  const current = useApi<MapVersion>(circles.length && !given ? `${eventApi(eventId)}/map-versions/current` : undefined);
+  const references = given ?? (current.data?.version === version ? current.data.referencePoints : []);
 
   useEffect(() => {
     const controller = new AbortController();

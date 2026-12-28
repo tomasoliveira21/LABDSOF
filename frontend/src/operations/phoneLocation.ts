@@ -69,7 +69,8 @@ export function accuracyMatrix(points: ReferencePoint[], metres: number) {
 }
 
 export function locationSource({ source, accuracyMetres }: { source: "Map" | "Gps"; accuracyMetres: number | null }) {
-  return source === "Gps" ? `Telemóvel · ±\u00a0${accuracyMetres}\u00a0m` : "Marcado no mapa";
+  if (source === "Map") return "Marcado no mapa";
+  return accuracyMetres === null ? "Telemóvel" : `Telemóvel · ±\u00a0${accuracyMetres}\u00a0m`;
 }
 
 /** "41.1479, -8.6110", as map sites copy it. */

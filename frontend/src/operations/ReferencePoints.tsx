@@ -17,6 +17,7 @@ function PointsForm({ eventId, map, busy, onSave }: {
   const [drafts, setDrafts] = useState<Draft[]>(() => saved
     ? map.referencePoints.map(point => ({ position: point.position, text: `${point.latitude}, ${point.longitude}` })) : empty());
   const [active, setActive] = useState(0);
+  const [missing, setMissing] = useState<string>();
   const points = drafts.flatMap(({ position, text }) => {
     const coordinates = parseCoordinates(text);
     return position && coordinates ? [{ position, ...coordinates }] : [];
@@ -27,29 +28,42 @@ function PointsForm({ eventId, map, busy, onSave }: {
 
   return <form className="member-ops-form" onSubmit={event => {
     event.preventDefault();
-    if (points.length === letters.length) onSave(points);
+    // The browser has already refused coordinates it cannot read; a point may still have no place on the map.
+    const unplaced = drafts.findIndex(({ position }) => !position);
+    setMissing(unplaced < 0 ? undefined : `Falta marcar o ponto ${letters[unplaced]} no mapa.`);
+    if (unplaced >= 0) setActive(unplaced);
+    else if (points.length === letters.length) onSave(points);
   }}>
     <p role="status">{saved ? "A localização do telemóvel está ativa neste mapa."
       : "Sem os três pontos, os participantes marcam o local à mão."}</p>
     <div className="member-ops-fields">
       {letters.map((letter, index) => <label key={letter}>Ponto {letter}: latitude, longitude
         <input value={drafts[index]?.text} required placeholder="41.1479, -8.6110" autoComplete="off" disabled={busy}
-          onFocus={() => setActive(index)} onChange={event => {
+          onChange={event => {
             const { value } = event.currentTarget;
             event.currentTarget.setCustomValidity(parseCoordinates(value) ? "" : "Escreve a latitude e a longitude, por exemplo 41.1479, -8.6110.");
+            setActive(index);
             change(index, { text: value });
           }} />
       </label>)}
     </div>
-    <p>{points.length} de 3 completos. Escolhe o campo de um ponto e toca no mapa: o ponto {letters[active]} fica onde tocares.</p>
+    <fieldset className="member-ops-choice" disabled={busy}>
+      <legend>Ponto a marcar no mapa</legend>
+      {letters.map((letter, index) => <label key={letter}>
+        <input type="radio" name="reference-point" checked={active === index} onChange={() => setActive(index)} />
+        Ponto {letter}{drafts[index]?.position ? " · marcado" : ""}
+      </label>)}
+    </fieldset>
+    <p>{points.length} de 3 completos. Toca no mapa, ou usa as setas e Enter: o ponto {letters[active]} fica onde marcares.</p>
     <VenueMapImage eventId={eventId} version={map.version} point={place && { ...place, letter: letters[active] }}
-      onPick={busy ? undefined : position => change(active, { position })}
+      onPick={busy ? undefined : position => { setMissing(undefined); change(active, { position }); }}
       pins={drafts.flatMap(({ position }, index) => position && index !== active
         ? [{ ...position, id: String(index), label: `Ponto ${letters[index]}`, letter: letters[index] }] : [])} />
     <div className="account-actions">
-      <button type="submit" className="member-primary" disabled={busy || points.length < letters.length}>Guardar pontos</button>
-      <button type="button" disabled={busy} onClick={() => { setDrafts(empty()); setActive(0); }}>Limpar</button>
+      <button type="submit" className="member-primary" disabled={busy}>Guardar pontos</button>
+      <button type="button" disabled={busy} onClick={() => { setDrafts(empty()); setActive(0); setMissing(undefined); }}>Limpar</button>
     </div>
+    <Feedback error={missing} />
   </form>;
 }
 
