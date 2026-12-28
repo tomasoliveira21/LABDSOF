@@ -2,6 +2,11 @@
 
 All notable changes to the repository documentation. Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [Unreleased] · 2026-12-28 · Check-in retention (NFR-19, #283, Tomás Oliveira)
+
+### Added
+- Events removes check-ins and their pending and published outbox copies 30 days after event closure. The scheduled job logs only totals and a correlation ID. See [retention checks](Docs/specs/283-remaining-nfr-checks.md#8-venue-check-in-retention-nfr-19).
+
 ## [Unreleased] · 2026-12-27 · Edit event details (US-10, #92, Tiago Teixeira)
 
 **Why:** participants must see the right name, dates and description, and until now nothing could change them once the event existed. Spec: [`Docs/specs/US-10-edit-event-details.md`](Docs/specs/US-10-edit-event-details.md).

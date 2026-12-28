@@ -37,6 +37,6 @@ Run `mvn -f backend/events/pom.xml verify` with Docker. In `frontend` run `npm t
 2. As a member open the ordinary event page, then scan the venue QR twice. Check the confirmation, the map and absence of the code in the address after each scan.
 3. Repeat with a published future event. The map opens with an explanation that attendance was not recorded.
 
-**Sprint C follow-up for Events (NFR-19).** Account deletion is implemented. Automatic expiry 30 days after closure is still pending. Once [US-13](https://github.com/tomasoliveira21/LABDSOF/issues/93) supplies the closure time, the scheduled job must remove attendance and its outbox copies for the expired event. Test both sides of the deadline, repeated runs, isolation from other events and preservation of the badge count. The related [NFR checks](https://github.com/tomasoliveira21/LABDSOF/issues/283) currently mention help requests.
+**Retention (NFR-19).** [Events cleanup](283-remaining-nfr-checks.md#8-venue-check-in-retention-nfr-19) removes check-ins and their outbox copies 30 days after closure. [US-13](https://github.com/tomasoliveira21/LABDSOF/issues/93) must record the closure time in the terminal event's `updated_at`. After expiry, the event is closed and a scan returns 422 without recreating the attendance.
 
 US-58 supplies the attendance record and producer. US-57 owns consumption, deduplication on delivery, deleted-account checks and the badge tier. No new broker binding is needed.
