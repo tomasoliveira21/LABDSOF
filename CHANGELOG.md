@@ -25,6 +25,11 @@ All notable changes to the repository documentation. Format based on [Keep a Cha
 ### CI
 - `ci.yml`: each module is built and tested in its own job, at the same time as the job that builds the stack and runs the smoke checks; the check `CI` sums them up (ADR-010 point 11). In one job they took 16 to 20 minutes and slow runners reached the 20-minute limit. No check, test or threshold changed.
 
+## [Unreleased] · 2026-12-28 · Check-in retention (NFR-19, #283, Tomás Oliveira)
+
+### Added
+- Events removes check-ins and their pending and published outbox copies 30 days after event closure. The scheduled job logs only totals and a correlation ID. See [retention checks](Docs/specs/283-remaining-nfr-checks.md#8-venue-check-in-retention-nfr-19).
+
 ## [Unreleased] · 2026-12-27 · Edit event details (US-10, #92, Tiago Teixeira)
 
 **Why:** participants must see the right name, dates and description, and until now nothing could change them once the event existed. Spec: [`Docs/specs/US-10-edit-event-details.md`](Docs/specs/US-10-edit-event-details.md).
@@ -82,6 +87,15 @@ All notable changes to the repository documentation. Format based on [Keep a Cha
 
 ### Added
 - `Docs/Meetings/2026-12-27-delay-per-departure-agreements.md`: Tiago Teixeira agreed to the changes of US-38, and Tomás Oliveira to the participant's page.
+
+## [Unreleased] · 2026-12-23 · Check in at the venue (US-58, #116, Tomás Oliveira)
+
+### Added
+- [Venue check-in](Docs/specs/US-58-check-in-at-the-venue.md) for event members. An EventAdmin can display or download the separate venue QR under **Configuração**.
+- Events V8 records one attendance per member and event during the local event dates. The first scan publishes `CheckInRecorded` for US-57. Account deletion removes the attendance records and their pending and published outbox messages.
+- A scan survives view changes and temporary membership delays. A new login or profile edit cannot replay it. A valid repeat confirms an existing attendance even after the event ends.
+- Sign-up terms `2026-12-24` cover the check-in data, badge purpose, visibility and retention.
+- Events V9 indexes check-in messages by account for deletion. Logs distinguish a new attendance from a repeat during or outside the event window. Suspended events follow the visibility rules of US-09.
 
 ## [Unreleased] · 2026-12-23 · Name a new EventAdmin (US-08, #90, Tiago Teixeira)
 

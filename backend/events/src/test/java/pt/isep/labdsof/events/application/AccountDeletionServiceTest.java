@@ -27,7 +27,7 @@ class AccountDeletionServiceTest {
   private static final UUID SECOND = UUID.randomUUID();
 
   private final InMemoryPorts ports = new InMemoryPorts();
-  private final AccountDeletionService service = new AccountDeletionService(ports, ports, ports, ports);
+  private final AccountDeletionService service = new AccountDeletionService(ports, ports, ports, ports, ports);
 
   private void member(UUID eventId, UUID userId, Role role) {
     ports.upsertIfNewer(new Membership(eventId, userId, role, Status.Active, Set.of(), 1));
@@ -45,6 +45,8 @@ class AccountDeletionServiceTest {
     member(SECOND, USER, Role.RegularUser);
     farolAdmin(USER);
     var message = UUID.randomUUID();
+    ports.add(new OutgoingEvent(UUID.randomUUID(), OutgoingEvent.EXCHANGE, "check-in.recorded", "CheckInRecorded",
+        1, DELETED_AT.minusSeconds(1), FIRST, USER.toString(), java.util.Map.of("userId", USER.toString())));
 
     assertThat(service.apply(message, new AccountDeletion(USER, DELETED_AT, 4)))
         .isEqualTo(new Result(Outcome.APPLIED, 2, 1));
@@ -55,6 +57,7 @@ class AccountDeletionServiceTest {
     assertThat(ports.statuses.get(USER)).isEqualTo(new InMemoryPorts.StoredStatus(AccountStatus.Deleted, 4,
         DELETED_AT));
     assertThat(ports.processed).containsExactly(message);
+    assertThat(ports.published).isEmpty();
   }
 
   @Test

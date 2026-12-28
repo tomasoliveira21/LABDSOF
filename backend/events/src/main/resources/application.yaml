@@ -59,6 +59,9 @@ spring:
           audiences: farol-api
 
 farol:
+  # NFR-19: run on the next minute after 30 days have elapsed since closure.
+  check-in:
+    retention-cron: "0 * * * * *"
   # US-19 D9 and API outline D6: the venue map images live on a volume of this service, and only their names are
   # in the database. In the local deployment it is the events-maps volume of infra/compose.yaml.
   map:

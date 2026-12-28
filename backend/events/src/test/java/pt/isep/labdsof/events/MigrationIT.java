@@ -14,7 +14,7 @@ import org.springframework.dao.DataIntegrityViolationException;
 class MigrationIT extends IntegrationTest {
 
   private static final List<String> EVENT_DATA_TABLES = List.of("event", "team", "team_permission",
-      "venue_map_version", "point_of_interest", "announcement", "membership_copy");
+      "venue_map_version", "point_of_interest", "announcement", "attendance_check_in", "membership_copy");
   private static final List<String> PERMISSIONS = List.of("HelpRequests.Triage", "HelpRequests.Respond",
       "Reports.Review", "Reports.Respond", "Announcements.Publish", "Map.Edit", "Transport.Edit",
       "Entrances.Update");
@@ -33,7 +33,7 @@ class MigrationIT extends IntegrationTest {
         WHERE table_schema = 'public' AND table_type = 'BASE TABLE'
         """).query(String.class).list())
         .containsExactlyInAnyOrder("event", "team", "team_permission", "venue_map_version",
-            "point_of_interest", "announcement", "membership_copy", "global_role_copy", "account_status_copy",
+            "point_of_interest", "announcement", "attendance_check_in", "membership_copy", "global_role_copy", "account_status_copy",
             "processed_message", "outbox", "map_reference_point", "flyway_schema_history");
   }
 
@@ -254,6 +254,9 @@ class MigrationIT extends IntegrationTest {
             "correlation_id", "created_at", "attempts", "next_attempt_at", "published_at", "last_error");
     assertThat(jdbc.sql("SELECT indexdef FROM pg_indexes WHERE indexname = 'outbox_due'")
         .query(String.class).single()).contains("WHERE (published_at IS NULL)");
+    assertThat(jdbc.sql("SELECT indexdef FROM pg_indexes WHERE indexname = 'outbox_check_in_user'")
+        .query(String.class).single()).contains("payload", "userId", "WHERE", "CheckInRecorded")
+        .doesNotContain("published_at");
 
     var message = UUID.randomUUID();
     jdbc.sql("INSERT INTO processed_message (message_id) VALUES (:id)").param("id", message).update();
