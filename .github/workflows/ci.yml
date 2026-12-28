@@ -16,10 +16,17 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  ci:
-    name: CI
+  # One runner per module (ADR-010 point 3): one after the other they took 11 to 16 minutes, and the job reached its
+  # limit of 20. Each module caches the dependencies of its own pom: with one key for all, the first to end would
+  # save a cache without the others' dependencies.
+  backend:
+    name: Build and test (${{ matrix.module }})
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        module: [backend/auth-users, backend/events, backend/reports, backend/transports, backend/badges, backend/gateway, infra/keycloak/extension]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
@@ -27,16 +34,34 @@ jobs:
           distribution: temurin
           java-version: '21'
           cache: maven
+          cache-dependency-path: ${{ matrix.module }}/pom.xml
+      - name: Build and test the module
+        run: mvn --batch-mode --no-transfer-progress -f "${{ matrix.module }}/pom.xml" verify
+
+  stack:
+    name: Build and check the stack
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        id: java
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
           cache-dependency-path: |
             backend/*/pom.xml
             infra/keycloak/extension/pom.xml
-      - name: Build and test every module
+      # Only when a pom changed: the same Maven phase as each image, so the repository has all that the images need.
+      - name: Download the Maven dependencies of the images
+        if: steps.java.outputs.cache-hit != 'true'
         shell: bash
         run: |
-          for module in auth-users events reports transports badges gateway; do
-            mvn --batch-mode --no-transfer-progress -f "backend/$module/pom.xml" verify
+          for module in backend/auth-users backend/events backend/reports backend/transports backend/badges infra/keycloak/extension; do
+            mvn --batch-mode --no-transfer-progress -f "$module/pom.xml" package
           done
-          mvn --batch-mode --no-transfer-progress -f infra/keycloak/extension/pom.xml verify
+          mvn --batch-mode --no-transfer-progress -f backend/gateway/pom.xml verify
       # `up --wait` fails on an exited one-shot container unless a service depends on it with
       # service_completed_successfully (#220); no backend service may wait for the broker (ADR-011).
       - name: Check the start-up order
@@ -53,7 +78,7 @@ jobs:
           assert "wiremock" not in services["transports"].get("depends_on", {}), "transports must not wait for wiremock (#193 D8)"
           print("frontend waits for rabbitmq-setup; no backend service waits for the broker; transports does not wait for wiremock")'
       # Each image that builds Java reads its dependencies from its own Maven cache, `farol-maven-<name>` (#219). Fill them
-      # with the repository the step above has just filled, so the images download nothing from Maven Central: all
+      # with the runner's repository (from the cache, or filled above), so the images download nothing from Maven Central: all
       # at once, they were refused with 429 Too Many Requests (16 and 17 Nov 2026). The cache ids are read from the
       # Dockerfiles themselves, so no image can be left out of this step by mistake: a Dockerfile without
       # a Maven cache fails here instead of quietly downloading from Maven Central. Without `_remote.repositories`
@@ -205,6 +230,17 @@ jobs:
         if: always()
         # --profile observability: without it, `down` leaves the Prometheus and Grafana containers running (#148)
         run: docker compose -p farol-ci -f infra/compose.yaml --env-file infra/.env.example --profile observability down --volumes --remove-orphans
+
+  # The one check that sums up the jobs above (ADR-010 point 2)
+  ci:
+    name: CI
+    if: always()
+    needs: [backend, stack]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check that every module and the stack passed
+        run: test "${{ needs.backend.result }} ${{ needs.stack.result }}" = "success success"
 
   # NFR-18 (ADR-010 point 9, spec #283 D1): gitleaks over the commits this run adds, documentation included; a tag
   # or a manual run scans the whole history. The known false positives are in .gitleaksignore, by fingerprint.

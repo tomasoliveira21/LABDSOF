@@ -22,6 +22,9 @@ All notable changes to the repository documentation. Format based on [Keep a Cha
 - Two existing tests (`AcceptFieldTaskIT`, `ResolveFieldTaskIT`) inserted a *Verify* task of a help request, which `V14` refuses: they now insert one of a report, with the same assertions.
 - Not in it: `purpose: Fix` and the resolve of a report (US-53), and the pages, which the web app builds (what they need is on #110).
 
+### CI
+- `ci.yml`: each module is built and tested in its own job, at the same time as the job that builds the stack and runs the smoke checks; the check `CI` sums them up (ADR-010 point 11). In one job they took 16 to 20 minutes and slow runners reached the 20-minute limit. No check, test or threshold changed.
+
 ## [Unreleased] · 2026-12-27 · Edit event details (US-10, #92, Tiago Teixeira)
 
 **Why:** participants must see the right name, dates and description, and until now nothing could change them once the event existed. Spec: [`Docs/specs/US-10-edit-event-details.md`](Docs/specs/US-10-edit-event-details.md).
