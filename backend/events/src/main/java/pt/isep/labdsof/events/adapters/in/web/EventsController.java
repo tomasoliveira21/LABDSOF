@@ -7,6 +7,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.RestController;
 import pt.isep.labdsof.events.adapters.in.web.generated.api.EventsApi;
 import pt.isep.labdsof.events.adapters.in.web.generated.model.Event;
+import pt.isep.labdsof.events.adapters.in.web.generated.model.EventChange;
 import pt.isep.labdsof.events.adapters.in.web.generated.model.EventSummary;
 import pt.isep.labdsof.events.adapters.in.web.generated.model.NewEvent;
 import pt.isep.labdsof.events.application.EventQueryService;
@@ -47,9 +48,35 @@ class EventsController implements EventsApi {
         .toList());
   }
 
+  /**
+   * The edited event, the same body GET answers (US-10). An absent {@code dates} arrives as a null and is the one
+   * way to leave the range alone; a {@code dates} with only one end never reaches here at all, because the
+   * contract makes both ends required and the generated {@code @NotNull} answers {@code 400} first (D2). The two
+   * ends are passed on separately so the use case states the same rule for callers that are not the web layer.
+   */
+  @Override
+  public ResponseEntity<Event> editEvent(UUID eventId, Long version, EventChange change) {
+    var dates = change.dates();
+    return ResponseEntity.ok(EventResponse.of(service.edit(TokenIdentity.currentUserId(), eventId, version,
+        change.name(), dates == null ? null : dates.start(), dates == null ? null : dates.end(),
+        change.description())));
+  }
+
   /** The published event with its join link, the same body GET answers (US-11 D6). */
   @Override
   public ResponseEntity<Event> publishEvent(UUID eventId) {
     return ResponseEntity.ok(EventResponse.of(service.publish(TokenIdentity.currentUserId(), eventId)));
+  }
+
+  /** The suspended event, with no join link while it is suspended (US-09 D5, D6). */
+  @Override
+  public ResponseEntity<Event> suspendEvent(UUID eventId) {
+    return ResponseEntity.ok(EventResponse.of(service.suspend(TokenIdentity.currentUserId(), eventId)));
+  }
+
+  /** The event back in the status it had before, with the join link again if that status is Published (US-09). */
+  @Override
+  public ResponseEntity<Event> reactivateEvent(UUID eventId) {
+    return ResponseEntity.ok(EventResponse.of(service.reactivate(TokenIdentity.currentUserId(), eventId)));
   }
 }

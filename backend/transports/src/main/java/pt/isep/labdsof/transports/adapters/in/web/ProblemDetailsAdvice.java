@@ -23,6 +23,7 @@ import pt.isep.labdsof.transports.domain.InvalidTransportOptionException;
 import pt.isep.labdsof.transports.domain.NewBusRoute;
 import pt.isep.labdsof.transports.domain.NewShuttle;
 import pt.isep.labdsof.transports.domain.ShuttleCancelledException;
+import pt.isep.labdsof.transports.domain.UnknownDepartureException;
 
 /**
  * Problem Details for every error (spec D1, D10, API outline 1.7). The standard MVC exceptions, invalid bodies and path
@@ -88,6 +89,12 @@ class ProblemDetailsAdvice extends ResponseEntityExceptionHandler {
   @ExceptionHandler(ShuttleCancelledException.class)
   ResponseEntity<ProblemDetail> shuttleCancelled() {
     return problem(HttpStatus.CONFLICT, "This shuttle is cancelled; clear it with a delay of 0 first.");
+  }
+
+  /** #331 D3: the shuttle's departures changed since the caller read them. */
+  @ExceptionHandler(UnknownDepartureException.class)
+  ResponseEntity<ProblemDetail> unknownDeparture() {
+    return problem(HttpStatus.CONFLICT, "This shuttle has no such departure; read it again.");
   }
 
   @ExceptionHandler(ShuttleLimitException.class)

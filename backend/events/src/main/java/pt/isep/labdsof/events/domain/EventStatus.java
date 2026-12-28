@@ -10,7 +10,11 @@ public enum EventStatus {
     return this == Published || this == Closed;
   }
 
-  /** US-16 D2, US-19 D6: a suspended or closed event takes no change to its teams or its map. */
+  /**
+   * US-16 D2, US-19 D6: a suspended or closed event takes no change to its teams or its map. It is the same set
+   * US-09 suspends from, and deliberately the one definition: an event is suspendable exactly while it is still
+   * open, a closed event being terminal and a suspended one already suspended (US-09 D2).
+   */
   public boolean acceptsChanges() {
     return this == Draft || this == Published;
   }

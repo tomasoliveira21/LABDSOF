@@ -24,6 +24,8 @@ import pt.isep.labdsof.events.application.InMemoryPorts.Refused;
 import pt.isep.labdsof.events.domain.DateRange;
 import pt.isep.labdsof.events.domain.Event;
 import pt.isep.labdsof.events.domain.EventNotDraftException;
+import pt.isep.labdsof.events.domain.EventNotSuspendableException;
+import pt.isep.labdsof.events.domain.EventNotSuspendedException;
 import pt.isep.labdsof.events.domain.EventStatus;
 import pt.isep.labdsof.events.domain.GlobalRole;
 import pt.isep.labdsof.events.domain.GlobalRoleGrant;
@@ -32,7 +34,7 @@ import pt.isep.labdsof.events.domain.Membership;
 import pt.isep.labdsof.events.domain.Membership.Role;
 import pt.isep.labdsof.events.domain.Membership.Status;
 
-/** US-11: publishing an event, with the ports faked (spec §4 F2). */
+/** US-11 publishing an event and US-09 suspending and reactivating it, with the ports faked (spec §4 F2). */
 class EventServiceTest {
 
   private static final Instant NOW = Instant.parse("2027-05-08T23:14:05Z");
@@ -47,6 +49,7 @@ class EventServiceTest {
 
   private Event event(EventStatus status) {
     var event = new Event(UUID.randomUUID(), "Queima das Fitas 2027", "FAP", DATES, "Semana academica", status,
+        status == EventStatus.Suspended ? EventStatus.Published : null,
         status == EventStatus.Draft ? null : "OLD-CODE", 1);
     ports.events.put(event.eventId(), event);
     return event;
@@ -66,6 +69,185 @@ class EventServiceTest {
     assertThat(ports.eventWrites).isEmpty();
     assertThat(ports.published).isEmpty();
     assertThat(ports.publishes).isEmpty();
+    assertThat(ports.statusChanges).isEmpty();
+    assertThat(ports.edits).isEmpty();
+  }
+
+  /** An event of {@code status} whose EventAdmin is {@link #admin}, for the edit of US-10. */
+  private Event eventOfAdmin(EventStatus status) {
+    var event = event(status);
+    member(event, admin, Role.EventAdmin, Status.Active);
+    return event;
+  }
+
+  /** A suspended event that came from {@code previous}, stored as the row holds it (US-09). */
+  private Event suspendedFrom(EventStatus previous) {
+    var event = new Event(UUID.randomUUID(), "Queima das Fitas 2027", "FAP", DATES, "Semana academica",
+        EventStatus.Suspended, previous, previous == EventStatus.Draft ? null : "OLD-CODE", 1);
+    ports.events.put(event.eventId(), event);
+    return event;
+  }
+
+  private UUID farolAdmin() {
+    var farolAdmin = UUID.randomUUID();
+    ports.farolAdmin(farolAdmin);
+    return farolAdmin;
+  }
+
+  @ParameterizedTest(name = "{0}")
+  @EnumSource(value = EventStatus.class, names = {"Draft", "Published"})
+  @DisplayName("US-10 AC-1 the EventAdmin edits a draft or a published event, which is stored, published and recorded")
+  void theEventAdminEditsADraftOrAPublishedEvent(EventStatus status) {
+    var event = eventOfAdmin(status);
+    var moved = new DateRange(LocalDate.of(2027, 6, 1), LocalDate.of(2027, 6, 3));
+
+    var view = service.edit(admin, event.eventId(), 1, "Queima 2028", moved.start(), moved.end(), "Outra semana");
+
+    assertThat(view).extracting(EventView::name, EventView::dates, EventView::description, EventView::status,
+        EventView::version).containsExactly("Queima 2028", moved, "Outra semana", status, 2L);
+    assertThat(ports.findById(event.eventId()).orElseThrow())
+        .isEqualTo(event.edited("Queima 2028", moved, "Outra semana"));
+    assertThat(ports.eventWrites).containsExactly(new EventWrite(event.eventId(), admin, NOW, 2));
+    assertThat(ports.published).singleElement()
+        .extracting(OutgoingEvent::type, OutgoingEvent::payload)
+        .containsExactly("EventChanged", EventEvents.payload(view(event, "Queima 2028", moved, status)));
+    assertThat(ports.edits).containsExactly(new InMemoryPorts.Edited(admin, event.eventId(), NOW,
+        List.of("name", "dates", "description"), 2));
+  }
+
+  private Event view(Event event, String name, DateRange dates, EventStatus status) {
+    return new Event(event.eventId(), name, "FAP", dates, "Outra semana", status, event.previousStatus(),
+        event.joinCode(), 2);
+  }
+
+  @Test
+  @DisplayName("US-10 AC-1 an edit names only the fields it changed, and the line never carries a value")
+  void anEditRecordsOnlyTheFieldsItChanged() {
+    var event = eventOfAdmin(EventStatus.Published);
+
+    service.edit(admin, event.eventId(), 1, "Queima 2028", null, null, null);
+
+    assertThat(ports.edits).singleElement()
+        .extracting(InMemoryPorts.Edited::fields, InMemoryPorts.Edited::version)
+        .containsExactly(List.of("name"), 2L);
+    assertThat(ports.edits.getFirst().fields()).doesNotContain("Queima 2028");
+  }
+
+  @Test
+  @DisplayName("US-10 AC-1 an edit that asks for nothing, or moves one end of the dates, writes nothing")
+  void anEditThatAsksForNothingWritesNothing() {
+    var event = eventOfAdmin(EventStatus.Published);
+
+    assertThatThrownBy(() -> service.edit(admin, event.eventId(), 1, null, null, null, null))
+        .isInstanceOf(InvalidEventException.class);
+    assertThatThrownBy(() -> service.edit(admin, event.eventId(), 1, null, LocalDate.of(2027, 6, 1), null, null))
+        .isInstanceOf(InvalidEventException.class);
+    assertThatThrownBy(() -> service.edit(admin, event.eventId(), 1, null, null, LocalDate.of(2027, 6, 3), null))
+        .isInstanceOf(InvalidEventException.class);
+    assertThatThrownBy(() -> service.edit(admin, event.eventId(), 1, null,
+        LocalDate.of(2027, 6, 3), LocalDate.of(2027, 6, 1), null)).isInstanceOf(InvalidEventException.class);
+    assertNothingHappened();
+  }
+
+  @Test
+  @DisplayName("US-10 AC-1 an edit that sets the values the event already has is still a version and an event")
+  void anEditThatChangesNothingStillCostsAVersion() {
+    var event = eventOfAdmin(EventStatus.Published);
+
+    var view = service.edit(admin, event.eventId(), 1, event.name(), DATES.start(), DATES.end(),
+        event.description());
+
+    assertThat(view.version()).isEqualTo(2);
+    assertThat(ports.published).hasSize(1);
+    assertThat(ports.edits).hasSize(1);
+  }
+
+  @ParameterizedTest(name = "{0}")
+  @EnumSource(value = EventStatus.class, names = {"Suspended", "Closed"})
+  @DisplayName("US-10 AC-1 a suspended or closed event takes no edit")
+  void aSuspendedOrClosedEventTakesNoEdit(EventStatus status) {
+    var event = eventOfAdmin(status);
+
+    assertThatThrownBy(() -> service.edit(admin, event.eventId(), 1, "Queima 2028", null, null, null))
+        .isInstanceOf(EventNotOpenException.class);
+    assertNothingHappened();
+  }
+
+  @Test
+  @DisplayName("US-10 AC-1 an edit from a version the event has moved past is a conflict, and writes nothing")
+  void anEditFromAStaleVersionIsAConflict() {
+    var event = eventOfAdmin(EventStatus.Published);
+
+    assertThatThrownBy(() -> service.edit(admin, event.eventId(), 99, "Queima 2028", null, null, null))
+        .isInstanceOf(EventChangedConcurrentlyException.class);
+    assertNothingHappened();
+  }
+
+  @Test
+  @DisplayName("US-10 AC-1 an edit that matched no row publishes and records nothing")
+  void anEditThatMatchedNoRowPublishesNothing() {
+    var event = eventOfAdmin(EventStatus.Published);
+    ports.publishOutcome = Events.Write.CONFLICT;
+
+    assertThatThrownBy(() -> service.edit(admin, event.eventId(), 1, "Queima 2028", null, null, null))
+        .isInstanceOf(EventChangedConcurrentlyException.class);
+
+    ports.publishOutcome = Events.Write.WRONG_STATUS;
+    assertThatThrownBy(() -> service.edit(admin, event.eventId(), 1, "Queima 2028", null, null, null))
+        .isInstanceOf(EventNotOpenException.class);
+
+    ports.publishOutcome = Events.Write.GONE;
+    assertThatThrownBy(() -> service.edit(admin, event.eventId(), 1, "Queima 2028", null, null, null))
+        .isInstanceOf(EventNotFoundException.class);
+    assertNothingHappened();
+  }
+
+  @ParameterizedTest(name = "{0}")
+  @EnumSource(value = EventStatus.class, names = {"Draft", "Published"})
+  @DisplayName("US-10 AC-2 a participant of a published event is refused, and one of a draft is not even told")
+  void aParticipantIsRefusedAndOneOfADraftIsNotToldTheEventExists(EventStatus status) {
+    var event = event(status);
+    var participant = UUID.randomUUID();
+    member(event, participant, Role.RegularUser, Status.Active);
+
+    var thrown = org.assertj.core.api.Assertions.catchThrowable(
+        () -> service.edit(participant, event.eventId(), 1, "Queima 2028", null, null, null));
+
+    // Visibility runs first (US-11 D3), so a draft is a 404 and a published event the 403 of not administering it
+    if (status == EventStatus.Draft) {
+      assertThat(thrown).isInstanceOf(EventNotFoundException.class);
+      assertThat(ports.refusals).containsExactly(new Refused(participant, event.eventId(), NOW,
+          Refusal.NOT_VISIBLE));
+    } else {
+      assertThat(thrown).isInstanceOf(ForbiddenException.class);
+      assertThat(ports.refusals).isEmpty();
+    }
+    assertNothingHappened();
+  }
+
+  @Test
+  @DisplayName("US-10 AC-2 a non-member and a member of another event are the same not-found, and are recorded")
+  void aNonMemberIsTheSameNotFound() {
+    var event = event(EventStatus.Published);
+    var stranger = UUID.randomUUID();
+
+    assertThatThrownBy(() -> service.edit(stranger, event.eventId(), 1, "Queima 2028", null, null, null))
+        .isInstanceOf(EventNotFoundException.class);
+
+    assertThat(ports.refusals).containsExactly(new Refused(stranger, event.eventId(), NOW, Refusal.NOT_A_MEMBER));
+    assertNothingHappened();
+  }
+
+  @Test
+  @DisplayName("US-10 AC-2 an event that is not there is the same not-found for an edit, and is recorded")
+  void anUnknownEventIsNotFoundForAnEdit() {
+    var unknown = UUID.randomUUID();
+
+    assertThatThrownBy(() -> service.edit(admin, unknown, 1, "Queima 2028", null, null, null))
+        .isInstanceOf(EventNotFoundException.class);
+
+    assertThat(ports.refusals).containsExactly(new Refused(admin, unknown, NOW, Refusal.NO_SUCH_EVENT));
+    assertNothingHappened();
   }
 
   @Test
@@ -176,7 +358,7 @@ class EventServiceTest {
     var view = service.publish(admin, event.eventId());
 
     assertThat(view).isEqualTo(new EventView(event.eventId(), "Queima das Fitas 2027", "FAP", DATES,
-        "Semana academica", EventStatus.Published, CODE));
+        "Semana academica", EventStatus.Published, CODE, event.version() + 1));
     assertThat(ports.findById(event.eventId()).orElseThrow())
         .isEqualTo(event.published(CODE))
         .extracting(Event::status, Event::joinCode, Event::version)
@@ -241,7 +423,7 @@ class EventServiceTest {
       + "more, and nothing is published")
   void eventPublishedByAnotherRequestIsNotADraftAnyMore() {
     var event = draftOfAdmin();
-    ports.publishOutcome = Events.Write.NOT_DRAFT;
+    ports.publishOutcome = Events.Write.WRONG_STATUS;
 
     assertThatThrownBy(() -> service.publish(admin, event.eventId()))
         .isInstanceOf(EventNotDraftException.class).hasMessage("event is not a draft");
@@ -283,6 +465,157 @@ class EventServiceTest {
     assertThatThrownBy(() -> service.publish(user, event.eventId())).isInstanceOf(ForbiddenException.class);
     assertThat(ports.refusals).isEmpty();
     assertNothingHappened();
+  }
+
+  @ParameterizedTest(name = "{0}")
+  @EnumSource(value = EventStatus.class, names = {"Draft", "Published"})
+  @DisplayName("US-09 AC-1 the FarolAdmin suspends a draft or a published event, which is stored, published and "
+      + "recorded")
+  void suspendingStoresPublishesAndRecords(EventStatus status) {
+    var farolAdmin = farolAdmin();
+    var event = event(status);
+
+    var view = service.suspend(farolAdmin, event.eventId());
+
+    assertThat(view.status()).isEqualTo(EventStatus.Suspended);
+    // A suspended event answers no join link, whatever the row still holds (EventView)
+    assertThat(view.joinCode()).isNull();
+    assertThat(ports.findById(event.eventId()).orElseThrow())
+        .extracting(Event::status, Event::previousStatus, Event::version, Event::joinCode)
+        .containsExactly(EventStatus.Suspended, status, 2L, event.joinCode());
+    assertThat(ports.eventWrites).containsExactly(new EventWrite(event.eventId(), farolAdmin, NOW, 2));
+    assertThat(ports.statusChanges)
+        .containsExactly(new Published(farolAdmin, event.eventId(), NOW, EventStatus.Suspended, 2));
+    assertThat(ports.publishes).isEmpty(); // the publish keeps its own line (US-11 D7)
+    assertThat(ports.published).singleElement().satisfies(published -> {
+      assertThat(published.type()).isEqualTo("EventChanged");
+      assertThat(published.actorUserId()).isEqualTo(farolAdmin.toString());
+      assertThat(published.payload()).containsEntry("status", "Suspended").containsEntry("version", 2L)
+          .doesNotContainKeys("joinCode", "previousStatus");
+    });
+  }
+
+  @ParameterizedTest(name = "back to {0}")
+  @EnumSource(value = EventStatus.class, names = {"Draft", "Published"})
+  @DisplayName("US-09 AC-2 reactivating returns the event to the status it had before, published and recorded")
+  void reactivatingReturnsTheEventToItsPreviousStatus(EventStatus previous) {
+    var farolAdmin = farolAdmin();
+    var event = suspendedFrom(previous);
+
+    var view = service.reactivate(farolAdmin, event.eventId());
+
+    assertThat(view.status()).isEqualTo(previous);
+    // A published event gets its join link back; a draft never had one (D5)
+    assertThat(view.joinCode()).isEqualTo(previous == EventStatus.Published ? "OLD-CODE" : null);
+    assertThat(ports.findById(event.eventId()).orElseThrow())
+        .extracting(Event::status, Event::previousStatus, Event::version)
+        .containsExactly(previous, null, 2L);
+    assertThat(ports.statusChanges)
+        .containsExactly(new Published(farolAdmin, event.eventId(), NOW, previous, 2));
+    assertThat(ports.published).singleElement().satisfies(published ->
+        assertThat(published.payload()).containsEntry("status", previous.name()).containsEntry("version", 2L));
+  }
+
+  @Test
+  @DisplayName("US-09 AC-2 suspending and reactivating leaves a published event exactly where it was, two "
+      + "versions on")
+  void suspendAndReactivateIsARoundTrip() {
+    var farolAdmin = farolAdmin();
+    var event = event(EventStatus.Published);
+
+    service.suspend(farolAdmin, event.eventId());
+    var back = service.reactivate(farolAdmin, event.eventId());
+
+    assertThat(back.status()).isEqualTo(EventStatus.Published);
+    assertThat(back.joinCode()).isEqualTo(event.joinCode());
+    assertThat(ports.findById(event.eventId()).orElseThrow().version()).isEqualTo(3);
+    assertThat(ports.statusChanges).hasSize(2);
+    assertThat(ports.published).hasSize(2); // one EventChanged per status change (D5)
+  }
+
+  @ParameterizedTest(name = "{0}")
+  @EnumSource(value = EventStatus.class, names = {"Suspended", "Closed"})
+  @DisplayName("US-09 AC-1 only a draft or a published event is suspended")
+  void onlyADraftOrAPublishedEventIsSuspended(EventStatus status) {
+    var farolAdmin = farolAdmin();
+    var event = status == EventStatus.Suspended ? suspendedFrom(EventStatus.Published) : event(status);
+
+    assertThatThrownBy(() -> service.suspend(farolAdmin, event.eventId()))
+        .isInstanceOf(EventNotSuspendableException.class);
+    assertThat(ports.findById(event.eventId()).orElseThrow()).isEqualTo(event);
+    assertNothingHappened();
+  }
+
+  @ParameterizedTest(name = "{0}")
+  @EnumSource(value = EventStatus.class, names = {"Draft", "Published", "Closed"})
+  @DisplayName("US-09 AC-2 only a suspended event is reactivated")
+  void onlyASuspendedEventIsReactivated(EventStatus status) {
+    var farolAdmin = farolAdmin();
+    var event = event(status);
+
+    assertThatThrownBy(() -> service.reactivate(farolAdmin, event.eventId()))
+        .isInstanceOf(EventNotSuspendedException.class);
+    assertThat(ports.findById(event.eventId()).orElseThrow()).isEqualTo(event);
+    assertNothingHappened();
+  }
+
+  @ParameterizedTest(name = "{0}")
+  @CsvSource({"suspendEvent", "reactivateEvent"})
+  @DisplayName("US-09 AC-1 a caller who is not the FarolAdmin changes no status, and the refusal is recorded")
+  void aCallerWhoIsNotTheFarolAdminChangesNoStatus(String operation) {
+    var event = draftOfAdmin();
+    var suspended = suspendedFrom(EventStatus.Published);
+    var target = "suspendEvent".equals(operation) ? event.eventId() : suspended.eventId();
+
+    // The EventAdmin of the event is not the FarolAdmin either: suspending is the platform's, not the event's
+    assertThatThrownBy(() -> call(operation, admin, target)).isInstanceOf(NotPlatformAdminException.class);
+
+    assertThat(ports.platformRefusals).containsExactly(new PlatformRefused(admin, NOW, operation));
+    assertThat(ports.findById(target).orElseThrow().version()).isEqualTo(1);
+    assertNothingHappened();
+  }
+
+  @ParameterizedTest(name = "{0}")
+  @CsvSource({"suspendEvent", "reactivateEvent"})
+  @DisplayName("US-09 AC-1 an event that is not there is the same not-found for the FarolAdmin, and is recorded")
+  void anUnknownEventIsTheSameNotFoundForTheFarolAdmin(String operation) {
+    var farolAdmin = farolAdmin();
+    var unknown = UUID.randomUUID();
+
+    assertThatThrownBy(() -> call(operation, farolAdmin, unknown)).isInstanceOf(EventNotFoundException.class);
+
+    assertThat(ports.refusals).containsExactly(new Refused(farolAdmin, unknown, NOW, Refusal.NO_SUCH_EVENT));
+    assertNothingHappened();
+  }
+
+  @ParameterizedTest(name = "[{index}] {0} on {1}")
+  @CsvSource({"WRONG_STATUS,suspendEvent", "CONFLICT,suspendEvent", "GONE,suspendEvent",
+      "WRONG_STATUS,reactivateEvent", "CONFLICT,reactivateEvent", "GONE,reactivateEvent"})
+  @DisplayName("US-09 AC-1 a status change that matched no row publishes and records nothing")
+  void aStatusChangeThatMatchedNoRowChangesNothing(Events.Write outcome, String operation) {
+    var farolAdmin = farolAdmin();
+    var suspend = "suspendEvent".equals(operation);
+    var event = suspend ? event(EventStatus.Published) : suspendedFrom(EventStatus.Published);
+    ports.publishOutcome = outcome;
+
+    // None of the three is reachable sequentially: they need a second request between the read and the write,
+    // which is why the real outcomes live in JdbcEventsIT (US-09 D4)
+    assertThatThrownBy(() -> call(operation, farolAdmin, event.eventId()))
+        .isInstanceOf(switch (outcome) {
+          case WRONG_STATUS -> suspend ? EventNotSuspendableException.class : EventNotSuspendedException.class;
+          case CONFLICT -> EventChangedConcurrentlyException.class;
+          default -> EventNotFoundException.class;
+        });
+    assertNothingHappened();
+  }
+
+  /** The operation named by the contract's operationId, so one test covers the suspend and the reactivate. */
+  private void call(String operation, UUID userId, UUID eventId) {
+    if ("suspendEvent".equals(operation)) {
+      service.suspend(userId, eventId);
+    } else {
+      service.reactivate(userId, eventId);
+    }
   }
 
   @ParameterizedTest(name = "{0}")

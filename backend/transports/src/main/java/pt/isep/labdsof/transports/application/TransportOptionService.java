@@ -111,12 +111,13 @@ public class TransportOptionService {
     if (live.version() != change.version()) {
       throw new OptionChangedException(); // D6: the caller read an older version; the SQL guards the race itself
     }
-    var updated = live.changed(checked);
+    var at = clock.instant();
+    var updated = live.changed(checked, at);
     // Only the stops this PATCH adds: the body carries the option's whole state (D6), so a stop removed in Events
     // after the option named it would otherwise refuse every later PATCH of that option, with nothing the caller
     // can send to get past it
     requireLiveStops(eventId, added(live.stopPoiIds(), updated.stopPoiIds()));
-    switch (options.change(updated, userId, clock.instant())) {
+    switch (options.change(updated, userId, at)) {
       case STALE -> throw new OptionChangedException();
       case GONE -> throw new TransportOptionNotFoundException();
       case CLOSED -> throw new EventClosedException();
@@ -124,8 +125,6 @@ public class TransportOptionService {
       case CANCELLED -> throw new ShuttleCancelledException(); // setStatus only; a change never meets it
       case DONE -> logged(updated, userId, "changed");
     }
-    // The stored row: the status is not this PATCH's to touch (US-38 D5), and the write recomputes the expected
-    // times from the shuttle's own delay, which `updated` knows nothing about
     return options.find(eventId, optionId).orElseThrow(TransportOptionNotFoundException::new);
   }
 
@@ -147,15 +146,16 @@ public class TransportOptionService {
   }
 
   /**
-   * US-38 AC-1 and AC-2: the shuttle delayed by {@code delay}, or scheduled again when it clears it.
+   * US-38 AC-1 and AC-2, #331 D1: the departures {@code delay} names delayed, or on time again when it clears them.
    *
    * @throws EventNotFoundException, ForbiddenException, TransportOptionNotFoundException, EventClosedException,
-   *     InvalidTransportOptionException or ShuttleCancelledException
+   *     InvalidTransportOptionException, ShuttleCancelledException or UnknownDepartureException
    */
   @Transactional
   public StoredOption delay(UUID eventId, UUID userId, UUID optionId, ShuttleDelay delay) {
     var at = clock.instant();
-    return statusWritten(editable(eventId, userId, optionId).delayed(delay, at), userId, at);
+    return statusWritten(editable(eventId, userId, optionId).delayed(delay, at), userId, at,
+        delay.departures().size());
   }
 
   /**
@@ -167,25 +167,27 @@ public class TransportOptionService {
   @Transactional
   public StoredOption cancel(UUID eventId, UUID userId, UUID optionId) {
     var at = clock.instant();
-    return statusWritten(editable(eventId, userId, optionId).cancelled(at), userId, at);
+    return statusWritten(editable(eventId, userId, optionId).cancelled(at), userId, at, null);
   }
 
-  /** The status of US-38, stored with its author and its time, and logged without the team's note (D7). */
-  private StoredOption statusWritten(StoredOption shuttle, UUID userId, Instant at) {
+  /**
+   * The status of US-38, stored with its author and its time, and logged without the team's note (D7).
+   *
+   * @param named how many departures a delay named, for the log (#331 D8); null for a cancellation, which names none
+   */
+  private StoredOption statusWritten(StoredOption shuttle, UUID userId, Instant at, Integer named) {
     switch (options.setStatus(shuttle, userId, at)) {
       case GONE, STALE -> throw new TransportOptionNotFoundException();
       case CLOSED -> throw new EventClosedException();
       case EVENT_GONE -> throw new EventNotFoundException();
-      // D4: a cancellation committed between this delay's read and its lock; the domain's own check missed it
+      // D4: the write's own guard; the domain has already refused it on the option read under the lock
       case CANCELLED -> throw new ShuttleCancelledException();
-      case DONE -> statusLogged(shuttle, userId);
+      case DONE -> statusLogged(shuttle, userId, named);
     }
-    // The stored row, not the object built before the lock: a PATCH may have replaced the departures in between,
-    // and the expected times are recomputed by the write itself
     return options.find(shuttle.eventId(), shuttle.optionId()).orElseThrow(TransportOptionNotFoundException::new);
   }
 
-  private void statusLogged(StoredOption shuttle, UUID userId) {
+  private void statusLogged(StoredOption shuttle, UUID userId, Integer named) {
     var line = log.atInfo()
         .addKeyValue(EVENT_ID, shuttle.eventId().toString())
         .addKeyValue(OPTION_ID, shuttle.optionId().toString())
@@ -195,16 +197,22 @@ public class TransportOptionService {
     if (shuttle.status().delayMinutes() != null) {
       line = line.addKeyValue("delayMinutes", shuttle.status().delayMinutes().toString());
     }
+    if (named != null) {
+      line = line.addKeyValue("departures", named.toString());
+    }
     line.log("Shuttle status written");
   }
 
-  /** The option this caller may change: their access, the event's status, and an option of this event (D7, D8). */
+  /**
+   * The option this caller may change: their access, the event's status, and an option of this event (D7, D8). Read
+   * under the event's lock, so the write that follows replaces the option this one read (#331 D3, D5, D7).
+   */
   private StoredOption editable(UUID eventId, UUID userId, UUID optionId) {
     var event = mayEditTransport(eventId, userId);
     if (event.status() == EventStatus.Closed) {
       throw new EventClosedException();
     }
-    return options.find(eventId, optionId).orElseThrow(TransportOptionNotFoundException::new);
+    return options.findForWriting(eventId, optionId).orElseThrow(TransportOptionNotFoundException::new);
   }
 
   /** D5: a stop the copy does not hold, or holds as removed, is a 409 — the copy can lag behind Events. */

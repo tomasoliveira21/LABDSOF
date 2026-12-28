@@ -1,6 +1,7 @@
 package pt.isep.labdsof.events.adapters.out.audit;
 
 import java.time.Instant;
+import java.util.List;
 import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -27,6 +28,30 @@ class LoggingEventAudit implements EventAudit {
         .addKeyValue("status", status.name())
         .addKeyValue("version", version)
         .log("Published an event (US-11)");
+  }
+
+  /** US-09 D7: the status the FarolAdmin moved the event to, which says whether it was suspended or reactivated. */
+  @Override
+  public void statusChanged(UUID userId, UUID eventId, Instant at, EventStatus status, long version) {
+    log.atInfo()
+        .addKeyValue("userId", userId.toString())
+        .addKeyValue("eventId", eventId.toString())
+        .addKeyValue("at", at.toString())
+        .addKeyValue("status", status.name())
+        .addKeyValue("version", version)
+        .log("Changed an event's status (US-09)");
+  }
+
+  /** US-10 D7: which details the EventAdmin changed, never what they were changed to or from. */
+  @Override
+  public void edited(UUID userId, UUID eventId, Instant at, List<String> fields, long version) {
+    log.atInfo()
+        .addKeyValue("userId", userId.toString())
+        .addKeyValue("eventId", eventId.toString())
+        .addKeyValue("at", at.toString())
+        .addKeyValue("fields", String.join(",", fields))
+        .addKeyValue("version", version)
+        .log("Edited an event's details (US-10)");
   }
 
   @Override

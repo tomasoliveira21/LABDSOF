@@ -35,6 +35,7 @@ import pt.isep.labdsof.events.adapters.in.web.generated.model.DateRange;
 import pt.isep.labdsof.events.adapters.in.web.generated.model.VenueCode;
 import pt.isep.labdsof.events.adapters.in.web.generated.model.EditAnnouncement;
 import pt.isep.labdsof.events.adapters.in.web.generated.model.Event;
+import pt.isep.labdsof.events.adapters.in.web.generated.model.EventChange;
 import pt.isep.labdsof.events.adapters.in.web.generated.model.EventStatus;
 import pt.isep.labdsof.events.adapters.in.web.generated.model.EventSummary;
 import pt.isep.labdsof.events.adapters.in.web.generated.model.HelpCategory;
@@ -158,9 +159,11 @@ class ContractIT extends IntegrationTest {
         model(DATES, "start", "end"),
         model(new NewEvent("Queima das Fitas", "FAP", DATES, "Semana academica"),
             "name", "organiserName", "dates", "description"),
-        model(new Event(ID, "Queima das Fitas", "FAP", DATES, "Semana academica", EventStatus.PUBLISHED,
+        model(new Event(ID, "Queima das Fitas", "FAP", DATES, "Semana academica", EventStatus.PUBLISHED, 2L,
             "https://farol.test/join/ABC"),
-            "eventId", "name", "organiserName", "dates", "description", "status", "joinLink"),
+            "eventId", "name", "organiserName", "dates", "description", "status", "version", "joinLink"),
+        model(new EventChange("Queima das Fitas 2027", DATES, "Semana academica"),
+            "name", "dates", "description"),
         model(new EventSummary(ID, "Queima das Fitas", "FAP", DATES, EventStatus.DRAFT, List.of(OTHER)),
             "eventId", "name", "organiserName", "dates", "status", "eventAdmins"),
         model(REVIEW, "permission", "reportTypes"),
@@ -303,7 +306,10 @@ class ContractIT extends IntegrationTest {
         "GET /api/v1/events",
         "POST /api/v1/events",
         "GET /api/v1/events/{eventId}",
+        "PATCH /api/v1/events/{eventId}",
         "POST /api/v1/events/{eventId}/publish",
+        "POST /api/v1/events/{eventId}/suspend",
+        "POST /api/v1/events/{eventId}/reactivate",
         "GET /api/v1/events/{eventId}/check-ins/venue-code",
         "POST /api/v1/events/{eventId}/check-ins/me",
         "GET /api/v1/events/{eventId}/announcements",
@@ -337,24 +343,29 @@ class ContractIT extends IntegrationTest {
   private static final Map<String, String> STORIES = Map.ofEntries(
       Map.entry("GET /api/v1/events/{eventId}/map-versions/{version}", "US-27"));
 
-  private static final Map<String, String> BODIES = Map.of(
-      "POST /api/v1/events/{eventId}/check-ins/me", "{\"venueCode\":\"" + ID + "\"}",
-      "PATCH /api/v1/events/{eventId}/announcements/{announcementId}", "{\"message\":\"Gate 2\"}",
-      "POST /api/v1/events/{eventId}/announcements", "{\"message\":\"Gate 1\"}",
-      "POST /api/v1/events", "{\"name\":\"Queima das Fitas 2027\",\"organiserName\":\"FAP\","
-          + "\"dates\":{\"start\":\"2027-05-02\",\"end\":\"2027-05-09\"}}",
-      "POST /api/v1/events/{eventId}/teams", "{\"name\":\"Medical\"}",
-      "PATCH /api/v1/events/{eventId}/teams/{teamId}", "{\"name\":\"Medical\",\"handledCategories\":[\"Health\"]}",
-      "PUT /api/v1/events/{eventId}/teams/{teamId}/permissions",
-      "[{\"permission\":\"Reports.Review\",\"reportTypes\":[\"Hazard\"]}]",
-      "POST /api/v1/events/{eventId}/map-versions/{version}/points-of-interest",
-      "{\"type\":\"Stage\",\"name\":\"Main stage\",\"position\":{\"x\":0.25,\"y\":0.75}}",
-      "PATCH /api/v1/events/{eventId}/map-versions/{version}/points-of-interest/{poiId}",
-      "{\"name\":\"Main stage\"}",
-      "PUT /api/v1/events/{eventId}/map-versions/{version}/reference-points",
-      "{\"referencePoints\":[{\"position\":{\"x\":0.1,\"y\":0.1},\"latitude\":41.178,\"longitude\":-8.608},"
+  /** The edit of US-10 carries the version it read in the query, so the path keeps its own suffix. */
+  private static final String EDIT_EVENT = "PATCH /api/v1/events/{eventId}";
+
+  private static final Map<String, String> BODIES = Map.ofEntries(
+      Map.entry(EDIT_EVENT, "{\"name\":\"Queima das Fitas 2027\"}"),
+      Map.entry("POST /api/v1/events/{eventId}/check-ins/me", "{\"venueCode\":\"" + ID + "\"}"),
+      Map.entry("PATCH /api/v1/events/{eventId}/announcements/{announcementId}", "{\"message\":\"Gate 2\"}"),
+      Map.entry("POST /api/v1/events/{eventId}/announcements", "{\"message\":\"Gate 1\"}"),
+      Map.entry("POST /api/v1/events", "{\"name\":\"Queima das Fitas 2027\",\"organiserName\":\"FAP\","
+          + "\"dates\":{\"start\":\"2027-05-02\",\"end\":\"2027-05-09\"}}"),
+      Map.entry("POST /api/v1/events/{eventId}/teams", "{\"name\":\"Medical\"}"),
+      Map.entry("PATCH /api/v1/events/{eventId}/teams/{teamId}",
+          "{\"name\":\"Medical\",\"handledCategories\":[\"Health\"]}"),
+      Map.entry("PUT /api/v1/events/{eventId}/teams/{teamId}/permissions",
+          "[{\"permission\":\"Reports.Review\",\"reportTypes\":[\"Hazard\"]}]"),
+      Map.entry("POST /api/v1/events/{eventId}/map-versions/{version}/points-of-interest",
+          "{\"type\":\"Stage\",\"name\":\"Main stage\",\"position\":{\"x\":0.25,\"y\":0.75}}"),
+      Map.entry("PATCH /api/v1/events/{eventId}/map-versions/{version}/points-of-interest/{poiId}",
+          "{\"name\":\"Main stage\"}"),
+      Map.entry("PUT /api/v1/events/{eventId}/map-versions/{version}/reference-points",
+          "{\"referencePoints\":[{\"position\":{\"x\":0.1,\"y\":0.1},\"latitude\":41.178,\"longitude\":-8.608},"
           + "{\"position\":{\"x\":0.9,\"y\":0.1},\"latitude\":41.178,\"longitude\":-8.6056},"
-          + "{\"position\":{\"x\":0.1,\"y\":0.9},\"latitude\":41.1762,\"longitude\":-8.608}]}");
+          + "{\"position\":{\"x\":0.1,\"y\":0.9},\"latitude\":41.1762,\"longitude\":-8.608}]}"));
 
   /** The sample request of an operation ("METHOD path" of the contract), with fresh UUIDs and version 1. */
   static SampleRequest sampleRequest(String operation) {
@@ -362,7 +373,8 @@ class ContractIT extends IntegrationTest {
     var path = operation.substring(operation.indexOf(' ') + 1)
         .replace("{eventId}", UUID.randomUUID().toString()).replace("{teamId}", UUID.randomUUID().toString())
         .replace("{announcementId}", UUID.randomUUID() + "?version=1")
-        .replace("{poiId}", UUID.randomUUID().toString()).replace("{version}", "1");
+        .replace("{poiId}", UUID.randomUUID().toString()).replace("{version}", "1")
+        + (operation.equals(EDIT_EVENT) ? "?version=1" : "");
     if (operation.equals("POST /api/v1/events/{eventId}/map-versions")) {
       return new SampleRequest(method, path, MULTIPART_BODY, MULTIPART_TYPE, STORIES.get(operation));
     }
@@ -408,7 +420,8 @@ class ContractIT extends IntegrationTest {
   void laterStoriesAreTheContractOperationsButWhatIsImplemented() {
     assertThat(laterStoryOperations().toList()).hasSize(1).doesNotContain("GET /api/v1/status",
         "POST /api/v1/events", "GET /api/v1/events",
-        "POST /api/v1/events/{eventId}/publish", "POST /api/v1/events/{eventId}/map-versions",
+        "POST /api/v1/events/{eventId}/publish", "POST /api/v1/events/{eventId}/suspend",
+        "POST /api/v1/events/{eventId}/reactivate", "POST /api/v1/events/{eventId}/map-versions",
         "GET /api/v1/events/{eventId}/map-versions/current", "GET /api/v1/events/{eventId}/map-versions/{version}/image",
         "GET /api/v1/events/{eventId}", "GET /api/v1/events/{eventId}/teams",
         "POST /api/v1/events/{eventId}/teams", "PATCH /api/v1/events/{eventId}/teams/{teamId}",
@@ -445,8 +458,8 @@ class ContractIT extends IntegrationTest {
   @Test
   @DisplayName("192 AC-5 an event without a join link is written without the joinLink key")
   void eventWithoutJoinLinkOmitsTheKey() {
-    var without = new Event(ID, "Queima das Fitas", "FAP", DATES, "Semana academica", EventStatus.DRAFT, null);
-    var with = new Event(ID, "Queima das Fitas", "FAP", DATES, "Semana academica", EventStatus.PUBLISHED,
+    var without = new Event(ID, "Queima das Fitas", "FAP", DATES, "Semana academica", EventStatus.DRAFT, 1L, null);
+    var with = new Event(ID, "Queima das Fitas", "FAP", DATES, "Semana academica", EventStatus.PUBLISHED, 2L,
         "/join/x?code=y");
 
     assertThat(json.readValue(json.writeValueAsString(without), Map.class)).doesNotContainKey("joinLink");

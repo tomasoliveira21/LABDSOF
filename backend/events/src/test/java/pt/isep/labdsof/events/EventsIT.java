@@ -148,13 +148,15 @@ class EventsIT extends IntegrationTest {
     assertThat(body).containsEntry("eventId", event.toString()).containsEntry("name", "Queima das Fitas 2027")
         .containsEntry("organiserName", "FAP").containsEntry("description", "Semana academica")
         .containsEntry("status", status).containsEntry("dates", Map.of("start", "2027-05-02", "end", "2027-05-09"));
+    // The version is carried in every status since US-10, so its caller has one to send back as ?version=
+    assertThat(body).containsEntry("version", 1);
     if ("Published".equals(status)) {
       assertThat(body.keySet()).containsExactlyInAnyOrder("eventId", "name", "organiserName", "dates",
-          "description", "status", "joinLink");
+          "description", "status", "version", "joinLink");
       assertThat(body).containsEntry("joinLink", "/join/" + event + "?code=" + code);
     } else {
       assertThat(body.keySet()).containsExactlyInAnyOrder("eventId", "name", "organiserName", "dates",
-          "description", "status");
+          "description", "status", "version");
     }
   }
 

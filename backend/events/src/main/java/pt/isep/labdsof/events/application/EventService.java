@@ -3,21 +3,26 @@ package pt.isep.labdsof.events.application;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
+import java.util.function.Supplier;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import pt.isep.labdsof.events.application.AccessAudit.Refusal;
 import pt.isep.labdsof.events.domain.DateRange;
 import pt.isep.labdsof.events.domain.Event;
 import pt.isep.labdsof.events.domain.EventNotDraftException;
+import pt.isep.labdsof.events.domain.EventNotSuspendableException;
+import pt.isep.labdsof.events.domain.EventNotSuspendedException;
 import pt.isep.labdsof.events.domain.InvalidEventException;
 
 /**
  * The writes and the platform reads of an event. US-06 creates the draft and US-07 lists every event with its
  * basic details, both for the FarolAdmin and both gated on the local copy of the role (US-06 D1); US-11 turns a
- * draft into a published event with the join code its link and QR code carry, for its EventAdmin. Every one of
- * them writes its EventChanged in the same transaction (D5) and the line that records who acted and when (D7).
+ * draft into a published event with the join code its link and QR code carry, for its EventAdmin; US-09 suspends
+ * an event and reactivates it into the status it had before, for the FarolAdmin again. Every one of them writes
+ * its EventChanged in the same transaction (D5) and the line that records who acted and when (D7).
  */
 @Service
 public class EventService {
@@ -106,27 +111,136 @@ public class EventService {
     var event = reader.administrator(userId, eventId).event();
     var at = clock.instant();
     var published = event.published(joinCodes.next());
-    return stored(events.publish(published, userId, at), published, userId, at);
+    stored(events.publish(published, userId, at), published, userId, EventNotDraftException::new);
+    outbox.add(EventEvents.changed(published, userId, at));
+    audit.published(userId, published.eventId(), at, published.status(), published.version());
+    return EventView.of(published);
   }
 
   /**
-   * One EventChanged and one log line for a publish that happened, in the same transaction (D5, D7). A write that
-   * matched no row never publishes or records anything: the event moved on and is no longer a draft, it is still a
-   * draft at another version (two publishes from one read, D4), or there is no such event, which is the same 404
-   * as one the caller may not see.
+   * Edits the name, the dates or the description of a draft or published event, for its EventAdmin (US-10 AC-1).
+   * This is the one write of an event that changes no status, so it is also the first one whose caller has to say
+   * which version it read: without that comparison the {@code ?version=} of D3 would be a parameter the service
+   * ignores, because {@link Event#edited} takes its next version from the row this transaction just read.
+   *
+   * <p>The order is the one US-11 D3 fixed and {@code TeamService} follows: who may see the event, then whether
+   * they administer it, then whether its status takes changes at all (D4) — so a participant of a draft is the
+   * {@code 404} of US-14 and one of a published event the {@code 403} of not being an EventAdmin (D9). The guarded
+   * write then protects against a change between that read and this write, including a suspend that lands in
+   * between (D3).
    */
-  private EventView stored(Events.Write outcome, Event published, UUID userId, Instant at) {
-    if (outcome == Events.Write.GONE) {
-      throw reader.refused(userId, published.eventId(), Refusal.NO_SUCH_EVENT);
+  @Transactional
+  public EventView edit(UUID userId, UUID eventId, long version, String name, LocalDate start, LocalDate end,
+      String description) {
+    var event = reader.administrator(userId, eventId).event();
+    if (!event.status().acceptsChanges()) {
+      throw new EventNotOpenException();
     }
-    if (outcome == Events.Write.NOT_DRAFT) {
-      throw new EventNotDraftException();
+    if (event.version() != version) {
+      throw new EventChangedConcurrentlyException();
+    }
+    var at = clock.instant();
+    var edited = event.edited(name, editedRange(start, end), description);
+    stored(events.edit(edited, userId, at), edited, userId, EventNotOpenException::new);
+    outbox.add(EventEvents.changed(edited, userId, at));
+    audit.edited(userId, edited.eventId(), at, changedFields(name, start, description), edited.version());
+    return EventView.of(edited);
+  }
+
+  /**
+   * The dates of an edit: both ends or neither (D2). Neither end means the range is left alone. Over HTTP a lone
+   * end is already {@code 400} from the generated {@code @NotNull} on the contract's required ends, so the refusal
+   * below is this layer stating the same rule for any caller that does not come through the web adapter — it is
+   * not the only thing standing between the API and a half-given range.
+   */
+  private static DateRange editedRange(LocalDate start, LocalDate end) {
+    if (start == null && end == null) {
+      return null;
+    }
+    return dateRange(start, end);
+  }
+
+  /**
+   * The field names of D7, in the order of the contract, for the one line this edit writes. The values never
+   * reach it, so the dates are one field here, as they are one field in the body.
+   */
+  private static List<String> changedFields(String name, LocalDate start, String description) {
+    var fields = new ArrayList<String>(3);
+    if (name != null) fields.add("name");
+    if (start != null) fields.add("dates");
+    if (description != null) fields.add("description");
+    return List.copyOf(fields);
+  }
+
+  /**
+   * Suspends the draft or published event the FarolAdmin named, so that an abandoned or misused event cannot be
+   * used (US-09 AC-1), remembering the status it came from. Participants lose it at once: a suspended event is not
+   * one they may see, so {@code GET /events/{eventId}} answers them the {@code 404} of US-14, while its EventAdmins
+   * read it and see that it is suspended. Every other service learns it from the {@code EventChanged} below.
+   *
+   * <p>This is the FarolAdmin's operation, not the event's (API outline §3), so the event is read directly rather
+   * than through {@link EventReader}: the FarolAdmin administers the platform and is a member of no event (US-06
+   * D3), so the membership the reader needs would never be there (D3).
+   */
+  @Transactional
+  public EventView suspend(UUID userId, UUID eventId) {
+    var at = clock.instant();
+    platformAdmin(userId, at, "suspendEvent");
+    var suspended = platformEvent(userId, eventId).suspended();
+    stored(events.suspend(suspended, userId, at), suspended, userId, EventNotSuspendableException::new);
+    return changed(suspended, userId, at);
+  }
+
+  /**
+   * Returns the suspended event to the status it had before (US-09 AC-2), which the row has remembered since it
+   * was suspended. A draft goes back to being a draft, invisible to participants and waiting for its publish; a
+   * published event goes back to being published, with the join link it already had (D5).
+   */
+  @Transactional
+  public EventView reactivate(UUID userId, UUID eventId) {
+    var at = clock.instant();
+    platformAdmin(userId, at, "reactivateEvent");
+    var reactivated = platformEvent(userId, eventId).reactivated();
+    stored(events.reactivate(reactivated, userId, at), reactivated, userId, EventNotSuspendedException::new);
+    return changed(reactivated, userId, at);
+  }
+
+  /**
+   * The event itself, for the two operations of the FarolAdmin, who is a member of none (D3). An event that is
+   * not there is the same {@code 404} as one a member may not see, and is recorded as a refusal like every other
+   * (US-14, spec #192 D8).
+   */
+  private Event platformEvent(UUID userId, UUID eventId) {
+    return events.findById(eventId)
+        .orElseThrow(() -> reader.refused(userId, eventId, Refusal.NO_SUCH_EVENT));
+  }
+
+  /**
+   * One EventChanged and one log line for a status change that happened, in the same transaction (D5, D7). The
+   * publish keeps its own line (US-11 D7), because the two read differently in the logs.
+   */
+  private EventView changed(Event event, UUID userId, Instant at) {
+    outbox.add(EventEvents.changed(event, userId, at));
+    audit.statusChanged(userId, event.eventId(), at, event.status(), event.version());
+    return EventView.of(event);
+  }
+
+  /**
+   * The three outcomes of a status change that matched no row, which publish and record nothing: the event moved
+   * on and is no longer in the status this write expected ({@code wrongStatus}, the refusal the operation names),
+   * it is still in it but at another version (two writes from one read, D4), or there is no such event, which is
+   * the same {@code 404} as one the caller may not see.
+   */
+  private void stored(Events.Write outcome, Event event, UUID userId,
+      Supplier<RuntimeException> wrongStatus) {
+    if (outcome == Events.Write.GONE) {
+      throw reader.refused(userId, event.eventId(), Refusal.NO_SUCH_EVENT);
+    }
+    if (outcome == Events.Write.WRONG_STATUS) {
+      throw wrongStatus.get();
     }
     if (outcome == Events.Write.CONFLICT) {
       throw new EventChangedConcurrentlyException();
     }
-    outbox.add(EventEvents.changed(published, userId, at));
-    audit.published(userId, published.eventId(), at, published.status(), published.version());
-    return EventView.of(published);
   }
 }

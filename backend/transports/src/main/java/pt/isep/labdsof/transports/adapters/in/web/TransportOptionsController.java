@@ -76,7 +76,8 @@ class TransportOptionsController implements TransportOptionsApi {
 
   @Override
   public ResponseEntity<TransportOption> delayShuttle(UUID eventId, UUID optionId, ShuttleDelay body) {
-    var delay = pt.isep.labdsof.transports.domain.ShuttleDelay.of(body.delayMinutes(), body.note());
+    var delay = pt.isep.labdsof.transports.domain.ShuttleDelay.of(body.delayMinutes(),
+        departures(body.departures()), body.note());
     return ResponseEntity.ok(option(service.delay(eventId, TokenIdentity.userId(), optionId, delay)));
   }
 

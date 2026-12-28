@@ -40,6 +40,9 @@ class InMemoryPorts implements Events, LocalCopies, ProcessedMessages, AccessAud
   /** A publish as US-11 D7 records it. */
   record Published(UUID userId, UUID eventId, Instant at, EventStatus status, long version) {}
 
+  /** An edit as US-10 D7 records it: the fields asked for, never what they were set to. */
+  record Edited(UUID userId, UUID eventId, Instant at, List<String> fields, long version) {}
+
   /** Who published an event and when, as the event table's updated_by and updated_at record it. */
   record EventWrite(UUID eventId, UUID actor, Instant at, long version) {}
 
@@ -85,6 +88,12 @@ class InMemoryPorts implements Events, LocalCopies, ProcessedMessages, AccessAud
   /** The publishes recorded by the {@link EventAudit} port. */
   final List<Published> publishes = new ArrayList<>();
 
+  /** The suspends and reactivates recorded by the same port, which keeps its own line for them (US-09 D7). */
+  final List<Published> statusChanges = new ArrayList<>();
+
+  /** The edits recorded by the same port, which names the fields and never a value (US-10 D7). */
+  final List<Edited> edits = new ArrayList<>();
+
   /** US-19: the map versions stored, their points, the files written and the uploads recorded. */
   final List<VenueMapVersion> mapVersions = new ArrayList<>();
   final List<PointOfInterest> points = new ArrayList<>();
@@ -112,10 +121,11 @@ class InMemoryPorts implements Events, LocalCopies, ProcessedMessages, AccessAud
   boolean mapStoreFails;
 
   /**
-   * Set to the outcome the adapter reports for a publish that matched no row, so the answer the use case gives to
-   * each one can be tested: another request published the event meanwhile ({@code NOT_DRAFT}), published it from
-   * the same read ({@code CONFLICT}), or there is no such event ({@code GONE}). None of them is reachable with a
-   * sequential request, which is why the real outcomes live in {@code JdbcEventsIT} (US-11 D4).
+   * Set to the outcome the adapter reports for a status change that matched no row, so the answer the use case
+   * gives to each one can be tested: another request moved the event out of the status this write expected
+   * ({@code WRONG_STATUS}), wrote it from the same read ({@code CONFLICT}), or there is no such event
+   * ({@code GONE}). None of them is reachable with a sequential request, which is why the real outcomes live in
+   * {@code JdbcEventsIT} (US-11 D4, US-09 D4). It covers the publish, the suspend and the reactivate.
    */
   Events.Write publishOutcome;
 
@@ -195,9 +205,24 @@ class InMemoryPorts implements Events, LocalCopies, ProcessedMessages, AccessAud
     publishes.add(new Published(userId, eventId, at, status, version));
   }
 
-  /** The guard of the real adapter: the row must still be the draft the use case read (US-11 D4). */
   @Override
-  public Events.Write publish(Event event, UUID actor, Instant at) {
+  public void statusChanged(UUID userId, UUID eventId, Instant at, EventStatus status, long version) {
+    statusChanges.add(new Published(userId, eventId, at, status, version));
+  }
+
+  /** US-10 D7: which details were changed, never their values. */
+  @Override
+  public void edited(UUID userId, UUID eventId, Instant at, List<String> fields, long version) {
+    edits.add(new Edited(userId, eventId, at, fields, version));
+  }
+
+  /**
+   * US-10 D3, D4: the one write that accepts two statuses, because it changes none. The row must still be at the
+   * version the use case read and still be a draft or a published event, so a suspend or a close that landed in
+   * between is {@code WRONG_STATUS} and not a lost race.
+   */
+  @Override
+  public Events.Write edit(Event event, UUID actor, Instant at) {
     if (publishOutcome != null) {
       return publishOutcome;
     }
@@ -205,8 +230,50 @@ class InMemoryPorts implements Events, LocalCopies, ProcessedMessages, AccessAud
     if (stored == null) {
       return Events.Write.GONE;
     }
-    if (stored.status() != EventStatus.Draft) {
-      return Events.Write.NOT_DRAFT;
+    if (!stored.status().acceptsChanges()) {
+      return Events.Write.WRONG_STATUS;
+    }
+    if (stored.version() != event.version() - 1) {
+      return Events.Write.CONFLICT;
+    }
+    events.put(event.eventId(), event);
+    eventWrites.add(new EventWrite(event.eventId(), actor, at, event.version()));
+    return Events.Write.STORED;
+  }
+
+  /** The guard of the real adapter: the row must still be the draft the use case read (US-11 D4). */
+  @Override
+  public Events.Write publish(Event event, UUID actor, Instant at) {
+    return changeStatus(event, EventStatus.Draft, actor, at);
+  }
+
+  /** US-09 D4: the row must still be in the status the suspended event remembers coming from. */
+  @Override
+  public Events.Write suspend(Event event, UUID actor, Instant at) {
+    return changeStatus(event, event.previousStatus(), actor, at);
+  }
+
+  /** US-09 D4: the row must still be suspended, and from the status this event returns to. */
+  @Override
+  public Events.Write reactivate(Event event, UUID actor, Instant at) {
+    var stored = events.get(event.eventId());
+    if (publishOutcome == null && stored != null && stored.previousStatus() != event.status()) {
+      return Events.Write.CONFLICT;
+    }
+    return changeStatus(event, EventStatus.Suspended, actor, at);
+  }
+
+  /** The guard the three status changes share: the expected status and the version the use case read (US-09 D4). */
+  private Events.Write changeStatus(Event event, EventStatus expected, UUID actor, Instant at) {
+    if (publishOutcome != null) {
+      return publishOutcome;
+    }
+    var stored = events.get(event.eventId());
+    if (stored == null) {
+      return Events.Write.GONE;
+    }
+    if (stored.status() != expected) {
+      return Events.Write.WRONG_STATUS;
     }
     if (stored.version() != event.version() - 1) {
       return Events.Write.CONFLICT;

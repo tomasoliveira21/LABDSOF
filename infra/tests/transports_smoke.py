@@ -163,7 +163,8 @@ def main(env_path: str, project: str | None = None) -> int:
               "US-43 D9 GET /api/v1/events/{id}/transport-source-status with Rita's Keycloak token reaches the access "
               "check: 404 for an event she is not a member of" + ("" if status == 404 else f" (got {status})"))
 
-    status, headers, body = post_json(gateway, one_option + "/delay", rita, {"delayMinutes": 15})
+    status, headers, body = post_json(gateway, one_option + "/delay", rita, {
+        "delayMinutes": 15, "departures": [{"destination": "Trindade", "scheduledAt": "2027-05-08T22:00:00Z"}]})
     idp.check(smoke.is_problem(status, headers, body, 404) and smoke.problem(body).get("detail") == NOT_FOUND,
               "POST /api/v1/events/{id}/transport-options/{optionId}/delay reaches the access check: 404 (US-38)"
               + ("" if status == 404 else f" (got {status})"))
