@@ -140,10 +140,14 @@ class JdbcReportTasks implements ReportTasks {
         Map.of());
   }
 
-  /** Ends the live checks of {@code where}, a constant of this class; its values go as parameters. */
+  /**
+   * Ends the live checks of {@code where}, a constant of this class; its values go as parameters. The rows are locked
+   * by id, so two cancels at once never wait for each other (D10).
+   */
   private int cancel(String where, Instant at, Map<String, Object> params) {
     return jdbc.sql("UPDATE field_task SET status = 'Cancelled', updated_at = :at, version = version + 1 "
-        + "WHERE purpose = 'Verify' AND status IN ('Open', 'Accepted') AND " + where)
+        + "WHERE id IN (SELECT id FROM field_task WHERE purpose = 'Verify' AND status IN ('Open', 'Accepted') AND "
+        + where + " ORDER BY id FOR UPDATE)")
         .params(params)
         .param("at", Timestamp.from(at))
         .update();

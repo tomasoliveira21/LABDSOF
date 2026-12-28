@@ -99,7 +99,15 @@ public class LocalCopyService {
     if (!processed.markProcessed(messageId)) {
       return Outcome.DUPLICATE;
     }
+    if (change.status() == AccountStatus.Disabled) {
+      // As UserDeleted: the memberships first, so an accept that holds one commits before its check is ended below
+      copies.lockMemberships(change.userId());
+    }
     if (accounts.upsertIfNewer(change, clock.instant())) {
+      if (change.status() == AccountStatus.Disabled) {
+        // They can no longer answer: the reviewer may send the report to someone else (US-52 D9)
+        reportTasks.cancelAcceptedBy(change.userId(), clock.instant());
+      }
       log.info("Applied UserStatusChanged {}: account {} is {}, version {}", messageId, change.userId(),
           change.status(), change.version());
       return Outcome.APPLIED;

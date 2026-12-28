@@ -27,13 +27,17 @@ public record ReportTask(UUID id, UUID teamId, Status status, String acceptedBy,
 
   /**
    * The member accepts the check: Open becomes Accepted by them; their own acceptance again is a retry and changes
-   * nothing; another member's, or a check that ended, is a conflict, as is one whose report needs no check any more.
+   * nothing; another member's, or a check that ended, is a conflict, as is one whose report needs no check any more, and
+   * the member's own report: the reviewer, who never sees the reporter, could not tell (D13).
    */
   public ReportTask accept(String userId, Instant now) {
     if (!isLive()) {
       throw new RequestConflictException("The task is no longer open");
     }
     report.requireCheckableAt(now);
+    if (userId.equals(report.reporterId())) {
+      throw new RequestConflictException("You made this report: another member must check it");
+    }
     if (status == Status.Open) {
       return change(Status.Accepted, userId, null, now);
     }

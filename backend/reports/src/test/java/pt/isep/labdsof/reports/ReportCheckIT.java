@@ -2,6 +2,7 @@ package pt.isep.labdsof.reports;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.awaitility.Awaitility.await;
 
 import com.jayway.jsonpath.JsonPath;
 import java.net.http.HttpResponse;
@@ -14,6 +15,7 @@ import java.util.UUID;
 import java.util.concurrent.Callable;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
+import javax.sql.DataSource;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -37,6 +39,7 @@ import pt.isep.labdsof.reports.domain.Team;
  */
 class ReportCheckIT extends IntegrationTest {
 
+  @Autowired DataSource dataSource;
   @Autowired ReportService reportService;
   @Autowired LocalCopyService localCopies;
 
@@ -480,5 +483,38 @@ class ReportCheckIT extends IntegrationTest {
     assertThat(jdbc.sql(open).param("event", event).param("team", stewards).update()).isEqualTo(1);
     var second = jdbc.sql(open).param("event", event).param("team", logistics);
     assertThatThrownBy(second::update).isInstanceOf(DataIntegrityViolationException.class);
+  }
+
+  @Test
+  @DisplayName("US-52 AC-1 a deleted account and a decision on its report do not block each other")
+  void deletionDuringADecision() throws Exception {
+    // The reporter also accepted the check of another report, and theirs is being decided
+    var own = JsonPath.<String>read(post(reports(), JWKS.valid(ines), """
+        {"type":"QueueAtEntrance","location":{"mapVersion":3,"x":0.1,"y":0.2},"clientRequestId":"%s"}
+        """.formatted(UUID.randomUUID())).body(), "$.id");
+    var ownTask = sent(own);
+    assertThat(accept(rui, ownTask).statusCode()).isEqualTo(200);
+    var othersTask = sent(report("QueueAtEntrance"));
+    assertThat(accept(ines, othersTask).statusCode()).isEqualTo(200);
+    var message = UUID.randomUUID();
+    try (var connection = dataSource.getConnection()) {
+      connection.setAutoCommit(false);
+      try (var lock = connection.prepareStatement("SELECT 1 FROM community_report WHERE id = ? FOR UPDATE")) {
+        lock.setObject(1, UUID.fromString(own));
+        lock.executeQuery().close();
+      }
+      publishDeletion(message, ines, Instant.now());
+      await().atMost(WAIT).until(() -> jdbc.sql("SELECT count(*) FROM pg_stat_activity WHERE wait_event_type = 'Lock' "
+          + "AND query LIKE '%UPDATE community_report%'").query(Long.class).single() == 1);
+      // The deletion waits for the report and holds no task yet, so whoever holds the report can end any check
+      try (var task = connection.prepareStatement("SELECT 1 FROM field_task WHERE id = ? FOR UPDATE NOWAIT")) {
+        task.setObject(1, UUID.fromString(othersTask));
+        assertThat(task.executeQuery().next()).isTrue();
+      }
+      connection.commit();
+    }
+    await().atMost(WAIT).until(() -> processed(message) == 1);
+    assertThat(jdbc.sql("SELECT DISTINCT status FROM field_task WHERE event_id = :event").param("event", event)
+        .query(String.class).list()).containsExactly("Cancelled");
   }
 }

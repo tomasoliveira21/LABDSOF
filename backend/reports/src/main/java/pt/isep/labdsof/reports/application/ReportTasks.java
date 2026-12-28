@@ -39,8 +39,9 @@ public interface ReportTasks {
   int cancelAcceptedOutside(UUID eventId, String userId, Collection<UUID> teamIds, Instant at);
 
   /**
-   * The tasks a deleted account accepted, in every event (D9). Account-wide: a deliberate exception to ADR-003's
-   * per-event filter (decision 3), run only by the {@code UserDeleted} handler (decision 5).
+   * The tasks a deleted or disabled account accepted, in every event (D9). Account-wide: a deliberate exception to
+   * ADR-003's per-event filter (decision 3), run only by the {@code UserDeleted} and {@code UserStatusChanged} handlers
+   * (decision 5).
    */
   int cancelAcceptedBy(String userId, Instant at);
 

@@ -556,4 +556,19 @@ class LocalCopyServiceTest {
     assertThat(status(his)).isEqualTo(ReportTask.Status.Cancelled);
     assertThat(status(open)).isEqualTo(ReportTask.Status.Open);
   }
+
+  @Test
+  @DisplayName("US-52 AC-1 a disabled account hands back the checks it accepted")
+  void disabledAccountsCheck() {
+    var hers = check(TEAM, "ana");
+    var his = check(TEAM, "rui");
+    service.apply(UUID.randomUUID(), new AccountStatusChange("ana", AccountStatus.Active, 2));
+    assertThat(status(hers)).isEqualTo(ReportTask.Status.Accepted);
+
+    service.apply(UUID.randomUUID(), new AccountStatusChange("ana", AccountStatus.Disabled, 3));
+
+    assertThat(status(hers)).isEqualTo(ReportTask.Status.Cancelled);
+    assertThat(status(his)).isEqualTo(ReportTask.Status.Accepted);
+    assertThat(ports.calls).contains("lock memberships ana");
+  }
 }

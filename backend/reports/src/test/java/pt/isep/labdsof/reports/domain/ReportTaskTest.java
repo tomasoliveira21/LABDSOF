@@ -51,6 +51,13 @@ class ReportTaskTest {
   }
 
   @Test
+  @DisplayName("US-52 AC-2 a member cannot check the report they made")
+  void ownReport() {
+    conflict(() -> task(Status.Open, null, null).accept("rita", LATER),
+        "You made this report: another member must check it");
+  }
+
+  @Test
   @DisplayName("US-52 AC-2 the member who accepted the check answers true or not true, once")
   void answer() {
     for (var found : List.of(true, false)) {

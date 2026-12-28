@@ -60,14 +60,14 @@ public class AccountDeletionService {
     var now = clock.instant();
     var closed = closeOpenRequests(userId, now);
     var returned = returnAcceptedTasks(userId, now);
-    // The checks of reports they accepted end too; the reviewers may send those reports again (US-52 D9)
-    reportTasks.cancelAcceptedBy(userId, now);
     // (4), (5) Marked with the account's deletion time; every request of the user is Closed by now, as an anonymised
     // one must be. A report that expires changes now, so the reviewers' next poll gets it however late this runs (D16)
     var anonymisedRequests = helpRequests.anonymiseRequester(userId, deletion.deletedAt());
     var anonymisedReports = reports.anonymiseReporter(userId, deletion.deletedAt(), now);
-    // Their pending reports have no point left to check (US-52 D9)
+    // The checks of their pending reports, which have no point left, and those they accepted (US-52 D9). After the
+    // reports, the order every decision locks them in: a report, then its task (US-52 D10)
     reportTasks.cancelOfEndedReports(now);
+    reportTasks.cancelAcceptedBy(userId, now);
     // (6) to (8) The name in the history, the copies, and the reporter of the events still to send (D10 keeps the sub)
     var names = helpRequests.forgetActorName(userId) + reports.forgetActorName(userId);
     var memberships = copies.deleteMemberships(userId);
