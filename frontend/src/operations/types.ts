@@ -23,15 +23,21 @@ export type TeamPermission = { permission: Permission; reportTypes?: ReportType[
 export type Team = { teamId: string; name: string; handledCategories: Category[]; permissions: TeamPermission[] };
 export type Point = { x: number; y: number };
 export type Position = Point & { mapVersion: number };
+/** Marked on the map, or the phone's position with its accuracy (US-23 AC-2). */
+export type RequestLocation = Position & { source: "Map" | "Gps"; accuracyMetres: number | null };
 export type PointOfInterest = { poiId: string; type: keyof typeof poiTypes; name: string; position: Point };
-export type MapVersion = { version: number; uploadedAt: string; pointsOfInterest: PointOfInterest[] };
+/** A place on the image and where it is on the ground; a version has none or three (ADR-007 decision 6). */
+export type ReferencePoint = { position: Point; latitude: number; longitude: number };
+export type MapVersion = {
+  version: number; uploadedAt: string; pointsOfInterest: PointOfInterest[]; referencePoints: ReferencePoint[];
+};
 export type ParticipantRequest = { id: string; description: string; status: RequestStatus; updatedAt: string };
 export type ControlRequest = Omit<ParticipantRequest, "description"> & {
   /** Null, as the location, once the author deleted the account (US-05). */
   description: string | null;
   category: Category | null;
   priority: Priority | null;
-  location: Position | null;
+  location: RequestLocation | null;
   defaultTeamId: string | null;
   routedTeamId: string | null;
   triage: {
@@ -47,6 +53,6 @@ export type FieldTask = {
   status: keyof typeof taskStatuses;
   teamId: string;
   acceptedBy: string | null;
-  target: { id: string; description: string | null; category: Category | null; location: Position | null };
+  target: { id: string; description: string | null; category: Category | null; location: RequestLocation | null };
   updatedAt: string;
 };

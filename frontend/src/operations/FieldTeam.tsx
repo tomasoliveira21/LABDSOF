@@ -3,6 +3,7 @@ import { Icon } from "../farol/icon";
 import { eventApi, writeApi } from "./api";
 import DetailPanel, { EmptyPanel } from "./DetailPanel";
 import { categories, descriptionOf, formatTime, labelOf, taskStatuses } from "./labels";
+import { locationSource } from "./phoneLocation";
 import type { FieldTask } from "./types";
 import { Feedback, Loading } from "./ui";
 import { useAction, useApi } from "./useApi";
@@ -42,6 +43,7 @@ export default function FieldTeam({ eventId, userId }: { eventId: string; userId
           <div className="field-instructions">
             <h3>{labelOf(categories, detail.target.category)}</h3>
             <p>Última alteração <time dateTime={detail.updatedAt}>{formatTime.format(new Date(detail.updatedAt))}</time></p>
+            {detail.target.location && <p>Localização: {locationSource(detail.target.location)}</p>}
           </div>
           {detail.target.location && <VenueMapImage key={detail.target.location.mapVersion} eventId={eventId}
             version={detail.target.location.mapVersion} compact

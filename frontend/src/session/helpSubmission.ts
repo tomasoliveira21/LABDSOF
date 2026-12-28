@@ -1,7 +1,8 @@
 import { requestStatuses } from "../operations/labels.ts";
+import type { PhonePoint } from "../operations/phoneLocation";
 import type { MapVersion, ParticipantRequest, Position } from "../operations/types";
 
-type Fields = { description: string; location: Position };
+type Fields = { description: string; location: Position | (Position & PhonePoint) };
 export type Pending = { fingerprint: string; id: string; uncertain: boolean };
 type Result = { saved: ParticipantRequest } | { error: string; pending?: Pending; refreshMap?: boolean };
 type Submission = {

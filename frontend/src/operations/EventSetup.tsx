@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import type { FormEvent } from "react";
 import { awaitProjection, eventApi, writeApi } from "./api";
+import ReferencePoints from "./ReferencePoints";
 import type { EventInfo, MapVersion } from "./types";
 import { Feedback } from "./ui";
 import { useAction } from "./useApi";
@@ -38,6 +39,7 @@ export default function EventSetup({ event, isAdmin, onRefresh }: {
   const action = useAction();
   const upload = useAction();
   const transport = useAction();
+  const [uploads, setUploads] = useState(0);
   const base = eventApi(event.eventId);
 
   function uploadMap(submit: FormEvent<HTMLFormElement>) {
@@ -55,6 +57,7 @@ export default function EventSetup({ event, isAdmin, onRefresh }: {
     void upload.run(async () => {
       await writeApi<MapVersion>(`${base}/map-versions`, "POST", values);
       form.reset();
+      setUploads(value => value + 1);
     }, "Nova versão do mapa publicada.");
   }
 
@@ -102,5 +105,6 @@ export default function EventSetup({ event, isAdmin, onRefresh }: {
         <Feedback {...transport} />
       </section>
     </div>}
+    {["Draft", "Published"].includes(event.status) && <ReferencePoints key={uploads} eventId={event.eventId} />}
   </section>;
 }

@@ -4,11 +4,12 @@ import { Icon } from "../farol/icon";
 import { eventApi } from "../operations/api";
 import { formatTime } from "../operations/labels";
 import { RequestBadge } from "../operations/RequestBadge";
+import type { PhonePoint } from "../operations/phoneLocation";
 import type { MapVersion, ParticipantRequest, Point } from "../operations/types";
 import { Feedback, Loading } from "../operations/ui";
 import { useApi } from "../operations/useApi";
-import { VenueMapImage } from "../operations/VenueMap";
 import { apiFetch } from "./client";
+import HelpLocation from "./HelpLocation";
 import { firstAidPins, sendHelpRequest } from "./helpSubmission";
 import type { Pending } from "./helpSubmission";
 import { startVisiblePolling } from "./polling";
@@ -19,7 +20,7 @@ export default function HelpRequests({ eventId, canSubmit, open, showList, onClo
 }) {
   const path = eventApi(eventId);
   const map = useApi<MapVersion>(open && canSubmit ? `${path}/map-versions/current` : undefined);
-  const [picked, setPicked] = useState<{ point: Point; version: number }>();
+  const [picked, setPicked] = useState<{ point: Point | PhonePoint; version: number }>();
   const mapVersion = map.data?.version;
   const point = picked?.version === mapVersion ? picked?.point : undefined;
   const [description, setDescription] = useState("");
@@ -120,7 +121,7 @@ export default function HelpRequests({ eventId, canSubmit, open, showList, onClo
       {open && <form onSubmit={event => void submit(event)}>
         <div className="dialog-header">
           <span className="dialog-icon"><Icon name="cross" size={23} /></span>
-          <div><h2 id="help-dialog-title">Pedir ajuda</h2><p>Marca o local e descreve o que aconteceu.</p></div>
+          <div><h2 id="help-dialog-title">Pedir ajuda</h2><p>Diz onde estás e o que aconteceu.</p></div>
           <button type="button" className="close" aria-label="Fechar pedido de ajuda" disabled={busy} onClick={onClose}><Icon name="x" /></button>
         </div>
         <label className="form-field">O que aconteceu?
@@ -129,12 +130,9 @@ export default function HelpRequests({ eventId, canSubmit, open, showList, onClo
         </label>
         {map.loading && <Loading>A carregar a planta do recinto…</Loading>}
         <Feedback error={map.error} retry={map.refresh} />
-        {mapVersion !== undefined && <>
-          <VenueMapImage key={mapVersion} eventId={eventId} version={mapVersion} point={point} compact
-            onPick={busy ? undefined : position => setPicked({ point: position, version: mapVersion })}
-            pins={firstAid} />
-          <small role="status">{point ? "Localização assinalada." : "Toca no mapa ou usa as setas e Enter para marcar o local."}</small>
-        </>}
+        {map.data && <HelpLocation key={JSON.stringify([map.data.version, map.data.referencePoints])} eventId={eventId}
+          map={map.data} point={point} busy={busy} pins={firstAid} retrying={Boolean(pending.current?.uncertain)}
+          onChange={(place, version) => setPicked(place && { point: place, version })} />}
         <Feedback error={busy ? undefined : submitError} />
         {submitError && map.data && <p className="help-first-aid">{firstAid.length
           ? `Postos de primeiros socorros no mapa: ${firstAid.map(pin => pin.label).join(", ")}.`
