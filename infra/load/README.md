@@ -26,7 +26,7 @@ docker compose -p farol-load -f infra/compose.yaml --env-file infra/.env down --
 |---|---|
 | L1 | 2 min |
 | L2, L3, L5 | 15 to 20 min |
-| L4 | up to 40 min; it ends at the first step over 1 s of p95 or 5 % of errors, and `sustainedPerSecond` is the step before |
+| L4 | up to 40 min, after a minute of warm-up; it ends at the first step over 1 s of p95 or 5 % of errors, and `sustainedPerSecond` is the step before |
 
 A **trial** checks the scripts in about a minute: `--scale 0.05 --ramp 10 --hold 40` (`--step 10` for L4, `--smoke 15` for L1). It goes to `trials/` with `"trial": true` and is never evidence.
 

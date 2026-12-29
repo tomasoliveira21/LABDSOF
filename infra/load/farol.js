@@ -14,6 +14,7 @@ const SCALE = Number(__ENV.SCALE || 1); // 1 is the design peak; less is a trial
 const RAMP = Number(__ENV.RAMP_S || 180);
 const HOLD = Number(__ENV.HOLD_S || 600);
 const STEP = Number(__ENV.STEP_S || 120); // L4
+const WARM = STEP / 2; // L4: a JVM that just started is slow, and would end the run at its first step
 const PEAK = Math.ceil(1300 * SCALE);
 const DRAIN = 35; // seconds after the last request: the AI's 30 s are up (API outline §4.1)
 const DROP = __ENV.SCENARIO === 'L5';
@@ -54,9 +55,9 @@ const scenarios = {
   L1: { smoke: { executor: 'constant-vus', exec: 'smoke', vus: 1, duration: __ENV.SMOKE_S ? `${__ENV.SMOKE_S}s` : '60s' } },
   L2: { read: read(PEAK), ...publishing },
   L3: { read: read(PEAK), ...publishing, ...helpDuringThePeak },
-  L4: { stress: { executor: 'ramping-arrival-rate', exec: 'stress', startRate: STEPS[0], timeUnit: '1s',
+  L4: { stress: { executor: 'ramping-arrival-rate', exec: 'stress', startRate: STEPS[0] / 2, timeUnit: '1s',
     preAllocatedVUs: Math.ceil(200 * SCALE), maxVUs: Math.ceil(2500 * SCALE),
-    stages: STEPS.flatMap((rate) => [{ target: rate, duration: '0s' }, { target: rate, duration: `${STEP}s` }]) } },
+    stages: [{ target: STEPS[0] / 2, duration: `${WARM}s` }].concat(STEPS.flatMap((rate) => [{ target: rate, duration: '0s' }, { target: rate, duration: `${STEP}s` }])) } },
   L5: { read: read(PEAK), ...publishing, ...helpDuringThePeak },
 };
 
@@ -70,7 +71,7 @@ if (NAME === 'L1') {
   Object.assign(thresholds, { http_req_failed: ['rate==0'], checks: ['rate==1'] });
 } else if (NAME === 'L4') {
   for (const rate of STEPS) { // the limit is the first step that fails one of these: the run ends there
-    const stop = { abortOnFail: true, delayAbortEval: `${STEP / 4}s` };
+    const stop = { abortOnFail: true, delayAbortEval: `${WARM + STEP / 4}s` };
     thresholds[`http_req_duration{step:${rate}}`] = [{ threshold: 'p(95)<1000', ...stop }];
     thresholds[`http_req_failed{step:${rate}}`] = [{ threshold: 'rate<0.05', ...stop }];
   }
@@ -154,8 +155,8 @@ export function participant() {
 }
 
 export function stress() {
-  const step = Math.min(STEPS.length - 1, Math.floor((Date.now() - exec.scenario.startTime) / (STEP * 1000)));
-  oneRead(turn(), { kind: 'read', step: String(STEPS[step]) });
+  const step = Math.min(STEPS.length - 1, Math.floor((Date.now() - exec.scenario.startTime - WARM * 1000) / (STEP * 1000)));
+  oneRead(turn(), { kind: 'read', step: step < 0 ? 'warm-up' : String(STEPS[step]) });
 }
 
 export function publisher() {
