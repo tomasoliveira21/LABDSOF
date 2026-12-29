@@ -37,4 +37,5 @@ A **trial** checks the scripts in about a minute: `--scale 0.05 --ramp 10 --hold
 - **The AI is WireMock**, 2 to 5 s for an answer, or a dropped connection in L5. SC3 is reported in L3, without a criterion at this rate ([NFRs §7.1](../../Docs/Product/non-functional-requirements.md#71-how-nfr-03-nfr-12-and-nfr-13-are-measured)).
 - **k6 calls the gateway inside the Compose network**, on the same machine, limited to 4 CPUs. Its CPU use is in the result, and `dropped_iterations` says whether it kept up with the rate.
 - **A lost help request** is one that got `201` and is not in the control room's list 35 s after the last one.
+- **The delays of an announcement and of a help request start before k6 sends it**, so they include the answer to its own `POST`. Announcements that failed to publish have no delay: `checks{kind:publish}` counts them.
 - The transport polls find no shuttles: the event has none.

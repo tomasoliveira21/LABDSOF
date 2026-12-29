@@ -81,7 +81,8 @@ if (NAME === 'L1') {
     'http_req_failed{kind:read}': ['rate<0.01'],
     'http_req_duration{kind:read}': ['p(95)<500', 'p(99)<1500'],
     'dropped_iterations': [`count<${Math.ceil(PEAK * (RAMP / 2 + HOLD) * 0.01)}`], // k6 kept up with the rate
-    'announcement_visible_ms': ['max<=15000'],
+    'announcement_visible_ms': ['max<=15000'], // of the ones published, so all must be
+    'checks{kind:publish}': ['rate==1'],
   });
   if (NAME !== 'L2') {
     Object.assign(thresholds, {
@@ -98,6 +99,8 @@ export const options = {
   scenarios: scenarios[NAME],
   thresholds,
   discardResponseBodies: true,
+  batchPerHost: 50,
+  batch: 50,
   summaryTrendStats: ['min', 'med', 'avg', 'p(90)', 'p(95)', 'p(99)', 'max', 'count'],
   setupTimeout: '60s',
   teardownTimeout: '120s',
@@ -163,7 +166,7 @@ export function stress() {
 export function publisher() {
   const answer = http.post(`${event}/announcements`, JSON.stringify({ message: `k6 ${Date.now()}` }),
     json(run.admin, { kind: 'publish', service: 'events', name: 'publish' }));
-  check(answer, { 'announcement published': (r) => r.status === 201 });
+  check(answer, { 'announcement published': (r) => r.status === 201 }, { kind: 'publish' });
 }
 
 export function watcher() {
@@ -230,11 +233,12 @@ export function limits() {
     'five help requests are saved': (all) => all.slice(0, 5).every((r) => r.status === 201),
     'the sixth is 429 with Retry-After': (all) => refused(all[5]),
   }, tags);
-  let last;
-  for (let i = 0; i < 200 && !(last && last.status === 429); i++) {
-    last = http.get(`${event}/announcements`, as(run.limited[1], { service: 'gateway', name: 'limit', ...tags }, expected));
+  let last; // 50 at a time: one by one, slow answers never reach 120 a minute
+  for (let i = 0; i < 6 && !last; i++) {
+    last = http.batch(Array.from({ length: 50 }, () => ['GET', `${event}/announcements`, null,
+      as(run.limited[1], { service: 'gateway', name: 'limit', ...tags }, expected)])).find(refused);
   }
-  check(last, { 'past 120 calls a minute is 429 with Retry-After': refused }, tags);
+  check(last, { 'past 120 calls a minute is 429 with Retry-After': Boolean }, tags);
 }
 
 /** L1: every read the participant's and the operator's pages make, and one of each write a participant sends. */
@@ -283,7 +287,7 @@ export function handleSummary(data) {
     const held = (rate) => ['http_req_duration', 'http_req_failed'].every((metric) => {
       const m = data.metrics[`${metric}{step:${rate}}`];
       return m && Object.values(m.thresholds).every((t) => t.ok);
-    }) && count(`http_req_duration{step:${rate}}`) > 0;
+    }) && count(`http_req_duration{step:${rate}}`) >= rate * STEP * 0.95; // and k6 did send that rate
     const broken = STEPS.findIndex((rate) => !held(rate));
     const sustained = broken === 0 ? 0 : STEPS[(broken === -1 ? STEPS.length : broken) - 1];
     return { '/state/summary.json': JSON.stringify({ sustained, summary: data,
