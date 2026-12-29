@@ -75,4 +75,15 @@ The gates of [#194](194-reports-postgres-outbox.md) §2 for `backend/reports` an
 
 ## 6. Handoff
 
-To be completed with the evidence of the gates.
+- **G1, G2 (29 December 2026):** `mvn verify` green. Reports: 319 unit and 469 integration tests, JaCoCo 99.0 % lines and 97.6 % branches, PIT 521 of 521. Events: 511 and 1011, 99.7 % and 99.0 %, PIT 461 of 474. The scheduler threads and their test came after the full run in Reports; `EventRetentionIT` and `DocumentationIT` were run again with them, and the pull request's CI runs everything.
+- **No local baseline and not strictly test first.** A load test was running on the machine, so code and tests were written together before any build, and `main`'s own green CI is the baseline. To show that the tests catch a wrong rule, each of these was broken on purpose and put back: the day limit (`<=`), a record's own age (D4) and the earlier closure (D13). Each made its test fail.
+- **G3, G4:** no endpoint changes. `EventChanged` keeps the producer's schema; only what Reports reads of it grew.
+- **G5:** the smoke was not run locally; the *Build and check the stack* job of the pull request is the evidence.
+- **G6:** guard against `cf5d6c6`: no blocking finding; census 2602 → 2618 test declarations. `CheckInRetentionIT` was rewritten because its rule changed: a published or suspended event used to be left alone and now follows its end date.
+- **G8, independent review:** two findings, both fixed: check-ins of an event closed early (D13) and the single scheduler thread (D12).
+
+### Open points for the team
+
+- **Confirm D1**, and record it in a meeting: the issue asks for one, as the terms are live.
+- **Existing volumes** need the one-off update of [local delivery](../Technical/local-delivery.md) for events that will not change again (D6).
+- **An event nobody closed keeps taking help requests** after its end date. D4 keeps them safe, but whether it should take them is not decided here.
