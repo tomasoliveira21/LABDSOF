@@ -8,6 +8,7 @@ import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.OutputStream;
 import java.time.Duration;
+import java.util.Optional;
 import java.util.concurrent.Callable;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.Executors;
@@ -41,6 +42,7 @@ class PngMapImages implements MapImages {
 
   /** ADR-007 decision 2. */
   static final int MAX_SIDE = 4096;
+  private static final int PREVIEW_SIDE = 400;
 
   /** US-19 D4: an A3 page lands at ~2500 px, inside {@link #MAX_SIDE}. */
   static final int PDF_DPI = 150;
@@ -58,8 +60,12 @@ class PngMapImages implements MapImages {
   }
 
   @Override
-  public byte[] toPng(byte[] source, MapSourceType type) {
-    return encode(flattened(type.isPdf() ? fromPdf(source) : fromImage(source)));
+  public Rendered toPng(byte[] source, MapSourceType type) {
+    var full = flattened(type.isPdf() ? fromPdf(source) : fromImage(source), MAX_SIDE);
+    // ADR-007, SC1. Generate both from the same sanitised pixels before locking the event.
+    var preview = Math.max(full.getWidth(), full.getHeight()) > PREVIEW_SIDE
+        ? Optional.of(encode(flattened(full, PREVIEW_SIDE))) : Optional.<byte[]>empty();
+    return new Rendered(encode(full), preview);
   }
 
   /** An image upload: its header decides whether it is decoded at all (D3). */
@@ -144,9 +150,9 @@ class PngMapImages implements MapImages {
   }
 
   /** Scaled to fit {@link #MAX_SIDE} and drawn onto white: one opaque image with nothing but its pixels (D2). */
-  private static BufferedImage flattened(BufferedImage image) {
+  private static BufferedImage flattened(BufferedImage image, int maxSide) {
     var longest = Math.max(image.getWidth(), image.getHeight());
-    var ratio = longest > MAX_SIDE ? (double) MAX_SIDE / longest : 1;
+    var ratio = longest > maxSide ? (double) maxSide / longest : 1;
     var width = Math.max(1, (int) Math.round(image.getWidth() * ratio));
     var height = Math.max(1, (int) Math.round(image.getHeight() * ratio));
     var flattened = new BufferedImage(width, height, BufferedImage.TYPE_INT_RGB);

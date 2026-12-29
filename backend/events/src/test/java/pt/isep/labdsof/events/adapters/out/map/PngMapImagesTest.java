@@ -97,6 +97,16 @@ class PngMapImagesTest {
     }
   }
 
+  @Test
+  void previewKeepsTheAspectRatioAndSmallMapsUseTheOriginal() {
+    var map = images.toPng(image("png", 470, 800), MapSourceType.PNG);
+    var preview = read(map.preview().orElseThrow());
+    assertThat(preview.getWidth()).isEqualTo(235);
+    assertThat(preview.getHeight()).isEqualTo(400);
+    assertThat(read(map.full()).getHeight()).isEqualTo(800);
+    assertThat(images.toPng(image("png", 400, 200), MapSourceType.PNG).preview()).isEmpty();
+  }
+
   private static BufferedImage read(byte[] png) {
     try {
       var image = ImageIO.read(new ByteArrayInputStream(png));
@@ -113,7 +123,7 @@ class PngMapImagesTest {
   void anImageIsReEncodedAsAPng(String format, int width, int height) {
     var type = "png".equals(format) ? MapSourceType.PNG : MapSourceType.JPEG;
 
-    var png = images.toPng(image(format, width, height), type);
+    var png = images.toPng(image(format, width, height), type).full();
 
     assertThat(MapSourceType.ofContent(png)).isEqualTo(MapSourceType.PNG);
     var decoded = read(png);
@@ -125,7 +135,7 @@ class PngMapImagesTest {
   @CsvSource({"6000, 3000", "3000, 6000", "4097, 10"})
   @DisplayName("US-19 AC-1 a large image is scaled to 4096 px on its long side")
   void aLargeImageIsScaled(int width, int height) {
-    var png = images.toPng(image("png", width, height), MapSourceType.PNG);
+    var png = images.toPng(image("png", width, height), MapSourceType.PNG).full();
 
     var decoded = read(png);
     assertThat(Math.max(decoded.getWidth(), decoded.getHeight())).isEqualTo(PngMapImages.MAX_SIDE);
@@ -139,9 +149,9 @@ class PngMapImagesTest {
   void thePixelLimitIsInclusive() {
     var side = (int) Math.sqrt(PngMapImages.MAX_PIXELS); // 5000 x 5000 = exactly the limit
 
-    assertThat(read(images.toPng(image("png", side, side), MapSourceType.PNG)).getWidth())
+    assertThat(read(images.toPng(image("png", side, side), MapSourceType.PNG).full()).getWidth())
         .isEqualTo(PngMapImages.MAX_SIDE);
-    assertThat(read(images.toPng(image("png", 1, 1), MapSourceType.PNG)).getWidth()).isEqualTo(1);
+    assertThat(read(images.toPng(image("png", 1, 1), MapSourceType.PNG).full()).getWidth()).isEqualTo(1);
   }
 
   @Test
@@ -158,7 +168,7 @@ class PngMapImagesTest {
   @Test
   @DisplayName("US-19 AC-1 a single-page PDF is rendered to a PNG")
   void aSinglePagePdfIsRendered() {
-    var png = images.toPng(pdf(1, PDRectangle.A4, null), MapSourceType.PDF);
+    var png = images.toPng(pdf(1, PDRectangle.A4, null), MapSourceType.PDF).full();
 
     assertThat(MapSourceType.ofContent(png)).isEqualTo(MapSourceType.PNG);
     var decoded = read(png);
@@ -172,7 +182,7 @@ class PngMapImagesTest {
   void aLargePdfPageIsScaled() {
     var a0 = new PDRectangle(1684, 2384); // A1 in points: 3508 x 4967 px at 150 dpi, 17 megapixels
 
-    var decoded = read(images.toPng(pdf(1, a0, null), MapSourceType.PDF));
+    var decoded = read(images.toPng(pdf(1, a0, null), MapSourceType.PDF).full());
 
     assertThat(decoded.getHeight()).isEqualTo(PngMapImages.MAX_SIDE);
   }
@@ -185,7 +195,7 @@ class PngMapImagesTest {
     var bomb = pdfWithImage(10_000);
     assertThat(bomb.length).isLessThan(100_000);
 
-    var decoded = read(images.toPng(bomb, MapSourceType.PDF));
+    var decoded = read(images.toPng(bomb, MapSourceType.PDF).full());
 
     assertThat(decoded.getWidth()).isEqualTo(1240);
     assertThat(decoded.getHeight()).isEqualTo(1753);
@@ -296,7 +306,7 @@ class PngMapImagesTest {
     System.arraycopy(exif, 0, withExif, 2, exif.length);
     System.arraycopy(jpeg, 2, withExif, 2 + exif.length, jpeg.length - 2);
 
-    var png = images.toPng(jpeg, MapSourceType.JPEG);
+    var png = images.toPng(jpeg, MapSourceType.JPEG).full();
 
     assertThat(new String(png, StandardCharsets.ISO_8859_1)).doesNotContain("Exif").doesNotContain("GPSLatitude");
     assertThat(new String(withExif, StandardCharsets.ISO_8859_1)).contains("GPSLatitude"); // the source did
@@ -307,7 +317,7 @@ class PngMapImagesTest {
   void transparencyIsFlattenedOntoWhite() {
     var transparent = new BufferedImage(10, 10, BufferedImage.TYPE_INT_ARGB);
 
-    var decoded = read(images.toPng(encoded(transparent, "png"), MapSourceType.PNG));
+    var decoded = read(images.toPng(encoded(transparent, "png"), MapSourceType.PNG).full());
 
     assertThat(new Color(decoded.getRGB(5, 5))).isEqualTo(Color.WHITE);
   }

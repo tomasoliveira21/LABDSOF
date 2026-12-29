@@ -506,9 +506,10 @@ class InMemoryPorts implements Events, LocalCopies, ProcessedMessages, AccessAud
 
   /** The rendering adapter is tested on real files; here the PNG is a marker, so the use case is what is seen. */
   @Override
-  public byte[] toPng(byte[] source, MapSourceType type) {
+  public MapImages.Rendered toPng(byte[] source, MapSourceType type) {
     rendered.add(type);
-    return ("png of " + type.contentType() + " (" + source.length + " bytes)").getBytes(StandardCharsets.UTF_8);
+    var png = ("png of " + type.contentType() + " (" + source.length + " bytes)").getBytes(StandardCharsets.UTF_8);
+    return new MapImages.Rendered(png, Optional.empty());
   }
 
   @Override

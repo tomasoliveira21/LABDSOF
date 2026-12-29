@@ -54,7 +54,7 @@ export default function HelpLocation({ eventId, map, point, busy, pins, unconfir
     {locating && <button type="button" className="secondary-action" onClick={() => markByHand()}>Assinalar na planta em vez disso</button>}
     {phone && !locating && <button type="button" className="secondary-action" disabled={busy}
       onClick={() => { setProblem(undefined); markByHand(); }}>Corrigir</button>}
-    <VenueMapImage eventId={eventId} version={map.version} source={map.image} point={point} references={map.referencePoints} compact pins={pins}
+    <VenueMapImage eventId={eventId} version={map.version} source={map.image} preview={map.preview} point={point} references={map.referencePoints} compact pins={pins}
       onPick={busy || phone ? undefined : markByHand} />
   </div>;
 }

@@ -41,17 +41,19 @@ public class MapVersionStore {
    * @param at the instant the upload was accepted, so the version, its points and its log line all carry it
    */
   @Transactional
-  public VenueMapVersion store(UUID userId, UUID eventId, MapSourceType type, int sourceSizeBytes, byte[] png,
+  public VenueMapVersion store(UUID userId, UUID eventId, MapSourceType type, int sourceSizeBytes, MapImages.Rendered png,
       Instant at, Runnable stillAnEditor) {
     var version = maps.nextVersionOf(eventId); // locks the event's row
     stillAnEditor.run();
     var map = VenueMapVersion.uploaded(eventId, version, type, sourceSizeBytes, at, userId);
-    files.write(map.imageFile(), png);
+    files.write(map.imageFile(), png.full());
     try {
+      png.preview().ifPresent(bytes -> files.write(MapFiles.previewOf(map.imageFile()), bytes));
       return stored(map, userId, at);
     } catch (RuntimeException e) {
       // The row was not stored, so nothing will ever read this file (D9)
       files.delete(map.imageFile());
+      png.preview().ifPresent(bytes -> files.delete(MapFiles.previewOf(map.imageFile())));
       throw e;
     }
   }

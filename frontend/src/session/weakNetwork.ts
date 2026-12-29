@@ -2,7 +2,7 @@ import { eventIdFromPath } from "./eventPath.ts";
 import type { Announcement } from "./announcementFeed";
 import type { MapVersion } from "../operations/types";
 
-export type Venue = Omit<MapVersion, "uploadedAt"> & { image?: string; checked: string };
+export type Venue = Omit<MapVersion, "uploadedAt"> & { image?: string; preview?: boolean; checked: string };
 export type Notices = { serverTime: string; saved: number; items: Announcement[] };
 type Snapshot = { userId: string; eventId: string; name: string; home: boolean; venue?: Venue; notices?: Notices };
 
@@ -39,7 +39,7 @@ export function rememberEvent(snapshot: Snapshot) {
       sessionStorage.removeItem(detailsKey);
     }
     const metadata = venue && {
-      version: venue.version, checked: venue.checked,
+      version: venue.version, preview: venue.preview, checked: venue.checked,
       pointsOfInterest: venue.pointsOfInterest.map(({ poiId, name, type, position: { x, y } }) =>
         ({ poiId, name, type, position: { x, y } })),
       referencePoints: venue.referencePoints,

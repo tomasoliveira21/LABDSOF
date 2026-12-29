@@ -328,7 +328,15 @@ class MapServiceTest {
 
     assertThatThrownBy(() -> service.upload(admin, event.eventId(), PNG))
         .isInstanceOf(IllegalStateException.class);
-    assertThat(ports.deletedFiles).containsExactly(event.eventId() + "/1.png");
+    var file = VenueMapVersion.imageFileOf(event.eventId(), 1);
+    assertThat(ports.deletedFiles).containsExactly(file);
+    assertNothingStored();
+
+    MapImages withPreview = (source, type) -> new MapImages.Rendered(source, java.util.Optional.of(PNG));
+    var previewUpload = new MapService(reader, withPreview, store, clock);
+    assertThatThrownBy(() -> previewUpload.upload(admin, event.eventId(), PNG))
+        .isInstanceOf(IllegalStateException.class);
+    assertThat(ports.deletedFiles).contains(MapFiles.previewOf(file));
     assertNothingStored();
   }
 }

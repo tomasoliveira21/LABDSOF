@@ -12,6 +12,10 @@ public interface MapFiles {
   /** Writes the PNG under that name, creating the event's folder; an existing file is replaced. */
   void write(String file, byte[] png);
 
+  static String previewOf(String file) {
+    return file + ".preview.png";
+  }
+
   Optional<Path> find(String file);
 
   /** Deletes the file if it is there, and never fails: it only ever cleans up after a failed upload (D9). */
