@@ -22,6 +22,7 @@ import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.context.TestPropertySource;
 import pt.isep.labdsof.reports.application.LocalCopies;
+import pt.isep.labdsof.reports.domain.EventState;
 import pt.isep.labdsof.reports.domain.Membership;
 
 /**
@@ -48,7 +49,14 @@ public abstract class IntegrationTest {
   /** The broker as its administrator: publishes what other services send, and reads the queues no service reads yet. */
   protected final RabbitTemplate broker = Infrastructure.adminTemplate();
 
+  /**
+   * An active member of the event — and, at version 1, the published event copy that member implies. Nobody can
+   * join an event Reports has never heard of: Auth &amp; Users only joins a published one (US-12), and since
+   * US-13 D7 a help request to an event with no copy is refused like one to a closed event. A test that wants
+   * another status sets it itself at a later version, which {@code upsertIfNewer} then keeps.
+   */
   protected void member(UUID eventId, String user, Membership.Role role, UUID... teams) {
+    copies.upsertIfNewer(new EventState(eventId, EventState.Status.Published, 1));
     copies.upsertIfNewer(new Membership(eventId, user, role, Membership.Status.Active, Set.of(teams), 1));
   }
 

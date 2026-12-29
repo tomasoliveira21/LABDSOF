@@ -16,6 +16,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.test.context.TestPropertySource;
 import pt.isep.labdsof.reports.domain.Category;
+import pt.isep.labdsof.reports.domain.EventState;
 import pt.isep.labdsof.reports.domain.Membership.Role;
 import pt.isep.labdsof.reports.domain.Permission;
 import pt.isep.labdsof.reports.domain.Team;
@@ -99,6 +100,56 @@ class AskForHelpIT extends IntegrationTest {
       assertThat(post(requests(event), token, json).statusCode()).as(json).isEqualTo(400);
     }
     assertThat(saved(participant)).isZero();
+  }
+
+  @Test
+  @DisplayName("US-13 AC-1 a help request to a closed event is refused, and a retry of one saved before the "
+      + "close is still answered")
+  void closedEventTakesNoHelpRequest() throws Exception {
+    var before = UUID.randomUUID();
+    var created = submit(event, participant, before);
+    assertThat(created.statusCode()).isEqualTo(201);
+    String id = JsonPath.read(created.body(), "$.id");
+
+    // The EventChanged of US-13 arrives: Reports keeps the status on its own copy (API outline §7.4)
+    copies.upsertIfNewer(new EventState(event, EventState.Status.Closed, 2));
+
+    var refused = submit(participant);
+    assertThat(refused.statusCode()).as(refused.body()).isEqualTo(422);
+    assertThat(refused.headers().firstValue("Content-Type")).hasValueSatisfying(
+        type -> assertThat(type).startsWith("application/problem+json"));
+    assertThat(JsonPath.<String>read(refused.body(), "$.detail"))
+        .isEqualTo("The event does not take help requests");
+    assertThat(saved(participant)).isEqualTo(1);
+
+    // The retry is answered, or US-25 would have the app send the same request a second time (D7)
+    var retried = submit(event, participant, before);
+    assertThat(retried.statusCode()).as(retried.body()).isEqualTo(200);
+    assertThat(JsonPath.<String>read(retried.body(), "$.id")).isEqualTo(id);
+    assertThat(saved(participant)).isEqualTo(1);
+
+    // A suspended event is the same refusal, which is the hole US-09 left open in the same place (D7)
+    copies.upsertIfNewer(new EventState(event, EventState.Status.Suspended, 3));
+    assertThat(submit(participant).statusCode()).isEqualTo(422);
+    assertThat(saved(participant)).isEqualTo(1);
+  }
+
+  @Test
+  @DisplayName("US-13 AC-1 the control room still reads and works on the requests of a closed event")
+  void closedEventKeepsItsControlRoom() throws Exception {
+    var created = submit(participant);
+    assertThat(created.statusCode()).isEqualTo(201);
+    String id = JsonPath.read(created.body(), "$.id");
+    copies.upsertIfNewer(new EventState(event, EventState.Status.Closed, 2));
+
+    // Closing ends the new requests, not the record (D9)
+    var read = get(requests(event) + "/" + id, JWKS.valid(operator));
+    assertThat(read.statusCode()).as(read.body()).isEqualTo(200);
+    assertThat(get(requests(event), JWKS.valid(operator)).statusCode()).isEqualTo(200);
+    assertThat(post(requests(event) + "/" + id + "/acknowledge", JWKS.valid(operator), "").statusCode())
+        .isEqualTo(200);
+    // And the participant still follows their own request
+    assertThat(get(requests(event) + "?mine=true", JWKS.valid(participant)).statusCode()).isEqualTo(200);
   }
 
   @Test
