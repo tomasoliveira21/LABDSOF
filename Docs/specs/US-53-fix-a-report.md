@@ -72,3 +72,12 @@ The gates of [US-52](US-52-check-a-report-on-site.md) §2, unchanged. No new end
 ## 6. Handoff
 
 - Baseline: the CI of #340 at `77e3e70`, all jobs green (29 December 2026).
+- Built in the order of §4. The tests of F1 to F3 were written with the code, not seen to fail first, except the one of D9, which found the defect; those of the review's findings were seen to fail on the old code.
+- **G1**, **G2** 326 unit and 459 integration tests, JaCoCo 99.0 % lines and 97.6 % branches (≥ 90 %), PIT 542 of 542 mutations killed (≥ 80 %). Run in three parallel parts, with their coverage merged before JaCoCo's check.
+- **G3** `ReportFixIT`, on `dispatch`, `accept` and `resolve`. **G4** `openapi.yaml`: `purpose: Fix`, `ReportFix`.
+- **G5** smoke on a fresh stack with all images built: the 20 steps of the `ci` job pass.
+- **G6** guard: no blocking finding, census 2542 → 2561. Two warnings: `@SuppressWarnings("java:S115")` on `ReportTask.Purpose`, whose constants are the contract values, as in `ReportTask.Status`; and `frontend/src/operations/types.ts`, one more value in a type.
+- **G8** independent review: three findings, all fixed. A reporter could fix their own report and so make its credit permanent (D7); a repeated resolve answered a `null` point, against the contract, once the reporter's account was deleted, and gave the point to the team with no end (D10).
+- **G9** the CI of the pull request. SonarQube Cloud analyses only pull requests to `main`, so after #340 is merged.
+- **Open, for the team's review:** the *Proposed* D4, D5 and D7.
+- Not done, and not claimed: the pages; no page can send or resolve a fix yet.
