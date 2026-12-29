@@ -21,6 +21,7 @@ import pt.isep.labdsof.reports.application.AccessAudit.Refusal;
 import pt.isep.labdsof.reports.domain.Actor;
 import pt.isep.labdsof.reports.domain.Category;
 import pt.isep.labdsof.reports.domain.EventAccess;
+import pt.isep.labdsof.reports.domain.EventState;
 import pt.isep.labdsof.reports.domain.FieldTask;
 import pt.isep.labdsof.reports.domain.HelpRequest;
 import pt.isep.labdsof.reports.domain.HistoryEntry;
@@ -80,8 +81,12 @@ public class HelpRequestService {
   /**
    * Saves the request and its HelpRequestSubmitted in one transaction (ADR-004 outbox). Checks, in order: membership
    * (404), then under a lock per account, so two submissions cannot both pass the limit: the description and point
-   * (400), a retry of a saved request (answered, never limited), then the account's limit (429, L-2) (spec US-23 D3,
-   * D5).
+   * (400), a retry of a saved request (answered, never limited), **the event's status (422)**, then the account's
+   * limit (429, L-2) (spec US-23 D3, D5; US-13 D7).
+   *
+   * <p>The order of the last two is the one {@code ReportService.submit} already uses, and both halves of it
+   * matter: a retry of a request saved <em>before</em> the event closed must still be answered, or US-25 would
+   * have the app send it twice, and a submission refused for the status must not spend any of the account's five.
    */
   @Transactional
   public Submitted submit(UUID eventId, String userId, UUID clientRequestId, String description,
@@ -94,6 +99,10 @@ public class HelpRequestService {
     var saved = helpRequests.findByClientRequestId(eventId, userId, clientRequestId);
     if (saved.isPresent()) {
       return retried(saved.get(), description, location);
+    }
+    // A closed event is over and a suspended one is stopped: neither takes a new request (US-13 AC-1, D7, D8)
+    if (copies.event(eventId).filter(event -> event.status() == EventState.Status.Published).isEmpty()) {
+      throw new EventNotOpenException("help requests");
     }
     var now = request.submittedAt();
     var wait = limit.retryAfter(helpRequests.submittedSince(userId, limit.since(now)), now);

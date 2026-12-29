@@ -22,6 +22,7 @@ import pt.isep.labdsof.events.application.EventNotRunningException;
 import pt.isep.labdsof.events.application.ForbiddenException;
 import pt.isep.labdsof.events.application.NotPlatformAdminException;
 import pt.isep.labdsof.events.application.PointChangedConcurrentlyException;
+import pt.isep.labdsof.events.domain.EventNotClosableException;
 import pt.isep.labdsof.events.domain.EventNotDraftException;
 import pt.isep.labdsof.events.domain.EventNotSuspendableException;
 import pt.isep.labdsof.events.domain.EventNotSuspendedException;
@@ -92,6 +93,13 @@ class ProblemDetailsAdvice extends ResponseEntityExceptionHandler {
   ResponseEntity<ProblemDetail> eventNotDraft(EventNotDraftException e) {
     return ResponseEntity.status(HttpStatus.CONFLICT)
         .body(ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, "This event is not a draft."));
+  }
+
+  /** US-13 D2: only a published event is closed; a draft, a suspended and an already closed one land here. */
+  @ExceptionHandler(EventNotClosableException.class)
+  ResponseEntity<ProblemDetail> eventNotClosable(EventNotClosableException e) {
+    return ResponseEntity.status(HttpStatus.CONFLICT)
+        .body(ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, "Only a published event is closed."));
   }
 
   /** US-09 D2: only a draft or a published event is suspended; a suspended and a closed one land here. */
