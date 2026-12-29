@@ -14,7 +14,7 @@ const SCALE = Number(__ENV.SCALE || 1); // 1 is the design peak; less is a trial
 const RAMP = Number(__ENV.RAMP_S || 180);
 const HOLD = Number(__ENV.HOLD_S || 600);
 const STEP = Number(__ENV.STEP_S || 120); // L4
-const WARM = STEP / 2; // L4: a JVM that just started is slow, and would end the run at its first step
+const WARM = 60; // seconds, L4: a JVM that just started is slow, and would end the run at its first step
 const PEAK = Math.ceil(1300 * SCALE);
 const DRAIN = 35; // seconds after the last request: the AI's 30 s are up (API outline §4.1)
 const DROP = __ENV.SCENARIO === 'L5';
