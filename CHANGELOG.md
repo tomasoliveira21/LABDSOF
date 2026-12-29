@@ -2,6 +2,14 @@
 
 All notable changes to the repository documentation. Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [Unreleased] · 2026-12-29 · Final presentation (#349, Bruno de Abreu Lopes)
+
+**Why:** the professor asked for a 30-minute final presentation with a set list of points ([record](Docs/Meetings/2026-12-29-final-presentation-format.md)).
+
+### Added
+- [Sprint C deck](Docs/Presentation/Farol_Sprint_C_Presentation.pptx), 21 slides with speaker notes in Portuguese. The retrospective, its actions and the Sprint 4 scope are drafts for the team to confirm, and the burndown has the data of 29 December 2026.
+- [Live demo script](Docs/Presentation/sprint-c-demo-script.md) and [`infra/demo/demo_data.py`](infra/demo/demo_data.py), which prepares the demo event on the local stack.
+
 ## [Unreleased] · 2026-12-29 · Browser checks (#281, Tomás Oliveira)
 
 ### Added
