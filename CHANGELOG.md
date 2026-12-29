@@ -18,6 +18,8 @@ All notable changes to the repository documentation. Format based on [Keep a Cha
 
 ### Fixed
 - Reports refuses a number where its contract has a code: `"type": 0` or `"purpose": 1` is `400`. It was read as the code in that position.
+- Gateway and services: under load they reached the container's limit of 128 threads and stopped answering until a restart. The gateway checks a session on virtual threads, and Compose limits Tomcat to 40 threads (#282, [US-02](Docs/specs/US-02-logout.md#first-k6-trials-282-29-december-2026)).
+- Events: 10 database connections, the most a service may have, no longer 5. The read peak waited for them (#282).
 
 ### Notes
 - Not in it: the pages, which the web app builds (what they need is on #111).

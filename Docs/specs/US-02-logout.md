@@ -15,6 +15,21 @@ Per-request introspection preserves immediate refusal of the old token. A 15–3
 
 Sprint C's k6 run should use the production token-check path with one instance per service and the expected polling mix. Record API p95 and p99, the total API error rate, Keycloak introspection latency and rate, and the gateway's introspection-related `503` rate. The thresholds remain p95 < 500 ms, p99 < 1.5 s and errors < 1%. Revisit the revocation design if those targets are missed.
 
+### First k6 trials (#282, 29 December 2026)
+
+Short trials of scenario L4 on a development laptop that also ran k6 (12 threads, 8 GB for Docker): they are not the evidence of NFR-05, which needs the full runs.
+
+| | Before | Now |
+|---|---|---|
+| Limit found | About 260 requests a second. The gateway then answered `503` to everything until it was restarted, and its container stayed healthy | 320 a second with p95 near 500 ms and no errors; 400 is over 1 s |
+| Far over the limit (900 a second) | Not run | 6.6 % of `503`, and normal answers as soon as the load ends |
+
+- **Threads.** Each introspection started a native thread, and the container allows 128. The gateway's client now uses virtual threads and HTTP/1.1. The other services had the same fault: Tomcat's own maximum of 200 threads went over the 128, and Events stopped answering for good. Compose now sets 40 (`SERVER_TOMCAT_THREADS_MAX`).
+- **Database.** Events waited for a connection more than it worked. Its pool has now the 10 that a service may have.
+- **What is left is the machine's CPU**, shared by the gateway, Events, Keycloak, PostgreSQL and k6. 1,300 a second is not expected on it.
+- **No cache of active sessions.** Each open app polls every 10 seconds, so a cache of 5 seconds would almost never have the answer, and k6, where one account stands for many apps, would show a gain that the event does not get. A longer one would let a token work after logout.
+- **Open:** the gateway has no response timeout for the services, which [ADR-013](../Technical/adr/0013-api-gateway.md) sets at 10 s. The client's own timeout also ends a slow download of the map, so it needs another way.
+
 ## Keycloak setup
 
 The confidential `farol-gateway` client has no interactive flows, service account or administrative roles. Keycloak 26.8.2 returns `active: false` when the introspecting client is absent from the token's audience, including when the browser session is still active. A local check against the project image reproduced this with the mapper removed and saw `active: true` after restoring it. Web access tokens carry both the existing `farol-api` audience and the introspection client's audience. Set `FAROL_GATEWAY_CLIENT_SECRET` in `infra/.env` to a private value. Fresh Compose realms import the client and mapper from the realm file. For an existing realm, add the confidential client and the audience mapper described in the realm file before upgrading. Existing signed-in users must log in again to obtain tokens with the new audience.

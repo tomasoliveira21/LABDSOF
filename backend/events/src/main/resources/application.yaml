@@ -22,8 +22,9 @@ spring:
     username: ${SPRING_DATASOURCE_USERNAME:}
     password: ${SPRING_DATASOURCE_PASSWORD:}
     hikari:
-      # At most 10 connections per service on the shared server (#189 handoff)
-      maximum-pool-size: 5
+      # The most that a service may have on the shared server (#189 handoff). Every open app polls the announcements,
+      # and with 5 their wait for a connection held the read peak at some 300 requests a second (#282)
+      maximum-pool-size: 10
   flyway:
     locations: classpath:db/migration
   rabbitmq:
