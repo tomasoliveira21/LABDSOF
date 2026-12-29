@@ -519,7 +519,8 @@ paths:
         Implemented (US-32, US-52, US-53): requires HelpRequests.Respond or Reports.Respond in the event (403 with neither), and
         the task must be of one of the caller's own teams that are not deleted and hold the permission of its purpose
         (Assist, Verify, Fix); any other task, or a non-member, gets 404 without revealing it. Accepting a Verify or
-        a Fix task does not change its report; 409 when the report no longer needs it or has expired. An Open Assist task becomes Accepted by the caller and its help request OnTheWay, recorded
+        a Fix task does not change its report; 409 when the report no longer needs it or has expired, and for the
+        member who made the report. An Open Assist task becomes Accepted by the caller and its help request OnTheWay, recorded
         as the member's status change, so the control room's and the participant's next poll show it. 409 when
         another member already accepted it (the team's list shows who), or when the task is no longer Open; the
         caller's own acceptance again answers 200 and changes nothing, so a retry is safe (spec US-32 D1 to D4).
@@ -598,7 +599,7 @@ paths:
         cancelled; the caller's own resolve again answers 200 and changes nothing, so a retry is safe while the caller
         is in the team (spec US-33 D1 to D6). An Accepted Fix task becomes Resolved and so does its report, which leaves
         the map and keeps its badge credit; nothing is published. 409 also when the report was unconfirmed or has
-        expired (spec US-53 D2 to D4).
+        expired (spec US-53 D2 to D4). Its answer has no location (D10).
       x-farol-status: implemented
       responses:
         '200':
@@ -1250,7 +1251,9 @@ components:
         type:
           $ref: '#/components/schemas/ReportType'
         location:
-          $ref: '#/components/schemas/Location'
+          allOf: [{$ref: '#/components/schemas/Location'}]
+          nullable: true
+          description: Null in the answer of resolveFieldTask, as the work is over (spec US-53 D10); never in the list.
     ReportCheck:
       type: object
       additionalProperties: false

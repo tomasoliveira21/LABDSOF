@@ -297,10 +297,12 @@ class HelpRequestController {
         task.acceptedBy(), task.dispatchedAt(), task.updatedAt());
   }
 
+  /** Without the point once the fix is done: the team reads it only while it has the work (US-53 D10). */
   private static FieldTaskView fieldTask(ReportTask task) {
     var r = task.report();
+    var location = task.status() == ReportTask.Status.Resolved ? null : LocationBody.of(r.location());
     return new FieldTaskView(task.id(), task.purpose().name(), task.status().name(), task.teamId(),
-        new ReportTarget("CommunityReport", r.id(), r.type(), LocationBody.of(r.location())),
+        new ReportTarget("CommunityReport", r.id(), r.type(), location),
         task.acceptedBy(), task.dispatchedAt(), task.updatedAt());
   }
 

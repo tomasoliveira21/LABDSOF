@@ -13,6 +13,7 @@ All notable changes to the repository documentation. Format based on [Keep a Cha
 
 ### Changed
 - `POST …/field-tasks/{taskId}/resolve` needs `HelpRequests.Respond` or `Reports.Respond`, as the accept. A member with only the second gets `404`, no longer `403`, for a help request's task.
+- A member cannot fix a report they made, as they cannot check it (*Proposed*, D7).
 - A fix is cancelled when its report is unconfirmed or expires, and in the cases that cancel a check (*Proposed*, D4).
 
 ### Fixed

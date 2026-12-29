@@ -179,6 +179,9 @@ class ReportFixIT extends IntegrationTest {
     assertThat(resolved.statusCode()).as(resolved.body()).isEqualTo(200);
     assertThat(JsonPath.<String>read(resolved.body(), "$.status")).isEqualTo("Resolved");
     assertThat(JsonPath.<String>read(resolved.body(), "$.purpose")).isEqualTo("Fix");
+    // The work is over: the team no longer reads the point, not even by repeating the resolve
+    assertThat(JsonPath.<Map<String, Object>>read(resolved.body(), "$.target")).containsEntry("type", "WcProblem")
+        .containsEntry("location", null);
     assertThat(items(tasksPath(), ines)).isEmpty();
     // Off the map of every participant; its reporter, and its reviewers once more, read it Resolved
     assertThat(items(reports(), nurse)).isEmpty();
@@ -203,6 +206,8 @@ class ReportFixIT extends IntegrationTest {
     assertThat(act(ines, task, "resolve").body()).isEqualTo(resolved.body());
     assertThat(jdbc.sql("SELECT version FROM community_report WHERE id = :id").param("id", UUID.fromString(id))
         .query(Long.class).single()).isEqualTo(3L);
+    deleteAccount(rita, Instant.now());
+    assertThat(act(ines, task, "resolve").body()).isEqualTo(resolved.body());
   }
 
   @Test

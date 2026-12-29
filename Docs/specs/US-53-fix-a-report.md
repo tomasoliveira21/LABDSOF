@@ -30,9 +30,10 @@ The gates of [US-52](US-52-check-a-report-on-site.md) §2, unchanged. No new end
 | D4 | **A live fix ends (`Cancelled`)** when its report is unconfirmed, expires or is anonymised, and in the cases of US-52 D9 that start at the team, the member or the account. An expired report cannot be resolved | *Proposed.* The domain model has no `Expired → Resolved`, and the report has left the map already. *Keep the fix after the expiry:* the team would be sent to a problem no one sees any more, with no way to record it on the report; the reviewer can only send types without expiry (*Hazard*) for a long repair |
 | D5 | **The reviewers read the state of the fix as `fix` on the report**, `{ taskId, teamId, status, dispatchedAt, updatedAt }`, the last one sent, beside `check`, and only for who reviews the type | *Proposed*, as US-52 D8. *One field for both:* sending the fix would hide the answer of the check |
 | D6 | **`resolve` needs `HelpRequests.Respond` or `Reports.Respond`** (`403` with neither), as the list and `accept`; a task that is not of a caller's team with the permission of its purpose is `404`, and so are a *Verify* task resolved and a *Fix* task answered | US-52 D6. *The permission of the task's kind:* a `403` for one kind and a `404` for the other would tell who guesses an ID that the task exists. It changes one answer of US-33: a member with only `Reports.Respond` gets `404`, not `403`, for a help request's task |
-| D7 | **The reporter may fix their own report** | *Proposed.* The credit was given at the confirm, by a reviewer: fixing gives nothing. US-52 D13 stops only the check, which decides the credit |
+| D7 | **A member cannot fix the report they made:** `409` *You made this report: another member must fix it* | *Proposed*, from the independent review, as US-52 D13. A `Resolved` report can no longer be unconfirmed (D3), so the reporter could make the credit of a false report permanent. *Let a `Resolved` report be unconfirmed:* the domain model has no such transition, and another member has seen the problem |
 | D8 | **No migration:** `V14` already allows a *Fix* task of a report, one live task per report whatever its purpose | US-52 D12 |
 | D9 | **A code sent as a number is `400`**, in every body of the service (`fail-on-numbers-for-enums`) | Found by this story's tests: `"purpose": 1` was read as `Fix`, and `"type": 0` as `QueueAtEntrance`, against the contract |
+| D10 | **The answer of a resolve has no `location`** (`null`), the first time and in a retry | From the independent review. The team reads the point only while its fix is live ([assessment](../Technical/security-and-privacy-assessment.md) §6), and a retry had no end. It also gives one answer once the reporter deletes the account, when the point is gone |
 
 ## 4. Features (build order)
 
@@ -50,7 +51,7 @@ The gates of [US-52](US-52-check-a-report-on-site.md) §2, unchanged. No new end
 | A report in each status, 1 ms before and at `expiresAt`, and one without expiry | Only `Confirmed` before its expiry is fixed or resolved | `CommunityReportTest` · `US-53 AC-1 only a confirmed report before its expiry can be fixed` |
 | Resolve an accepted fix; again; by another member; an open or a cancelled one | `Resolved`; unchanged; `409` | `ReportTaskTest` · `US-53 AC-1 a fix is resolved once, by the member who accepted it` |
 | The report is unconfirmed or past its expiry when a fix is accepted or resolved | `409` with the report's message | `ReportTaskTest` · `US-53 AC-1 a fix of a report no longer on the map takes no accept and no resolve` |
-| The responder is the reporter | Accepted | `ReportTaskTest` · `US-53 AC-1 a member may fix the report they made` |
+| The responder is the reporter | `409` | `ReportTaskTest` · `US-53 AC-1 a member cannot fix the report they made` |
 | Send a confirmed report, a pending one; an ineligible team | One `Open` fix, the report unchanged, nothing published; `409`; `422` | `ReportServiceTest` · `US-53 AC-1 a reviewer sends a confirmed report to a team to be fixed` |
 | Sent again: same team, another team, once accepted | Unchanged; moved; `409` | `ReportServiceTest` · `US-53 AC-1 a report sent again to be fixed keeps or moves its fix` |
 | Unconfirm or expiry with a live fix; confirm with a live check | Cancelled | `ReportServiceTest` · `US-53 AC-1 an unconfirm or an expiry ends a live fix` |
@@ -59,7 +60,7 @@ The gates of [US-52](US-52-check-a-report-on-site.md) §2, unchanged. No new end
 | A check resolved, a fix answered | `404` | `ReportTaskServiceTest` · `US-53 AC-1 a check is not resolved and a fix is not answered` |
 | The reporter's account is deleted with a live fix | The fix is cancelled | `AccountDeletionServiceTest` · `US-53 AC-1 a deleted reporter's report ends its fix` |
 | The whole path over HTTP | On the phone with its type and point; off everyone's map; the reporter and the reviewers read `Resolved`; only `ReportConfirmed` in the outbox | `ReportFixIT` · `US-53 AC-1 the resolved report leaves the map and keeps its badge credit` |
-| Resolved, then unconfirmed or sent again | `409` | the same test |
+| Resolved, then unconfirmed or sent again; the resolve repeated, also once the reporter's account is deleted | `409`; the same answer, without the point | the same test |
 | Two members resolving at once; an unconfirm and a resolve at once | One `200` and one `409`; exactly one of the two wins | `ReportFixIT` · `US-53 AC-1 a resolve and an unconfirm at once: one wins` |
 | The report expires, is unconfirmed; the team is deleted, the member leaves or their account is deleted | Off the phones, `Cancelled`; it can be sent again while `Confirmed` | `ReportFixIT` · `US-53 AC-1 a fix that can no longer be done leaves the phones` |
 | No, expired, wrong-signature, wrong-issuer, wrong-audience, malformed token | `401` | `ReportFixIT` · `US-53 AC-1 every bad token gets 401` |

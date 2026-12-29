@@ -54,15 +54,16 @@ public record ReportTask(UUID id, Purpose purpose, UUID teamId, Status status, S
   /**
    * The member accepts the task: Open becomes Accepted by them; their own acceptance again is a retry and changes
    * nothing; another member's, or a task that ended, is a conflict, as is one whose report does not need it any more,
-   * and the check of the member's own report: the reviewer, who never sees the reporter, could not tell (US-52 D13).
+   * and the member's own report: the reviewer, who never sees the reporter, could not tell, and the task settles its
+   * badge credit (US-52 D13, US-53 D7).
    */
   public ReportTask accept(String userId, Instant now) {
     if (!isLive()) {
       throw new RequestConflictException("The task is no longer open");
     }
     purpose.requireReady(report, now);
-    if (purpose == Purpose.Verify && userId.equals(report.reporterId())) {
-      throw new RequestConflictException("You made this report: another member must check it");
+    if (userId.equals(report.reporterId())) {
+      throw new RequestConflictException("You made this report: another member must " + purpose.verb() + " it");
     }
     if (status == Status.Open) {
       return change(Status.Accepted, userId, null, now);

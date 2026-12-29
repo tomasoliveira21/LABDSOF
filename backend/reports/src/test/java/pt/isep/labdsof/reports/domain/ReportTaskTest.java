@@ -143,8 +143,10 @@ class ReportTaskTest {
   }
 
   @Test
-  @DisplayName("US-53 AC-1 a member may fix the report they made")
+  @DisplayName("US-53 AC-1 a member cannot fix the report they made")
   void ownReportFixed() {
-    assertThat(fix(Status.Open, null, CONFIRMED).accept("rita", LATER).acceptedBy()).isEqualTo("rita");
+    // Resolved, it could no longer be unconfirmed: a false report would keep its credit for good
+    conflict(() -> fix(Status.Open, null, CONFIRMED).accept("rita", LATER),
+        "You made this report: another member must fix it");
   }
 }
