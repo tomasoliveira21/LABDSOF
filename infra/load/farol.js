@@ -70,8 +70,9 @@ const thresholds = {
 if (NAME === 'L1') {
   Object.assign(thresholds, { http_req_failed: ['rate==0'], checks: ['rate==1'] });
 } else if (NAME === 'L4') {
-  for (const rate of STEPS) { // the limit is the first step that fails one of these: the run ends there
-    const stop = { abortOnFail: true, delayAbortEval: `${WARM + STEP / 4}s` };
+  for (const [i, rate] of STEPS.entries()) { // the limit is the first step that fails one of these: the run ends there
+    // k6 counts the delay from the start of the run, so each step needs its own
+    const stop = { abortOnFail: true, delayAbortEval: `${WARM + STEP * i + STEP / 4}s` };
     thresholds[`http_req_duration{step:${rate}}`] = [{ threshold: 'p(95)<1000', ...stop }];
     thresholds[`http_req_failed{step:${rate}}`] = [{ threshold: 'rate<0.05', ...stop }];
   }
