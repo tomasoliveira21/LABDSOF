@@ -66,8 +66,8 @@ class MapController implements MapApi {
   }
 
   @Override
-  public ResponseEntity<Resource> getMapImage(UUID eventId, Integer version) {
-    var image = reader.image(TokenIdentity.currentUserId(), eventId, version);
+  public ResponseEntity<Resource> getMapImage(UUID eventId, Integer version, Boolean preview) {
+    var image = reader.image(TokenIdentity.currentUserId(), eventId, version, Boolean.TRUE.equals(preview));
     return ResponseEntity.ok().contentType(MediaType.IMAGE_PNG).cacheControl(CacheControl.noStore())
         .header("X-Content-Type-Options", "nosniff").body(new FileSystemResource(image));
   }

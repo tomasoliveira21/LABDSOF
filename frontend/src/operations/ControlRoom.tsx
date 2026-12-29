@@ -156,7 +156,7 @@ function ControlDetail({ eventId, requestId, onRefresh, teams }: {
 export default function ControlRoom({ eventId }: { eventId: string }) {
   const base = eventApi(eventId);
   const queue = useApi<Items<ControlRequest>>(`${base}/help-requests`, { period: 2_000 });
-  const health = useApi<{ available: boolean; reason: string | null }>(queue.data ? `${base}/triage-status` : undefined, { period: 2_000 });
+  const health = useApi<{ available: boolean; reason: string | null; checkedAt: string }>(queue.data ? `${base}/triage-status` : undefined, { period: 2_000 });
   const teams = useApi<Team[]>(queue.data ? `${base}/teams` : undefined);
   const currentMap = useApi<MapVersion>(queue.data ? `${base}/map-versions/current` : undefined);
   const [selected, setSelected] = useState<string>();
@@ -178,10 +178,12 @@ export default function ControlRoom({ eventId }: { eventId: string }) {
       {health.data && !health.data.available && <div className="manual-banner" role="status"><Icon name="info" size={19} /><span>
         <strong>Triagem automática indisponível.</strong> Define a categoria e a prioridade manualmente.
         {health.data.reason && ` ${fallbackReasons[health.data.reason] ?? ""}`}
-      </span></div>}
+      </span>
+        <small>Verificado em <time dateTime={health.data.checkedAt}>{formatTime.format(new Date(health.data.checkedAt))}</time></small>
+      </div>}
       <Feedback error={health.error} retry={health.refresh} />
       <Feedback error={teams.error} retry={teams.refresh} />
-      <div className="control-switch" aria-label="Vista da sala de controlo">
+      <div className="control-switch" role="group" aria-label="Vista da sala de controlo">
         <button type="button" aria-pressed={controlView === "queue"} onClick={() => setControlView("queue")}><Icon name="list" /> Fila</button>
         <button type="button" aria-pressed={controlView === "map"} onClick={() => setControlView("map")}><Icon name="map" /> Mapa</button>
       </div>
@@ -193,7 +195,10 @@ export default function ControlRoom({ eventId }: { eventId: string }) {
               className={selected === request.id ? "request-selected" : undefined} aria-pressed={selected === request.id}
               onClick={() => select(request)}>
               <div className="row-ref"><span className="reference">{request.id.slice(0, 8).toUpperCase()}</span><RequestBadge status={request.status} /></div>
-              <strong>{descriptionOf(request.description)}</strong><span className="count">{labelOf(priorities, request.priority)}</span>
+              <strong>{descriptionOf(request.description)}</strong>
+              <span className="row-ref"><span className="count">{labelOf(priorities, request.priority)}</span>
+                <small>Atualizado em <time dateTime={request.updatedAt}>{formatTime.format(new Date(request.updatedAt))}</time></small>
+              </span>
             </button>)}
           </div> : <EmptyPanel icon="check" title="Sem pedidos ativos" />}
         </section>

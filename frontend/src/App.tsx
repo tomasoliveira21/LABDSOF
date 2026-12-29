@@ -15,8 +15,10 @@ import { useApi } from "./operations/useApi";
 import OfflineEvent from "./session/OfflineEvent";
 import { checkOwner, forgetEvent, offlineEvent } from "./session/weakNetwork";
 import EventPage from "./session/EventPage";
+import VenueMap from "./operations/VenueMap";
 import VenueCheckIn from "./session/VenueCheckIn";
-import { type ActiveScan, visitEvent } from "./session/checkIn";
+import { preloadVenue, type VenuePreload } from "./session/useVenue";
+import { type ActiveScan, venueScan, visitEvent } from "./session/checkIn";
 import MembershipList, { eventStatuses } from "./session/MembershipList";
 import type { Membership } from "./session/MembershipList";
 import DeleteAccount from "./session/DeleteAccount";
@@ -63,6 +65,7 @@ export default function App() {
   const view = viewFromSearch(search);
   const invitation = invitationEventId(pathname);
   const explicitEvent = eventIdFromPath(pathname);
+  const [preload, setPreload] = useState<VenuePreload>();
   const [scan, setScan] = useState<ActiveScan>();
   const home = pathname === "/";
   const platformAdmin = account?.globalRoles.includes("FarolAdmin");
@@ -100,6 +103,12 @@ export default function App() {
       try {
         if (await initializeSession()) {
           checkOwner(sessionSubject());
+          // The gateway authorises each map read. Start it alongside /me on a
+          // venue scan, then hand it to the matching participant page once.
+          const qr = venueScan(new URL(window.location.href));
+          if (qr?.venueCode && !request.signal.aborted && !offlineEvent(window.location.pathname)?.venue?.image) {
+            setPreload(preloadVenue(qr.eventId, request.signal));
+          }
           const response = await apiFetch("/api/v1/me", {
             signal: AbortSignal.any([request.signal, AbortSignal.timeout(15_000)]),
           });
@@ -279,7 +288,21 @@ export default function App() {
     else forgetEvent();
   }, [loading, offline, account, memberships.loading, memberships.error, memberships.forbidden, membership, pathname]);
 
+  useEffect(() => {
+    if (!preload || loading || memberships.loading) return;
+    if (membership?.eventId !== preload.eventId || offline || leaving) preload.cancel();
+    setPreload(undefined);
+  }, [preload, loading, memberships.loading, membership?.eventId, offline, leaving]);
+
   if (offline) return <OfflineEvent copy={offline} />;
+  if ((loading || memberships.loading) && (venueScan(location)?.venueCode || scan?.venueCode)) {
+    const saved = offlineEvent(pathname);
+    if (saved?.venue?.image) return <main className="app workspace offline-event">
+      <p role="status">Mapa guardado. A verificar a sessão…</p>
+      <VenueMap eventId={saved.eventId} current={{ data: saved.venue }} />
+    </main>;
+    return <main className="app workspace"><Loading>A abrir o mapa do recinto…</Loading></main>;
+  }
 
   const eventNavigation = Object.entries(operationalView ? staffViews : participantViews);
   const eventName = membership?.eventName;
@@ -352,8 +375,8 @@ export default function App() {
           <button type="button" onClick={() => void changeAccountPage("UPDATE_PASSWORD")}>
             Alterar palavra-passe
           </button>
-          <button type="button" aria-label="Terminar sessão" disabled={leaving} onClick={() => void signOut()}>
-            <Icon name="logout" size={17} /> {leaving ? "A terminar sessão…" : "Sair"}
+          <button type="button" disabled={leaving} onClick={() => void signOut()}>
+            <Icon name="logout" size={17} /> {leaving ? "A terminar sessão…" : "Terminar sessão"}
           </button>
         </div>
       </aside>
@@ -368,6 +391,7 @@ export default function App() {
         {invitation ? <Invitation key={invitation} eventId={invitation} />
           : leaving ? <Loading>A terminar sessão…</Loading>
           : membership ? <EventPage key={`${account.userId}/${membership.eventId}`} membership={membership} home={home} view={view} userId={account.userId}
+              preload={preload?.eventId === membership.eventId ? preload : undefined}
               onView={changeView} onEventChange={memberships.refresh} />
           : pathname === adminLink.path ? platformAdmin ? <PlatformAdmin /> : <section className="member-card">
               <h1>Administração da plataforma</h1><p role="alert">Não tens acesso à administração da plataforma.</p>

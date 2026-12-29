@@ -136,7 +136,7 @@ export default function HelpRequests({ map, eventId, canSubmit, open, showList, 
         {map.loading && <Loading>A carregar a planta do recinto…</Loading>}
         <Feedback error={map.error} retry={map.refresh} />
         {map.data?.image && <HelpLocation key={JSON.stringify([map.data.version, map.data.referencePoints])} eventId={eventId}
-          map={map.data} point={point} busy={busy} pins={firstAid}
+          map={map.data} requestFull={map.requestFull} point={point} busy={busy} pins={firstAid}
           unconfirmed={isUnconfirmedPlace(pending, fields?.location)}
           onChange={(place, version) => setPicked(place && { point: place, version })} />}
         <Feedback error={busy ? undefined : submitError} />

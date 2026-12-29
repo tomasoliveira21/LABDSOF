@@ -2,7 +2,7 @@ import { eventIdFromPath } from "./eventPath.ts";
 import type { Announcement } from "./announcementFeed";
 import type { MapVersion } from "../operations/types";
 
-export type Venue = Omit<MapVersion, "uploadedAt"> & { image?: string; checked: string };
+export type Venue = Omit<MapVersion, "uploadedAt"> & { image?: string; preview?: boolean; checked: string };
 export type Notices = { serverTime: string; saved: number; items: Announcement[] };
 type Snapshot = { userId: string; eventId: string; name: string; home: boolean; venue?: Venue; notices?: Notices };
 
@@ -11,10 +11,12 @@ const imageKey = "farol-event-png-v1";
 export const lifetime = 12 * 60 * 60 * 1000;
 let memory: Snapshot | undefined;
 let imageSaved = false;
+let savedPreview = false;
 
 export function forgetEvent() {
   memory = undefined;
   imageSaved = false;
+  savedPreview = false;
   try {
     sessionStorage.removeItem(detailsKey);
     sessionStorage.removeItem(imageKey);
@@ -24,7 +26,9 @@ export function forgetEvent() {
 // Only the last participant page in this tab. The PNG can exceed the tab quota,
 // so keep it separate and never rewrite it on a ten-second announcement poll.
 export function rememberEvent(snapshot: Snapshot) {
-  const changed = memory?.venue?.image !== snapshot.venue?.image || memory?.eventId !== snapshot.eventId;
+  const sameVersion = memory?.eventId === snapshot.eventId && memory.userId === snapshot.userId
+    && memory.venue?.version === snapshot.venue?.version;
+  const changed = !sameVersion || memory?.venue?.image !== snapshot.venue?.image;
   const { venue, notices, userId, eventId, name, home } = snapshot;
   const feed = notices && {
     serverTime: notices.serverTime, saved: notices.saved,
@@ -33,13 +37,21 @@ export function rememberEvent(snapshot: Snapshot) {
   };
   memory = { userId, eventId, name, home, venue, notices: feed };
   try {
-    if (changed) {
+    if (changed && sameVersion && imageSaved && savedPreview && venue?.image && !venue.preview) {
+      // setItem replaces atomically. If full detail exceeds the tab quota, keep
+      // the matching preview for reload and use the full image in memory.
+      try {
+        sessionStorage.setItem(imageKey, venue.image);
+        savedPreview = false;
+      } catch { /* The saved preview still matches this version. */ }
+    } else if (changed) {
+      savedPreview = false;
       imageSaved = false;
       sessionStorage.removeItem(imageKey);
       sessionStorage.removeItem(detailsKey);
     }
     const metadata = venue && {
-      version: venue.version, checked: venue.checked,
+      version: venue.version, preview: savedPreview || venue.preview, checked: venue.checked,
       pointsOfInterest: venue.pointsOfInterest.map(({ poiId, name, type, position: { x, y } }) =>
         ({ poiId, name, type, position: { x, y } })),
       referencePoints: venue.referencePoints,
@@ -51,6 +63,7 @@ export function rememberEvent(snapshot: Snapshot) {
       // A longer notice may only fit without the PNG. Retry the image on
       // subsequent polls, even if its version has not changed.
       imageSaved = false;
+      savedPreview = false;
       sessionStorage.removeItem(imageKey);
       sessionStorage.setItem(detailsKey, details);
     }
@@ -58,6 +71,7 @@ export function rememberEvent(snapshot: Snapshot) {
       try {
         sessionStorage.setItem(imageKey, venue.image);
         imageSaved = true;
+        savedPreview = Boolean(venue.preview);
       } catch { /* Points and notices still fit. */ }
     }
   } catch {
