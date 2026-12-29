@@ -78,6 +78,7 @@ The gates of [US-52](US-52-check-a-report-on-site.md) §2, unchanged. No new end
 - **G5** smoke on a fresh stack with all images built: the 20 steps of the `ci` job pass.
 - **G6** guard: no blocking finding, census 2542 → 2561. Two warnings: `@SuppressWarnings("java:S115")` on `ReportTask.Purpose`, whose constants are the contract values, as in `ReportTask.Status`; and `frontend/src/operations/types.ts`, one more value in a type.
 - **G8** independent review: three findings, all fixed. A reporter could fix their own report and so make its credit permanent (D7); a repeated resolve answered a `null` point, against the contract, once the reporter's account was deleted, and gave the point to the team with no end (D10).
-- **G9** the CI of the pull request. SonarQube Cloud analyses only pull requests to `main`, so after #340 is merged.
+- **G9** the CI of the pull request and SonarQube Cloud, after the rebase on `main` with #339, #340 and #343.
+- The same pull request carries the fixes of the first k6 trials (#282), recorded in [US-02](US-02-logout.md#first-k6-trials-282-29-december-2026). A second independent review covered them and the rebase: no blocking finding, two small ones fixed.
 - **Open, for the team's review:** the *Proposed* D4, D5 and D7.
 - Not done, and not claimed: the pages; no page can send or resolve a fix yet.

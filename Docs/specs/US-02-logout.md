@@ -24,11 +24,11 @@ Short trials of scenario L4 on a development laptop that also ran k6 (12 threads
 | Limit found | About 260 requests a second. The gateway then answered `503` to everything until it was restarted, and its container stayed healthy | 320 a second with p95 near 500 ms and no errors; 400 is over 1 s |
 | Far over the limit (900 a second) | Not run | 6.6 % of `503`, and normal answers as soon as the load ends |
 
-- **Threads.** Each introspection started a native thread, and the container allows 128. The gateway's client now uses virtual threads and HTTP/1.1. The other services had the same fault: Tomcat's own maximum of 200 threads went over the 128, and Events stopped answering for good. Compose now sets 40 (`SERVER_TOMCAT_THREADS_MAX`).
+- **Threads.** Each introspection started a native thread, and the container allows 128. The gateway's client now uses virtual threads and HTTP/1.1. With 1 or 2 CPUs the JDK still starts one short-lived thread for each call. The other services had the same fault: Tomcat's own maximum of 200 threads went over the 128, and Events stopped answering for good. Compose now sets 40 (`SERVER_TOMCAT_THREADS_MAX`).
 - **Database.** Events waited for a connection more than it worked. Its pool has now the 10 that a service may have.
 - **What is left is the machine's CPU**, shared by the gateway, Events, Keycloak, PostgreSQL and k6. 1,300 a second is not expected on it.
 - **No cache of active sessions.** Each open app polls every 10 seconds, so a cache of 5 seconds would almost never have the answer, and k6, where one account stands for many apps, would show a gain that the event does not get. A longer one would let a token work after logout.
-- **Open:** the gateway has no response timeout for the services, which [ADR-013](../Technical/adr/0013-api-gateway.md) sets at 10 s. The client's own timeout also ends a slow download of the map, so it needs another way.
+- **Open:** the gateway has no timeouts for the calls to the services, which [ADR-013](../Technical/adr/0013-api-gateway.md) sets at 2 s to connect and 10 s to answer. The client's own response timeout also ends a slow download of the map, so that one needs another way.
 
 ## Keycloak setup
 

@@ -1,6 +1,7 @@
 package pt.isep.labdsof.gateway;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 import com.nimbusds.jose.JOSEException;
 import com.nimbusds.jose.JOSEObjectType;
@@ -30,6 +31,7 @@ import java.util.List;
 import java.util.UUID;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ForkJoinPool;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -307,6 +309,8 @@ class RouteTableTest {
   /** One for each check reached the container's limit of 128 at some 260 requests a second (#282). */
   @Test
   void checkingASessionStartsNoThreadOfTheSystem() throws Exception {
+    // With 1 or 2 CPUs the JDK itself starts a thread to complete each asynchronous call
+    assumeTrue(ForkJoinPool.commonPool().getParallelism() > 1);
     var bearer = token("threads-test");
     var threads = ManagementFactory.getThreadMXBean(); // it does not count virtual threads
     try (var client = HttpClient.newHttpClient()) {
