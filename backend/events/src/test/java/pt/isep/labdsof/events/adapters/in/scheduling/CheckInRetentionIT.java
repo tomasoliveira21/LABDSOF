@@ -7,6 +7,7 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.DisplayName;
@@ -93,15 +94,12 @@ class CheckInRetentionIT extends IntegrationTest {
   }
 
   @Test
-  @DisplayName("346 AC-4 the end date decides, not the closure")
+  @DisplayName("346 AC-4 an event that was never closed follows its end date")
   void theEndDateDecides() {
     var closed = event("Closed", END, DURING);
     var published = event("Published", END, DURING);
     var suspended = event("Suspended", END.minusDays(40), DURING.minusSeconds(86_400 * 40));
-    // Closed years ago by its last change, but its end date is still inside the 30 days
     var recent = event("Closed", END.plusDays(1), DURING);
-    jdbc.sql("UPDATE event SET updated_at = :at WHERE event_id = :id")
-        .param("at", Timestamp.from(Instant.parse("2020-01-01T00:00:00Z"))).param("id", recent).update();
     // Its end date was brought forward after the check-in, which keeps its own 30 days
     var broughtForward = event("Published", END, DURING.plusSeconds(86_400));
     runAt(DUE);
@@ -110,5 +108,21 @@ class CheckInRetentionIT extends IntegrationTest {
     assertRows(suspended, 0, 0);
     assertRows(recent, 1, 1);
     assertRows(broughtForward, 1, 1);
+  }
+
+  @Test
+  @DisplayName("346 AC-4 an event closed before its end date counts from the closure, as the terms say")
+  void closedEarly() {
+    var closedEarly = event("Closed", END.plusDays(200), DURING);
+    var onlyChanged = event("Published", END.plusDays(200), DURING); // its last change is no closure
+    for (var id : List.of(closedEarly, onlyChanged)) {
+      jdbc.sql("UPDATE event SET updated_at = :at WHERE event_id = :id")
+          .param("at", Timestamp.from(DURING.plusSeconds(60))).param("id", id).update();
+    }
+    runAt(DUE.minusNanos(1000));
+    assertRows(closedEarly, 1, 1);
+    runAt(DUE);
+    assertRows(closedEarly, 0, 0);
+    assertRows(onlyChanged, 1, 1);
   }
 }

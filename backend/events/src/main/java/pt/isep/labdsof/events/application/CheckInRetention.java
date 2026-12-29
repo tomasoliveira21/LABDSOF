@@ -5,7 +5,8 @@ import java.time.ZoneId;
 
 /**
  * NFR-19, privacy assessment §7. Both local copies expire together, including unpublished messages, 30 days after the
- * event's end date (spec 346 D1). Reports applies the same rule to help requests and reports.
+ * event's end date, or after its closure if that came first, as the sign-up terms say (spec 346 D1, D13). Reports counts
+ * from the end date for help requests and reports.
  */
 public interface CheckInRetention {
   /** An event's dates are local dates here (spec 346 D2). */
@@ -17,8 +18,8 @@ public interface CheckInRetention {
   record Deleted(int attendances, int messages) {}
 
   /**
-   * For every event that ended before {@code firstDayKept}, in any status (spec 346 D3). A check-in made on or after
-   * that day stays, whatever the end date (D4).
+   * For every event that ended, or was closed, before {@code firstDayKept} (spec 346 D3, D13). A check-in made on or
+   * after that day stays, whatever the end date (D4).
    */
   Deleted deleteEndedBefore(LocalDate firstDayKept);
 }

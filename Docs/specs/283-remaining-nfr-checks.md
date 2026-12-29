@@ -81,7 +81,7 @@ The gates of the [specs README](README.md) apply where the modules have them: Ja
 
 [Privacy assessment §7](../Technical/security-and-privacy-assessment.md) sets a 30-day limit for [US-58](US-58-check-in-at-the-venue.md). This part of [#283](https://github.com/tomasoliveira21/LABDSOF/issues/283) covers the Events database. The remaining NFR checks, including Reports cleanup, stay open.
 
-> **Replaced in part on 29 December 2026** by [spec 346](346-retention-after-the-event.md): the 30 days now count from the event's end date, in whole days of Europe/Lisbon and in any status. *Start of retention*, the selection in *Schedule* and the cases in *Verification* below are the rule as #283 built it.
+> **Replaced in part on 29 December 2026** by [spec 346](346-retention-after-the-event.md): the 30 days now count from the event's end date in any status, or from its closure if that came first, in whole days of Europe/Lisbon. *Start of retention*, the selection in *Schedule* and the cases in *Verification* below are the rule as #283 built it.
 
 - **Start of retention.** `Closed` is terminal. [US-10](US-10-edit-event-details.md) forbids later edits. The timestamp of the last event write, `event.updated_at`, therefore identifies the transition to `Closed`. [US-13](https://github.com/tomasoliveira21/LABDSOF/issues/93) must set it when closing the event. An old end date or a suspension cannot trigger cleanup.
 - **Schedule.** `CheckInRetentionJob` runs every minute in UTC. It selects events closed at least 30 × 24 hours ago, including the exact deadline. A missed run catches up on the next tick. A failure rolls both deletes back for a later retry.

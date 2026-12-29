@@ -37,6 +37,6 @@ Run `mvn -f backend/events/pom.xml verify` with Docker. In `frontend` run `npm t
 2. As a member open the ordinary event page, then scan the venue QR twice. Check the confirmation, the map and absence of the code in the address after each scan.
 3. Repeat with a published future event. The map opens with an explanation that attendance was not recorded.
 
-**Retention (NFR-19).** [Events cleanup](283-remaining-nfr-checks.md#8-venue-check-in-retention-nfr-19) removes check-ins and their outbox copies 30 days after the event's end date ([spec 346](346-retention-after-the-event.md), which replaced the closure). After expiry, the event is over and a scan returns 422 without recreating the attendance.
+**Retention (NFR-19).** [Events cleanup](283-remaining-nfr-checks.md#8-venue-check-in-retention-nfr-19) removes check-ins and their outbox copies 30 days after the event's end date ([spec 346](346-retention-after-the-event.md), or after its closure if that came first). After expiry, the event is over and a scan returns 422 without recreating the attendance.
 
 US-58 supplies the attendance record and producer. [US-57](US-57-event-attendance-badge.md) handles consumption, deduplication on delivery, deleted-account checks and the badge tier. No new broker binding is needed.

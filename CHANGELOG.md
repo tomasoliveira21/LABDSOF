@@ -11,7 +11,7 @@ All notable changes to the repository documentation. Format based on [Keep a Cha
 - Flyway `V15`: Reports keeps the event's end date, from `EventChanged`. An event copied before has none until its next change, and its data is not deleted ([local delivery](Docs/Technical/local-delivery.md)).
 
 ### Changed
-- Events: the check-in job counts the 30 days from the event's end date, not from its closure.
+- Events: the check-in job counts the 30 days from the event's end date, or from its closure if that came first, so an event never closed no longer keeps its check-ins for ever.
 - A request, report or check-in made after the end date keeps its own 30 days.
 
 ## [Unreleased] · 2026-12-29 · Browser checks (#281, Tomás Oliveira)

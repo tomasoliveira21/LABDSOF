@@ -20,6 +20,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.scheduling.concurrent.ThreadPoolTaskScheduler;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import pt.isep.labdsof.reports.IntegrationTest;
@@ -286,6 +287,12 @@ class EventRetentionIT extends IntegrationTest {
     assertThat(whole(request)).isFalse();
     assertThat(count("community_report", event)).isZero();
     assertThat(messages(event)).isEmpty();
+  }
+
+  @Test
+  @DisplayName("346 AC-1 a long run does not hold the outbox or the expiry job")
+  void ownThread(@Autowired ThreadPoolTaskScheduler scheduler) {
+    assertThat(scheduler.getScheduledThreadPoolExecutor().getCorePoolSize()).isEqualTo(3);
   }
 
   // ---- AC-2: community reports
