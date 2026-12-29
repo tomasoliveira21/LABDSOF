@@ -231,7 +231,7 @@ classDiagram
 | Transports | **BusVehicle** | A bus identified by its external entity ID and provider. Shared external transport data, rather than an event-owned vehicle. |
 | Transports | **BusObservation** | The latest valid bus position, route reference and observation/retrieval timestamps. A fresh retrieval does not imply a fresh observation. |
 | Badges | **EngagementPreferences** | US-56 uses the Badges option of API outline O5. An absent row means private and paused. An active start time allows new decisions to earn credit. Hidden suppresses the account's own list too. |
-| Badges | **BadgeProgress** | Derived account progress for ReportHistory, EventReporter or EventAttendance. Confirmed reports count after expiry/resolution; withdrawing confirmation removes their credit. |
+| Badges | **BadgeProgress** | Derived account progress for ReportHistory, EventReporter or EventAttendance. Confirmed reports count after expiry/resolution; withdrawing confirmation removes their credit. [US-57](../specs/US-57-event-attendance-badge.md) uses an account-scoped key per eligible event to count attendance once. Only the aggregate total and tier are shown. |
 | External system | **PortoDigitalAPI** | [Porto Digital FIWARE bus API](https://broker.fiware.urbanplatform.portodigital.pt/v2/entities?q=vehicleType==bus&limit=1000), supplying NGSI v2 vehicle observations. Provides bus context, not timetables or predicted arrivals. |
 
 ## How to read the model

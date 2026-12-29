@@ -22,6 +22,7 @@ import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Date;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.Callable;
@@ -56,6 +57,8 @@ import org.testcontainers.utility.DockerImageName;
 import pt.isep.labdsof.badges.application.AccountService;
 import pt.isep.labdsof.badges.application.AccountStatuses;
 import pt.isep.labdsof.badges.application.BadgePreferencesService;
+import pt.isep.labdsof.badges.application.EventAttendance;
+import pt.isep.labdsof.badges.application.EventAttendance.Outcome;
 import pt.isep.labdsof.badges.application.ReportHistory;
 import pt.isep.labdsof.badges.domain.AccountDeletion;
 import pt.isep.labdsof.badges.domain.AccountStatus;
@@ -87,6 +90,7 @@ class BadgesIT {
   @Autowired private JdbcClient jdbc;
   @Autowired private RabbitTemplate rabbit;
   @Autowired private ReportHistory history;
+  @Autowired private EventAttendance attendance;
   @Autowired private AccountStatuses statuses;
   @Autowired private AccountService accounts;
   @Autowired private PlatformTransactionManager transactions;
@@ -189,7 +193,7 @@ class BadgesIT {
     assertThat(contract.body()).contains("/api/v1/me/badges/preferences:", "operationId: putMyBadgePreferences");
     assertThat(jdbc.sql("SELECT current_database()").query(String.class).single()).isEqualTo("badges");
     assertThat(jdbc.sql("SELECT installed_rank FROM flyway_schema_history WHERE success ORDER BY installed_rank")
-        .query(Integer.class).list()).containsExactly(1, 2, 3, 4, 5, 6);
+        .query(Integer.class).list()).containsExactly(1, 2, 3, 4, 5, 6, 7);
     assertThat(jdbc.sql("SELECT count(*) FROM outbox").query(Long.class).single()).isZero();
   }
 
@@ -273,6 +277,115 @@ class BadgesIT {
   private void awaitOptIn(UUID user) {
     var since = preferences.get(user).earningSince();
     await().atMost(Duration.ofSeconds(10)).until(() -> !Instant.now().isBefore(since));
+  }
+
+  @Test
+  @DisplayName("US-57 AC-1 a replay or fresh message for the same event counts once, only for the owner")
+  void attendanceThroughTheBroker(CapturedOutput output) throws Exception {
+    var user = optedIn();
+    var event = UUID.randomUUID();
+    var message = UUID.randomUUID();
+    var body = ReportBroker.checkIn(message, event, user, Instant.now());
+    ReportBroker.publishEvent("check-in.recorded", message, body);
+    ReportBroker.publishEvent("check-in.recorded", message, body);
+    var replay = UUID.randomUUID();
+    ReportBroker.publishEvent("check-in.recorded", replay, ReportBroker.checkIn(replay, event, user, Instant.now()));
+    var access = token(user.toString(), "farol-api", signingKey);
+    expectBadges(access, new Earned("EventAttendance", null, 1, "Wood"));
+    await().atMost(Duration.ofSeconds(10)).untilAsserted(() -> assertThat(output.getAll().lines()
+        .filter(line -> line.contains("attendance-" + replay))).anySatisfy(line ->
+            assertThat(line).contains("ALREADY_COUNTED").doesNotContain(user.toString(), event.toString())));
+    assertThat(rows("attendance_credit", user)).isOne();
+    var other = token(UUID.randomUUID().toString(), "farol-api", signingKey);
+    assertThat(get(BADGES + "?userId=" + user, other).body()).isEqualTo("[]");
+    for (int i = 0; i < 2; i++) {
+      var id = UUID.randomUUID();
+      ReportBroker.publishEvent("check-in.recorded", id, ReportBroker.checkIn(id, UUID.randomUUID(), user, Instant.now()));
+    }
+    expectBadges(access, new Earned("EventAttendance", null, 3, "Bronze"));
+  }
+
+  @Test
+  @DisplayName("US-57 AC-2 all six thresholds use the account total, independently of report badges")
+  void attendanceTiers() throws Exception {
+    var user = optedIn();
+    var access = token(user.toString(), "farol-api", signingKey);
+    var at = preferences.get(user).earningSince();
+    var tiers = Map.of(1, "Wood", 3, "Bronze", 10, "Silver", 50, "Gold", 100, "Platinum", 500, "Diamond");
+    for (int count = 1; count <= 500; count++) {
+      assertThat(attendance.apply(UUID.randomUUID(), user, UUID.randomUUID(), at)).isEqualTo(Outcome.UPDATED);
+      if (tiers.containsKey(count)) {
+        expectBadges(access, new Earned("EventAttendance", null, count, tiers.get(count)));
+      }
+    }
+    var event = UUID.randomUUID();
+    history.apply(UUID.randomUUID(), confirmed(user, event), at);
+    expectBadges(access, new Earned("EventAttendance", null, 500, "Diamond"),
+        new Earned("ReportHistory", null, 1, "Wood"), new Earned("EventReporter", event, 1, "Wood"));
+  }
+
+  @Test
+  @DisplayName("US-57 honours opt-in at scan time, pauses, visibility and account deletion")
+  void attendancePreferences() throws Exception {
+    var user = UUID.randomUUID();
+    var event = UUID.randomUUID();
+    var message = UUID.randomUUID();
+    assertThat(attendance.apply(message, user, event, Instant.now())).isEqualTo(Outcome.DISABLED);
+    assertThat(rows("attendance_credit", user)).isZero();
+    preferences.replace(user, true, Visibility.Hidden);
+    var since = preferences.get(user).earningSince();
+    assertThat(attendance.apply(message, user, event, since)).isEqualTo(Outcome.DUPLICATE);
+    assertThat(attendance.apply(UUID.randomUUID(), user, event, since.minusNanos(1))).isEqualTo(Outcome.DISABLED);
+    assertThat(attendance.apply(UUID.randomUUID(), user, event, since)).isEqualTo(Outcome.UPDATED);
+    var access = token(user.toString(), "farol-api", signingKey);
+    assertThat(get(BADGES, access).body()).isEqualTo("[]");
+    preferences.replace(user, false, Visibility.Private);
+    expectBadges(access, new Earned("EventAttendance", null, 1, "Wood"));
+    assertThat(attendance.apply(UUID.randomUUID(), user, UUID.randomUUID(), since)).isEqualTo(Outcome.DISABLED);
+    preferences.replace(user, true, Visibility.Private);
+    assertThat(attendance.apply(UUID.randomUUID(), user, UUID.randomUUID(), since)).isEqualTo(Outcome.DISABLED);
+    assertThat(attendance.apply(UUID.randomUUID(), user, event, preferences.get(user).earningSince()))
+        .isEqualTo(Outcome.ALREADY_COUNTED);
+    var other = optedIn();
+    assertThat(attendance.apply(UUID.randomUUID(), other, event, Instant.now())).isEqualTo(Outcome.UPDATED);
+    var late = whileFirstIsInProgress(
+        () -> accounts.apply(UUID.randomUUID(), new AccountDeletion(user, DELETED_AT, 4)),
+        () -> attendance.apply(UUID.randomUUID(), user, UUID.randomUUID(), Instant.now()));
+    assertThat(late).isEqualTo(Outcome.DELETED_ACCOUNT);
+    assertThat(rows("attendance_credit", user)).isZero();
+    assertThat(rows("badge_progress", user)).isZero();
+    assertThat(rows("attendance_credit", other)).isOne();
+  }
+
+  @Test
+  void concurrentCheckInsAndDeletion() throws Exception {
+    var user = optedIn();
+    var event = UUID.randomUUID();
+    var at = Instant.now();
+    var duplicate = whileFirstIsInProgress(
+        () -> attendance.apply(UUID.randomUUID(), user, event, at),
+        () -> attendance.apply(UUID.randomUUID(), user, event, at));
+    assertThat(duplicate).isEqualTo(Outcome.ALREADY_COUNTED);
+    var deleted = whileFirstIsInProgress(
+        () -> attendance.apply(UUID.randomUUID(), user, UUID.randomUUID(), at),
+        () -> accounts.apply(UUID.randomUUID(), new AccountDeletion(user, DELETED_AT, 4)));
+    assertThat(deleted.badges()).isOne();
+    assertThat(rows("attendance_credit", user)).isZero();
+  }
+
+  @Test
+  void invalidAttendanceGoesToItsOwnDeadLetterQueue() {
+    var id = UUID.randomUUID();
+    var user = optedIn();
+    var body = ReportBroker.checkIn(id, UUID.randomUUID(), user, Instant.now());
+    ReportBroker.publishEvent("event.changed", UUID.randomUUID(), body.replace("CheckInRecorded", "EventChanged"));
+    ReportBroker.publishEvent("check-in.recorded", id, body.replaceFirst(user.toString(), UUID.randomUUID().toString()));
+    var letter = rabbit.receive("badges.events-events.dlq", 10_000);
+    assertThat(letter).isNotNull();
+    assertThat(letter.getMessageProperties().getMessageId()).isEqualTo(id.toString());
+    assertThat(letter.getMessageProperties().getHeaders()).containsEntry("x-farol-error", "Invalid attendance event")
+        .containsEntry("x-original-routingKey", "check-in.recorded");
+    assertThat(rows("attendance_credit", user)).isZero();
   }
 
   @Test
