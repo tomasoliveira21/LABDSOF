@@ -10,6 +10,7 @@ import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -231,7 +232,8 @@ class LocalCopiesIT extends IntegrationTest {
         {"name":"Queima","organiserName":"FAP","dates":{"start":"2027-05-01","end":"2027-05-08"},
          "status":"Published","version":2}"""));
     await().atMost(WAIT).until(() -> copies.event(event).isPresent());
-    assertThat(copies.event(event).orElseThrow()).isEqualTo(new EventState(event, EventState.Status.Published, 2));
+    assertThat(copies.event(event).orElseThrow()).isEqualTo(new EventState(event, EventState.Status.Published,
+        LocalDate.parse("2027-05-08"), 2));
     var older = UUID.randomUUID();
     publish("farol.events", "event.changed", older, envelope(older, "EventChanged", event,
         "{\"status\":\"Draft\",\"version\":1}"));
@@ -251,6 +253,42 @@ class LocalCopiesIT extends IntegrationTest {
     assertThat(await().atMost(WAIT).until(() -> receive("reports.events-events.dlq", noEvent), Optional::isPresent))
         .isPresent();
     assertThat(copies.event(event).orElseThrow().version()).isEqualTo(2);
+  }
+
+  /** One EventChanged with this payload, applied or dropped as stale. */
+  private void eventChanged(String payload) {
+    var id = UUID.randomUUID();
+    publish("farol.events", "event.changed", id, envelope(id, "EventChanged", event, payload));
+    await().atMost(WAIT).until(() -> processed(id) == 1);
+  }
+
+  private LocalDate endDate() {
+    return copies.event(event).orElseThrow().endDate();
+  }
+
+  @Test
+  @DisplayName("346 AC-3 EventChanged keeps the event's end date")
+  void eventEndDate() {
+    var changed = """
+        {"dates":{"start":"2027-05-01","end":"%s"},"status":"Published","version":%d}""";
+    eventChanged("{\"status\":\"Draft\",\"version\":1}");
+    assertThat(endDate()).isNull();
+    eventChanged(changed.formatted("2027-05-08", 2));
+    assertThat(endDate()).isEqualTo("2027-05-08");
+    eventChanged(changed.formatted("2027-05-10", 3)); // the EventAdmin extends it (US-10)
+    assertThat(endDate()).isEqualTo("2027-05-10");
+    eventChanged(changed.formatted("2027-05-08", 2)); // stale
+    assertThat(endDate()).isEqualTo("2027-05-10");
+    eventChanged("{\"status\":\"Closed\",\"version\":4}"); // no dates: the last one known stays
+    assertThat(copies.event(event)).contains(new EventState(event, EventState.Status.Closed,
+        LocalDate.parse("2027-05-10"), 4));
+
+    var invalid = UUID.randomUUID();
+    publish("farol.events", "event.changed", invalid, envelope(invalid, "EventChanged", event,
+        changed.formatted("10/05/2027", 5)));
+    assertThat(await().atMost(WAIT).until(() -> receive("reports.events-events.dlq", invalid), Optional::isPresent))
+        .isPresent();
+    assertThat(copies.event(event).orElseThrow().version()).isEqualTo(4);
   }
 
   @Test
