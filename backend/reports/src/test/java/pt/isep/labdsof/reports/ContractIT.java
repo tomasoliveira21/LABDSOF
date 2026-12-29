@@ -107,12 +107,14 @@ class ContractIT extends IntegrationTest {
         "GET /api/v1/events/{eventId}/triage-status",
         "GET /api/v1/events/{eventId}/field-tasks",
         "POST /api/v1/events/{eventId}/field-tasks/{taskId}/accept",
+        "POST /api/v1/events/{eventId}/field-tasks/{taskId}/answer",
         "POST /api/v1/events/{eventId}/field-tasks/{taskId}/resolve",
         "POST /api/v1/events/{eventId}/reports",
         "GET /api/v1/events/{eventId}/reports",
         "POST /api/v1/events/{eventId}/reports/{reportId}/confirm",
         "POST /api/v1/events/{eventId}/reports/{reportId}/reject",
-        "POST /api/v1/events/{eventId}/reports/{reportId}/unconfirm");
+        "POST /api/v1/events/{eventId}/reports/{reportId}/unconfirm",
+        "POST /api/v1/events/{eventId}/reports/{reportId}/dispatch");
     assertThat(paths().keySet()).noneMatch(path -> path.contains("/demo/"));
   }
 
@@ -134,7 +136,7 @@ class ContractIT extends IntegrationTest {
     var control = (Map<String, Map<String, Object>>) schemas.get("HelpRequestForControlRoom").get("properties");
     assertThat(control.get("description")).containsEntry("nullable", true);
 
-    var task = child(child(child(schemas.get("FieldTask"), "properties"), "target"), "properties");
+    var task = child(schemas.get("HelpRequestTarget"), "properties");
     assertThat(child(task, "location")).containsEntry("nullable", true);
     assertThat(child(task, "description")).containsEntry("nullable", true);
 

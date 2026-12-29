@@ -174,4 +174,31 @@ class EventAccessTest {
     assertThat(EventAccess.of(member(Role.RegularUser, Status.Active), List.of()).orElseThrow().reviewedTypes())
         .isEmpty();
   }
+
+  @Test
+  @DisplayName("US-52 AC-1 a member's checking teams have Reports.Respond and are not deleted")
+  void checkingTeams() {
+    var checking = UUID.randomUUID();
+    var gone = UUID.randomUUID();
+    var nursing = UUID.randomUUID();
+    var teams = List.of(team(checking, EVENT, false, Permission.REPORTS_RESPOND),
+        team(gone, EVENT, true, Permission.REPORTS_RESPOND),
+        team(nursing, EVENT, false, Permission.HELP_REQUESTS_RESPOND),
+        team(CONTROL_ROOM, EVENT, false, Permission.HELP_REQUESTS_TRIAGE, Permission.REPORTS_REVIEW));
+
+    var both = EventAccess.of(member(Role.RegularUser, Status.Active, checking, gone, nursing), teams).orElseThrow();
+    assertThat(both.checkingTeamIds()).containsExactly(checking);
+    assertThat(both.respondingTeamIds()).containsExactly(nursing);
+    assertThat(both.isResponder()).isTrue();
+    for (var team : List.of(checking, nursing)) {
+      assertThat(EventAccess.of(member(Role.RegularUser, Status.Active, team), teams).orElseThrow().isResponder())
+          .isTrue();
+    }
+    assertThat(EventAccess.of(member(Role.RegularUser, Status.Active, gone, CONTROL_ROOM), teams).orElseThrow()
+        .isResponder()).isFalse();
+    // An EventAdmin may ask, and has only the tasks of their own teams
+    var admin = EventAccess.of(member(Role.EventAdmin, Status.Active), teams).orElseThrow();
+    assertThat(admin.isResponder()).isTrue();
+    assertThat(admin.checkingTeamIds()).isEmpty();
+  }
 }

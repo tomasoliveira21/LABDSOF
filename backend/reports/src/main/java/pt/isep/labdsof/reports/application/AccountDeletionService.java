@@ -27,17 +27,20 @@ public class AccountDeletionService {
   private final HelpRequests helpRequests;
   private final FieldTasks fieldTasks;
   private final CommunityReports reports;
+  private final ReportTasks reportTasks;
   private final LocalCopies copies;
   private final Outbox outbox;
   private final Clock clock;
 
   public AccountDeletionService(ProcessedMessages processed, AccountStatuses accounts, HelpRequests helpRequests,
-      FieldTasks fieldTasks, CommunityReports reports, LocalCopies copies, Outbox outbox, Clock clock) {
+      FieldTasks fieldTasks, CommunityReports reports, ReportTasks reportTasks, LocalCopies copies, Outbox outbox,
+      Clock clock) {
     this.processed = processed;
     this.accounts = accounts;
     this.helpRequests = helpRequests;
     this.fieldTasks = fieldTasks;
     this.reports = reports;
+    this.reportTasks = reportTasks;
     this.copies = copies;
     this.outbox = outbox;
     this.clock = clock;
@@ -61,6 +64,10 @@ public class AccountDeletionService {
     // one must be. A report that expires changes now, so the reviewers' next poll gets it however late this runs (D16)
     var anonymisedRequests = helpRequests.anonymiseRequester(userId, deletion.deletedAt());
     var anonymisedReports = reports.anonymiseReporter(userId, deletion.deletedAt(), now);
+    // The checks of their pending reports, which have no point left, and those they accepted (US-52 D9). After the
+    // reports, the order every decision locks them in: a report, then its task (US-52 D10)
+    reportTasks.cancelOfEndedReports(now);
+    reportTasks.cancelAcceptedBy(userId, now);
     // (6) to (8) The name in the history, the copies, and the reporter of the events still to send (D10 keeps the sub)
     var names = helpRequests.forgetActorName(userId) + reports.forgetActorName(userId);
     var memberships = copies.deleteMemberships(userId);

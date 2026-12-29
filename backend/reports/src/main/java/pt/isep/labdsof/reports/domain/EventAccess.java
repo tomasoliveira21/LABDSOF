@@ -57,6 +57,20 @@ public final class EventAccess {
 
   /** The member's own teams that take routed requests; an EventAdmin's role adds none (spec US-31 D1). */
   public List<UUID> respondingTeamIds() {
-    return teams.stream().filter(team -> team.grants(Permission.HELP_REQUESTS_RESPOND)).map(Team::teamId).toList();
+    return ownTeamIds(Permission.HELP_REQUESTS_RESPOND);
+  }
+
+  /** As {@link #respondingTeamIds}, for the reports sent to be checked on site (spec US-52 D6). */
+  public List<UUID> checkingTeamIds() {
+    return ownTeamIds(Permission.REPORTS_RESPOND);
+  }
+
+  /** Whether the member is on some field team, of requests or of reports: both have one task list (spec US-52 D6). */
+  public boolean isResponder() {
+    return has(Permission.HELP_REQUESTS_RESPOND) || has(Permission.REPORTS_RESPOND);
+  }
+
+  private List<UUID> ownTeamIds(Permission permission) {
+    return teams.stream().filter(team -> team.grants(permission)).map(Team::teamId).toList();
   }
 }

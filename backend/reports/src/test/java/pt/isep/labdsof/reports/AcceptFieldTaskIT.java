@@ -228,11 +228,17 @@ class AcceptFieldTaskIT extends IntegrationTest {
         .isInstanceOf(IllegalStateException.class);
     // Nor a task of another purpose (US-52), which the team's list and the accept never show (G8 review)
     var verify = UUID.randomUUID();
+    var report = UUID.randomUUID();
     jdbc.sql("""
-        INSERT INTO field_task (id, event_id, help_request_id, team_id, purpose, status, dispatched_at, updated_at,
+        INSERT INTO community_report (id, event_id, reporter_id, client_request_id, type, map_version, x, y, status,
+            submitted_at, updated_at)
+        VALUES (:id, :event, :reporter, :id, 'Hazard', 3, 0.5, 0.5, 'Pending', now(), now())
+        """).param("id", report).param("event", event).param("reporter", participant).update();
+    jdbc.sql("""
+        INSERT INTO field_task (id, event_id, report_id, team_id, purpose, status, dispatched_at, updated_at,
             version)
-        VALUES (:id, :event, :request, :team, 'Verify', 'Open', now(), now(), 1)
-        """).param("id", verify).param("event", event).param("request", UUID.fromString(closed))
+        VALUES (:id, :event, :report, :team, 'Verify', 'Open', now(), now(), 1)
+        """).param("id", verify).param("event", event).param("report", report)
         .param("team", nursing).update();
     assertThat(accept(verify.toString(), JWKS.valid(nurse)).statusCode()).isEqualTo(404);
     assertThatThrownBy(() -> fieldTasks.accept(event, verify, nurse, Instant.now()))

@@ -56,8 +56,9 @@ class ComposeConfigIT {
   @DisplayName("194 AC-7 CI builds and tests Reports and runs its smoke test against the stack")
   void ciRunsReports() throws Exception {
     var ci = Files.readString(ROOT.resolve(".github/workflows/ci.yml"));
-    assertThat(ci).contains("for module in auth-users events reports transports badges gateway")
-        .contains("verify")
+    assertThat(ci).containsPattern("(?m)^ +module: \\[.*\\bbackend/reports\\b.*]")
+        .contains("-f \"${{ matrix.module }}/pom.xml\" verify")
+        .contains("needs: [backend, stack]")
         .contains("python3 -I infra/tests/reports_smoke.py infra/.env.example");
     assertThat(ROOT.resolve("infra/tests/reports_smoke.py")).exists();
   }
