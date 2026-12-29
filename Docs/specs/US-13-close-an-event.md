@@ -10,7 +10,7 @@
 
 **Story:** as an **EventAdmin** (persona P3 · Sofia), I want to close my event, so that it stops receiving help requests and reports when it is over.
 
-**This PR:** `POST /api/v1/events/{eventId}/close`, the last status change of this resource and the one its EventAdmin owns, with the `EventChanged` it publishes and the line that records it — **and the half of the criterion that lives in Reports:** a help request to an event that is not published is refused (D7). **Not in it:** the back-office page, which is the web app's (spec rules, *Workflow*), and what it needs is on #93; the clean-up of a closed event's data, which no issue covers yet (§6).
+**This PR:** `POST /api/v1/events/{eventId}/close`, the last status change of this resource and the one its EventAdmin owns, with the `EventChanged` it publishes and the line that records it — **and the half of the criterion that lives in Reports:** a help request to an event that is not published is refused (D7). **Not in it:** the back-office page, which is the web app's (spec rules, *Workflow*), and what it needs is on #93; the clean-up of a closed event's data, which is now [#346](https://github.com/tomasoliveira21/LABDSOF/issues/346) (§6).
 
 | # | Acceptance criterion | Tests (name starts with `US-13 AC-1`) |
 |---|---|---|
