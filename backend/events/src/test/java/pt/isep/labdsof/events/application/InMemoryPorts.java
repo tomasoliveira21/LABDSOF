@@ -125,7 +125,7 @@ class InMemoryPorts implements Events, LocalCopies, ProcessedMessages, AccessAud
    * gives to each one can be tested: another request moved the event out of the status this write expected
    * ({@code WRONG_STATUS}), wrote it from the same read ({@code CONFLICT}), or there is no such event
    * ({@code GONE}). None of them is reachable with a sequential request, which is why the real outcomes live in
-   * {@code JdbcEventsIT} (US-11 D4, US-09 D4). It covers the publish, the suspend and the reactivate.
+   * {@code JdbcEventsIT} (US-11 D4, US-09 D4). It covers the publish, the close, the suspend and the reactivate.
    */
   Events.Write publishOutcome;
 
@@ -245,6 +245,12 @@ class InMemoryPorts implements Events, LocalCopies, ProcessedMessages, AccessAud
   @Override
   public Events.Write publish(Event event, UUID actor, Instant at) {
     return changeStatus(event, EventStatus.Draft, actor, at);
+  }
+
+  /** US-13 D4: the row must still be the published event the use case read. */
+  @Override
+  public Events.Write close(Event event, UUID actor, Instant at) {
+    return changeStatus(event, EventStatus.Published, actor, at);
   }
 
   /** US-09 D4: the row must still be in the status the suspended event remembers coming from. */

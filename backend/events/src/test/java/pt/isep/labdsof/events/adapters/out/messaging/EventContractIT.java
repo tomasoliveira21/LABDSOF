@@ -316,6 +316,33 @@ class EventContractIT extends IntegrationTest {
   }
 
   @Test
+  @DisplayName("US-13 AC-1 closing an event publishes an EventChanged that matches its JSON Schema, in every "
+      + "queue bound to event.changed")
+  void closingAnEventSendsAValidEventChanged() {
+    var eventId = insertEvent("Published", null, "ec-" + UUID.randomUUID());
+    var sofia = UUID.randomUUID();
+    member(eventId, sofia, Membership.Role.EventAdmin, Membership.Status.Active, 1);
+    eventService.close(sofia, eventId);
+
+    var sent = new OutboxPublisher(outbox, rabbit, tx, Clock.systemUTC(), 50, Duration.ofSeconds(2)).publishDue();
+
+    assertThat(sent).isEqualTo(1);
+    for (var queue : QUEUES) {
+      var message = drain(queue).getFirst();
+      assertThat(message.getMessageProperties().getType()).isEqualTo("EventChanged");
+      assertThat(message.getMessageProperties().getAppId()).isEqualTo("events");
+      assertThat(schema(EVENT).validate(text(message), InputFormat.JSON)).as(queue).isEmpty();
+      assertThat(schema(ENVELOPE).validate(text(message), InputFormat.JSON)).as(queue + " envelope").isEmpty();
+      var payload = json.readTree(text(message)).get("payload");
+      assertThat(payload.get("status").asString()).isEqualTo("Closed");
+      assertThat(payload.get("version").asInt()).isEqualTo(2);
+      // The code the row keeps is never on the wire, closed or not (D5)
+      assertThat(payload.has("joinCode")).isFalse();
+      assertThat(payload.has("previousStatus")).isFalse();
+    }
+  }
+
+  @Test
   @DisplayName("US-09 AC-1 suspending and reactivating an event publish an EventChanged each that matches its "
       + "JSON Schema, in every queue bound to event.changed")
   void suspendingAndReactivatingSendValidEventChanged() {

@@ -23,6 +23,7 @@ import pt.isep.labdsof.events.application.InMemoryPorts.Published;
 import pt.isep.labdsof.events.application.InMemoryPorts.Refused;
 import pt.isep.labdsof.events.domain.DateRange;
 import pt.isep.labdsof.events.domain.Event;
+import pt.isep.labdsof.events.domain.EventNotClosableException;
 import pt.isep.labdsof.events.domain.EventNotDraftException;
 import pt.isep.labdsof.events.domain.EventNotSuspendableException;
 import pt.isep.labdsof.events.domain.EventNotSuspendedException;
@@ -34,7 +35,10 @@ import pt.isep.labdsof.events.domain.Membership;
 import pt.isep.labdsof.events.domain.Membership.Role;
 import pt.isep.labdsof.events.domain.Membership.Status;
 
-/** US-11 publishing an event and US-09 suspending and reactivating it, with the ports faked (spec §4 F2). */
+/**
+ * US-11 publishing an event, US-10 editing it, US-13 closing it and US-09 suspending and reactivating it, with
+ * the ports faked (spec §4 F2).
+ */
 class EventServiceTest {
 
   private static final Instant NOW = Instant.parse("2027-05-08T23:14:05Z");
@@ -603,6 +607,81 @@ class EventServiceTest {
     assertThatThrownBy(() -> call(operation, farolAdmin, event.eventId()))
         .isInstanceOf(switch (outcome) {
           case WRONG_STATUS -> suspend ? EventNotSuspendableException.class : EventNotSuspendedException.class;
+          case CONFLICT -> EventChangedConcurrentlyException.class;
+          default -> EventNotFoundException.class;
+        });
+    assertNothingHappened();
+  }
+
+  @Test
+  @DisplayName("US-13 AC-1 closing a published event stores it, publishes it and records it")
+  void closingAPublishedEventStoresPublishesAndRecords() {
+    var event = eventOfAdmin(EventStatus.Published);
+
+    var view = service.close(admin, event.eventId());
+
+    assertThat(view.status()).isEqualTo(EventStatus.Closed);
+    // A closed event answers no join link, though the row keeps the code the table requires of it (D5)
+    assertThat(view.joinCode()).isNull();
+    assertThat(ports.findById(event.eventId()).orElseThrow())
+        .extracting(Event::status, Event::previousStatus, Event::version, Event::joinCode)
+        .containsExactly(EventStatus.Closed, null, 2L, event.joinCode());
+    assertThat(ports.eventWrites).containsExactly(new EventWrite(event.eventId(), admin, NOW, 2));
+    assertThat(ports.statusChanges)
+        .containsExactly(new Published(admin, event.eventId(), NOW, EventStatus.Closed, 2));
+    assertThat(ports.publishes).isEmpty(); // the publish keeps its own line (US-11 D7)
+    assertThat(ports.edits).isEmpty(); // and so does the edit (US-10 D7)
+    assertThat(ports.published).singleElement().satisfies(published -> {
+      assertThat(published.type()).isEqualTo("EventChanged");
+      assertThat(published.actorUserId()).isEqualTo(admin.toString());
+      assertThat(published.payload()).containsEntry("status", "Closed").containsEntry("version", 2L)
+          .doesNotContainKeys("joinCode", "previousStatus");
+    });
+  }
+
+  @ParameterizedTest(name = "{0}")
+  @EnumSource(value = EventStatus.class, names = {"Draft", "Suspended", "Closed"})
+  @DisplayName("US-13 AC-1 only a published event is closed")
+  void onlyAPublishedEventIsClosed(EventStatus status) {
+    var event = status == EventStatus.Suspended ? suspendedFrom(EventStatus.Published) : event(status);
+    member(event, admin, Role.EventAdmin, Status.Active);
+
+    assertThatThrownBy(() -> service.close(admin, event.eventId()))
+        .isInstanceOf(EventNotClosableException.class);
+    assertThat(ports.findById(event.eventId()).orElseThrow()).isEqualTo(event);
+    assertNothingHappened();
+  }
+
+  @Test
+  @DisplayName("US-13 AC-1 a participant may not close the event, and one who may not see it does not learn it "
+      + "exists")
+  void aParticipantMayNotCloseTheEvent() {
+    var published = event(EventStatus.Published);
+    var draft = event(EventStatus.Draft);
+    var rita = UUID.randomUUID();
+    member(published, rita, Role.RegularUser, Status.Active);
+    member(draft, rita, Role.RegularUser, Status.Active);
+
+    // The order of US-11 D3: visibility first, so a draft is the 404 of US-14 and never a 403 (D3)
+    assertThatThrownBy(() -> service.close(rita, published.eventId()))
+        .isInstanceOf(ForbiddenException.class);
+    assertThatThrownBy(() -> service.close(rita, draft.eventId()))
+        .isInstanceOf(EventNotFoundException.class);
+    assertThat(ports.refusals).containsExactly(new Refused(rita, draft.eventId(), NOW, Refusal.NOT_VISIBLE));
+    assertNothingHappened();
+  }
+
+  @ParameterizedTest(name = "{0}")
+  @EnumSource(value = Events.Write.class, names = {"WRONG_STATUS", "CONFLICT", "GONE"})
+  @DisplayName("US-13 AC-1 a close that matched no row publishes and records nothing")
+  void aCloseThatMatchedNoRowChangesNothing(Events.Write outcome) {
+    var event = eventOfAdmin(EventStatus.Published);
+    ports.publishOutcome = outcome;
+
+    // Not reachable sequentially: the real outcomes live in JdbcEventsIT (D4)
+    assertThatThrownBy(() -> service.close(admin, event.eventId()))
+        .isInstanceOf(switch (outcome) {
+          case WRONG_STATUS -> EventNotClosableException.class;
           case CONFLICT -> EventChangedConcurrentlyException.class;
           default -> EventNotFoundException.class;
         });

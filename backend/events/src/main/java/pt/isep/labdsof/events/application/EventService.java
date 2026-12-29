@@ -12,6 +12,7 @@ import org.springframework.transaction.annotation.Transactional;
 import pt.isep.labdsof.events.application.AccessAudit.Refusal;
 import pt.isep.labdsof.events.domain.DateRange;
 import pt.isep.labdsof.events.domain.Event;
+import pt.isep.labdsof.events.domain.EventNotClosableException;
 import pt.isep.labdsof.events.domain.EventNotDraftException;
 import pt.isep.labdsof.events.domain.EventNotSuspendableException;
 import pt.isep.labdsof.events.domain.EventNotSuspendedException;
@@ -20,9 +21,10 @@ import pt.isep.labdsof.events.domain.InvalidEventException;
 /**
  * The writes and the platform reads of an event. US-06 creates the draft and US-07 lists every event with its
  * basic details, both for the FarolAdmin and both gated on the local copy of the role (US-06 D1); US-11 turns a
- * draft into a published event with the join code its link and QR code carry, for its EventAdmin; US-09 suspends
- * an event and reactivates it into the status it had before, for the FarolAdmin again. Every one of them writes
- * its EventChanged in the same transaction (D5) and the line that records who acted and when (D7).
+ * draft into a published event with the join code its link and QR code carry, for its EventAdmin; US-10 edits its
+ * details and US-13 closes it when it is over, both for its EventAdmin; US-09 suspends an event and reactivates it
+ * into the status it had before, for the FarolAdmin again. Every one of them writes its EventChanged in the same
+ * transaction (D5) and the line that records who acted and when (D7).
  */
 @Service
 public class EventService {
@@ -170,6 +172,27 @@ public class EventService {
     if (start != null) fields.add("dates");
     if (description != null) fields.add("description");
     return List.copyOf(fields);
+  }
+
+  /**
+   * Closes the published event, which is how its EventAdmin ends it when it is over (US-13 AC-1). Participants
+   * keep it — a closed event is one they may see (#192 D5), so they read it and see that it is closed, with its
+   * map and its own past requests — and stop being able to write to it: Auth &amp; Users joins only a published
+   * event (US-12) and Reports takes help requests and reports only for one (US-13 D7), both from the
+   * {@code EventChanged} below.
+   *
+   * <p>This is the event's own operation, so it goes through {@link EventReader} in the order of US-11 D3 — who
+   * may see the event, then whether they administer it — unlike the suspend, which is the platform's (US-09 D3).
+   * It takes no {@code ?version=}: the write names the status it expects, so the transition is atomic without one
+   * (US-13 D4).
+   */
+  @Transactional
+  public EventView close(UUID userId, UUID eventId) {
+    var event = reader.administrator(userId, eventId).event();
+    var at = clock.instant();
+    var closed = event.closed();
+    stored(events.close(closed, userId, at), closed, userId, EventNotClosableException::new);
+    return changed(closed, userId, at);
   }
 
   /**
