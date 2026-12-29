@@ -14,6 +14,12 @@ All notable changes to the repository documentation. Format based on [Keep a Cha
 ### Changed
 - The sign-up terms say that a help request can take its point from the phone, and are now version `2026-12-29`. An existing realm needs that version set by hand ([local delivery](Docs/Technical/local-delivery.md)).
 
+## [Unreleased] · 2026-12-28 · Event attendance badge (US-57, #115, Tomás Oliveira)
+
+### Added
+- [Event attendance](Docs/specs/US-57-event-attendance-badge.md) counts each eligible event once across years. Participants see their private total and tier under **Distintivos**.
+- Badges V7 prevents duplicate credits. The listener respects opt-in, pause and account deletion, including delayed messages. Sign-up terms `2026-12-28` explain the duplicate check and its retention.
+
 ## [Unreleased] · 2026-12-28 · Check-in retention (NFR-19, #283, Tomás Oliveira)
 
 ### Added

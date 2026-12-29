@@ -36,3 +36,16 @@ test("US-55 events with the same name have distinct references and keep their ow
   assert.equal(one.href, `/events/${first.eventId}`);
   assert.equal(two.href, `/events/${second.eventId}`);
 });
+
+test("US-57 attendance shows only the total across events and the tier", () => {
+  const attendance = { track: "EventAttendance", eventId: null, tier: "Wood", qualifyingCount: 1 };
+  const [one] = badgeView([attendance], [first]);
+  assert.equal(one.title, "Presença em eventos");
+  assert.equal(one.description, "1 evento");
+  assert.equal(one.tier, "Madeira");
+  assert.equal(one.href, undefined);
+  const [three] = badgeView([{ ...attendance, qualifyingCount: 3, tier: "Bronze" }], [first, second]);
+  assert.equal(three.description, "3 eventos");
+  assert.equal(three.tier, "Bronze");
+  assert.equal(three.href, undefined);
+});

@@ -104,6 +104,9 @@ def main(env_path: str, project: str | None = None) -> int:
         idp.check("QR de presença" in page and "uma presença por evento para os teus distintivos" in page
                   and "30 dias após o encerramento do evento" in page,
                   "US-58 the terms explain venue check-ins, badge counting and retention")
+        idp.check("Se ativares a opção de ganhar distintivos" in page
+                  and "uma chave por evento contabilizado" in page and "a contagem e as chaves" in page,
+                  "US-57 the terms cover opt-in, duplicate prevention and account deletion")
         if action is None:
             print("::error::Keycloak did not offer the registration form")
             return 1

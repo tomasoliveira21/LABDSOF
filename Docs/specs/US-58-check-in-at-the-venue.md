@@ -39,4 +39,4 @@ Run `mvn -f backend/events/pom.xml verify` with Docker. In `frontend` run `npm t
 
 **Retention (NFR-19).** [Events cleanup](283-remaining-nfr-checks.md#8-venue-check-in-retention-nfr-19) removes check-ins and their outbox copies 30 days after closure. [US-13](https://github.com/tomasoliveira21/LABDSOF/issues/93) must record the closure time in the terminal event's `updated_at`. After expiry, the event is closed and a scan returns 422 without recreating the attendance.
 
-US-58 supplies the attendance record and producer. US-57 owns consumption, deduplication on delivery, deleted-account checks and the badge tier. No new broker binding is needed.
+US-58 supplies the attendance record and producer. [US-57](US-57-event-attendance-badge.md) handles consumption, deduplication on delivery, deleted-account checks and the badge tier. No new broker binding is needed.
