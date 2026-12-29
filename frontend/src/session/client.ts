@@ -61,13 +61,23 @@ export function logout() {
   return keycloak.logout({ redirectUri: new URL("/", window.location.origin).href });
 }
 
-export function onSessionEnd(callback: () => void) {
-  keycloak.onAuthLogout = callback;
-  keycloak.onAuthRefreshError = () => keycloak.clearToken();
-  keycloak.onTokenExpired = () => { void keycloak.updateToken(30).catch(() => keycloak.clearToken()); };
+let lostConnection = false;
+
+function endAfterRefreshFailure(error: unknown) {
+  // A fetch failure can still show the read-only participant copy. An HTTP
+  // refusal from Keycloak must go straight back to sign-in.
+  lostConnection = error instanceof TypeError;
+  return keycloak.clearToken();
+}
+
+export function onSessionEnd(callback: (offline: boolean) => void) {
+  keycloak.onAuthLogout = () => {
+    callback(lostConnection);
+    lostConnection = false;
+  };
+  keycloak.onTokenExpired = () => { void keycloak.updateToken(30).catch(endAfterRefreshFailure); };
   return () => {
     keycloak.onAuthLogout = undefined;
-    keycloak.onAuthRefreshError = undefined;
     keycloak.onTokenExpired = undefined;
   };
 }
@@ -82,7 +92,7 @@ export async function apiFetch(path: `/api/v1/${string}`, init: RequestInit = {}
   try {
     await keycloak.updateToken(30);
   } catch (error) {
-    keycloak.clearToken();
+    await endAfterRefreshFailure(error);
     throw error;
   }
   if (!keycloak.token) throw new Error("No active session");

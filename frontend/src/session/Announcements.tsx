@@ -3,36 +3,44 @@ import { Icon } from "../farol/icon";
 import { ApiError, errorMessage, eventApi, jsonApi, writeApi } from "../operations/api";
 import type { ApiPath } from "../operations/api";
 import { formatTime } from "../operations/labels";
+import { dataTime } from "../transport/busView";
 import { Feedback, Loading } from "../operations/ui";
 import { useAction } from "../operations/useApi";
 import { accessDenied, announcementBody, bannerItems, changeWarning, editBody, feedPath, localExpiry, mergeFeed } from "./announcementFeed";
 import type { Announcement, AnnouncementFeed } from "./announcementFeed";
 import { startVisiblePolling } from "./polling";
 
-function useAnnouncements(path: ApiPath) {
+export function useAnnouncements(eventId: string, enabled: boolean, online: boolean) {
+  const path = `${eventApi(eventId)}/announcements` as const;
+  const [denied, setDenied] = useState(false);
   const [feed, setFeed] = useState<AnnouncementFeed & {
-    banners: Announcement[]; received: number;
+    banners: Announcement[]; received: number; saved: number;
   }>();
   const [error, setError] = useState("");
   const [revision, setRevision] = useState(0);
 
   useEffect(() => {
+    if (!enabled || !online) return;
     let cursor: string | undefined;
     let items: Announcement[] = [];
     const stop = startVisiblePolling(async signal => {
       try {
-        const update = await jsonApi<AnnouncementFeed>(feedPath(path, cursor), { signal, cache: "no-store" });
+        const update = await jsonApi<AnnouncementFeed>(feedPath(path, cursor), {
+          signal: AbortSignal.any([signal, AbortSignal.timeout(15_000)]), cache: "no-store",
+        });
         if (signal.aborted) return;
         items = mergeFeed(items, update);
         const banners = bannerItems(items, update.items, cursor === undefined);
         cursor = update.cursor;
-        setFeed({ ...update, items, banners, received: performance.now() });
+        setFeed({ ...update, items, banners, received: performance.now(), saved: Date.now() });
+        setDenied(false);
         setError("");
       } catch (failure) {
         if (signal.aborted) return;
         const response = failure instanceof ApiError ? failure.response : undefined;
         if (response && accessDenied(response.status)) {
           stop();
+          setDenied(true);
           setFeed(undefined);
         }
         setError(errorMessage(failure));
@@ -40,7 +48,7 @@ function useAnnouncements(path: ApiPath) {
       }
     });
     return stop;
-  }, [path, revision]);
+  }, [path, revision, enabled, online]);
 
   // Hide a notice at its deadline even if the next poll is delayed. Use elapsed time so a
   // participant's incorrectly set clock cannot extend a notice beyond its server expiry.
@@ -62,7 +70,7 @@ function useAnnouncements(path: ApiPath) {
     return () => window.clearTimeout(timer);
   }, [feed]);
 
-  return { feed, error, refresh: () => setRevision(n => n + 1) };
+  return { path, feed, error, denied, refresh: () => setRevision(n => n + 1) };
 }
 
 async function writeNotice(path: ApiPath, method: "POST" | "PATCH" | "DELETE", body?: unknown) {
@@ -195,11 +203,10 @@ function ChangeForm({ path, item, current, canPublish, done, mode, close, refres
   </form>;
 }
 
-export default function Announcements({ eventId, expanded, open }: {
-  eventId: string; expanded: boolean; open: () => void;
+export default function Announcements({ announcements, expanded, open, online }: {
+  announcements: ReturnType<typeof useAnnouncements>; expanded: boolean; open: () => void; online: boolean;
 }) {
-  const path = `${eventApi(eventId)}/announcements` as const;
-  const { feed, error, refresh } = useAnnouncements(path);
+  const { path, feed, error, refresh } = announcements;
   const latest = feed?.items[0];
   const [pending, setPending] = useState<PendingChange>();
   const [notice, setNotice] = useState("");
@@ -226,7 +233,7 @@ export default function Announcements({ eventId, expanded, open }: {
 
   const notices = <div className="announcements">
     <PublishAnnouncement path={path} done={changed} canPublish={Boolean(feed?.canPublish)} />
-    {!feed && !error && <Loading>A carregar avisos…</Loading>}
+    {online && !feed && !error && <Loading>A carregar avisos…</Loading>}
     <Feedback error={error} notice={notice} retry={refresh} />
     {pending && <ChangeForm {...pending} path={path} canPublish={Boolean(feed?.canPublish)}
       current={feed?.items.find(item => item.announcementId === pending.item.announcementId)}
@@ -250,6 +257,10 @@ export default function Announcements({ eventId, expanded, open }: {
 
   // Keep the draft mounted when the editor switches to the map to check a location.
   return <>
+    {feed && (expanded || !online || error) && <p className="data-time" role="status">
+      Avisos · {dataTime(feed.serverTime, new Date())}
+    </p>}
+    {!online && !feed && <p className="data-time">Sem avisos guardados.</p>}
     {banners}
     {(expanded || pending) && <Activity mode={expanded ? "visible" : "hidden"}>{notices}</Activity>}
   </>;

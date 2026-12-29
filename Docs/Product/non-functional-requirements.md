@@ -11,7 +11,7 @@ Functional requirements (features and user stories) are in [`features.md`](featu
 | Category | NFRs | Count |
 |---|---|---|
 | Performance efficiency | NFR-01 to NFR-06 | 6 |
-| Reliability: fault tolerance and availability | NFR-07 to NFR-12 | 6 |
+| Reliability: fault tolerance and availability | NFR-07 to NFR-12, NFR-35 | 7 |
 | Reliability: recoverability | NFR-13 | 1 |
 | Security | NFR-14 to NFR-18 | 5 |
 | Privacy and compliance (GDPR) | NFR-19 to NFR-21 | 3 |
@@ -20,7 +20,7 @@ Functional requirements (features and user stories) are in [`features.md`](featu
 | Maintainability | NFR-26 to NFR-29 | 4 |
 | Portability and compatibility | NFR-30 to NFR-32 | 3 |
 | Observability | NFR-33 to NFR-34 | 2 |
-| **Total** | | **34** |
+| **Total** | | **35** |
 
 ## 2. Requirements
 
@@ -60,6 +60,7 @@ Functional requirements (features and user stories) are in [`features.md`](featu
 | NFR-32 | Compatibility | One web app works on phones and laptops | Phone pages on Safari (iOS) and Chrome (Android), touch; laptop pages with mouse and wheel | Spike on a real iPhone and Android phone before the map is built | [ADR-002](../Technical/adr/0002-backend-and-frontend-technology.md) · [ADR-007](../Technical/adr/0007-venue-map-representation.md) |
 | NFR-33 | Observability | The team can see the operational state of every container | Structured logs, health checks, metrics, correlation IDs across HTTP and AMQP, error reporting, one dashboard. Stack ([observability plan](../Technical/plans/local-observability.md), #148, #153): Micrometer/Actuator, Prometheus (scrape every 15 s) and Grafana, two extra containers; JSON logs in Docker with a `correlationId`; no trace backend, Collector, Alertmanager or log store | The same correlation ID in the HTTP, outbox, consumer and outcome logs of one help request | Assignment §6.7 · [ADR-012](../Technical/adr/0012-observability.md) · guide I1 |
 | NFR-34 | Observability | Failures are visible and alerted | SLIs: fallback rate, outbox oldest age, DLQ additions, transport data age, circuit-breaker state. Three alerts in Grafana, as in the [observability plan](../Technical/plans/local-observability.md) §4 (#148, #153), evaluated every 15 s: an expected service or its telemetry down for 2 min; outbox oldest pending row above 60 s for 2 min (24 October 2026); useful triage below 95 % in a complete one-hour cohort with at least 20 eligible requests, for 5 min. The other signals of the plan (request not visible, urgent suggestion failure, triage stuck, DLQ, broker, stale transport) are dashboard and acceptance checks. Shown in the local Grafana only, no external notifications | Alert drill (trigger and resolve); degraded-mode demos | [observability plan §4](../Technical/plans/local-observability.md#4-i3-one-dashboard-and-the-alert-rules) · [observability](../Research/architecture-investigation/observability.md#dashboard-and-alert-specification-i3) · [D1](features.md#31-degraded-mode-scenarios-decided-9-october-2026) · [`architecture.md` §6](../Technical/architecture.md#6-the-asynchronous-workflow-help-request-triage) |
+| NFR-35 | Reliability: fault tolerance | Participants can read the venue map and latest notices after losing connectivity | Open an event online and disconnect. Both remain visible with the last successful read time | Chrome offline check at phone and laptop widths | [SC10](product-vision.md#5-measurable-success-criteria) · [US-46](../specs/US-46-weak-network-mode.md) |
 
 ## 3. Open points
 
@@ -74,7 +75,7 @@ No target is open after 26 October 2026 (§5). One thing to watch:
 - **Outbox alert:** oldest pending row above **60 s for 2 min** (NFR-34), joining the 60 s of PR #52 and the 2 min window of the observability research, so a short peak does not alert.
 - **Accessibility (NFR-25):** WCAG 2.1 AA on the main pages (*Ask for help*, the venue map and the backoffice list of help requests).
 - **Availability and recovery (NFR-12, NFR-13)** stay, measured from local runs and a recovery drill, because delivery is local only ([ADR-011](../Technical/adr/0011-deployment-and-infrastructure.md)); no cloud high availability is claimed.
-- **Weak-network mode (F11, SC10)** stays out of the list while it is a Could; it is added only if F11 is built.
+- **Weak-network mode (F11, SC10)** was conditional on implementation. Added as NFR-35 on 29 December 2026 with US-46.
 
 ## 5. Validated with the team on 26 October 2026
 
@@ -155,6 +156,7 @@ Rule (#176, 3 December 2026; *proposed, to be confirmed by the team*): **Sprint 
 | NFR-32 | C | – | [#196], [#281] (WebKit, partial) | Not measured |
 | NFR-33 | B | [evidence 148][e148] (one correlation id followed) | – | Verified on 20 November 2026 |
 | NFR-34 | B; C for two alerts | [evidence 148][e148] (service-down alert fired and resolved) | [#283] (outbox and useful-triage drill); [PR #275] (*No data*) | One alert drilled |
+| NFR-35 | C | [Chrome offline test](../../frontend/tests/weakNetwork.browser.mjs) | [#117](https://github.com/tomasoliveira21/LABDSOF/issues/117) | Automated with local identity and API fixtures |
 
 ### 7.1 How NFR-03, NFR-12 and NFR-13 are measured
 
@@ -171,6 +173,7 @@ Rule (#176, 3 December 2026; *proposed, to be confirmed by the team*): **Sprint 
 | Stack smoke | Compose and the Python scripts in [`infra/tests`][smoke] | CI, every PR | Deployment and identity (NFR-15, NFR-26, NFR-30, NFR-33) |
 | Secret scan | gitleaks in the `Secrets` job of `ci.yml` ([#306]) | CI, every PR, push, tag and manual run | NFR-18 |
 | Frontend unit | `node --test` ([`frontend/tests`][fetests]) | By hand (not in CI; tracked in [#283]) | Page logic only |
+| Offline participant view | Playwright Core with Chrome and the production service worker | CI and `npm run test:offline` in `frontend` | NFR-35 |
 | End-to-end and UI | **Playwright** (chosen in #176 on 3 December 2026, to be confirmed by the team): network throttling, Chromium and WebKit, `@axe-core/playwright` | CI, against the Compose stack ([#281]) | Browser timings and pages (NFR-01, NFR-02, NFR-04, NFR-24, NFR-25 automated part, NFR-32 partial) |
 | Load | k6, scenarios L1–L5 of [`architecture.md` §10.1][peak] | By hand on the demo laptop ([#282]) | NFR-02 and NFR-04 under load, NFR-05, NFR-06, NFR-12, NFR-17 |
 | AI evaluation | The evaluation scripts and the one-hour cohort ([evaluation package][eval]) | By hand ([#269]) | NFR-03, NFR-22 |

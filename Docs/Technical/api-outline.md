@@ -12,7 +12,7 @@
 
 ### 1.1 Scope
 
-- **Must** and **Should** features (F1–F10, F12–F16). The **Could** features (F11, F17, F18) are listed by name in §9; F18 (US-61 and US-62) is outlined in §2.
+- **Must** and **Should** features (F1–F10, F12–F16). Of the **Could** features, F11 reuses the reads in §3, F17 is listed in §9 and F18 (US-61 and US-62) is outlined in §2.
 - Per endpoint: method, path, purpose, the role or permission required, and the story. Request and response fields only for the core flow (help request, triage, field tasks).
 - No service calls another service's REST API: services talk only through events (guide C4, [ADR-004](adr/0004-service-communication.md)).
 - Not in this outline: Reports' diagnostic `GET /api/v1/status`, outside the product API. The synthetic `/api/v1/demo/help-requests` of the Sprint A walking skeleton (#166) was removed on 16 November 2026 (#194); Reports' [`openapi.yaml`](../../backend/reports/contracts/openapi.yaml) now holds the Sprint B endpoints of §4.
@@ -428,7 +428,7 @@ Each queue has its dead-letter queue (`<queue>.dlq`); retries and backoff follow
 
 ## 8. Coverage
 
-Every Must and Should story (US-01 to US-58, except the Could US-46) has at least one endpoint or event, and so has the Could US-61. `…/` stands for `/api/v1/events/{eventId}/`; the other paths start with `/api/v1`.
+Each story from US-01 to US-58 and US-61 has at least one endpoint or event. `…/` stands for `/api/v1/events/{eventId}/`; the other paths start with `/api/v1`.
 
 | Story | Endpoints | Events |
 |---|---|---|
@@ -477,6 +477,7 @@ Every Must and Should story (US-01 to US-58, except the Could US-46) has at leas
 | US-43 | `GET …/transport-source-status` | — |
 | US-44 | `GET …/announcements`, `POST …/announcements` | — |
 | US-45 | `GET …/announcements`, `PATCH …/announcements/{announcementId}`, `DELETE …/announcements/{announcementId}` | — |
+| US-46 | `GET …/map-versions/current`, `GET …/map-versions/{version}/image`, `GET …/announcements` | — |
 | US-47 | `POST …/reports`, `GET …/reports` | `VenueMapVersionPublished` |
 | US-48 | `POST …/reports` | — |
 | US-49 | `GET …/reports` | — |
@@ -498,11 +499,9 @@ Every Must and Should story (US-01 to US-58, except the Could US-46) has at leas
 
 **No service calls another's REST API** (guide C4): every row in §7.4 is a message on RabbitMQ, every consumer in §7.5 reads from its own queue, and each "Requires" column is checked against a local copy. The outbound HTTP calls go only to external or infrastructure systems, never to another Farol service: Transports → Porto Digital, from a scheduled job (§5); Reports → the AI provider, from the triage worker; Auth & Users → the Keycloak Admin API, on account deletion (§2); and every service → Keycloak's keys (JWKS), when they change ([`architecture.md` §9.1](architecture.md#91-resilience-patterns-and-values-j1)).
 
-## 9. Future (Could features)
+## 9. Could features
 
-Not outlined; listed by name only.
-
-- F11 · Weak-network mode (US-46)
+- F11 · [Weak-network mode](../specs/US-46-weak-network-mode.md) (US-46) reuses the member reads of US-21 and US-44. The web app keeps a read-only copy of the last participant page in the same tab. No new endpoint or message.
 - F17 · Entrance status (US-59, US-60)
 
 ## 10. Decisions to take
