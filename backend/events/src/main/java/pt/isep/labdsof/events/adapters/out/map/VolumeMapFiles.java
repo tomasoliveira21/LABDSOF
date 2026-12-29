@@ -51,6 +51,15 @@ class VolumeMapFiles implements MapFiles {
   }
 
   @Override
+  public void removePreview(String file) {
+    try {
+      Files.deleteIfExists(resolved(MapFiles.previewOf(file)));
+    } catch (IOException e) {
+      throw new UncheckedIOException("the previous map preview could not be removed", e);
+    }
+  }
+
+  @Override
   public void delete(String file) {
     var path = resolved(file); // outside the try: a name that is not a map file of this service is a bug, not IO
     try {

@@ -240,6 +240,17 @@ jobs:
             settings=$(docker inspect "$container" --format '{{.HostConfig.ReadonlyRootfs}} {{.HostConfig.CapDrop}} {{.HostConfig.SecurityOpt}}')
             test "$settings" = "true [ALL] [no-new-privileges:true]" || { echo "::error::$service hardening: $settings"; exit 1; }
           done
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Check browser NFRs against the running stack (#281)
+        working-directory: frontend
+        run: |
+          npm ci
+          npx playwright install --with-deps chromium webkit
+          npm run test:nfr
       - name: Show container logs on failure
         if: failure()
         run: docker compose -p farol-ci -f infra/compose.yaml --env-file infra/.env.example logs --no-color --tail=100

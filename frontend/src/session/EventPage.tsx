@@ -14,7 +14,7 @@ import { eventApi } from "../operations/api";
 import type { EventInfo } from "../operations/types";
 import { Feedback, Loading } from "../operations/ui";
 import { useApi } from "../operations/useApi";
-import { useVenue } from "./useVenue";
+import { useVenue, type VenuePreload } from "./useVenue";
 import OfflineEvent from "./OfflineEvent";
 import { forgetEvent, offlineEvent, rememberEvent } from "./weakNetwork";
 import Announcements, { useAnnouncements } from "./Announcements";
@@ -40,7 +40,8 @@ const headings: Record<EventView, { name: string; instruction: string }> = {
   setup: { name: "Configuração", instruction: "" },
 };
 
-export default function EventPage({ membership, home, view, userId, onView, onEventChange }: {
+export default function EventPage({ membership, preload, home, view, userId, onView, onEventChange }: {
+  preload?: VenuePreload;
   membership: Membership; home: boolean; view: EventView; userId: string; onView: (view: EventView) => void; onEventChange: () => void;
 }) {
   const { eventId } = membership;
@@ -53,7 +54,7 @@ export default function EventPage({ membership, home, view, userId, onView, onEv
   const [initial] = useState(() => participant ? offlineEvent(`/events/${eventId}`) : undefined);
   const announcements = useAnnouncements(eventId, Boolean(event.data), online, initial?.notices);
   const { feed, denied } = announcements;
-  const venue = useVenue(eventId, event.loading ? undefined : Boolean(event.data) && participant && !denied, online, initial?.venue);
+  const venue = useVenue(eventId, event.loading ? undefined : Boolean(event.data) && participant && !denied, online, initial?.venue, preload);
   const refused = participant && (denied || venue.denied);
 
   useEffect(() => {
@@ -71,6 +72,9 @@ export default function EventPage({ membership, home, view, userId, onView, onEv
   }
 
   if (!event.data && event.error && !event.forbidden && initial) return <OfflineEvent copy={initial} />;
+  if (event.loading && view === "map" && initial?.venue?.image) {
+    return <VenueMap eventId={eventId} current={{ data: initial.venue, loading: true }} />;
+  }
   if (!event.data) return <section className="member-card">
     {event.loading && <Loading>A carregar o evento…</Loading>}
     {!online && <p role="status">Sem ligação. Procura a equipa ou um posto de primeiros socorros.</p>}

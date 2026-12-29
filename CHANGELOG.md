@@ -37,6 +37,16 @@ All notable changes to the repository documentation. Format based on [Keep a Cha
 ### Notes
 - Not in it: the pages, which the web app builds (what they need is on #111).
 
+## [Unreleased] · 2026-12-29 · Browser checks (#281, Tomás Oliveira)
+
+### Added
+- [Browser NFR checks](Docs/specs/281-browser-nfrs.md) on the Compose stack with Chromium, WebKit and axe. The suite measures QR, help request and announcement timings, checks timestamps and exercises both degraded modes.
+- The control queue shows the last update for each request and the time of the automatic triage check.
+
+### Changed
+- Events generates a phone preview alongside large map uploads. A venue QR starts the authorised map read while the profile loads and can show the same tab's saved map during session checks. Zoom loads the full image.
+- Map controls and queue views have accessible group names. The sign-out button uses the same visible and accessible text.
+
 ## [Unreleased] · 2026-12-28 · The phone's location, part 2: the pages (US-23 AC-2, #251, Bruno de Abreu Lopes)
 
 **Why:** someone who needs help should not have to find themselves on the map first. Part 1 (#318) prepared Events and Reports; this part is the web app and closes #251. Spec: [`Docs/specs/US-23-AC-2-phone-location-pages.md`](Docs/specs/US-23-AC-2-phone-location-pages.md).
