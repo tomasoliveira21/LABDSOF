@@ -9,8 +9,11 @@ import Badges from "./operations/Badges";
 import Invitation, { InvitationEntry } from "./operations/Invitation";
 import PlatformAdmin from "./operations/PlatformAdmin";
 import SystemStatus from "./operations/SystemStatus";
+import { ApiError } from "./operations/api";
 import { Feedback, Loading } from "./operations/ui";
 import { useApi } from "./operations/useApi";
+import OfflineEvent from "./session/OfflineEvent";
+import { checkOwner, forgetEvent, offlineEvent } from "./session/weakNetwork";
 import EventPage from "./session/EventPage";
 import VenueCheckIn from "./session/VenueCheckIn";
 import { type ActiveScan, visitEvent } from "./session/checkIn";
@@ -19,7 +22,7 @@ import type { Membership } from "./session/MembershipList";
 import DeleteAccount from "./session/DeleteAccount";
 import { accountRefusal, deletedMessage } from "./session/accountDeletion";
 import type { DeletionStep } from "./session/accountDeletion";
-import { apiFetch, changeAccount, clearSession, confirmIdentity, initializeSession, login, logout, register, onSessionEnd, takeAccountAction } from "./session/client";
+import { apiFetch, changeAccount, clearSession, confirmIdentity, initializeSession, login, logout, register, onSessionEnd, sessionSubject, unavailable, takeAccountAction } from "./session/client";
 import { actionMessage } from "./session/accountActions";
 import type { AccountAction } from "./session/accountActions";
 import type { Account } from "./session/client";
@@ -45,6 +48,7 @@ function takeStored(key: string) {
 }
 
 export default function App() {
+  const [offline, setOffline] = useState<ReturnType<typeof offlineEvent>>();
   const [account, setAccount] = useState<Account>();
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -82,7 +86,9 @@ export default function App() {
 
   useEffect(() => {
     const request = new AbortController();
-    const unsubscribe = onSessionEnd(() => {
+    const unsubscribe = onSessionEnd(lostConnection => {
+      if (lostConnection) setOffline(offlineEvent(window.location.pathname));
+      else forgetEvent();
       request.abort();
       setAccount(undefined);
       setPendingDeletion(false);
@@ -93,8 +99,13 @@ export default function App() {
       const confirming = takeStored(confirmDeletionKey);
       try {
         if (await initializeSession()) {
-          const response = await apiFetch("/api/v1/me", { signal: request.signal });
+          checkOwner(sessionSubject());
+          const response = await apiFetch("/api/v1/me", {
+            signal: AbortSignal.any([request.signal, AbortSignal.timeout(15_000)]),
+          });
           if (!response.ok) {
+            if (unavailable({ response })) throw new ApiError(response);
+            forgetEvent();
             const refusal = accountRefusal(response.status, await response.json().catch(() => undefined));
             if (!refusal) throw new Error("Account request failed");
             if (!request.signal.aborted) {
@@ -105,20 +116,26 @@ export default function App() {
           }
           const current: Account = await response.json();
           if (!request.signal.aborted) {
+            checkOwner(current.userId);
             setAccount(current);
             // Another account may have logged in instead: the confirmation is only for the one that asked
             if (confirming === current.userId) setDeleting("again");
           }
-        } else if (deleted && !request.signal.aborted) {
-          setNotice(deletedMessage);
+        } else {
+          forgetEvent();
+          if (deleted && !request.signal.aborted) setNotice(deletedMessage);
         }
         const result = takeAccountAction();
         const message = result && actionMessage(result.status, result.action);
         if (message && !request.signal.aborted) {
           if (message.error) setError(message.text); else setNotice(message.text);
         }
-      } catch {
-        if (!request.signal.aborted) setError(loginError);
+      } catch (failure) {
+        if (!request.signal.aborted) {
+          if (unavailable(failure)) setOffline(offlineEvent(window.location.pathname));
+          else forgetEvent();
+          setError(loginError);
+        }
       } finally {
         if (!request.signal.aborted) {
           if (window.location.pathname === "/callback") {
@@ -214,6 +231,7 @@ export default function App() {
   }
 
   async function signOut() {
+    forgetEvent();
     setLeaving(true);
     try {
       await logout();
@@ -237,6 +255,7 @@ export default function App() {
 
   /** The account is gone whatever happens here, so a failed logout still ends the session in this tab. */
   async function leaveDeletedAccount({ endKeycloakSession }: DeletionStep & { kind: "deleted" }) {
+    forgetEvent();
     if (endKeycloakSession) {
       sessionStorage.setItem(deletedKey, "1");
       try {
@@ -253,6 +272,14 @@ export default function App() {
     window.history.replaceState(null, "", "/");
     setLocation(new URL(window.location.href));
   }
+
+  useEffect(() => {
+    if (loading || offline || !account || memberships.loading || membership) return;
+    if (memberships.error && !memberships.forbidden) setOffline(offlineEvent(pathname));
+    else forgetEvent();
+  }, [loading, offline, account, memberships.loading, memberships.error, memberships.forbidden, membership, pathname]);
+
+  if (offline) return <OfflineEvent copy={offline} />;
 
   const eventNavigation = Object.entries(operationalView ? staffViews : participantViews);
   const eventName = membership?.eventName;
@@ -339,7 +366,8 @@ export default function App() {
         {scan && scan.userId === account.userId && scan.eventId === explicitEvent && membership &&
           <VenueCheckIn key={scan.sequence} eventId={scan.eventId} venueCode={scan.venueCode} />}
         {invitation ? <Invitation key={invitation} eventId={invitation} />
-          : membership ? <EventPage key={membership.eventId} membership={membership} view={view} userId={account.userId}
+          : leaving ? <Loading>A terminar sessão…</Loading>
+          : membership ? <EventPage key={`${account.userId}/${membership.eventId}`} membership={membership} home={home} view={view} userId={account.userId}
               onView={changeView} onEventChange={memberships.refresh} />
           : pathname === adminLink.path ? platformAdmin ? <PlatformAdmin /> : <section className="member-card">
               <h1>Administração da plataforma</h1><p role="alert">Não tens acesso à administração da plataforma.</p>

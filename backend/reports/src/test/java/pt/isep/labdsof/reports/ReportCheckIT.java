@@ -305,6 +305,11 @@ class ReportCheckIT extends IntegrationTest {
     }
     assertThat(rows(id)).isEmpty();
     assertThat(listed(guard, id)).doesNotContainKey("check");
+
+    // Both rules broken: the report's comes first (D3)
+    var decided = report("QueueAtEntrance");
+    assertThat(post(reports() + "/" + decided + "/confirm", JWKS.valid(guard), "").statusCode()).isEqualTo(200);
+    assertThat(dispatch(guard, decided, elsewhere).statusCode()).isEqualTo(409);
   }
 
   @Test

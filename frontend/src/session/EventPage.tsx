@@ -1,4 +1,5 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { useOnline } from "./useOnline";
 import { Icon } from "../farol/icon";
 import { VenuePresentation } from "../farol/presentation";
 import BusSection from "../transport/BusSection";
@@ -13,7 +14,10 @@ import { eventApi } from "../operations/api";
 import type { EventInfo } from "../operations/types";
 import { Feedback, Loading } from "../operations/ui";
 import { useApi } from "../operations/useApi";
-import Announcements from "./Announcements";
+import { useVenue } from "./useVenue";
+import OfflineEvent from "./OfflineEvent";
+import { forgetEvent, offlineEvent, rememberEvent } from "./weakNetwork";
+import Announcements, { useAnnouncements } from "./Announcements";
 import HelpRequests from "./HelpRequests";
 import { eventStatuses } from "./MembershipList";
 import type { Membership } from "./MembershipList";
@@ -36,59 +40,87 @@ const headings: Record<EventView, { name: string; instruction: string }> = {
   setup: { name: "Configuração", instruction: "" },
 };
 
-export default function EventPage({ membership, view, userId, onView, onEventChange }: {
-  membership: Membership; view: EventView; userId: string; onView: (view: EventView) => void; onEventChange: () => void;
+export default function EventPage({ membership, home, view, userId, onView, onEventChange }: {
+  membership: Membership; home: boolean; view: EventView; userId: string; onView: (view: EventView) => void; onEventChange: () => void;
 }) {
   const { eventId } = membership;
   const event = useApi<EventInfo>(eventApi(eventId), { waitForProjection: true });
   const [helpOpen, setHelpOpen] = useState(false);
   const [sent, setSent] = useState<string>();
   const heading = headings[view];
+  const online = useOnline();
+  const participant = Object.hasOwn(participantViews, view);
+  const [initial] = useState(() => participant ? offlineEvent(`/events/${eventId}`) : undefined);
+  const announcements = useAnnouncements(eventId, Boolean(event.data), online, initial?.notices);
+  const { feed, denied } = announcements;
+  const venue = useVenue(eventId, event.loading ? undefined : Boolean(event.data) && participant && !denied, online, initial?.venue);
+  const refused = participant && (denied || venue.denied);
+
+  useEffect(() => {
+    if (!event.data && !event.forbidden) return;
+    if (!event.data || !participant || !["Published", "Closed"].includes(event.data.status) || refused) {
+      forgetEvent();
+      return;
+    }
+    rememberEvent({ userId, eventId, name: event.data.name, home, venue: venue.data, notices: feed });
+  }, [userId, eventId, home, event.data, event.forbidden, participant, refused, venue.data, feed]);
 
   function refresh() {
     onEventChange();
     event.refresh();
   }
 
+  if (!event.data && event.error && !event.forbidden && initial) return <OfflineEvent copy={initial} />;
   if (!event.data) return <section className="member-card">
     {event.loading && <Loading>A carregar o evento…</Loading>}
+    {!online && <p role="status">Sem ligação. Procura a equipa ou um posto de primeiros socorros.</p>}
     <Feedback error={event.error} retry={refresh} />
   </section>;
 
-  const canSubmit = event.data.status === "Published";
+  const canSubmit = event.data.status === "Published" && participant && !refused;
   const isAdmin = membership.role === "EventAdmin";
   return <>
     <div className="page-header">
       <div>
         <div className="breadcrumb"><Icon name="pin" size={14} /> {event.data.name}</div>
         <h1>{heading.name}</h1>
-        {heading.instruction && <p>{heading.instruction}</p>}
+        {heading.instruction && (online || view !== "notices") && <p>{heading.instruction}</p>}
       </div>
-      {canSubmit && Object.hasOwn(participantViews, view) && <button className="help-cta" type="button"
-        onClick={() => {setSent(undefined); setHelpOpen(true);}}><Icon name="cross" size={21} /> Pedir ajuda</button>}
+      {canSubmit && <button className="help-cta" type="button"
+        onClick={() => {setSent(undefined); venue.refresh?.(); setHelpOpen(true);}}><Icon name="cross" size={21} /> Pedir ajuda</button>}
     </div>
+    {!online && participant && <p className="network-warning" role="status">Sem ligação. Os dados podem estar desatualizados.
+      {!venue.data?.image && " Sem mapa guardado. Procura a equipa ou um posto de primeiros socorros."}</p>}
     {Object.hasOwn(staffViews, view) && <TransportSourceWarning eventId={eventId} />}
     {sent && view === "requests" && <div className="notification" role="status"><Icon name="check" size={19} />
       <span>Pedido enviado. Referência <code>{sent}</code>.</span>
       <button type="button" aria-label="Fechar confirmação" onClick={() => setSent(undefined)}><Icon name="x" size={18} /></button>
     </div>}
-    <Announcements key={`${userId}/${eventId}`} eventId={eventId} expanded={view === "notices" || view === "broadcast"}
+    {refused && <Feedback error="O acesso ao evento não está disponível." retry={() => {
+      refresh();
+      announcements.refresh();
+      venue.refresh?.();
+    }} />}
+    <Announcements key={`${userId}/${eventId}`} announcements={refused ? { ...announcements, feed: undefined } : announcements}
+      online={online && !refused} expanded={view === "notices" || view === "broadcast"}
       open={() => onView(Object.hasOwn(staffViews, view) ? "broadcast" : "notices")} />
-    {view === "map" && <VenueMap eventId={eventId} onVenue={() => onView("venue")} />}
-    {view === "transports" && <><ShuttleSection eventId={eventId} /><BusSection eventId={eventId} /></>}
-    {view === "venue" && <section className="venue-page"><VenuePresentation /></section>}
-    {view === "control" && <ControlRoom eventId={eventId} />}
-    {view === "field" && <FieldTeam eventId={eventId} userId={userId} />}
-    {view === "teams" && <TeamAdmin eventId={eventId} editable={isAdmin && ["Draft", "Published"].includes(event.data.status)} />}
-    {view === "setup" && <div className="member-card">
-      <small>{eventStatuses[event.data.status]} · {event.data.organiserName}</small>
-      <EventSetup event={event.data} isAdmin={isAdmin} onRefresh={refresh} />
-    </div>}
-    <HelpRequests eventId={eventId} canSubmit={canSubmit} open={helpOpen} showList={view === "requests"}
-      onClose={() => setHelpOpen(false)} onSent={id => {
-        setSent(id);
-        setHelpOpen(false);
-        onView("requests");
-      }} />
+    {!refused && <>
+      {view === "map" && <VenueMap current={venue} eventId={eventId} onVenue={online ? () => onView("venue") : undefined} />}
+      {view === "transports" && <><ShuttleSection eventId={eventId} /><BusSection eventId={eventId} /></>}
+      {view === "venue" && <section className="venue-page"><VenuePresentation /></section>}
+      {view === "control" && <ControlRoom eventId={eventId} />}
+      {view === "field" && <FieldTeam eventId={eventId} userId={userId} />}
+      {view === "teams" && <TeamAdmin eventId={eventId} editable={isAdmin && ["Draft", "Published"].includes(event.data.status)} />}
+      {view === "setup" && <div className="member-card">
+        <small>{eventStatuses[event.data.status]} · {event.data.organiserName}</small>
+        <EventSetup event={event.data} isAdmin={isAdmin} onRefresh={refresh} />
+      </div>}
+      <HelpRequests map={venue} eventId={eventId} canSubmit={canSubmit} open={helpOpen} showList={view === "requests"}
+        onClose={() => setHelpOpen(false)} onSent={id => {
+          setSent(id);
+          setHelpOpen(false);
+          onView("requests");
+        }} />
+    </>}
   </>;
 }

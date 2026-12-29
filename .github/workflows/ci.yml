@@ -16,6 +16,23 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  offline:
+    name: Offline participant view
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci
+      - run: npm run test:offline
+
   # One runner per module (ADR-010 point 3): one after the other they took 11 to 16 minutes, and the job reached its
   # limit of 20. Each module caches the dependencies of its own pom: with one key for all, the first to end would
   # save a cache without the others' dependencies.

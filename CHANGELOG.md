@@ -25,6 +25,12 @@ All notable changes to the repository documentation. Format based on [Keep a Cha
 ### CI
 - `ci.yml`: each module is built and tested in its own job, at the same time as the job that builds the stack and runs the smoke checks; the check `CI` sums them up (ADR-010 point 11). In one job they took 16 to 20 minutes and slow runners reached the 20-minute limit. No check, test or threshold changed.
 
+## [Unreleased] · 2026-12-29 · Weak-network mode (US-46, #117, Tomás Oliveira)
+
+### Added
+- [Weak-network mode](Docs/specs/US-46-weak-network-mode.md) keeps the last complete venue map, points and active notices available to participants when the connection drops. Each shows when it was last read.
+- The Chrome check for SC10 cuts the connection, reloads the event and checks recovery on phone and laptop layouts.
+
 ## [Unreleased] · 2026-12-28 · Event attendance badge (US-57, #115, Tomás Oliveira)
 
 ### Added
