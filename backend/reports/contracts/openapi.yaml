@@ -473,12 +473,13 @@ paths:
     get:
       tags: [Field tasks]
       operationId: listFieldTasks
-      summary: Live list of the tasks of my teams (US-31)
+      summary: Live list of the tasks of my teams (US-31, US-52)
       description: >-
-        Implemented (US-31): requires HelpRequests.Respond in the event (403 without it; an EventAdmin has
-        it). Every answer is the whole list: the Open and Accepted tasks of the caller's own teams that are not
-        deleted and have HelpRequests.Respond, oldest dispatch first; an EventAdmin in no such team gets an
-        empty list. A task that ends (the request routed elsewhere or closed, the team deleted) is not in the
+        Implemented (US-31, US-52): requires HelpRequests.Respond or Reports.Respond in the event (403 with neither;
+        an EventAdmin has both). Every answer is the whole list, oldest dispatch first: the Open and Accepted tasks of
+        the caller's own teams that are not deleted, Assist tasks (a help request) of those with HelpRequests.Respond
+        and Verify tasks (a report to check on site) of those with Reports.Respond; an EventAdmin in no such team gets
+        an empty list. A Verify task also leaves the list when its report is decided or expires. A task that ends (the request routed elsewhere or closed, the team deleted) is not in the
         next answer, so the page replaces its list with each answer; there is no updatedSince. Poll every 2 s
         while the screen is visible, so a routed request is on the phone within 5 s (spec US-31 D2, D4).
       x-farol-status: implemented
@@ -512,15 +513,59 @@ paths:
     post:
       tags: [Field tasks]
       operationId: acceptFieldTask
-      summary: Accept a task; the help request becomes OnTheWay (US-32)
+      summary: Accept a task; the help request becomes OnTheWay (US-32, US-52)
       description: >-
-        Implemented (US-32): requires HelpRequests.Respond in the event (403 without it), and the task must be of
-        one of the caller's own teams that are not deleted and respond; any other task, or a non-member, gets 404
-        without revealing it. An Open task becomes Accepted by the caller and its help request OnTheWay, recorded
+        Implemented (US-32, US-52): requires HelpRequests.Respond or Reports.Respond in the event (403 with neither), and
+        the task must be of one of the caller's own teams that are not deleted and hold the permission of its purpose
+        (Assist, Verify); any other task, or a non-member, gets 404 without revealing it. Accepting a Verify task
+        does not change its report; 409 when the report was decided or has expired. An Open Assist task becomes Accepted by the caller and its help request OnTheWay, recorded
         as the member's status change, so the control room's and the participant's next poll show it. 409 when
         another member already accepted it (the team's list shows who), or when the task is no longer Open; the
         caller's own acceptance again answers 200 and changes nothing, so a retry is safe (spec US-32 D1 to D4).
       x-farol-status: implemented
+      responses:
+        '200':
+          $ref: '#/components/responses/FieldTaskView'
+        '400':
+          $ref: '#/components/responses/Invalid'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+
+  /api/v1/events/{eventId}/field-tasks/{taskId}/answer:
+    parameters:
+      - $ref: '#/components/parameters/EventId'
+      - $ref: '#/components/parameters/TaskId'
+    post:
+      tags: [Field tasks]
+      operationId: answerFieldTask
+      summary: Say whether the reported problem is there (US-52)
+      description: >-
+        Implemented (US-52): requires Reports.Respond in the event (403 without it); a Verify task of one of the
+        caller's own teams that are not deleted and have it, else 404 without revealing it (an Assist task included),
+        and only the member who accepted the task. The Accepted task becomes Answered and leaves the team's list; the
+        report stays Pending, and its reviewers get the answer as check in their next poll of listReports. 409 when the
+        task is still Open (Accept the task first), was accepted by another member, was cancelled, or its report was
+        decided or has expired. The same answer again is 200 and changes nothing; another answer is 409 (You
+        already answered this task) (spec US-52 D7).
+      x-farol-status: implemented
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [found]
+              properties:
+                found:
+                  type: boolean
+                  description: True when the problem is there, false when it is not.
       responses:
         '200':
           $ref: '#/components/responses/FieldTaskView'
@@ -652,7 +697,8 @@ paths:
         confirmed report past its expiresAt is never answered as Confirmed: its reporter, and a reviewer who polls with
         updatedSince, get it as Expired at once (spec US-49 D3). In order of arrival. serverTime is 5 s before the server's time, to send as updatedSince next
         time. The backoffice page polls every 10 s (decision 7 of 15 December 2026). No item names the reporter
-        (D4). A report whose time has passed is stored as Expired by a job every 30 s (spec US-49 D3).
+        (D4). A report whose time has passed is stored as Expired by a job every 30 s (spec US-49 D3). An item sent to
+        a team to be checked on site has check, only for who reviews its type (spec US-52 D8).
       x-farol-status: implemented
       parameters:
         - $ref: '#/components/parameters/UpdatedSince'
@@ -772,6 +818,55 @@ paths:
           $ref: '#/components/responses/NotFound'
         '409':
           $ref: '#/components/responses/Conflict'
+
+  /api/v1/events/{eventId}/reports/{reportId}/dispatch:
+    parameters:
+      - $ref: '#/components/parameters/EventId'
+      - $ref: '#/components/parameters/ReportId'
+    post:
+      tags: [Community reports]
+      operationId: dispatchReport
+      summary: Send a pending report to a team to be checked on site (US-52)
+      description: >-
+        Same access, 403 and 404 as confirm (spec US-52 D2). The report stays Pending; an Open Verify task is made for
+        the team, whose members get it in listFieldTasks, and the answer comes back as the report's check. 422 when the
+        team is unknown, of another event, deleted or without Reports.Respond (The team cannot check reports). 409 when
+        the report is not Pending or is past its expiresAt, or when a member of another team already accepted its
+        check. A report has one live check: sent again to the same team, 200 and nothing changes, so a retry is safe;
+        to another team, the Open check is cancelled and a new one made; after an answer or a cancelled check, a new
+        one is made (D4). A live check is Cancelled when the report is decided or expires, when its team is deleted or
+        loses Reports.Respond, and when the member who accepted it leaves (D9). purpose Fix arrives with US-53.
+      x-farol-status: implemented
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [teamId, purpose]
+              properties:
+                teamId:
+                  type: string
+                  format: uuid
+                purpose:
+                  type: string
+                  enum: [Verify]
+      responses:
+        '200':
+          $ref: '#/components/responses/Report'
+        '400':
+          $ref: '#/components/responses/Invalid'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/Unprocessable'
 
 components:
   securitySchemes:
@@ -1080,43 +1175,97 @@ components:
           format: uuid
         purpose:
           type: string
-          enum: [Assist]
-          description: Verify and Fix (community reports) arrive in Sprint C.
+          enum: [Assist, Verify]
+          description: Assist, a help request; Verify, a report to check on site (US-52). Fix arrives with US-53.
         status:
           type: string
-          enum: [Open, Accepted, Resolved, Cancelled]
+          enum: [Open, Accepted, Answered, Resolved, Cancelled]
+          description: Answered ends a Verify task, Resolved an Assist one.
         teamId:
           type: string
           format: uuid
         target:
-          type: object
-          additionalProperties: false
-          required: [kind, id, category, location, description]
-          properties:
-            kind:
-              type: string
-              enum: [HelpRequest]
-            id:
-              type: string
-              format: uuid
-            category:
-              allOf: [{$ref: '#/components/schemas/Category'}]
-              nullable: true
-              description: A member's category, else the AI's suggestion; null when neither (spec US-31 D3).
-            location:
-              allOf: [{$ref: '#/components/schemas/HelpRequestLocation'}]
-              nullable: true
-              description: Null once the requester deleted the account (US-05).
-            description:
-              type: string
-              nullable: true
-              description: >-
-                The participant's description, so the responder knows what is wrong (spec US-31 D3). Null once the
-                requester deleted the account (US-05).
+          oneOf:
+            - $ref: '#/components/schemas/HelpRequestTarget'
+            - $ref: '#/components/schemas/ReportTarget'
+          discriminator:
+            propertyName: kind
+            mapping:
+              HelpRequest: '#/components/schemas/HelpRequestTarget'
+              CommunityReport: '#/components/schemas/ReportTarget'
         acceptedBy:
           type: string
           nullable: true
           description: The user ID of the member who accepted the task (US-32); null while it is Open.
+        dispatchedAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+    HelpRequestTarget:
+      type: object
+      additionalProperties: false
+      required: [kind, id, category, location, description]
+      description: The help request of an Assist task.
+      properties:
+        kind:
+          type: string
+          enum: [HelpRequest]
+        id:
+          type: string
+          format: uuid
+        category:
+          allOf: [{$ref: '#/components/schemas/Category'}]
+          nullable: true
+          description: A member's category, else the AI's suggestion; null when neither (spec US-31 D3).
+        location:
+          allOf: [{$ref: '#/components/schemas/HelpRequestLocation'}]
+          nullable: true
+          description: Null once the requester deleted the account (US-05).
+        description:
+          type: string
+          nullable: true
+          description: >-
+            The participant's description, so the responder knows what is wrong (spec US-31 D3). Null once the
+            requester deleted the account (US-05).
+    ReportTarget:
+      type: object
+      additionalProperties: false
+      required: [kind, id, type, location]
+      description: The community report of a Verify task, without who made it or who sent it (spec US-52 D5).
+      properties:
+        kind:
+          type: string
+          enum: [CommunityReport]
+        id:
+          type: string
+          format: uuid
+        type:
+          $ref: '#/components/schemas/ReportType'
+        location:
+          $ref: '#/components/schemas/Location'
+    ReportCheck:
+      type: object
+      additionalProperties: false
+      required: [taskId, teamId, status, found, dispatchedAt, updatedAt]
+      description: >-
+        The last time the report was sent to be checked on site (spec US-52 D8). Cancelled: no one is checking it any
+        more, and it can be sent again.
+      properties:
+        taskId:
+          type: string
+          format: uuid
+        teamId:
+          type: string
+          format: uuid
+        status:
+          type: string
+          enum: [Open, Accepted, Answered, Cancelled]
+        found:
+          type: boolean
+          nullable: true
+          description: The team's answer, true when the problem was there; null until it is Answered.
         dispatchedAt:
           type: string
           format: date-time
@@ -1178,6 +1327,9 @@ components:
           format: date-time
           nullable: true
           description: When it leaves the map (US-49); null for Hazard and WrongInformation, until the team closes them.
+        check:
+          allOf: [{$ref: '#/components/schemas/ReportCheck'}]
+          description: Only for who reviews the type, and only once the report was sent to a team; left out otherwise.
     Problem:
       type: object
       description: RFC 9457 problem details.

@@ -264,6 +264,16 @@ class DocumentationIT {
     specNamesRealTests(ROOT.resolve("Docs/specs/US-48-report-rate-limit.md"), "US-48", 7, 1);
   }
 
+  @Test
+  @DisplayName("US-52 AC-1 the changelog and the API outline have the story, and every test its spec names exists")
+  void us52SpecNamesRealTests() throws Exception {
+    assertThat(Files.readString(ROOT.resolve("CHANGELOG.md")))
+        .contains("Check a report on site (US-52, #110, Bruno de Abreu Lopes)");
+    assertThat(Files.readString(ROOT.resolve("Docs/Technical/api-outline.md")))
+        .contains("28 December 2026 (#110, US-52)");
+    specNamesRealTests(ROOT.resolve("Docs/specs/US-52-check-a-report-on-site.md"), "US-52", 28, 2);
+  }
+
   /** {@code otherTests}: the test folders of the other services a spec also names tests of (#251: Events). */
   static void specNamesRealTests(Path spec, String prefix, int atLeast, int criteria, Path... otherTests)
       throws Exception {

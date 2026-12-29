@@ -4,7 +4,7 @@
 
 ## What this implements
 
-The existing `.github/workflows/ci.yml` keeps its build/test/container-smoke **CI** job and adds a separate **SonarQube Cloud** job. It analyzes the implemented Maven project, `backend/reports`, using SonarScanner for Maven **5.8.0.7211** and real **JaCoCo 0.8.16** XML coverage. Maven supplies source/test/bytecode metadata; no invented result, coverage exclusion or reduced quality threshold is configured. A failed Sonar quality gate fails that job; the scanner waits up to 300 s. Analysis uploads code/metadata to SonarQube Cloud; application execution/deployment remains local.
+The existing `.github/workflows/ci.yml` keeps its build, test and container smoke jobs, summed up in the **CI** check, and adds a separate **SonarQube Cloud** job. It analyzes the implemented Maven project, `backend/reports`, using SonarScanner for Maven **5.8.0.7211** and real **JaCoCo 0.8.16** XML coverage. Maven supplies source/test/bytecode metadata; no invented result, coverage exclusion or reduced quality threshold is configured. A failed Sonar quality gate fails that job; the scanner waits up to 300 s. Analysis uploads code/metadata to SonarQube Cloud; application execution/deployment remains local.
 
 Current scope is Reports, including its demo classes and tests. There is no root Maven aggregator or frontend yet; adding services/frontend requires extending analysis deliberately, not claiming this project already covers nonexistent components or all repository artefacts. The scanner version is pinned in the POM, and `sonar:sonar` uses that declared plugin.
 

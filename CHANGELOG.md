@@ -14,6 +14,29 @@ All notable changes to the repository documentation. Format based on [Keep a Cha
 ### Changed
 - The sign-up terms say that a help request can take its point from the phone, and are now version `2026-12-29`. An existing realm needs that version set by hand ([local delivery](Docs/Technical/local-delivery.md)).
 
+## [Unreleased] · 2026-12-28 · Check a report on site (US-52, #110, Bruno de Abreu Lopes)
+
+**Why:** a reviewer cannot check every report from the control room, and one they cannot check got no answer (F13, `features.md` §6.2 item 2). Spec: [`Docs/specs/US-52-check-a-report-on-site.md`](Docs/specs/US-52-check-a-report-on-site.md).
+
+### Added
+- Reports: `POST …/reports/{reportId}/dispatch` (`{ teamId, purpose: Verify }`), for who reviews the report's type and the EventAdmin, sends a pending report to a team with `Reports.Respond` (`422` for any other). The report stays `Pending` and has one live check: sent again to the same team it changes nothing, an open check moves to another team, an accepted one is `409`.
+- Reports: `POST …/field-tasks/{taskId}/answer` (`{ found }`), for the member who accepted the check. The reviewers get the answer as `check` on the report, in their next poll of `GET …/reports`; no other caller, the reporter included, gets that field.
+- Flyway `V14`: `field_task` may target a community report (`report_id`), with the answer (`found`) and who sent it (`dispatched_by`).
+- `Docs/specs/US-52-check-a-report-on-site.md`; four checks in `infra/tests/reports_smoke.py`.
+
+### Changed
+- `GET …/field-tasks` and `POST …/field-tasks/{taskId}/accept` also serve the reports to check, as *Verify* tasks with the report's type and point and never its reporter. Both are open to members with `HelpRequests.Respond` or `Reports.Respond`; before, only the first.
+- A check is cancelled when its report is decided, expires or is anonymised, when its team is deleted or loses `Reports.Respond`, and when the member who accepted it leaves the team or their account is disabled or deleted (*Proposed*, D9). A member cannot check a report they made (*Proposed*, D13).
+- The web app's field-team page keeps listing only the help requests, until it can answer a check (D14).
+- `openapi.yaml`, the API outline §4, the domain model's `FieldTaskStatus` and the security and privacy assessment §6.
+
+### Notes
+- Two existing tests (`AcceptFieldTaskIT`, `ResolveFieldTaskIT`) inserted a *Verify* task of a help request, which `V14` refuses: they now insert one of a report, with the same assertions.
+- Not in it: `purpose: Fix` and the resolve of a report (US-53), and the pages, which the web app builds (what they need is on #110).
+
+### CI
+- `ci.yml`: each module is built and tested in its own job, at the same time as the job that builds the stack and runs the smoke checks; the check `CI` sums them up (ADR-010 point 11). In one job they took 16 to 20 minutes and slow runners reached the 20-minute limit. No check, test or threshold changed.
+
 ## [Unreleased] · 2026-12-29 · Weak-network mode (US-46, #117, Tomás Oliveira)
 
 ### Added

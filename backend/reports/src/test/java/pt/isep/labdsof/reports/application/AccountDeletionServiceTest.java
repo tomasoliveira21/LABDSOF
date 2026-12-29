@@ -45,6 +45,7 @@ import pt.isep.labdsof.reports.domain.Location;
 import pt.isep.labdsof.reports.domain.Membership;
 import pt.isep.labdsof.reports.domain.Priority;
 import pt.isep.labdsof.reports.domain.ReportStatus;
+import pt.isep.labdsof.reports.domain.ReportTask;
 import pt.isep.labdsof.reports.domain.ReportType;
 import pt.isep.labdsof.reports.domain.TriageSuggestion;
 
@@ -65,7 +66,11 @@ class AccountDeletionServiceTest {
   final AccountDeletionService service = service(ports);
 
   static AccountDeletionService service(InMemoryPorts ports) {
-    return new AccountDeletionService(ports, ports, ports, ports, ports.asCommunityReports(), ports, ports,
+    return service(ports, new InMemoryReportTasks(ports));
+  }
+
+  static AccountDeletionService service(InMemoryPorts ports, ReportTasks checks) {
+    return new AccountDeletionService(ports, ports, ports, ports, ports.asCommunityReports(), checks, ports, ports,
         Clock.fixed(NOW, ZoneOffset.UTC));
   }
 
@@ -481,5 +486,26 @@ class AccountDeletionServiceTest {
     assertThat(failing.memberships).isEmpty();
     assertThat(failing.outbox).singleElement().satisfies(e -> assertThat(e.payload()).containsEntry("reporterUserId",
         ""));
+  }
+
+  @Test
+  @DisplayName("US-52 AC-1 a deleted account ends the checks it accepted and those of its reports")
+  void checksOfADeletedAccount() {
+    var checks = new InMemoryReportTasks(ports);
+    // Ana's report is checked by Rui, Rui's by Ana, and another of his by the nurse
+    for (var pair : List.of(List.of(ANA, RUI), List.of(RUI, ANA), List.of(RUI, NURSE))) {
+      var report = CommunityReport.submit(UUID.randomUUID(), EVENT, pair.getFirst(), UUID.randomUUID(),
+          ReportType.Hazard, new Location(1, 0.3, 0.4), NOW.minusSeconds(60));
+      ports.reports.add(report);
+      var task = ReportTask.dispatch(UUID.randomUUID(), SECURITY, report, NOW.minusSeconds(50));
+      checks.dispatch(task, "sara");
+      checks.save(task.accept(pair.getLast(), NOW.minusSeconds(40)), ReportTask.Status.Open);
+    }
+
+    service(ports, checks).apply(UUID.randomUUID(), DELETION);
+
+    assertThat(checks.tasks).extracting(ReportTask::status).containsExactly(ReportTask.Status.Cancelled,
+        ReportTask.Status.Cancelled, ReportTask.Status.Accepted);
+    assertThat(checks.tasks.getFirst().updatedAt()).isEqualTo(NOW);
   }
 }
