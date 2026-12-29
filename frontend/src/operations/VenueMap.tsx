@@ -26,9 +26,9 @@ type ImageResult = { key: string; url?: string; error?: string };
 const center = { x: 0.5, y: 0.5 };
 const coordinate = (value: number) => Math.round(Math.min(1, Math.max(0, value)) * 10_000) / 10_000;
 
-export function VenueMapImage({ eventId, version, pins = [], onSelect, onPick, point, references: given, compact = false, source, preview }: {
+export function VenueMapImage({ eventId, version, pins = [], onSelect, onPick, point, references: given, compact = false, source, requestFull }: {
   eventId: string; version: number; pins?: Pin[]; onSelect?: (id: string) => void; onPick?: (position: Point) => void;
-  point?: Located; compact?: boolean; source?: string; preview?: boolean;
+  point?: Located; compact?: boolean; source?: string; requestFull?: (version: number) => void;
   /** Those of this version, when the caller has them; otherwise they are read when a circle needs them. */
   references?: ReferencePoint[];
 }) {
@@ -42,13 +42,9 @@ export function VenueMapImage({ eventId, version, pins = [], onSelect, onPick, p
   const current = useApi<MapVersion>(circles.length && !given ? `${eventApi(eventId)}/map-versions/current` : undefined);
   const references = given ?? (current.data?.version === version ? current.data.referencePoints : []);
 
-  // Keep the preview visible even if the full-resolution request fails.
-  const needFull = !source || (preview && zoom > 1);
+  // Participant images belong to useVenue. Staff views fetch their version directly.
   useEffect(() => {
-    if (!needFull) {
-      setImage(undefined);
-      return;
-    }
+    if (source) return;
     const controller = new AbortController();
     const { signal } = controller;
     let url: string | undefined;
@@ -70,7 +66,7 @@ export function VenueMapImage({ eventId, version, pins = [], onSelect, onPick, p
       controller.abort();
       if (url) URL.revokeObjectURL(url);
     };
-  }, [path, attempt, needFull]);
+  }, [path, attempt, source]);
 
   function pick(event: MouseEvent<HTMLButtonElement>) {
     if (event.detail === 0) {
@@ -94,8 +90,7 @@ export function VenueMapImage({ eventId, version, pins = [], onSelect, onPick, p
     onPick?.({ x: coordinate(from.x + movement.x), y: coordinate(from.y + movement.y) });
   }
 
-  const full = needFull && image?.key === path ? image : undefined;
-  const shown: ImageResult | undefined = source ? { key: path, url: full?.url ?? source } : full;
+  const shown: ImageResult | undefined = source ? { key: path, url: source } : image?.key === path ? image : undefined;
   if (!shown) return <Loading>A carregar a imagem do mapa…</Loading>;
   if (shown.error) return <Feedback error={shown.error} retry={() => setAttempt(value => value + 1)} />;
 
@@ -130,7 +125,10 @@ export function VenueMapImage({ eventId, version, pins = [], onSelect, onPick, p
       </div>
       <div className="zoom-tools" role="group" aria-label="Controlos do mapa">
         <button type="button" aria-label="Ampliar mapa" disabled={zoom >= 3}
-          onClick={() => setZoom(value => Math.min(3, value + .25))}><Icon name="plus" size={17} /></button>
+          onClick={() => {
+            requestFull?.(version);
+            setZoom(value => Math.min(3, value + .25));
+          }}><Icon name="plus" size={17} /></button>
         <button type="button" aria-label="Reduzir mapa" disabled={zoom <= 1}
           onClick={() => setZoom(value => Math.max(1, value - .25))}><Icon name="minus" size={17} /></button>
         <button type="button" aria-label="Repor mapa" onClick={() => {
@@ -171,7 +169,7 @@ export default function VenueMap({ eventId, current, onVenue }: {
           {Object.keys(filters).map(item => <button key={item} type="button" aria-pressed={filter === item}
             onClick={() => {setSelected(undefined); setFilter(item as Filter);}}>{item}</button>)}
         </div>
-        {current.data.image && <VenueMapImage key={current.data.version} eventId={eventId} version={current.data.version} source={current.data.image} preview={current.verified && current.data.preview}
+        {current.data.image && <VenueMapImage key={current.data.version} eventId={eventId} version={current.data.version} source={current.data.image} requestFull={current.requestFull}
           pins={pois.map(poi => ({ id: poi.poiId, label: poi.name, icon: poiIcons[poi.type],
             highlighted: selected === poi.poiId, ...poi.position }))} onSelect={choose} />}
       </>}

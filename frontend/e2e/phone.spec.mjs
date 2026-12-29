@@ -7,9 +7,13 @@ test("NFR-32 · participant pages on phone-width WebKit", async ({ participant: 
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   };
   await fits();
+  const map = page.locator(".map-panel .live-map-image img");
+  await expect(map).toHaveJSProperty("naturalWidth", 400);
   await button(page, "Ampliar mapa").tap();
+  await expect(map).toHaveJSProperty("naturalWidth", 800);
   await expect(button(page, "Reduzir mapa")).toBeEnabled();
   await button(page, "Pedir ajuda").tap();
+  await expect(page.locator("dialog .live-map-image img")).toHaveJSProperty("naturalWidth", 800);
   await page.locator("dialog .live-map-pick").tap();
   await expect(page.getByText("Localização assinalada.")).toBeVisible();
   await fits();

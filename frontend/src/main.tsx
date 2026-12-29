@@ -4,6 +4,10 @@ import OfflineEvent from "./session/OfflineEvent";
 import { offlineEvent } from "./session/weakNetwork";
 import "./styles.css";
 
+// Start the app without waiting for the external font stylesheet.
+const fonts = document.querySelector<HTMLLinkElement>("#web-fonts");
+if (fonts) fonts.media = "all";
+
 const { pathname, search, hash } = window.location;
 if (pathname === "/demo" || pathname === "/demo/") {
   window.history.replaceState(null, "", "/" + search + hash);

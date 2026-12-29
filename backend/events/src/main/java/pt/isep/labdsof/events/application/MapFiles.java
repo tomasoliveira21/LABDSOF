@@ -18,6 +18,9 @@ public interface MapFiles {
 
   Optional<Path> find(String file);
 
+  /** A reused version must never serve an earlier upload's preview. Fail the write if removal fails. */
+  void removePreview(String file);
+
   /** Deletes the file if it is there, and never fails: it only ever cleans up after a failed upload (D9). */
   void delete(String file);
 }

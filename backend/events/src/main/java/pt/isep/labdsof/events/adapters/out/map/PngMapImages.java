@@ -155,6 +155,15 @@ class PngMapImages implements MapImages {
     var ratio = longest > maxSide ? (double) maxSide / longest : 1;
     var width = Math.max(1, (int) Math.round(image.getWidth() * ratio));
     var height = Math.max(1, (int) Math.round(image.getHeight() * ratio));
+    // A single bilinear reduction can skip entire walls on an A3 plan.
+    // Halve in stages, keeping the final dimensions based on the original aspect ratio.
+    while (Math.max(image.getWidth(), image.getHeight()) > 2 * maxSide) {
+      image = resize(image, (image.getWidth() + 1) / 2, (image.getHeight() + 1) / 2);
+    }
+    return resize(image, width, height);
+  }
+
+  private static BufferedImage resize(BufferedImage image, int width, int height) {
     var flattened = new BufferedImage(width, height, BufferedImage.TYPE_INT_RGB);
     var graphics = flattened.createGraphics();
     try {

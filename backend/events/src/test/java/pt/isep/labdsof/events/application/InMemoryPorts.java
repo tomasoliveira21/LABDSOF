@@ -521,6 +521,11 @@ class InMemoryPorts implements Events, LocalCopies, ProcessedMessages, AccessAud
   }
 
   @Override
+  public void removePreview(String file) {
+    files.remove(MapFiles.previewOf(file));
+  }
+
+  @Override
   public void delete(String file) {
     deletedFiles.add(file);
     files.remove(file);

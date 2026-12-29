@@ -46,6 +46,17 @@ test("NFR-01 · scanned venue URL on slow 3G, cold and cached", async ({ partici
   expect(downloads).toBe(1);
   await button(page, "Ampliar mapa").click();
   await expect(map).toHaveJSProperty("naturalWidth", 800);
+  await button(page, "Repor mapa").click();
+  await button(page, "Ampliar mapa").click();
+  const refresh = page.waitForResponse(response => response.url().endsWith("/map-versions/current"));
+  await button(page, "Atualizar mapa").click();
+  await refresh;
+  await expect(map).toHaveJSProperty("naturalWidth", 800);
+  await page.context().setOffline(true);
+  await expect(page.locator(".network-warning")).toBeVisible();
+  await expect(map).toHaveJSProperty("naturalWidth", 800);
+  await page.reload({ waitUntil: "domcontentloaded" });
+  await expect(map).toHaveJSProperty("naturalWidth", 800);
   expect(downloads).toBe(2);
   expect.soft(cold).toBeLessThanOrEqual(5000);
   expect(cached).toBeLessThanOrEqual(1000);

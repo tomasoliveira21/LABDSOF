@@ -9,7 +9,8 @@ import type { Venue } from "./weakNetwork";
 type Place = Point | PhonePoint;
 
 /** Where the participant is: the phone's location first, the map when it cannot be used (US-23 AC-2). */
-export default function HelpLocation({ eventId, map, point, busy, pins, unconfirmed, onChange }: {
+export default function HelpLocation({ eventId, map, requestFull, point, busy, pins, unconfirmed, onChange }: {
+  requestFull?: (version: number) => void;
   eventId: string; map: Venue; point?: Place; busy: boolean; pins: ComponentProps<typeof VenueMapImage>["pins"];
   /** The point is that of a request that may already have arrived: it stays until the participant changes it (D2). */
   unconfirmed: boolean;
@@ -54,7 +55,7 @@ export default function HelpLocation({ eventId, map, point, busy, pins, unconfir
     {locating && <button type="button" className="secondary-action" onClick={() => markByHand()}>Assinalar na planta em vez disso</button>}
     {phone && !locating && <button type="button" className="secondary-action" disabled={busy}
       onClick={() => { setProblem(undefined); markByHand(); }}>Corrigir</button>}
-    <VenueMapImage eventId={eventId} version={map.version} source={map.image} preview={map.preview} point={point} references={map.referencePoints} compact pins={pins}
+    <VenueMapImage eventId={eventId} version={map.version} source={map.image} requestFull={requestFull} point={point} references={map.referencePoints} compact pins={pins}
       onPick={busy || phone ? undefined : markByHand} />
   </div>;
 }

@@ -107,6 +107,30 @@ class PngMapImagesTest {
     assertThat(images.toPng(image("png", 400, 200), MapSourceType.PNG).preview()).isEmpty();
   }
 
+  @Test
+  void previewPreservesThinWallsAcrossAnA3Plan() {
+    var plan = new BufferedImage(2480, 1754, BufferedImage.TYPE_INT_RGB);
+    var graphics = plan.createGraphics();
+    graphics.setColor(Color.WHITE);
+    graphics.fillRect(0, 0, plan.getWidth(), plan.getHeight());
+    graphics.setColor(Color.BLACK);
+    for (int x = 10; x < plan.getWidth(); x += 40) {
+      graphics.fillRect(x, 0, 3, plan.getHeight());
+    }
+    graphics.dispose();
+
+    var preview = read(images.toPng(encoded(plan, "png"), MapSourceType.PNG).preview().orElseThrow());
+    assertThat(preview.getWidth()).isEqualTo(400);
+    for (int x = 10; x < plan.getWidth(); x += 40) {
+      int column = x * preview.getWidth() / plan.getWidth();
+      int darkest = 255;
+      for (int i = column - 1; i <= column + 1; i++) {
+        darkest = Math.min(darkest, preview.getRGB(i, 100) & 255);
+      }
+      assertThat(darkest).as("wall at x=%d", x).isLessThan(255);
+    }
+  }
+
   private static BufferedImage read(byte[] png) {
     try {
       var image = ImageIO.read(new ByteArrayInputStream(png));

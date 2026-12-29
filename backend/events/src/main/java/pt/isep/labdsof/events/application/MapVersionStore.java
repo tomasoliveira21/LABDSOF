@@ -48,7 +48,9 @@ public class MapVersionStore {
     var map = VenueMapVersion.uploaded(eventId, version, type, sourceSizeBytes, at, userId);
     files.write(map.imageFile(), png.full());
     try {
-      png.preview().ifPresent(bytes -> files.write(MapFiles.previewOf(map.imageFile()), bytes));
+      // A rollback or crash after a previous write can leave this version's files on disk.
+      png.preview().ifPresentOrElse(bytes -> files.write(MapFiles.previewOf(map.imageFile()), bytes),
+          () -> files.removePreview(map.imageFile()));
       return stored(map, userId, at);
     } catch (RuntimeException e) {
       // The row was not stored, so nothing will ever read this file (D9)

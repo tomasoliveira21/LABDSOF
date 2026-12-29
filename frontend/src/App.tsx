@@ -289,8 +289,10 @@ export default function App() {
   }, [loading, offline, account, memberships.loading, memberships.error, memberships.forbidden, membership, pathname]);
 
   useEffect(() => {
-    if (preload && !loading && !memberships.loading) setPreload(undefined);
-  }, [preload, loading, memberships.loading]);
+    if (!preload || loading || memberships.loading) return;
+    if (membership?.eventId !== preload.eventId || offline || leaving) preload.cancel();
+    setPreload(undefined);
+  }, [preload, loading, memberships.loading, membership?.eventId, offline, leaving]);
 
   if (offline) return <OfflineEvent copy={offline} />;
   if ((loading || memberships.loading) && (venueScan(location)?.venueCode || scan?.venueCode)) {

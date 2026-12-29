@@ -321,6 +321,17 @@ class MapServiceTest {
   }
 
   @Test
+  void aSmallUploadRemovesAnOrphanedPreviewOfTheSameVersion() {
+    var event = eventOfAdmin(EventStatus.Published);
+    var file = VenueMapVersion.imageFileOf(event.eventId(), 1);
+    ports.write(MapFiles.previewOf(file), new byte[] {1, 2, 3});
+
+    service.upload(admin, event.eventId(), PNG);
+
+    assertThat(ports.files).containsOnlyKeys(file);
+  }
+
+  @Test
   @DisplayName("US-19 AC-1 a failed upload leaves no file behind")
   void aFailedUploadLeavesNoFileBehind() {
     var event = eventOfAdmin(EventStatus.Published);
