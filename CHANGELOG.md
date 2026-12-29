@@ -2,6 +2,24 @@
 
 All notable changes to the repository documentation. Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [Unreleased] · 2026-12-28 · Close an event (US-13, #93, Tiago Teixeira)
+
+**Why:** an event that is over must stop taking help requests and reports, while everything it already holds stays readable to the people who worked it. Spec: [`Docs/specs/US-13-close-an-event.md`](Docs/specs/US-13-close-an-event.md).
+
+### Added
+- Events: `POST /api/v1/events/{eventId}/close`, the event's **EventAdmin's** and the last status change of this resource. Only a published event closes — a draft, a suspended and an already closed one are `409` *Only a published event is closed.* It publishes one `EventChanged` in the same transaction and writes the same `INFO` line every status change has written since US-09.
+- **Reports now refuses a help request to an event that is not published** (`422` *The event does not take help requests*), which is the other half of this story's acceptance criterion. Reports had gated **reports** on `Published` since US-47, but `HelpRequestService` never read the event copy at all — so a closed event went on taking help requests, and **so did a suspended one**, the identical hole US-09 left. One check closes both. A retry of a request saved before the close is still answered (US-25), and a refused submission uses none of the account's five (L-2).
+- `Docs/specs/US-13-close-an-event.md`; the acceptance-criteria tests of US-13 (the close itself, participants still reading the closed event and its map, every refusal, two closes from one read, a close racing a suspend, the control room still working on the requests it has); two refusal checks in `infra/tests/events_smoke.py`.
+
+### Changed
+- A closed event **keeps its join code and never answers it**. That is not a choice: `event_join_code_once_published` is an equivalence that names `Closed`, so clearing the code would break the constraint and turn the close into a `500`. Nothing is handed out, because `EventView` carries the join link only while the event is published and Auth & Users joins nothing else — which is the *new joins are refused* of the API outline, needing no code of this story.
+- `EventNotOpenException` (Reports) names what it refused, so help requests and reports do not share one message.
+- The API outline (§3 and §5, dated notes).
+
+### Known gaps
+- **A suspended event cannot be closed.** The domain model has the one `Published → Closed` edge, so an abandoned event suspended by the FarolAdmin has to be reactivated before its EventAdmin can end it — two roles and two steps. Adding `Suspended → Closed` changes a document the team agreed, so it is raised for the Sprint C review rather than decided in a spec.
+- Nothing deletes a closed event's data; the retention the sign-up terms promise is still enforced by no job, as noted for check-ins, help requests and reports.
+
 ## [Unreleased] · 2026-12-27 · Edit event details (US-10, #92, Tiago Teixeira)
 
 **Why:** participants must see the right name, dates and description, and until now nothing could change them once the event existed. Spec: [`Docs/specs/US-10-edit-event-details.md`](Docs/specs/US-10-edit-event-details.md).
