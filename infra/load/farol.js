@@ -267,7 +267,7 @@ export function smoke() {
       location: { mapVersion: run.mapVersion, x: 0.5, y: 0.5 } }),
     json(participant, { service: 'reports', name: 'report-create' })), 201);
   }
-  sleep(1);
+  sleep(2); // the EventAdmin makes 4 calls each time: at most 30 times a minute, under its limit of 120
 }
 
 /** After the last request's 30 s: what the control room shows, read again from the start. */
