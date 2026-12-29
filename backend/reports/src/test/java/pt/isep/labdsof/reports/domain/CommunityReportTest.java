@@ -294,4 +294,30 @@ class CommunityReportTest {
     CommunityReport.submit(UUID.randomUUID(), UUID.randomUUID(), "ana", UUID.randomUUID(), ReportType.Hazard, POINT,
         NOW).requireCheckableAt(NOW.plus(Duration.ofDays(3)));
   }
+
+  @Test
+  @DisplayName("US-53 AC-1 only a confirmed report before its expiry can be fixed")
+  void fixable() {
+    var expiry = NOW.plusSeconds(60);
+    for (var status : ReportStatus.values()) {
+      var report = new CommunityReport(UUID.randomUUID(), UUID.randomUUID(), "ana", UUID.randomUUID(),
+          ReportType.WcProblem, POINT, status, NOW, NOW, expiry, 2);
+      if (status == ReportStatus.Confirmed) {
+        var at = expiry.minusMillis(1);
+        report.requireFixableAt(at);
+        assertThat(report.resolve(at)).isEqualTo(new CommunityReport(report.id(), report.eventId(), "ana",
+            report.clientRequestId(), ReportType.WcProblem, POINT, ReportStatus.Resolved, NOW, at, expiry, 3));
+        assertThatThrownBy(() -> report.requireFixableAt(expiry)).isInstanceOf(RequestConflictException.class)
+            .hasMessage("The report has expired");
+        assertThatThrownBy(() -> report.resolve(expiry)).isInstanceOf(RequestConflictException.class)
+            .hasMessage("The report has expired");
+      } else {
+        assertThatThrownBy(() -> report.requireFixableAt(NOW)).as(status.name())
+            .isInstanceOf(RequestConflictException.class).hasMessage(status == ReportStatus.Pending
+                ? "The report is not confirmed" : "The report is already " + status);
+      }
+    }
+    // A Hazard has no expiry
+    pending(ReportType.Hazard).confirm(NOW).requireFixableAt(NOW.plus(Duration.ofDays(3)));
+  }
 }

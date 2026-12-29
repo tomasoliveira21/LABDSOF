@@ -56,7 +56,7 @@ import pt.isep.labdsof.reports.domain.TriageState;
 
 /**
  * Help requests, the control room's triage decisions, acknowledge, route, close and history, the field team's tasks
- * (of help requests, and of reports to check on site, US-52) and their acceptance, resolve and answer, and the triage status (API outline §4, contracts/openapi.yaml). The caller is always the token's
+ * (of help requests, and of reports to check on site or fix, US-52, US-53) and their acceptance, resolve and answer, and the triage status (API outline §4, contracts/openapi.yaml). The caller is always the token's
  * sub.
  */
 @RestController
@@ -64,12 +64,12 @@ import pt.isep.labdsof.reports.domain.TriageState;
 class HelpRequestController {
 
   private final HelpRequestService service;
-  private final ReportTaskService checks;
+  private final ReportTaskService reportTasks;
   private final TriageService triage;
 
-  HelpRequestController(HelpRequestService service, ReportTaskService checks, TriageService triage) {
+  HelpRequestController(HelpRequestService service, ReportTaskService reportTasks, TriageService triage) {
     this.service = service;
-    this.checks = checks;
+    this.reportTasks = reportTasks;
     this.triage = triage;
   }
 
@@ -261,15 +261,16 @@ class HelpRequestController {
     // Each list is in dispatch order, and the sort is stable
     return new FieldTasksView(Stream.concat(
         service.fieldTasks(eventId, jwt.getSubject()).stream().map(HelpRequestController::fieldTask),
-        checks.list(eventId, jwt.getSubject()).stream().map(HelpRequestController::fieldTask))
+        reportTasks.list(eventId, jwt.getSubject()).stream().map(HelpRequestController::fieldTask))
         .sorted(Comparator.comparing(FieldTaskView::dispatchedAt)).toList());
   }
 
-  /** A member of the task's team accepts it, and its request goes on the way (US-32 AC-1; a check, US-52 D6). */
+  /** A member of the task's team accepts it, and its request goes on the way (US-32 AC-1; a report, US-52 D6). */
   @PostMapping(value = "/field-tasks/{taskId}/accept", produces = "application/json")
   FieldTaskView accept(@PathVariable UUID eventId, @PathVariable UUID taskId, @AuthenticationPrincipal Jwt jwt) {
     var member = actor(jwt);
-    return checks.isCheck(eventId, taskId) ? fieldTask(checks.accept(eventId, member.userId(), taskId))
+    return reportTasks.isOfReport(eventId, taskId)
+        ? fieldTask(reportTasks.accept(eventId, member.userId(), taskId))
         : fieldTask(service.accept(eventId, member, taskId));
   }
 
@@ -277,13 +278,15 @@ class HelpRequestController {
   @PostMapping(value = "/field-tasks/{taskId}/answer", consumes = "application/json", produces = "application/json")
   FieldTaskView answer(@PathVariable UUID eventId, @PathVariable UUID taskId, @AuthenticationPrincipal Jwt jwt,
       @Valid @RequestBody AnswerBody body) {
-    return fieldTask(checks.answer(eventId, actor(jwt).userId(), taskId, body.found()));
+    return fieldTask(reportTasks.answer(eventId, actor(jwt).userId(), taskId, body.found()));
   }
 
-  /** The member who accepted the task resolves it, and its request (US-33 AC-1, spec D1 to D3). */
+  /** The member who accepted the task resolves it, and its request (US-33 AC-1) or its report (US-53 AC-1). */
   @PostMapping(value = "/field-tasks/{taskId}/resolve", produces = "application/json")
   FieldTaskView resolve(@PathVariable UUID eventId, @PathVariable UUID taskId, @AuthenticationPrincipal Jwt jwt) {
-    return fieldTask(service.resolve(eventId, actor(jwt), taskId));
+    var member = actor(jwt);
+    return reportTasks.isOfReport(eventId, taskId) ? fieldTask(reportTasks.resolve(eventId, member, taskId))
+        : fieldTask(service.resolve(eventId, member, taskId));
   }
 
   private static FieldTaskView fieldTask(FieldTask task) {
@@ -296,7 +299,7 @@ class HelpRequestController {
 
   private static FieldTaskView fieldTask(ReportTask task) {
     var r = task.report();
-    return new FieldTaskView(task.id(), "Verify", task.status().name(), task.teamId(),
+    return new FieldTaskView(task.id(), task.purpose().name(), task.status().name(), task.teamId(),
         new ReportTarget("CommunityReport", r.id(), r.type(), LocationBody.of(r.location())),
         task.acceptedBy(), task.dispatchedAt(), task.updatedAt());
   }

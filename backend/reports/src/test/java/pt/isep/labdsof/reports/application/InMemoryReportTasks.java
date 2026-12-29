@@ -9,9 +9,9 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.function.Predicate;
-import pt.isep.labdsof.reports.domain.CommunityReport;
 import pt.isep.labdsof.reports.domain.ReportStatus;
 import pt.isep.labdsof.reports.domain.ReportTask;
+import pt.isep.labdsof.reports.domain.ReportTask.Purpose;
 
 /** Test double of {@link ReportTasks}, with the rules of the JDBC adapter; the reports are those of the ports. */
 class InMemoryReportTasks implements ReportTasks {
@@ -29,7 +29,7 @@ class InMemoryReportTasks implements ReportTasks {
   /** The task with its report as it is now, as the adapter's join reads it. */
   private ReportTask current(ReportTask t) {
     var report = ports.reports.stream().filter(r -> r.id().equals(t.report().id())).findFirst().orElseThrow();
-    return new ReportTask(t.id(), t.teamId(), t.status(), t.acceptedBy(), t.found(), t.dispatchedAt(), t.updatedAt(),
+    return new ReportTask(t.id(), t.purpose(), t.teamId(), t.status(), t.acceptedBy(), t.found(), t.dispatchedAt(), t.updatedAt(),
         report);
   }
 
@@ -47,24 +47,30 @@ class InMemoryReportTasks implements ReportTasks {
   }
 
   @Override
-  public Optional<ReportTask> findCheck(UUID eventId, UUID taskId) {
+  public Optional<ReportTask> findTask(UUID eventId, UUID taskId) {
     return of(eventId, t -> t.id().equals(taskId)).stream().findFirst();
   }
 
   @Override
-  public List<ReportTask> liveChecks(UUID eventId, Collection<UUID> teamIds, Instant now) {
-    return of(eventId, t -> t.isLive() && teamIds.contains(t.teamId()) && pendingAt(t.report(), now));
+  public List<ReportTask> liveTasks(UUID eventId, Collection<UUID> teamIds, Instant now) {
+    return of(eventId, t -> t.isLive() && teamIds.contains(t.teamId()) && neededAt(t, now));
   }
 
-  private static boolean pendingAt(CommunityReport r, Instant now) {
-    return r.status() == ReportStatus.Pending && (r.expiresAt() == null || r.expiresAt().isAfter(now));
+  private static ReportStatus needed(ReportTask t) {
+    return t.purpose() == Purpose.Verify ? ReportStatus.Pending : ReportStatus.Confirmed;
+  }
+
+  private static boolean neededAt(ReportTask t, Instant now) {
+    var r = t.report();
+    return r.status() == needed(t) && (r.expiresAt() == null || r.expiresAt().isAfter(now));
   }
 
   @Override
-  public Map<UUID, ReportTask> latestChecks(UUID eventId, Collection<UUID> reportIds) {
-    var latest = new HashMap<UUID, ReportTask>();
-    of(eventId, t -> reportIds.contains(t.report().id())).forEach(t -> latest.put(t.report().id(), t));
-    return latest;
+  public List<ReportTask> latestTasks(UUID eventId, Collection<UUID> reportIds) {
+    var latest = new HashMap<List<Object>, ReportTask>();
+    of(eventId, t -> reportIds.contains(t.report().id()))
+        .forEach(t -> latest.put(List.of(t.report().id(), t.purpose()), t));
+    return List.copyOf(latest.values());
   }
 
   @Override
@@ -101,7 +107,7 @@ class InMemoryReportTasks implements ReportTasks {
 
   @Override
   public int cancelOfEndedReports(Instant at) {
-    return cancel(t -> current(t).report().status() != ReportStatus.Pending, at);
+    return cancel(t -> current(t).report().status() != needed(t), at);
   }
 
   private int cancel(Predicate<ReportTask> which, Instant at) {
@@ -109,7 +115,7 @@ class InMemoryReportTasks implements ReportTasks {
     for (var i = 0; i < tasks.size(); i++) {
       var t = tasks.get(i);
       if (t.isLive() && which.test(t)) {
-        tasks.set(i, new ReportTask(t.id(), t.teamId(), ReportTask.Status.Cancelled, t.acceptedBy(), null,
+        tasks.set(i, new ReportTask(t.id(), t.purpose(), t.teamId(), ReportTask.Status.Cancelled, t.acceptedBy(), null,
             t.dispatchedAt(), at, t.report()));
         cancelled++;
       }

@@ -32,6 +32,7 @@ The gates of [US-52](US-52-check-a-report-on-site.md) §2, unchanged. No new end
 | D6 | **`resolve` needs `HelpRequests.Respond` or `Reports.Respond`** (`403` with neither), as the list and `accept`; a task that is not of a caller's team with the permission of its purpose is `404`, and so are a *Verify* task resolved and a *Fix* task answered | US-52 D6. *The permission of the task's kind:* a `403` for one kind and a `404` for the other would tell who guesses an ID that the task exists. It changes one answer of US-33: a member with only `Reports.Respond` gets `404`, not `403`, for a help request's task |
 | D7 | **The reporter may fix their own report** | *Proposed.* The credit was given at the confirm, by a reviewer: fixing gives nothing. US-52 D13 stops only the check, which decides the credit |
 | D8 | **No migration:** `V14` already allows a *Fix* task of a report, one live task per report whatever its purpose | US-52 D12 |
+| D9 | **A code sent as a number is `400`**, in every body of the service (`fail-on-numbers-for-enums`) | Found by this story's tests: `"purpose": 1` was read as `Fix`, and `"type": 0` as `QueueAtEntrance`, against the contract |
 
 ## 4. Features (build order)
 
@@ -63,7 +64,7 @@ The gates of [US-52](US-52-check-a-report-on-site.md) §2, unchanged. No new end
 | The report expires, is unconfirmed; the team is deleted, the member leaves or their account is deleted | Off the phones, `Cancelled`; it can be sent again while `Confirmed` | `ReportFixIT` · `US-53 AC-1 a fix that can no longer be done leaves the phones` |
 | No, expired, wrong-signature, wrong-issuer, wrong-audience, malformed token | `401` | `ReportFixIT` · `US-53 AC-1 every bad token gets 401` |
 | Neither permission; another type, team or event; non-member; a check resolved, a fix answered | `403`; `404` with one body | `ReportFixIT` · `US-53 AC-1 who cannot send, accept or resolve gets 403 or 404` |
-| `purpose` missing, unknown, in another case, a number | `400` | `ReportFixIT` · `US-53 AC-1 a malformed purpose or ID is rejected` |
+| `purpose` missing, unknown, in another case, a number; a report type as a number | `400` | `ReportFixIT` · `US-53 AC-1 a malformed purpose or ID is rejected` |
 | What the service answers and logs | Neither the reporter, the reviewer nor, to the reviewer, the responder | `ReportFixIT` · `US-53 AC-1 no answer or log line names the people of a fix` |
 | The documentation | The changelog and the API outline have the story; every test named here exists | `DocumentationIT` · `US-53 AC-1 the changelog and the API outline have the story, and every test its spec names exists` |
 

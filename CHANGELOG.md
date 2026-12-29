@@ -2,6 +2,25 @@
 
 All notable changes to the repository documentation. Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [Unreleased] · 2026-12-29 · Fix a report (US-53, #111, Bruno de Abreu Lopes)
+
+**Why:** a confirmed problem that a team fixed stayed on everyone's map until its time was up, or for ever for a *Hazard* (F13, `features.md` §6.2 item 7). Spec: [`Docs/specs/US-53-fix-a-report.md`](Docs/specs/US-53-fix-a-report.md).
+
+### Added
+- Reports: `purpose: Fix` in `POST …/reports/{reportId}/dispatch` sends a confirmed report to a team with `Reports.Respond`, with the rules of a check. Its members get it in `GET …/field-tasks`, and the one who accepted it marks it resolved with `POST …/field-tasks/{taskId}/resolve`: the report becomes `Resolved`, leaves the map and keeps its badge credit.
+- The reviewers read the state of the fix as `fix` on the report, beside `check` (*Proposed*, D5).
+- `Docs/specs/US-53-fix-a-report.md`; no migration (`V14` already allows it).
+
+### Changed
+- `POST …/field-tasks/{taskId}/resolve` needs `HelpRequests.Respond` or `Reports.Respond`, as the accept. A member with only the second gets `404`, no longer `403`, for a help request's task.
+- A fix is cancelled when its report is unconfirmed or expires, and in the cases that cancel a check (*Proposed*, D4).
+
+### Fixed
+- Reports refuses a number where its contract has a code: `"type": 0` or `"purpose": 1` is `400`. It was read as the code in that position.
+
+### Notes
+- Not in it: the pages, which the web app builds (what they need is on #111).
+
 ## [Unreleased] · 2026-12-28 · The phone's location, part 2: the pages (US-23 AC-2, #251, Bruno de Abreu Lopes)
 
 **Why:** someone who needs help should not have to find themselves on the map first. Part 1 (#318) prepared Events and Reports; this part is the web app and closes #251. Spec: [`Docs/specs/US-23-AC-2-phone-location-pages.md`](Docs/specs/US-23-AC-2-phone-location-pages.md).

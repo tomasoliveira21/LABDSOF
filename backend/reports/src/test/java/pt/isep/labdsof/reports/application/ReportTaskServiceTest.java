@@ -20,12 +20,15 @@ import org.springframework.boot.test.system.OutputCaptureExtension;
 import pt.isep.labdsof.reports.application.AccessAudit.Refusal;
 import pt.isep.labdsof.reports.domain.AccountStatus;
 import pt.isep.labdsof.reports.domain.AccountStatusChange;
+import pt.isep.labdsof.reports.domain.Actor;
 import pt.isep.labdsof.reports.domain.CommunityReport;
 import pt.isep.labdsof.reports.domain.Location;
 import pt.isep.labdsof.reports.domain.Membership;
 import pt.isep.labdsof.reports.domain.Membership.Role;
 import pt.isep.labdsof.reports.domain.Permission;
+import pt.isep.labdsof.reports.domain.ReportStatus;
 import pt.isep.labdsof.reports.domain.ReportTask;
+import pt.isep.labdsof.reports.domain.ReportTask.Purpose;
 import pt.isep.labdsof.reports.domain.ReportTask.Status;
 import pt.isep.labdsof.reports.domain.ReportType;
 import pt.isep.labdsof.reports.domain.RequestConflictException;
@@ -77,7 +80,7 @@ class ReportTaskServiceTest {
     var report = CommunityReport.submit(UUID.randomUUID(), EVENT, "rita", UUID.randomUUID(),
         ReportType.QueueAtEntrance, new Location(3, 0.42, 0.77), NOW);
     ports.reports.add(report);
-    var task = ReportTask.dispatch(UUID.randomUUID(), team, report, NOW);
+    var task = ReportTask.dispatch(UUID.randomUUID(), Purpose.Verify, team, report, NOW);
     tasks.dispatch(task, "sara");
     return task;
   }
@@ -93,19 +96,19 @@ class ReportTaskServiceTest {
     assertThat(service.list(EVENT, "cleaner")).containsExactly(theirs);
     assertThat(service.list(EVENT, "nurse")).isEmpty();
     assertThatThrownBy(() -> service.list(EVENT, "rita")).isInstanceOf(ForbiddenException.class);
-    assertThat(service.isCheck(EVENT, first.id())).isTrue();
-    assertThat(service.isCheck(UUID.randomUUID(), first.id())).isFalse();
+    assertThat(service.isOfReport(EVENT, first.id())).isTrue();
+    assertThat(service.isOfReport(UUID.randomUUID(), first.id())).isFalse();
     assertThat(refusals).isEmpty();
 
     var id = first.id();
     var accepted = service.accept(EVENT, "ines", id);
 
-    assertThat(accepted).isEqualTo(new ReportTask(id, SECURITY, Status.Accepted, "ines", null, NOW, LATER,
+    assertThat(accepted).isEqualTo(new ReportTask(id, Purpose.Verify, SECURITY, Status.Accepted, "ines", null, NOW, LATER,
         first.report()));
     assertThat(service.list(EVENT, "rui")).containsExactly(accepted, second);
     assertThat(service.accept(EVENT, "ines", id)).isEqualTo(accepted);
     assertThat(output.getAll().split(" -> Accepted", -1)).hasSize(2);
-    assertThat(output.getAll()).contains("Check " + id).doesNotContain("ines").doesNotContain("rita");
+    assertThat(output.getAll()).contains("Verify task " + id).doesNotContain("ines").doesNotContain("rita");
     assertThatThrownBy(() -> service.accept(EVENT, "rui", id)).isInstanceOf(RequestConflictException.class);
     assertThat(refusals).isEmpty();
     for (var user : List.of("cleaner", "nurse", "stranger")) {
@@ -170,5 +173,60 @@ class ReportTaskServiceTest {
     });
     assertThatThrownBy(() -> racing.accept(EVENT, "ines", id)).isInstanceOf(RequestConflictException.class)
         .hasMessage("The task is no longer open");
+  }
+
+  /** A confirmed report sent to the team to be fixed. */
+  ReportTask fix(UUID team) {
+    var report = CommunityReport.submit(UUID.randomUUID(), EVENT, "rita", UUID.randomUUID(), ReportType.WcProblem,
+        new Location(3, 0.42, 0.77), NOW).confirm(NOW);
+    ports.reports.add(report);
+    var task = ReportTask.dispatch(UUID.randomUUID(), Purpose.Fix, team, report, NOW);
+    tasks.dispatch(task, "sara");
+    return task;
+  }
+
+  @Test
+  @DisplayName("US-53 AC-1 the member who accepted the fix resolves the report")
+  void resolve() {
+    var fix = fix(SECURITY);
+    var id = fix.id();
+    var ines = new Actor("ines", "Name of ines");
+    assertThat(service.list(EVENT, "ines")).containsExactly(fix);
+    assertThatThrownBy(() -> service.resolve(EVENT, ines, id)).isInstanceOf(RequestConflictException.class);
+    service.accept(EVENT, "ines", id);
+    assertThat(ports.reviews).isEmpty();
+
+    var resolved = service.resolve(EVENT, ines, id);
+
+    assertThat(resolved.status()).isEqualTo(Status.Resolved);
+    assertThat(tasks.tasks).containsExactly(resolved);
+    var report = ports.reports.getFirst();
+    assertThat(report).isEqualTo(fix.report().resolve(LATER));
+    assertThat(ports.reviews).containsExactly(new InMemoryPorts.Review(report.id(), ines, LATER,
+        ReportStatus.Confirmed, ReportStatus.Resolved));
+    assertThat(ports.outbox).isEmpty();
+    assertThat(service.list(EVENT, "ines")).isEmpty();
+
+    assertThat(service.resolve(EVENT, ines, id).status()).isEqualTo(Status.Resolved);
+    assertThat(ports.reviews).hasSize(1);
+    var rui = new Actor("rui", null);
+    assertThatThrownBy(() -> service.resolve(EVENT, rui, id)).isInstanceOf(RequestConflictException.class);
+    for (var user : List.of("cleaner", "nurse", "stranger")) {
+      var other = new Actor(user, null);
+      assertThatThrownBy(() -> service.resolve(EVENT, other, id)).isInstanceOf(NotFoundException.class);
+    }
+    var rita = new Actor("rita", null);
+    assertThatThrownBy(() -> service.resolve(EVENT, rita, id)).isInstanceOf(ForbiddenException.class);
+  }
+
+  @Test
+  @DisplayName("US-53 AC-1 a check is not resolved and a fix is not answered")
+  void eachEndsItsWay() {
+    var check = service.accept(EVENT, "ines", check(SECURITY).id());
+    var fix = service.accept(EVENT, "ines", fix(SECURITY).id());
+    var ines = new Actor("ines", null);
+    assertThatThrownBy(() -> service.resolve(EVENT, ines, check.id())).isInstanceOf(NotFoundException.class);
+    assertThatThrownBy(() -> service.answer(EVENT, "ines", fix.id(), true)).isInstanceOf(NotFoundException.class);
+    assertThat(tasks.tasks).containsExactly(check, fix);
   }
 }

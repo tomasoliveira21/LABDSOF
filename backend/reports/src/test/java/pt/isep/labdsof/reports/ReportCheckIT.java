@@ -462,7 +462,7 @@ class ReportCheckIT extends IntegrationTest {
     assertThat(dispatch(guard, "'%20OR%20'1'='1", stewards).statusCode()).isEqualTo(400);
     assertThat(answer(ines, "not-a-uuid", true).statusCode()).isEqualTo(400);
     for (var body : List.of("", "{", "{}", "{\"teamId\":\"" + stewards + "\"}", "{\"purpose\":\"Verify\"}",
-        body(stewards).replace("Verify", "Fix"), body(stewards).replace(stewards.toString(), "x"),
+        body(stewards).replace("Verify", "Assist"), body(stewards).replace(stewards.toString(), "x"),
         body(stewards).replace("}", ",\"status\":\"Confirmed\"}"))) {
       assertThat(post(reports() + "/" + id + "/dispatch", JWKS.valid(guard), body).statusCode()).as(body)
           .isEqualTo(400);
@@ -494,7 +494,7 @@ class ReportCheckIT extends IntegrationTest {
         || b.contains(guard) || b.contains("Miguel") || b.contains("Rocha"));
     assertThat(reviewers).doesNotContain(ines);
     assertThat(output.getAll()).contains("Report " + id + " sent to team " + stewards)
-        .contains("Check " + task + " of report " + id + ": Accepted -> Answered, found true")
+        .contains("Verify task " + task + " of report " + id + ": Accepted -> Answered, found true")
         .doesNotContain(rita).doesNotContain(guard).doesNotContain(ines);
   }
 

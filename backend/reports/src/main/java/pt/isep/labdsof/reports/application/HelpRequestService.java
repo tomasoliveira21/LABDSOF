@@ -8,7 +8,6 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.UUID;
 import java.util.function.BiFunction;
-import java.util.function.Predicate;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import org.slf4j.Logger;
@@ -297,7 +296,7 @@ public class HelpRequestService {
    */
   @Transactional
   public FieldTask accept(UUID eventId, Actor actor, UUID taskId) {
-    var task = lockedTask(eventId, actor, taskId, EventAccess::isResponder);
+    var task = lockedTask(eventId, actor, taskId);
     var now = clock.instant();
     var accepted = task.accept(actor.userId(), now);
     if (accepted == task) {
@@ -318,7 +317,7 @@ public class HelpRequestService {
    */
   @Transactional
   public FieldTask resolve(UUID eventId, Actor actor, UUID taskId) {
-    var task = lockedTask(eventId, actor, taskId, access -> access.has(Permission.HELP_REQUESTS_RESPOND));
+    var task = lockedTask(eventId, actor, taskId);
     var now = clock.instant();
     var resolved = task.resolve(actor.userId(), now);
     if (resolved == task) {
@@ -334,13 +333,14 @@ public class HelpRequestService {
 
   /**
    * The task of one of the caller's responding teams, read again with its request locked, as every change of a
-   * request and its task (US-32 D1, D4), after the caller's copy is locked for share (#278). 403 when the caller is not {@code allowed}; any other task, or a non-member, gets 404.
+   * request and its task (US-32 D1, D4), after the caller's copy is locked for share (#278). 403 when the caller is on no
+   * field team (US-52 D6, US-53 D6); any other task, or a non-member, gets 404.
    */
-  private FieldTask lockedTask(UUID eventId, Actor actor, UUID taskId, Predicate<EventAccess> allowed) {
+  private FieldTask lockedTask(UUID eventId, Actor actor, UUID taskId) {
     // The member's copy read for share, then the request, as a MembershipChanged locks them (#278): an acceptance
     // never lands after the change that should have handed it back
     var access = writeAccess(eventId, actor.userId());
-    if (!allowed.test(access)) {
+    if (!access.isResponder()) {
       audit.refused(actor.userId(), eventId, clock.instant(), Refusal.MISSING_PERMISSION);
       throw new ForbiddenException();
     }

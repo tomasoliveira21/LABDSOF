@@ -38,6 +38,7 @@ import pt.isep.labdsof.reports.domain.HelpRequestStatus;
 import pt.isep.labdsof.reports.domain.Location;
 import pt.isep.labdsof.reports.domain.Permission;
 import pt.isep.labdsof.reports.domain.ReportTask;
+import pt.isep.labdsof.reports.domain.ReportTask.Purpose;
 import pt.isep.labdsof.reports.domain.ReportType;
 import pt.isep.labdsof.reports.domain.Team;
 import pt.isep.labdsof.reports.domain.Team.TeamPermission;
@@ -506,7 +507,7 @@ class LocalCopyServiceTest {
     var report = CommunityReport.submit(UUID.randomUUID(), EVENT, "rita", UUID.randomUUID(), ReportType.Hazard,
         new Location(1, 0.5, 0.5), NOW.minusSeconds(60));
     ports.reports.add(report);
-    var task = ReportTask.dispatch(UUID.randomUUID(), teamId, report, NOW.minusSeconds(50));
+    var task = ReportTask.dispatch(UUID.randomUUID(), Purpose.Verify, teamId, report, NOW.minusSeconds(50));
     checks.dispatch(task, "sara");
     if (member != null) {
       checks.save(task.accept(member, NOW.minusSeconds(40)), ReportTask.Status.Open);
@@ -515,7 +516,7 @@ class LocalCopyServiceTest {
   }
 
   ReportTask.Status status(ReportTask task) {
-    return checks.findCheck(EVENT, task.id()).orElseThrow().status();
+    return checks.findTask(EVENT, task.id()).orElseThrow().status();
   }
 
   @Test
@@ -534,8 +535,8 @@ class LocalCopyServiceTest {
     // It loses the permission
     service.apply(UUID.randomUUID(), team("Security", 2));
     assertThat(List.of(status(open), status(accepted))).containsOnly(ReportTask.Status.Cancelled);
-    assertThat(output.getAll()).contains("2 report checks in event " + EVENT + " cancelled");
-    assertThat(checks.findCheck(EVENT, open.id()).orElseThrow().updatedAt()).isEqualTo(NOW);
+    assertThat(output.getAll()).contains("2 report tasks in event " + EVENT + " cancelled");
+    assertThat(checks.findTask(EVENT, open.id()).orElseThrow().updatedAt()).isEqualTo(NOW);
 
     // It is deleted
     service.apply(UUID.randomUUID(), new Team(TEAM, EVENT, "Security", respond, Set.of(), false, 3));
@@ -557,7 +558,7 @@ class LocalCopyServiceTest {
 
     service.apply(UUID.randomUUID(), membership(Role.RegularUser, 2));
     assertThat(status(hers)).isEqualTo(ReportTask.Status.Cancelled);
-    assertThat(output.getAll()).contains("1 report checks in event " + EVENT + " cancelled");
+    assertThat(output.getAll()).contains("1 report tasks in event " + EVENT + " cancelled");
 
     // Out of the event, whatever teams the message still lists
     service.apply(UUID.randomUUID(), new Membership(EVENT, "rui", Role.RegularUser, Status.Removed, Set.of(TEAM), 1));

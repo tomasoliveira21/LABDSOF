@@ -31,6 +31,7 @@ import pt.isep.labdsof.reports.domain.Membership.Role;
 import pt.isep.labdsof.reports.domain.Permission;
 import pt.isep.labdsof.reports.domain.ReportStatus;
 import pt.isep.labdsof.reports.domain.ReportTask;
+import pt.isep.labdsof.reports.domain.ReportTask.Purpose;
 import pt.isep.labdsof.reports.domain.ReportType;
 import pt.isep.labdsof.reports.domain.RequestConflictException;
 import pt.isep.labdsof.reports.domain.SubmitLimit;
@@ -708,34 +709,34 @@ class ReportServiceTest {
     checkingTeams();
     var report = report("rita", ReportType.QueueAtEntrance);
 
-    assertThat(service().dispatch(EVENT, actor("sara"), report.id(), STEWARDS)).isEqualTo(report);
+    assertThat(service().dispatch(EVENT, actor("sara"), report.id(), STEWARDS, Purpose.Verify)).isEqualTo(report);
 
     var at = NOW.truncatedTo(ChronoUnit.MICROS);
     assertThat(tasks.tasks).singleElement().satisfies(task -> {
-      assertThat(task).isEqualTo(ReportTask.dispatch(task.id(), STEWARDS, report, at));
+      assertThat(task).isEqualTo(ReportTask.dispatch(task.id(), Purpose.Verify, STEWARDS, report, at));
       assertThat(tasks.dispatchedBy).containsEntry(task.id(), "sara");
     });
     assertThat(stored(report.id())).isEqualTo(report);
     assertThat(ports.reviews).isEmpty();
     assertThat(ports.outbox).isEmpty();
     // The access of confirm (D2): the EventAdmin too; not who reviews no type or another type
-    service().dispatch(EVENT, actor("admin"), report("rita", ReportType.Hazard).id(), STEWARDS);
+    service().dispatch(EVENT, actor("admin"), report("rita", ReportType.Hazard).id(), STEWARDS, Purpose.Verify);
     var service = service();
     var id = report.id();
     var hazard = report("rui", ReportType.Hazard).id();
     var sara = actor("sara");
     var rui = actor("rui");
-    assertThatThrownBy(() -> service.dispatch(EVENT, rui, id, STEWARDS)).isInstanceOf(ForbiddenException.class);
-    assertThatThrownBy(() -> service.dispatch(EVENT, sara, hazard, STEWARDS)).isInstanceOf(NotFoundException.class);
+    assertThatThrownBy(() -> service.dispatch(EVENT, rui, id, STEWARDS, Purpose.Verify)).isInstanceOf(ForbiddenException.class);
+    assertThatThrownBy(() -> service.dispatch(EVENT, sara, hazard, STEWARDS, Purpose.Verify)).isInstanceOf(NotFoundException.class);
     // Decided or expired: nothing to check
     service.reject(EVENT, sara, id);
-    assertThatThrownBy(() -> service.dispatch(EVENT, sara, id, STEWARDS)).isInstanceOf(RequestConflictException.class)
+    assertThatThrownBy(() -> service.dispatch(EVENT, sara, id, STEWARDS, Purpose.Verify)).isInstanceOf(RequestConflictException.class)
         .hasMessage("The report is already Rejected");
     var due = report("rita", ReportType.QueueAtEntrance);
     clock = Clock.fixed(due.expiresAt(), ZoneOffset.UTC);
     var late = service();
     var dueId = due.id();
-    assertThatThrownBy(() -> late.dispatch(EVENT, sara, dueId, STEWARDS))
+    assertThatThrownBy(() -> late.dispatch(EVENT, sara, dueId, STEWARDS, Purpose.Verify))
         .isInstanceOf(RequestConflictException.class).hasMessage("The report has expired");
     assertThat(tasks.tasks).hasSize(2);
   }
@@ -752,7 +753,7 @@ class ReportServiceTest {
     var service = service();
     var sara = actor("sara");
     for (var team : List.of(UUID.randomUUID(), SECURITY, gone, elsewhere)) {
-      assertThatThrownBy(() -> service.dispatch(EVENT, sara, id, team)).isInstanceOf(IneligibleTeamException.class)
+      assertThatThrownBy(() -> service.dispatch(EVENT, sara, id, team, Purpose.Verify)).isInstanceOf(IneligibleTeamException.class)
           .hasMessage("The team cannot check reports");
     }
     assertThat(tasks.tasks).isEmpty();
@@ -765,27 +766,27 @@ class ReportServiceTest {
     var id = report("rita", ReportType.QueueAtEntrance).id();
     var service = service();
     var sara = actor("sara");
-    service.dispatch(EVENT, sara, id, STEWARDS);
+    service.dispatch(EVENT, sara, id, STEWARDS, Purpose.Verify);
     var first = tasks.tasks.getFirst();
 
-    assertThat(service.dispatch(EVENT, sara, id, STEWARDS)).isEqualTo(stored(id));
+    assertThat(service.dispatch(EVENT, sara, id, STEWARDS, Purpose.Verify)).isEqualTo(stored(id));
     assertThat(tasks.tasks).containsExactly(first);
 
-    service.dispatch(EVENT, sara, id, LOGISTICS);
+    service.dispatch(EVENT, sara, id, LOGISTICS, Purpose.Verify);
     assertThat(tasks.tasks).extracting(ReportTask::teamId, ReportTask::status).containsExactly(
         tuple(STEWARDS, ReportTask.Status.Cancelled), tuple(LOGISTICS, ReportTask.Status.Open));
 
     var second = tasks.tasks.getLast();
     var accepted = second.accept("ines", NOW);
     tasks.save(accepted, ReportTask.Status.Open);
-    assertThatThrownBy(() -> service.dispatch(EVENT, sara, id, STEWARDS))
+    assertThatThrownBy(() -> service.dispatch(EVENT, sara, id, STEWARDS, Purpose.Verify))
         .isInstanceOf(RequestConflictException.class).hasMessage("A member of another team already accepted the check");
-    service.dispatch(EVENT, sara, id, LOGISTICS);
+    service.dispatch(EVENT, sara, id, LOGISTICS, Purpose.Verify);
     assertThat(tasks.tasks).hasSize(2).last().isEqualTo(accepted);
 
     // Answered: sent again, even to the same team, it is a new check
     tasks.save(accepted.answer("ines", true, NOW), ReportTask.Status.Accepted);
-    service.dispatch(EVENT, sara, id, LOGISTICS);
+    service.dispatch(EVENT, sara, id, LOGISTICS, Purpose.Verify);
     assertThat(tasks.tasks).extracting(ReportTask::status).containsExactly(ReportTask.Status.Cancelled,
         ReportTask.Status.Answered, ReportTask.Status.Open);
   }
@@ -799,15 +800,15 @@ class ReportServiceTest {
     member("cleaner", Role.RegularUser, LOGISTICS);
     var sent = report("rita", ReportType.QueueAtEntrance);
     var never = report("rita", ReportType.QueueAtEntrance);
-    service().dispatch(EVENT, actor("sara"), sent.id(), STEWARDS);
+    service().dispatch(EVENT, actor("sara"), sent.id(), STEWARDS, Purpose.Verify);
     var reader = new ReportTaskService(tasks, ports, ports, ports, audit, clock);
 
     for (var reviewer : List.of("sara", "admin")) {
-      assertThat(reader.checks(EVENT, reviewer, List.of(sent, never))).containsOnlyKeys(sent.id())
-          .containsEntry(sent.id(), tasks.tasks.getFirst());
+      assertThat(reader.sent(EVENT, reviewer, List.of(sent, never))).containsOnlyKeys(sent.id())
+          .containsEntry(sent.id(), tasks.tasks);
     }
     for (var other : List.of("rita", "rui", "cleaner", "stranger")) {
-      assertThat(reader.checks(EVENT, other, List.of(sent, never))).as(other).isEmpty();
+      assertThat(reader.sent(EVENT, other, List.of(sent, never))).as(other).isEmpty();
     }
   }
 
@@ -822,7 +823,7 @@ class ReportServiceTest {
     var hazard = report("rui", ReportType.Hazard).id();
     var answered = report("rui", ReportType.QueueAtEntrance).id();
     for (var id : List.of(confirmed, rejected, expired.id(), hazard, answered)) {
-      service().dispatch(EVENT, actor("admin"), id, STEWARDS);
+      service().dispatch(EVENT, actor("admin"), id, STEWARDS, Purpose.Verify);
     }
     var last = tasks.tasks.getLast();
     tasks.save(last.accept("ines", NOW).answer("ines", true, NOW), ReportTask.Status.Open);
@@ -836,5 +837,97 @@ class ReportServiceTest {
     assertThat(tasks.tasks).extracting(ReportTask::status).containsExactly(ReportTask.Status.Cancelled,
         ReportTask.Status.Cancelled, ReportTask.Status.Cancelled, ReportTask.Status.Open, ReportTask.Status.Answered);
     assertThat(tasks.tasks.get(2).updatedAt()).isEqualTo(expired.expiresAt());
+  }
+
+  @Test
+  @DisplayName("US-53 AC-1 a reviewer sends a confirmed report to a team to be fixed")
+  void dispatchFix() {
+    checkingTeams();
+    var report = confirmed(ReportType.QueueAtEntrance);
+    var published = List.copyOf(ports.outbox);
+    var decided = List.copyOf(ports.reviews);
+
+    assertThat(service().dispatch(EVENT, actor("sara"), report.id(), STEWARDS, Purpose.Fix)).isEqualTo(report);
+
+    assertThat(tasks.tasks).singleElement().satisfies(task -> {
+      assertThat(task).isEqualTo(ReportTask.dispatch(task.id(), Purpose.Fix, STEWARDS, report,
+          NOW.truncatedTo(ChronoUnit.MICROS)));
+      assertThat(tasks.dispatchedBy).containsEntry(task.id(), "sara");
+    });
+    assertThat(stored(report.id())).isEqualTo(report);
+    assertThat(ports.outbox).isEqualTo(published);
+    assertThat(ports.reviews).isEqualTo(decided);
+
+    var service = service();
+    var sara = actor("sara");
+    var pending = report("rita", ReportType.QueueAtEntrance).id();
+    assertThatThrownBy(() -> service.dispatch(EVENT, sara, pending, STEWARDS, Purpose.Fix))
+        .isInstanceOf(RequestConflictException.class).hasMessage("The report is not confirmed");
+    // A confirmed report has nothing left to check
+    var id = report.id();
+    assertThatThrownBy(() -> service.dispatch(EVENT, sara, id, STEWARDS, Purpose.Verify))
+        .isInstanceOf(RequestConflictException.class).hasMessage("The report is already Confirmed");
+    assertThatThrownBy(() -> service.dispatch(EVENT, sara, id, SECURITY, Purpose.Fix))
+        .isInstanceOf(IneligibleTeamException.class).hasMessage("The team cannot fix reports");
+    assertThat(tasks.tasks).hasSize(1);
+  }
+
+  @Test
+  @DisplayName("US-53 AC-1 a report sent again to be fixed keeps or moves its fix")
+  void dispatchFixAgain() {
+    checkingTeams();
+    var id = confirmed(ReportType.QueueAtEntrance).id();
+    var service = service();
+    var sara = actor("sara");
+    service.dispatch(EVENT, sara, id, STEWARDS, Purpose.Fix);
+    service.dispatch(EVENT, sara, id, STEWARDS, Purpose.Fix);
+    assertThat(tasks.tasks).hasSize(1);
+
+    service.dispatch(EVENT, sara, id, LOGISTICS, Purpose.Fix);
+    assertThat(tasks.tasks).extracting(ReportTask::teamId, ReportTask::status).containsExactly(
+        tuple(STEWARDS, ReportTask.Status.Cancelled), tuple(LOGISTICS, ReportTask.Status.Open));
+
+    tasks.save(tasks.tasks.getLast().accept("ines", NOW), ReportTask.Status.Open);
+    assertThatThrownBy(() -> service.dispatch(EVENT, sara, id, STEWARDS, Purpose.Fix))
+        .isInstanceOf(RequestConflictException.class).hasMessage("A member of another team already accepted the fix");
+  }
+
+  @Test
+  @DisplayName("US-53 AC-1 an unconfirm or an expiry ends a live fix")
+  void endOfTheFix() {
+    checkingTeams();
+    var admin = actor("admin");
+    var unconfirmed = confirmed(ReportType.QueueAtEntrance).id();
+    var expired = confirmed(ReportType.QueueAtEntrance);
+    var hazard = confirmed(ReportType.Hazard).id();
+    for (var id : List.of(unconfirmed, expired.id(), hazard)) {
+      service().dispatch(EVENT, admin, id, STEWARDS, Purpose.Fix);
+    }
+
+    service().unconfirm(EVENT, admin, unconfirmed);
+    clock = Clock.fixed(expired.expiresAt(), ZoneOffset.UTC);
+    service().expireDue();
+
+    assertThat(tasks.tasks).extracting(ReportTask::status).containsExactly(ReportTask.Status.Cancelled,
+        ReportTask.Status.Cancelled, ReportTask.Status.Open);
+  }
+
+  @Test
+  @DisplayName("US-53 AC-1 the reviewers read the fix beside the answer of the check")
+  void checkAndFix() {
+    checkingTeams();
+    var sara = actor("sara");
+    var id = report("rita", ReportType.QueueAtEntrance).id();
+    service().dispatch(EVENT, sara, id, STEWARDS, Purpose.Verify);
+    var answered = tasks.tasks.getFirst().accept("ines", NOW).answer("ines", true, NOW);
+    tasks.save(answered, ReportTask.Status.Open);
+    var report = service().confirm(EVENT, sara, id);
+    service().dispatch(EVENT, sara, id, LOGISTICS, Purpose.Fix);
+    var reader = new ReportTaskService(tasks, ports, ports, ports, audit, clock);
+
+    assertThat(reader.sent(EVENT, "sara", List.of(report)).get(id)).extracting(ReportTask::purpose, ReportTask::status)
+        .containsExactlyInAnyOrder(tuple(Purpose.Verify, ReportTask.Status.Answered),
+            tuple(Purpose.Fix, ReportTask.Status.Open));
+    assertThat(reader.sent(EVENT, "rita", List.of(report))).isEmpty();
   }
 }

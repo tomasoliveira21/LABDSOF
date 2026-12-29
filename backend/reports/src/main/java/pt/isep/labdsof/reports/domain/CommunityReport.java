@@ -75,6 +75,14 @@ public record CommunityReport(UUID id, UUID eventId, String reporterId, UUID cli
     return change(from, ReportStatus.Unconfirmed, at, false);
   }
 
+  /**
+   * Confirmed becomes Resolved at {@code at}: a field team fixed the problem, so it leaves the map and still counts for
+   * the reporter's badges (US-53 AC-1).
+   */
+  public CommunityReport resolve(Instant at) {
+    return change(ReportStatus.Confirmed, ReportStatus.Resolved, at, true);
+  }
+
   /** Whether the report is on everyone's map at {@code now}: Confirmed and before its expiry (spec US-49 D1). */
   public boolean isOnMapAt(Instant now) {
     return status == ReportStatus.Confirmed && !isDueAt(now);
@@ -91,7 +99,19 @@ public record CommunityReport(UUID id, UUID eventId, String reporterId, UUID cli
 
   /** A conflict unless the report can be sent to be checked, or its check go on: Pending, before its expiry (US-52 D2). */
   public void requireCheckableAt(Instant at) {
-    if (status != ReportStatus.Pending) {
+    requireBeforeExpiry(ReportStatus.Pending, at);
+  }
+
+  /** A conflict unless the report can be sent to be fixed, or its fix go on: Confirmed, before its expiry (US-53 D1). */
+  public void requireFixableAt(Instant at) {
+    if (status == ReportStatus.Pending) {
+      throw new RequestConflictException("The report is not confirmed");
+    }
+    requireBeforeExpiry(ReportStatus.Confirmed, at);
+  }
+
+  private void requireBeforeExpiry(ReportStatus expected, Instant at) {
+    if (status != expected) {
       throw new RequestConflictException("The report is already " + status);
     }
     if (isDueAt(at)) {
