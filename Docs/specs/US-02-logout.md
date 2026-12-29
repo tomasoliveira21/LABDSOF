@@ -17,7 +17,7 @@ Sprint C's k6 run should use the production token-check path with one instance p
 
 ### First k6 trials (#282, 29 December 2026)
 
-Short trials of scenario L4 on a development laptop that also ran k6 (12 threads, 8 GB for Docker): they are not the evidence of NFR-05. The [full runs](../Technical/evidence/282-k6-runs.md) of the same day are: 200 a second held.
+Short trials of scenario L4 on a development laptop that also ran k6 (12 threads, 8 GB for Docker): they are not the evidence of NFR-05. The [full runs](../Technical/evidence/282-k6-runs.md) of the same day are: 200 a second held. Above it, nearly every error in the gateway's log is a failure of this check.
 
 | | Before | Now |
 |---|---|---|
