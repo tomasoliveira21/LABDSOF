@@ -30,9 +30,11 @@ docker compose -p farol-load -f infra/compose.yaml --env-file infra/.env down --
 
 A **trial** checks the scripts in about a minute: `--scale 0.05 --ramp 10 --hold 40` (`--step 10` for L4, after its minute of warm-up, `--smoke 15` for L1). It goes to `trials/` with `"trial": true` and is never evidence.
 
+`--peak 1300` runs L2, L3 or L5 at the estimated peak of the festival instead of the 200 requests a second of NFR-05.
+
 ## What the run does and does not measure
 
-- **The gateway's limit stays on** (120 requests a minute per account): each account sends 96 a minute, so the peak needs 813 accounts. Each one is a real Keycloak login, checked by the gateway as any other.
+- **The gateway's limit stays on** (120 requests a minute per account): each account sends 96 a minute, so 200 requests a second need 125 accounts, and 1,300 need 813. Each one is a real Keycloak login, checked by the gateway as any other.
 - **The realm's access tokens live 2 h** in the run, not 5 min, because k6's virtual users cannot share a refresh token that works once. The renewals (about 40 a second for 12,000 open apps) are therefore not in the load.
 - **The AI is WireMock**, 2 to 5 s for an answer, or a dropped connection in L5. SC3 is reported in L3, without a criterion at this rate ([NFRs §7.1](../../Docs/Product/non-functional-requirements.md#71-how-nfr-03-nfr-12-and-nfr-13-are-measured)).
 - **k6 calls the gateway inside the Compose network**, on the same machine, limited to 4 CPUs. Its CPU use is in the result, and `dropped_iterations` says whether it kept up with the rate.

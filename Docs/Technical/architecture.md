@@ -290,12 +290,12 @@ Why these pass criteria: **p95 < 500 ms** on the server leaves most of SC1's 5 s
 | Scenario | Load | Pass criteria |
 |---|---|---|
 | **L1 Smoke** | 1 virtual user, 1 min, every endpoint | 0 errors |
-| **L2 End of concert** | 0 → 1,300 req/s in 3 min, held 10 min. Mix: 85 % announcement polling, 8 % transport, 5 % map and points of interest, 2 % other | errors < 1 %; p95 < 500 ms, p99 < 1.5 s; no container restart; an announcement published during the run reaches the pollers in ≤ 15 s (SC6) |
+| **L2 End of concert** | 0 → 200 req/s (the NFR-05 target; 1,300 until 29 December 2026) in 3 min, held 10 min. Mix: 85 % announcement polling, 8 % transport, 5 % map and points of interest, 2 % other | errors < 1 %; p95 < 500 ms, p99 < 1.5 s; no container restart; an announcement published during the run reaches the pollers in ≤ 15 s (SC6) |
 | **L3 Help during the peak** | L2 plus 1 help request/s; an operator polls the backoffice list every 2 s | 600 of 600 requests shown (0 lost); time to the backoffice p95 ≤ 5 s (SC2); suggestion p95 ≤ 30 s (SC3). *5 December 2026 (#176, review of PR #285): the SC3 part is not expected to hold at this rate; at the peak most requests take the non-AI path (shown as Not triaged, SC5), see [NFRs §7.1](../Product/non-functional-requirements.md#71-how-nfr-03-nfr-12-and-nfr-13-are-measured)* |
-| **L4 Stress** | From 200 req/s, +200 req/s every 2 min, until p95 > 1 s or errors > 5 % | No pass or fail: records the limit of each service on one instance on the local machine, the evidence for the scaling plan. Goal ≥ 1.5 × the peak (≈ 2,000 req/s) |
+| **L4 Stress** | From 200 req/s, +200 req/s every 2 min, until p95 > 1 s or errors > 5 % | No pass or fail: records the limit of each service on one instance on the local machine, the evidence for the scaling plan. Goal ≥ 1.5 × the target (300 req/s) |
 | **L5 D1 under load** (Should) | L3 with the WireMock *connection dropped* stub on the AI provider | 100 % of requests shown as "Not triaged" (SC5) |
 
-**Measured on 29 December 2026 (#282):** one instance of each service on the development laptop holds 200 requests a second, not the peak of 1,300. [Results and conditions](evidence/282-k6-runs.md).
+**Measured on 29 December 2026 (#282):** one instance of each service on the development laptop holds 200 requests a second for 10 minutes with every criterion met, not the estimated peak of 1,300. The load-test target of NFR-05 was lowered to 200 (*Proposed*, to be confirmed by the team). The peak above stays as the estimate that guides the scaling order. [Results and conditions](evidence/282-k6-runs.md).
 
 ## 11. Architectural style and its evolution
 

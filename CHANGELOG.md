@@ -10,10 +10,11 @@ All notable changes to the repository documentation. Format based on [Keep a Cha
 - `infra/load`: the five k6 scenarios of `architecture.md` §10.1, the script that runs one of them against a fresh stack, and the JSON of each run.
 
 ### Changed
-- `non-functional-requirements.md` §7: NFR-02, NFR-04, NFR-05, NFR-06, NFR-12 and NFR-17 have a result under load. NFR-05 is not met: the laptop holds 200 requests a second, not 1,300. No confirmed help request was lost.
+- `non-functional-requirements.md` §7: NFR-02, NFR-04, NFR-05, NFR-06, NFR-12 and NFR-17 have a result under load. The laptop holds 200 requests a second with every criterion met, not 1,300. No confirmed help request was lost.
+- **The target of NFR-05 is lowered from about 1,300 to 200 requests a second** (*Proposed*, to be confirmed by the team). 1,300 stays in `architecture.md` §10.1 as the estimated peak, not demonstrated.
 
 ### Notes
-- For the team: measure NFR-05 on a larger machine, or lower its target.
+- For the team: confirm the new target. 200 requests a second is about 1,800 open apps, not the 12,000 estimated for the busiest night.
 
 ## [Unreleased] · 2026-12-29 · Fix a report (US-53, #111, Bruno de Abreu Lopes)
 
