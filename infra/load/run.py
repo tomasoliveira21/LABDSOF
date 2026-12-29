@@ -224,7 +224,7 @@ def containers(project: str) -> dict[str, dict]:
         host = c["HostConfig"]
         found[c["Config"]["Labels"]["com.docker.compose.service"]] = {
             "name": c["Name"].lstrip("/"), "image": c["Image"], "restarts": c["RestartCount"],
-            "startedAt": c["State"]["StartedAt"], "memoryLimitMiB": host["Memory"] // 2**20,
+            "startedAt": c["State"]["StartedAt"], "health": c["State"].get("Health", {}).get("Status"), "memoryLimitMiB": host["Memory"] // 2**20,
             "cpuLimit": host["NanoCpus"] / 1e9 or None, "networks": list(c["NetworkSettings"]["Networks"])}
     return found
 
@@ -326,6 +326,9 @@ def main() -> int:
         changed = [s for s in before if s not in after or after[s]["startedAt"] != before[s]["startedAt"]]
         if changed:
             failed.append(f"containers restarted or gone: {', '.join(changed)}")
+        sick = [s for s, c in after.items() if c["health"] == "unhealthy"]
+        if sick:
+            failed.append(f"unhealthy after the run: {', '.join(sick)}")
         if code not in (0, 99):  # 99: a threshold failed, already in the list
             failed.append(f"k6 ended with {code}")
         info = json.loads(docker("info", "--format", "{{json .}}"))
