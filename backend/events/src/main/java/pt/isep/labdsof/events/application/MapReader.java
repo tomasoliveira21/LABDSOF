@@ -28,8 +28,10 @@ public class MapReader {
   }
 
   @Transactional(readOnly = true)
-  public Path image(UUID user, UUID event, int version) {
+  public Path image(UUID user, UUID event, int version, boolean preview) {
     events.of(user, event);
-    return maps.imageName(event, version).flatMap(files::find).orElseThrow(EventNotFoundException::new);
+    var file = maps.imageName(event, version).orElseThrow(EventNotFoundException::new);
+    var full = files.find(file).orElseThrow(EventNotFoundException::new);
+    return preview ? files.find(MapFiles.previewOf(file)).orElse(full) : full;
   }
 }

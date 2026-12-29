@@ -477,6 +477,13 @@ paths:
     get:
       tags: [Map]
       operationId: getMapImage
+      parameters:
+        - name: preview
+          in: query
+          description: Request a phone preview. Returns the original PNG when the version has no preview.
+          schema:
+            type: boolean
+            default: false
       summary: The map version's PNG (US-21); Member
       description: Always image/png with X-Content-Type-Options nosniff (ADR-007).
       responses:

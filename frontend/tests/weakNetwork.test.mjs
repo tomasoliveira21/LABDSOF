@@ -108,3 +108,19 @@ test("US-46 · a PNG evicted for a long notice returns when there is space again
   rememberEvent(original);
   assert.equal(reload.offlineEvent(path, now).venue.image, png);
 });
+
+test("US-46 · a full image that exceeds quota leaves the same version's preview available on reload", async () => {
+  const preview = { ...venue, preview: true };
+  rememberEvent({ ...snapshot, venue: preview });
+  const full = { ...venue, preview: false, image: venue.image + "a".repeat(800) };
+  const set = sessionStorage.setItem;
+  sessionStorage.setItem = (key, value) => {
+    if (value === full.image) throw new Error("Quota exceeded");
+    set(key, value);
+  };
+  rememberEvent({ ...snapshot, venue: full });
+  rememberEvent({ ...snapshot, venue: full, notices: undefined });
+  assert.deepEqual(offlineEvent(path, now).venue, full);
+  const reload = await import("../src/session/weakNetwork.ts?preview");
+  assert.deepEqual(reload.offlineEvent(path, now).venue, preview);
+});

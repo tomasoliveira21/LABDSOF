@@ -55,7 +55,7 @@ class ReadVenueMapIT extends IntegrationTest {
   private static byte[] png() {
     var bytes = new ByteArrayOutputStream();
     try {
-      ImageIO.write(new BufferedImage(20, 10, BufferedImage.TYPE_INT_RGB), "png", bytes);
+      ImageIO.write(new BufferedImage(800, 470, BufferedImage.TYPE_INT_RGB), "png", bytes);
     } catch (IOException e) {
       throw new UncheckedIOException(e);
     }
@@ -239,7 +239,12 @@ class ReadVenueMapIT extends IntegrationTest {
     var event = published();
     upload(event, admin(event));
 
-    var response = readImage(event, 1, participant(event));
+    var member = participant(event);
+    var response = readImage(event, 1, member);
+    var preview = api().get(imagePath(event, 1) + "?preview=true", JWKS.valid(member.toString()));
+    assertThat(preview.statusCode()).isEqualTo(200);
+    assertThat(preview.headers().firstValue("Cache-Control")).contains("no-store");
+    assertThat(preview.body()).hasSizeLessThan(response.body().length());
 
     assertThat(response.statusCode()).isEqualTo(200);
     assertThat(response.headers().firstValue("Content-Type")).contains("image/png");
@@ -336,6 +341,7 @@ class ReadVenueMapIT extends IntegrationTest {
     for (var user : List.of(UUID.randomUUID(), otherAdmin, removed, daniel)) {
       ApiClient.assertProblem(readMap(event, user), 404);
       ApiClient.assertProblem(readImage(event, 1, user), 404);
+      ApiClient.assertProblem(api().get(imagePath(event, 1) + "?preview=true", JWKS.valid(user.toString())), 404);
     }
     ApiClient.assertProblem(readMap(UUID.randomUUID(), rita), 404);
     // The role gives no access to an event's data (features.md 4.1, confirmed 15 November 2026; US-14)

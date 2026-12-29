@@ -122,10 +122,10 @@ Rule (#176, 3 December 2026; *proposed, to be confirmed by the team*): **Sprint 
 
 | NFR | Sprint | Test or evidence | Issue | Status (3 December 2026) |
 |---|---|---|---|---|
-| NFR-01 | C | – | [#281] | Not measured |
-| NFR-02 | C | [`LiveListIT`][live] (a new request within 5 s through the API, not in the browser) | [#281], [#282] (L3) | Not measured |
+| NFR-01 | C | [Venue QR on slow 3G][browser] | [#281] | Cold and cached thresholds in CI |
+| NFR-02 | C | [`LiveListIT`][live] and [submit to control queue][browser] | [#281], [#282] (L3) | Browser p95 in CI. Load and responder timing separate |
 | NFR-03 | C (the one-hour cohort of #269 is still in an open PR) | [end-to-end run of 21 November 2026][e2e] (36 min, serial) | [#269], [PR #275] | Measured, not met (0.924, not a one-hour cohort) |
-| NFR-04 | C | – | [#281], [#282] (L2); US-44 [#103] | Not measured |
+| NFR-04 | C | [Publish to an open participant page][browser] | [#281], [#282] (L2), US-44 [#103] | Browser threshold in CI |
 | NFR-05 | C | – | [#282] | Not measured |
 | NFR-06 | C | *22 December 2026 (#282 part 1):* `HelpRequestSlisIT` (the create time buckets reach Prometheus, from Reports' ingress, the gateway not included); the Grafana panel *creates saved within 2 s* | [#282] (k6 runs) | Metric built; not measured under load |
 | NFR-07 | B | [`TriageFallbackIT`][fallback]; [end-to-end run][e2e] with the model stopped (72 of 72) | – | Verified on every PR and on the local stack |
@@ -145,15 +145,15 @@ Rule (#176, 3 December 2026; *proposed, to be confirmed by the team*): **Sprint 
 | NFR-21 | B; C for the metric labels | `LoggingIT` (Auth & Users, Events, Transports: no token, e-mail or name in the logs); [evidence 148][e148] | [#283] (metric labels) | Logs verified on every PR in three services; metric labels not tested |
 | NFR-22 | B | [evaluation package][eval]; [`TriageDecisionIT`][decision] | [#269] | Measured, not met (urgent cases under-prioritised on the holdout) |
 | NFR-23 | C | – | [#284] | Not measured |
-| NFR-24 | C | – | [#281] | Not measured |
-| NFR-25 | C | – | [#281] (automated), [#284] (manual) | Not measured |
+| NFR-24 | C | [Information times and both warnings][browser] | [#281] | D1 and D2 on Compose |
+| NFR-25 | C | [axe on the map, help form and queue][browser] | [#281] (automated), [#284] (manual) | Automated part in CI |
 | NFR-26 | B | [`ci.yml`][ci] (each module built and tested on its own) | – | Verified on every PR |
 | NFR-27 | B | `ContractIT` in each service; [`ci.yml`][ci] | – | Verified on every PR |
 | NFR-28 | B | [`ci.yml`][ci]; [spec quality gates][gates] | – | Verified on every PR |
 | NFR-29 | C | `MigrationIT` (migrations only, not the previous image) | [#271], [#283] | Previous image not run |
 | NFR-30 | B | [`ci.yml`][ci] (Compose up and the smoke scripts); [walking skeleton evidence][skeleton] | – | Verified on every PR |
 | NFR-31 | B | [`PortoDigitalSourceIT`][portodigital]; WireMock in [`compose.yaml`][compose] | – | Verified on every PR |
-| NFR-32 | C | – | [#196], [#281] (WebKit, partial) | Not measured |
+| NFR-32 | C | [WebKit participant journey][browser] | [#196], [#281] | Phone viewport in CI. Real devices remain with #196 |
 | NFR-33 | B | [evidence 148][e148] (one correlation id followed) | – | Verified on 20 November 2026 |
 | NFR-34 | B; C for two alerts | [evidence 148][e148] (service-down alert fired and resolved) | [#283] (outbox and useful-triage drill); [PR #275] (*No data*) | One alert drilled |
 | NFR-35 | C | [Chrome offline test](../../frontend/tests/weakNetwork.browser.mjs) | [#117](https://github.com/tomasoliveira21/LABDSOF/issues/117) | Automated with local identity and API fixtures |
@@ -172,9 +172,9 @@ Rule (#176, 3 December 2026; *proposed, to be confirmed by the team*): **Sprint 
 | Integration | Testcontainers (PostgreSQL, RabbitMQ, same Flyway migrations), WireMock for the AI and Porto Digital | `mvn verify`, every PR | Resilience, security and data (NFR-07 to NFR-11, NFR-14 to NFR-17, NFR-20, NFR-21, NFR-27, NFR-31) |
 | Stack smoke | Compose and the Python scripts in [`infra/tests`][smoke] | CI, every PR | Deployment and identity (NFR-15, NFR-26, NFR-30, NFR-33) |
 | Secret scan | gitleaks in the `Secrets` job of `ci.yml` ([#306]) | CI, every PR, push, tag and manual run | NFR-18 |
-| Frontend unit | `node --test` ([`frontend/tests`][fetests]) | By hand (not in CI; tracked in [#283]) | Page logic only |
+| Frontend unit | `node --test` ([`frontend/tests`][fetests]) | During the frontend image build in CI | Page logic only |
 | Offline participant view | Playwright Core with Chrome and the production service worker | CI and `npm run test:offline` in `frontend` | NFR-35 |
-| End-to-end and UI | **Playwright** (chosen in #176 on 3 December 2026, to be confirmed by the team): network throttling, Chromium and WebKit, `@axe-core/playwright` | CI, against the Compose stack ([#281]) | Browser timings and pages (NFR-01, NFR-02, NFR-04, NFR-24, NFR-25 automated part, NFR-32 partial) |
+| End-to-end and UI | [Playwright][browser] with network throttling, Chromium, WebKit and `@axe-core/playwright` | CI, against the Compose stack ([#281]) | Browser timings and pages (NFR-01, NFR-02, NFR-04, NFR-24, NFR-25 automated part, NFR-32 partial) |
 | Load | k6, scenarios L1–L5 of [`architecture.md` §10.1][peak] | By hand on the demo laptop ([#282]) | NFR-02 and NFR-04 under load, NFR-05, NFR-06, NFR-12, NFR-17 |
 | AI evaluation | The evaluation scripts and the one-hour cohort ([evaluation package][eval]) | By hand ([#269]) | NFR-03, NFR-22 |
 | Drills and reviews | Rollback and restore, alert drills, usability test, manual accessibility check; evidence under `Docs/Technical/evidence/` | By hand ([#271], [#283], [#284]) | NFR-13, NFR-23, NFR-25, NFR-29, NFR-34 |
@@ -190,6 +190,7 @@ Playwright is proposed, to be confirmed by the team, because one tool covers the
 [#196]: https://github.com/tomasoliveira21/LABDSOF/issues/196
 [#269]: https://github.com/tomasoliveira21/LABDSOF/issues/269
 [#271]: https://github.com/tomasoliveira21/LABDSOF/issues/271
+[browser]: ../specs/281-browser-nfrs.md
 [#281]: https://github.com/tomasoliveira21/LABDSOF/issues/281
 [#282]: https://github.com/tomasoliveira21/LABDSOF/issues/282
 [#283]: https://github.com/tomasoliveira21/LABDSOF/issues/283

@@ -1,5 +1,6 @@
 package pt.isep.labdsof.events.application;
 
+import java.util.Optional;
 import pt.isep.labdsof.events.domain.MapSourceType;
 
 /**
@@ -9,11 +10,13 @@ import pt.isep.labdsof.events.domain.MapSourceType;
  */
 public interface MapImages {
 
+  record Rendered(byte[] full, Optional<byte[]> preview) {}
+
   /**
    * The PNG of this upload. Throws
    * {@link pt.isep.labdsof.events.domain.InvalidMapFileException} for a file that is not the map it claims to be:
    * an image above the pixel limit of D3, a PDF that is not a single unencrypted page, a truncated or broken file,
    * or a render that does not finish in time (D4).
    */
-  byte[] toPng(byte[] source, MapSourceType type);
+  Rendered toPng(byte[] source, MapSourceType type);
 }

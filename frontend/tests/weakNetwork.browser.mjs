@@ -33,6 +33,8 @@ async function mapPng(page, width, height) {
 test("US-46 AC-1 · the participant can read the map and notices after losing the network", async t => {
   let version = 1, imageStatus = 200, feedStatus = 200, writes = 0;
   let image, imageDelay = 0, downloads = 0, meStatus = 200;
+  let failPreload = false, holdPreview = false;
+  const cancelled = Promise.withResolvers();
   const sent = [];
   const files = new Map();
   const server = createServer((request, response) => {
@@ -47,6 +49,11 @@ test("US-46 AC-1 · the participant can read the map and notices after losing th
     if (url === "/api/v1" + path) return send(event);
     if (url.endsWith("/announcements")) return send({ cursor: "1", serverTime: publishedAt, canPublish: true,
       items: [{ announcementId: "a", message: "Entrada norte aberta", version: 1, publishedAt }] }, undefined, feedStatus);
+    if (url.endsWith("/check-ins/me")) return send({}, undefined, 204);
+    if (url.endsWith("/map-versions/current") && failPreload) {
+      failPreload = false;
+      return send({}, undefined, 404);
+    }
     if (url.endsWith("/map-versions/current")) return send({ version, pointsOfInterest: [
       { poiId: "p", name: `Posto ${version}`, type: "FirstAid", position: { x: 0.3, y: 0.5 } },
     ], referencePoints: version < 3 ? [] : references });
@@ -59,6 +66,11 @@ test("US-46 AC-1 · the participant can read the map and notices after losing th
       downloads++;
       response.writeHead(imageStatus, { "Content-Type": "image/png", "Cache-Control": "no-store" });
       response.write(image.subarray(0, 1024));
+      if (holdPreview) {
+        holdPreview = false;
+        response.on("close", () => cancelled.resolve(!response.writableEnded));
+        return;
+      }
       return setTimeout(() => response.end(image.subarray(1024)), imageDelay);
     }
     if (url === path || url === "/") return send(files.get("/index.html"), "text/html");
@@ -92,6 +104,36 @@ test("US-46 AC-1 · the participant can read the map and notices after losing th
 
   const browser = await chromium.launch({ channel: "chrome" });
   t.after(() => browser.close());
+  for (const scenario of ["membership projection", "superseded preview"]) {
+    await t.test("QR · " + scenario, { timeout: 30_000 }, async () => {
+      const context = await browser.newContext();
+      const page = await context.newPage();
+      page.setDefaultTimeout(10_000);
+      try {
+        image = await mapPng(page, 400, 235);
+        failPreload = scenario === "membership projection";
+        holdPreview = !failPreload;
+        const reads = [];
+        page.on("request", request => {
+          if (request.url().includes("/map-versions/")) reads.push(request.url().split("/map-versions/")[1]);
+        });
+        const started = page.waitForResponse(response => response.url().endsWith("/image?preview=true"));
+        await page.goto(origin + path + "#check-in=" + id, { waitUntil: "domcontentloaded" });
+        await started;
+        if (scenario === "superseded preview") {
+          await page.getByRole("button", { name: "Pedir ajuda", exact: true }).click();
+          await page.locator("dialog .live-map-pick").waitFor();
+          assert.equal(await cancelled.promise, true);
+        }
+        await page.locator(".map-panel .live-map-pin").waitFor();
+        assert.deepEqual(reads, scenario === "membership projection"
+          ? ["current", "current", "1/image?preview=true"]
+          : ["current", "1/image?preview=true", "current", "1/image?preview=true"]);
+      } finally {
+        await context.close();
+      }
+    });
+  }
   for (const width of [375, 1280]) {
     version = 1;
     feedStatus = 200;
@@ -107,7 +149,7 @@ test("US-46 AC-1 · the participant can read the map and notices after losing th
     assert(image.length > 1_000_000);
     imageDelay = width === 375 ? 21_000 : 1_000;
     downloads = 0;
-    const started = page.waitForResponse(response => response.url().endsWith("/image"));
+    const started = page.waitForResponse(response => response.url().endsWith("/image?preview=true"));
     await page.goto(origin + path, { waitUntil: "domcontentloaded" });
     await started;
     await button("Avisos").click();

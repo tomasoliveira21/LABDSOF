@@ -166,7 +166,7 @@ class MapReaderTest {
 
     assertThatThrownBy(() -> reader.current(rita, event.eventId()))
         .isInstanceOf(EventNotFoundException.class);
-    assertThatThrownBy(() -> reader.image(rita, event.eventId(), 1))
+    assertThatThrownBy(() -> reader.image(rita, event.eventId(), 1, false))
         .isInstanceOf(EventNotFoundException.class);
     // The event was readable, so this is not a refusal of US-14: there is simply no map
     assertThat(ports.refusals).isEmpty();
@@ -177,9 +177,16 @@ class MapReaderTest {
   void theImageIsFound() {
     var event = published();
 
-    var image = reader.image(rita, event, 1);
+    var image = reader.image(rita, event, 1, false);
 
-    assertThat(image).isEqualTo(Path.of("in-memory", VenueMapVersion.imageFileOf(event, 1)));
+    var file = VenueMapVersion.imageFileOf(event, 1);
+    assertThat(image).isEqualTo(Path.of("in-memory", file));
+    assertThat(reader.image(rita, event, 1, true)).isEqualTo(image);
+    ports.write(MapFiles.previewOf(file), new byte[] {4});
+    assertThat(reader.image(rita, event, 1, true)).isEqualTo(Path.of("in-memory", MapFiles.previewOf(file)));
+    assertThat(reader.image(rita, event, 1, false)).isEqualTo(image);
+    ports.delete(file);
+    assertThatThrownBy(() -> reader.image(rita, event, 1, true)).isInstanceOf(EventNotFoundException.class);
   }
 
   @Test
@@ -189,10 +196,10 @@ class MapReaderTest {
     var other = published();
     version(other, 2);
 
-    assertThatThrownBy(() -> reader.image(rita, event, 2)).isInstanceOf(EventNotFoundException.class);
-    assertThatThrownBy(() -> reader.image(rita, event, 99)).isInstanceOf(EventNotFoundException.class);
+    assertThatThrownBy(() -> reader.image(rita, event, 2, false)).isInstanceOf(EventNotFoundException.class);
+    assertThatThrownBy(() -> reader.image(rita, event, 99, false)).isInstanceOf(EventNotFoundException.class);
     // Version 2 is a real version — of the other event; the lookup takes both keys
-    assertThat(reader.image(rita, other, 2)).isNotNull();
+    assertThat(reader.image(rita, other, 2, false)).isNotNull();
   }
 
   @Test
@@ -202,7 +209,7 @@ class MapReaderTest {
     ports.delete(VenueMapVersion.imageFileOf(event, 1));
 
     // The row and the file can only disagree if the volume was reset (US-19 D9)
-    assertThatThrownBy(() -> reader.image(rita, event, 1)).isInstanceOf(EventNotFoundException.class);
+    assertThatThrownBy(() -> reader.image(rita, event, 1, false)).isInstanceOf(EventNotFoundException.class);
     // The metadata still reads: the version is in the database either way
     assertThat(reader.current(rita, event).version()).isEqualTo(1);
   }
@@ -218,7 +225,7 @@ class MapReaderTest {
     if (visible) {
       // A closed event's map stays readable: its help requests and reports still point at it (D3)
       assertThat(reader.current(rita, event.eventId()).version()).isEqualTo(1);
-      assertThat(reader.image(rita, event.eventId(), 1)).isNotNull();
+      assertThat(reader.image(rita, event.eventId(), 1, false)).isNotNull();
       assertThat(ports.refusals).isEmpty();
     } else {
       assertThatThrownBy(() -> reader.current(rita, event.eventId()))
@@ -237,7 +244,7 @@ class MapReaderTest {
     version(event.eventId(), 1);
 
     assertThat(reader.current(sofia, event.eventId()).version()).isEqualTo(1);
-    assertThat(reader.image(sofia, event.eventId(), 1)).isNotNull();
+    assertThat(reader.image(sofia, event.eventId(), 1, false)).isNotNull();
     assertThat(ports.refusals).isEmpty();
   }
 
@@ -256,7 +263,7 @@ class MapReaderTest {
 
     for (var user : List.of(stranger, elsewhere, removed)) {
       assertThatThrownBy(() -> reader.current(user, event)).isInstanceOf(EventNotFoundException.class);
-      assertThatThrownBy(() -> reader.image(user, event, 1)).isInstanceOf(EventNotFoundException.class);
+      assertThatThrownBy(() -> reader.image(user, event, 1, false)).isInstanceOf(EventNotFoundException.class);
     }
     assertThatThrownBy(() -> reader.current(rita, UUID.randomUUID()))
         .isInstanceOf(EventNotFoundException.class);
@@ -276,7 +283,7 @@ class MapReaderTest {
 
     // features.md §4.1, confirmed on 15 November 2026: the FarolAdmin reaches no event's data (US-14)
     assertThatThrownBy(() -> reader.current(daniel, event)).isInstanceOf(EventNotFoundException.class);
-    assertThatThrownBy(() -> reader.image(daniel, event, 1)).isInstanceOf(EventNotFoundException.class);
+    assertThatThrownBy(() -> reader.image(daniel, event, 1, false)).isInstanceOf(EventNotFoundException.class);
     assertThat(ports.refusals).extracting(Refused::refusal).containsOnly(Refusal.NOT_A_MEMBER);
   }
 }

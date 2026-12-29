@@ -321,6 +321,17 @@ class MapServiceTest {
   }
 
   @Test
+  void aSmallUploadRemovesAnOrphanedPreviewOfTheSameVersion() {
+    var event = eventOfAdmin(EventStatus.Published);
+    var file = VenueMapVersion.imageFileOf(event.eventId(), 1);
+    ports.write(MapFiles.previewOf(file), new byte[] {1, 2, 3});
+
+    service.upload(admin, event.eventId(), PNG);
+
+    assertThat(ports.files).containsOnlyKeys(file);
+  }
+
+  @Test
   @DisplayName("US-19 AC-1 a failed upload leaves no file behind")
   void aFailedUploadLeavesNoFileBehind() {
     var event = eventOfAdmin(EventStatus.Published);
@@ -328,7 +339,15 @@ class MapServiceTest {
 
     assertThatThrownBy(() -> service.upload(admin, event.eventId(), PNG))
         .isInstanceOf(IllegalStateException.class);
-    assertThat(ports.deletedFiles).containsExactly(event.eventId() + "/1.png");
+    var file = VenueMapVersion.imageFileOf(event.eventId(), 1);
+    assertThat(ports.deletedFiles).containsExactly(file);
+    assertNothingStored();
+
+    MapImages withPreview = (source, type) -> new MapImages.Rendered(source, java.util.Optional.of(PNG));
+    var previewUpload = new MapService(reader, withPreview, store, clock);
+    assertThatThrownBy(() -> previewUpload.upload(admin, event.eventId(), PNG))
+        .isInstanceOf(IllegalStateException.class);
+    assertThat(ports.deletedFiles).contains(MapFiles.previewOf(file));
     assertNothingStored();
   }
 }

@@ -14,6 +14,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
+import pt.isep.labdsof.events.application.MapFiles;
 import pt.isep.labdsof.events.domain.VenueMapVersion;
 
 /** The map images on the service's volume (US-19 D9). */
@@ -58,6 +59,21 @@ class VolumeMapFilesTest {
     files().delete(file);
 
     assertThat(volume.resolve(file)).doesNotExist();
+  }
+
+  @Test
+  void removingAStalePreviewIsIdempotentButCannotSilentlyFail() {
+    var file = VenueMapVersion.imageFileOf(UUID.randomUUID(), 1);
+    var preview = MapFiles.previewOf(file);
+    files().write(file, PNG);
+    files().write(preview, PNG);
+    files().removePreview(file);
+    files().removePreview(file);
+    assertThat(volume.resolve(preview)).doesNotExist();
+    assertThat(volume.resolve(file)).exists();
+
+    files().write(preview + "/inside.png", PNG);
+    assertThatThrownBy(() -> files().removePreview(file)).isInstanceOf(UncheckedIOException.class);
   }
 
   @Test
