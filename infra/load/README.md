@@ -6,7 +6,7 @@ The five scenarios of [`architecture.md` §10.1](../../Docs/Technical/architectu
 |---|---|
 | `farol.js` | The scenarios L1 to L5 |
 | `run.py` | Makes the accounts, the event and the AI stub, runs one scenario and writes its evidence |
-| `results/` | The evidence: one JSON for each full run (committed) |
+| `results/` | The evidence: one JSON for each full run (committed), read in [the report](../../Docs/Technical/evidence/282-k6-runs.md) |
 | `trials/`, `.state/` | Trials at a lower rate; the tokens of the run in progress (both ignored by git) |
 
 ## Run one scenario

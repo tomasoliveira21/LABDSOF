@@ -2,6 +2,19 @@
 
 All notable changes to the repository documentation. Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [Unreleased] · 2026-12-29 · Load tests L1 to L5, part 2 of #282 (#282, Bruno de Abreu Lopes)
+
+**Why:** nothing had measured how the system behaves at the end of a concert (NFR-05), or the help-request NFRs under that load. Report: [`Docs/Technical/evidence/282-k6-runs.md`](Docs/Technical/evidence/282-k6-runs.md).
+
+### Added
+- `infra/load`: the five k6 scenarios of `architecture.md` §10.1, the script that runs one of them against a fresh stack, and the JSON of each run.
+
+### Changed
+- `non-functional-requirements.md` §7: NFR-02, NFR-04, NFR-05, NFR-06, NFR-12 and NFR-17 have a result under load. NFR-05 is not met: the laptop holds 200 requests a second, not 1,300. No confirmed help request was lost.
+
+### Notes
+- For the team: measure NFR-05 on a larger machine, or lower its target.
+
 ## [Unreleased] · 2026-12-29 · Fix a report (US-53, #111, Bruno de Abreu Lopes)
 
 **Why:** a confirmed problem that a team fixed stayed on everyone's map until its time was up, or for ever for a *Hazard* (F13, `features.md` §6.2 item 7). Spec: [`Docs/specs/US-53-fix-a-report.md`](Docs/specs/US-53-fix-a-report.md).

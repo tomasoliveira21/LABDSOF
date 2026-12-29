@@ -295,6 +295,8 @@ Why these pass criteria: **p95 < 500 ms** on the server leaves most of SC1's 5 s
 | **L4 Stress** | From 200 req/s, +200 req/s every 2 min, until p95 > 1 s or errors > 5 % | No pass or fail: records the limit of each service on one instance on the local machine, the evidence for the scaling plan. Goal ≥ 1.5 × the peak (≈ 2,000 req/s) |
 | **L5 D1 under load** (Should) | L3 with the WireMock *connection dropped* stub on the AI provider | 100 % of requests shown as "Not triaged" (SC5) |
 
+**Measured on 29 December 2026 (#282):** one instance of each service on the development laptop holds 200 requests a second, not the peak of 1,300. [Results and conditions](evidence/282-k6-runs.md).
+
 ## 11. Architectural style and its evolution
 
 **Decided:** **microservices from the start** ([ADR-001](adr/0001-architectural-style.md)). They meet assignment §6.2 directly, isolate failures (a read peak does not stop help requests) and give small, closed contracts per service.
