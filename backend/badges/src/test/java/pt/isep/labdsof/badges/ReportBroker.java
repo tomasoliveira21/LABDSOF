@@ -14,7 +14,7 @@ import org.testcontainers.utility.DockerImageName;
 import org.testcontainers.utility.MountableFile;
 import tools.jackson.databind.json.JsonMapper;
 
-/** Use the production bindings and credentials scoped separately to Auth &amp; Users, Reports and Badges. */
+/** Use the production bindings and credentials scoped separately to Auth &amp; Users, Events, Reports and Badges. */
 final class ReportBroker {
   static final RabbitMQContainer BROKER = new RabbitMQContainer(DockerImageName.parse(
       "rabbitmq:4.2.9-management-alpine@sha256:77ca2ba3621a95208918e6e331199a6c81129690bf7fc570dc61b6e64726840a")
@@ -25,6 +25,7 @@ final class ReportBroker {
   private static final JsonMapper JSON = new JsonMapper();
   private static CachingConnectionFactory factory;
   private static CachingConnectionFactory authUsers;
+  private static CachingConnectionFactory events;
 
   private ReportBroker() {}
 
@@ -37,6 +38,7 @@ final class ReportBroker {
         "RABBITMQ_BADGES_PASSWORD=test-only-badges", "sh", "/etc/farol/setup.sh");
     if (setup.getExitCode() != 0) throw new IllegalStateException(setup.getStderr());
     authUsers = connection("auth-users");
+    events = connection("events");
     factory = connection("reports");
   }
 
@@ -49,6 +51,7 @@ final class ReportBroker {
 
   static void close() {
     if (factory != null) factory.destroy();
+    if (events != null) events.destroy();
     if (authUsers != null) authUsers.destroy();
   }
 
@@ -81,6 +84,20 @@ final class ReportBroker {
     properties.setContentType(MessageProperties.CONTENT_TYPE_JSON);
     new RabbitTemplate(factory).send("farol.reports", confirmed ? "report.confirmed" : "report.unconfirmed",
         new Message(JSON.writeValueAsBytes(envelope), properties));
+  }
+
+  static String checkIn(UUID messageId, UUID event, UUID user, Instant at) {
+    return JSON.writeValueAsString(Map.of("messageId", messageId, "schemaVersion", 1, "type", "CheckInRecorded",
+        "producer", "events", "occurredAt", at.toString(), "eventId", event, "actorUserId", user,
+        "payload", Map.of("userId", user, "checkedInAt", at.toString())));
+  }
+
+  static void publishEvent(String key, UUID messageId, String body) {
+    var properties = new MessageProperties();
+    properties.setMessageId(messageId.toString());
+    properties.setCorrelationId("attendance-" + messageId);
+    properties.setContentType(MessageProperties.CONTENT_TYPE_JSON);
+    new RabbitTemplate(events).send("farol.events", key, new Message(body.getBytes(StandardCharsets.UTF_8), properties));
   }
 
   static void replay(Message letter) {

@@ -9,12 +9,13 @@ import com.networknt.schema.SchemaLocation;
 import com.networknt.schema.SchemaValidatorsConfig;
 import com.networknt.schema.SpecVersion;
 import java.nio.file.Path;
+import java.time.Instant;
 import java.util.UUID;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 /**
- * SDD rule R3: the account events the tests publish are the ones Auth &amp; Users publishes, as contracts/events/consumed
+ * SDD rule R3: the fixtures match what Auth &amp; Users and Events publish, as contracts/events/consumed
  * describes them. Needs no Spring context; an *IT because it reads the contract files.
  */
 class ConsumedContractIT {
@@ -23,10 +24,26 @@ class ConsumedContractIT {
   private static final UUID USER = UUID.randomUUID();
 
   private static JsonSchema schema(String file) {
+    return schema(Path.of("contracts", "events", "consumed", file));
+  }
+
+  private static JsonSchema schema(Path file) {
     var config = SchemaValidatorsConfig.builder().formatAssertionsEnabled(true).build();
-    var path = Path.of("contracts", "events", "consumed", file).toAbsolutePath();
+    var path = file.toAbsolutePath().normalize();
     return JsonSchemaFactory.getInstance(SpecVersion.VersionFlag.V202012)
         .getSchema(SchemaLocation.of(path.toUri().toString()), config);
+  }
+
+  @Test
+  void checkInMatchesBothSidesOfTheEventsContract() {
+    var name = "check-in.recorded.schema.json";
+    var body = ReportBroker.checkIn(ID, UUID.randomUUID(), USER, Instant.parse("2027-05-02T18:05:00Z"));
+    var producer = schema(Path.of("..", "events", "contracts", "events", name));
+    for (var contract : new JsonSchema[] {schema(name), producer}) {
+      assertThat(contract.validate(body, InputFormat.JSON)).isEmpty();
+      assertThat(contract.validate(body.replace("checkedInAt", "other"), InputFormat.JSON)).isNotEmpty();
+      assertThat(contract.validate(body.replace(USER.toString(), "invalid"), InputFormat.JSON)).isNotEmpty();
+    }
   }
 
   @Test

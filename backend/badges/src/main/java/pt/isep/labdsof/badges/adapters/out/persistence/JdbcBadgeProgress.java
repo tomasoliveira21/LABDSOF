@@ -6,6 +6,7 @@ import java.util.UUID;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
 import pt.isep.labdsof.badges.application.AccountService;
+import pt.isep.labdsof.badges.application.EventAttendance;
 import pt.isep.labdsof.badges.application.ReportHistory;
 import pt.isep.labdsof.badges.domain.BadgeProgress;
 import pt.isep.labdsof.badges.domain.BadgeProgress.Tier;
@@ -15,7 +16,7 @@ import pt.isep.labdsof.badges.domain.BadgeSettings.Visibility;
 import pt.isep.labdsof.badges.domain.ReportCredit;
 
 @Repository
-public class JdbcBadgeProgress implements ReportHistory.Store, AccountService.Store {
+public class JdbcBadgeProgress implements ReportHistory.Store, EventAttendance.Store, AccountService.Store {
 
   private final JdbcClient jdbc;
 
@@ -77,6 +78,22 @@ public class JdbcBadgeProgress implements ReportHistory.Store, AccountService.St
   public void lockAccount(UUID userId) {
     jdbc.sql("SELECT pg_advisory_xact_lock(hashtextextended(?, 0))")
         .param(userId.toString()).query().singleRow();
+  }
+
+  @Override
+  public boolean creditAttendance(UUID userId, UUID eventId) {
+    // Scope the fingerprint to the account so two people at the same event have different keys.
+    return jdbc.sql("""
+        INSERT INTO attendance_credit (user_id, event_key)
+        VALUES (:user, sha256(uuid_send(:user) || uuid_send(:event)))
+        ON CONFLICT DO NOTHING
+        """).param("user", userId).param("event", eventId).update() == 1;
+  }
+
+  @Override
+  public int attendanceCount(UUID userId) {
+    return jdbc.sql("SELECT count(*) FROM attendance_credit WHERE user_id = ?")
+        .param(userId).query(Integer.class).single();
   }
 
   @Override

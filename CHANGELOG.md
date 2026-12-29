@@ -18,7 +18,19 @@ All notable changes to the repository documentation. Format based on [Keep a Cha
 
 ### Known gaps
 - **A suspended event cannot be closed.** The domain model has the one `Published → Closed` edge, so an abandoned event suspended by the FarolAdmin has to be reactivated before its EventAdmin can end it — two roles and two steps. Adding `Suspended → Closed` changes a document the team agreed, so it is raised for the Sprint C review rather than decided in a spec.
-- Nothing deletes a closed event's data; the retention the sign-up terms promise is still enforced by no job, as noted for check-ins, help requests and reports.
+- **This close is what switches on the check-in retention job.** NFR-19 (#283, merged the same day) deletes check-ins where `status = 'Closed' AND updated_at <= cutoff`, and its own comment rests on *"only the transition into Closed sets `updated_at` for a closed event"* — the transition this story adds. Until now nothing could reach `Closed`, so that job could never have deleted anything. It holds, because no other write touches a closed event's row: the edit, the suspend, the reactivate and the publish all refuse one.
+- **An event that is over but never closed keeps its check-ins for ever.** Retention is counted from the close, not from the event's end date, so the 30 days the terms promise only start when an EventAdmin presses the button. Raised for the team below.
+- Help requests and reports still have no retention job at all, and the retention their terms promise is enforced by nothing.
+## [Unreleased] · 2026-12-28 · Event attendance badge (US-57, #115, Tomás Oliveira)
+
+### Added
+- [Event attendance](Docs/specs/US-57-event-attendance-badge.md) counts each eligible event once across years. Participants see their private total and tier under **Distintivos**.
+- Badges V7 prevents duplicate credits. The listener respects opt-in, pause and account deletion, including delayed messages. Sign-up terms `2026-12-28` explain the duplicate check and its retention.
+
+## [Unreleased] · 2026-12-28 · Check-in retention (NFR-19, #283, Tomás Oliveira)
+
+### Added
+- Events removes check-ins and their pending and published outbox copies 30 days after event closure. The scheduled job logs only totals and a correlation ID. See [retention checks](Docs/specs/283-remaining-nfr-checks.md#8-venue-check-in-retention-nfr-19).
 
 ## [Unreleased] · 2026-12-27 · Edit event details (US-10, #92, Tiago Teixeira)
 
@@ -77,6 +89,15 @@ All notable changes to the repository documentation. Format based on [Keep a Cha
 
 ### Added
 - `Docs/Meetings/2026-12-27-delay-per-departure-agreements.md`: Tiago Teixeira agreed to the changes of US-38, and Tomás Oliveira to the participant's page.
+
+## [Unreleased] · 2026-12-23 · Check in at the venue (US-58, #116, Tomás Oliveira)
+
+### Added
+- [Venue check-in](Docs/specs/US-58-check-in-at-the-venue.md) for event members. An EventAdmin can display or download the separate venue QR under **Configuração**.
+- Events V8 records one attendance per member and event during the local event dates. The first scan publishes `CheckInRecorded` for US-57. Account deletion removes the attendance records and their pending and published outbox messages.
+- A scan survives view changes and temporary membership delays. A new login or profile edit cannot replay it. A valid repeat confirms an existing attendance even after the event ends.
+- Sign-up terms `2026-12-24` cover the check-in data, badge purpose, visibility and retention.
+- Events V9 indexes check-in messages by account for deletion. Logs distinguish a new attendance from a repeat during or outside the event window. Suspended events follow the visibility rules of US-09.
 
 ## [Unreleased] · 2026-12-23 · Name a new EventAdmin (US-08, #90, Tiago Teixeira)
 

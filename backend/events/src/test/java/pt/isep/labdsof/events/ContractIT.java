@@ -32,6 +32,7 @@ import org.yaml.snakeyaml.Yaml;
 import pt.isep.labdsof.events.adapters.in.web.generated.model.Announcement;
 import pt.isep.labdsof.events.adapters.in.web.generated.model.AnnouncementFeed;
 import pt.isep.labdsof.events.adapters.in.web.generated.model.DateRange;
+import pt.isep.labdsof.events.adapters.in.web.generated.model.VenueCode;
 import pt.isep.labdsof.events.adapters.in.web.generated.model.EditAnnouncement;
 import pt.isep.labdsof.events.adapters.in.web.generated.model.Event;
 import pt.isep.labdsof.events.adapters.in.web.generated.model.EventChange;
@@ -148,6 +149,7 @@ class ContractIT extends IntegrationTest {
   private static Stream<Arguments> models() {
     return Stream.of(
         model(new ServiceStatus(ServiceStatus.ServiceEnum.EVENTS, ServiceStatus.StatusEnum.OK), "service", "status"),
+        model(new VenueCode(ID), "venueCode"),
         model(new Announcement(ID, "Gate 1", UPLOADED, UPLOADED.plusHours(1), UPLOADED.plusMinutes(1), 2),
             "announcementId", "message", "publishedAt", "expiresAt", "editedAt", "version"),
         model(new EditAnnouncement("Gate 2", UPLOADED, false), "message", "expiresAt", "clearExpiry"),
@@ -309,6 +311,8 @@ class ContractIT extends IntegrationTest {
         "POST /api/v1/events/{eventId}/close",
         "POST /api/v1/events/{eventId}/suspend",
         "POST /api/v1/events/{eventId}/reactivate",
+        "GET /api/v1/events/{eventId}/check-ins/venue-code",
+        "POST /api/v1/events/{eventId}/check-ins/me",
         "GET /api/v1/events/{eventId}/announcements",
         "POST /api/v1/events/{eventId}/announcements",
         "PATCH /api/v1/events/{eventId}/announcements/{announcementId}",
@@ -343,24 +347,26 @@ class ContractIT extends IntegrationTest {
   /** The edit of US-10 carries the version it read in the query, so the path keeps its own suffix. */
   private static final String EDIT_EVENT = "PATCH /api/v1/events/{eventId}";
 
-  private static final Map<String, String> BODIES = Map.of(
-      EDIT_EVENT, "{\"name\":\"Queima das Fitas 2027\"}",
-      "PATCH /api/v1/events/{eventId}/announcements/{announcementId}", "{\"message\":\"Gate 2\"}",
-      "POST /api/v1/events/{eventId}/announcements", "{\"message\":\"Gate 1\"}",
-      "POST /api/v1/events", "{\"name\":\"Queima das Fitas 2027\",\"organiserName\":\"FAP\","
-          + "\"dates\":{\"start\":\"2027-05-02\",\"end\":\"2027-05-09\"}}",
-      "POST /api/v1/events/{eventId}/teams", "{\"name\":\"Medical\"}",
-      "PATCH /api/v1/events/{eventId}/teams/{teamId}", "{\"name\":\"Medical\",\"handledCategories\":[\"Health\"]}",
-      "PUT /api/v1/events/{eventId}/teams/{teamId}/permissions",
-      "[{\"permission\":\"Reports.Review\",\"reportTypes\":[\"Hazard\"]}]",
-      "POST /api/v1/events/{eventId}/map-versions/{version}/points-of-interest",
-      "{\"type\":\"Stage\",\"name\":\"Main stage\",\"position\":{\"x\":0.25,\"y\":0.75}}",
-      "PATCH /api/v1/events/{eventId}/map-versions/{version}/points-of-interest/{poiId}",
-      "{\"name\":\"Main stage\"}",
-      "PUT /api/v1/events/{eventId}/map-versions/{version}/reference-points",
-      "{\"referencePoints\":[{\"position\":{\"x\":0.1,\"y\":0.1},\"latitude\":41.178,\"longitude\":-8.608},"
+  private static final Map<String, String> BODIES = Map.ofEntries(
+      Map.entry(EDIT_EVENT, "{\"name\":\"Queima das Fitas 2027\"}"),
+      Map.entry("POST /api/v1/events/{eventId}/check-ins/me", "{\"venueCode\":\"" + ID + "\"}"),
+      Map.entry("PATCH /api/v1/events/{eventId}/announcements/{announcementId}", "{\"message\":\"Gate 2\"}"),
+      Map.entry("POST /api/v1/events/{eventId}/announcements", "{\"message\":\"Gate 1\"}"),
+      Map.entry("POST /api/v1/events", "{\"name\":\"Queima das Fitas 2027\",\"organiserName\":\"FAP\","
+          + "\"dates\":{\"start\":\"2027-05-02\",\"end\":\"2027-05-09\"}}"),
+      Map.entry("POST /api/v1/events/{eventId}/teams", "{\"name\":\"Medical\"}"),
+      Map.entry("PATCH /api/v1/events/{eventId}/teams/{teamId}",
+          "{\"name\":\"Medical\",\"handledCategories\":[\"Health\"]}"),
+      Map.entry("PUT /api/v1/events/{eventId}/teams/{teamId}/permissions",
+          "[{\"permission\":\"Reports.Review\",\"reportTypes\":[\"Hazard\"]}]"),
+      Map.entry("POST /api/v1/events/{eventId}/map-versions/{version}/points-of-interest",
+          "{\"type\":\"Stage\",\"name\":\"Main stage\",\"position\":{\"x\":0.25,\"y\":0.75}}"),
+      Map.entry("PATCH /api/v1/events/{eventId}/map-versions/{version}/points-of-interest/{poiId}",
+          "{\"name\":\"Main stage\"}"),
+      Map.entry("PUT /api/v1/events/{eventId}/map-versions/{version}/reference-points",
+          "{\"referencePoints\":[{\"position\":{\"x\":0.1,\"y\":0.1},\"latitude\":41.178,\"longitude\":-8.608},"
           + "{\"position\":{\"x\":0.9,\"y\":0.1},\"latitude\":41.178,\"longitude\":-8.6056},"
-          + "{\"position\":{\"x\":0.1,\"y\":0.9},\"latitude\":41.1762,\"longitude\":-8.608}]}");
+          + "{\"position\":{\"x\":0.1,\"y\":0.9},\"latitude\":41.1762,\"longitude\":-8.608}]}"));
 
   /** The sample request of an operation ("METHOD path" of the contract), with fresh UUIDs and version 1. */
   static SampleRequest sampleRequest(String operation) {
