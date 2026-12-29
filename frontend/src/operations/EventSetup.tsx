@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import type { FormEvent } from "react";
 import { awaitProjection, eventApi, jsonApi, writeApi } from "./api";
+import ReferencePoints from "./ReferencePoints";
 import type { EventInfo, MapVersion } from "./types";
 import { venueUrl } from "../session/checkIn";
 import { Feedback } from "./ui";
@@ -72,7 +73,9 @@ export default function EventSetup({ event, isAdmin, onRefresh }: {
   const action = useAction();
   const upload = useAction();
   const transport = useAction();
+  const [uploads, setUploads] = useState(0);
   const base = eventApi(event.eventId);
+  const editable = ["Draft", "Published"].includes(event.status);
 
   function uploadMap(submit: FormEvent<HTMLFormElement>) {
     submit.preventDefault();
@@ -89,6 +92,7 @@ export default function EventSetup({ event, isAdmin, onRefresh }: {
     void upload.run(async () => {
       await writeApi<MapVersion>(`${base}/map-versions`, "POST", values);
       form.reset();
+      setUploads(value => value + 1);
     }, "Nova versão do mapa publicada.");
   }
 
@@ -115,7 +119,7 @@ export default function EventSetup({ event, isAdmin, onRefresh }: {
     <Feedback {...action} />
     {isAdmin && event.joinLink && <EventInvitation key={event.joinLink} link={event.joinLink} />}
     {isAdmin && event.status === "Published" && <VenueCode key={event.eventId} eventId={event.eventId} />}
-    {["Draft", "Published"].includes(event.status) && <div className="member-ops-grid">
+    {editable && <div className="member-ops-grid">
       <section>
         <h3>Carregar mapa do recinto</h3>
         <form className="member-ops-form" onSubmit={uploadMap}>
@@ -137,5 +141,6 @@ export default function EventSetup({ event, isAdmin, onRefresh }: {
         <Feedback {...transport} />
       </section>
     </div>}
+    {editable && <ReferencePoints key={uploads} eventId={event.eventId} />}
   </section>;
 }

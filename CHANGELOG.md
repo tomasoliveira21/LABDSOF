@@ -2,6 +2,18 @@
 
 All notable changes to the repository documentation. Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [Unreleased] · 2026-12-28 · The phone's location, part 2: the pages (US-23 AC-2, #251, Bruno de Abreu Lopes)
+
+**Why:** someone who needs help should not have to find themselves on the map first. Part 1 (#318) prepared Events and Reports; this part is the web app and closes #251. Spec: [`Docs/specs/US-23-AC-2-phone-location-pages.md`](Docs/specs/US-23-AC-2-phone-location-pages.md).
+
+### Added
+- Web app, *Pedir ajuda*: asks for the phone's location and converts it to a point of the map in the browser, so latitude and longitude never leave the phone. Refused, unavailable, above 50 m or outside the map image, the participant marks the place on the map, as before.
+- Web app, control room and field team: where the location came from (*Telemóvel · ± 12 m* or *Marcado no mapa*) and, on the current map version, a circle with its accuracy.
+- Web app, *Configuração*: the three reference points of the current map version. Without them the phone's location is not used, and each new map version needs its own.
+
+### Changed
+- The sign-up terms say that a help request can take its point from the phone, and are now version `2026-12-29`. An existing realm needs that version set by hand ([local delivery](Docs/Technical/local-delivery.md)).
+
 ## [Unreleased] · 2026-12-28 · Check a report on site (US-52, #110, Bruno de Abreu Lopes)
 
 **Why:** a reviewer cannot check every report from the control room, and one they cannot check got no answer (F13, `features.md` §6.2 item 2). Spec: [`Docs/specs/US-52-check-a-report-on-site.md`](Docs/specs/US-52-check-a-report-on-site.md).

@@ -6,6 +6,7 @@ import { RequestBadge } from "./RequestBadge";
 import { eventApi, writeApi } from "./api";
 import { actorOf, categories, descriptionOf, fallbackReasons, formatTime, labelOf, priorities, requestStatuses } from "./labels";
 import type { ActorKind } from "./labels";
+import { locationSource } from "./phoneLocation";
 import type { ControlRequest, MapVersion, Team } from "./types";
 import { Feedback, Loading, Options } from "./ui";
 import { useAction, useApi } from "./useApi";
@@ -102,6 +103,7 @@ function ControlDetail({ eventId, requestId, onRefresh, teams }: {
         <div><dt>Prioridade</dt><dd>{labelOf(priorities, request.priority)}</dd></div>
         <div><dt>Equipa</dt><dd>{teams.find(team => team.teamId === request.routedTeamId)?.name
           ?? (request.routedTeamId ? "Equipa atribuída" : "Por encaminhar")}</dd></div>
+        {request.location && <div><dt>Localização</dt><dd>{locationSource(request.location)}</dd></div>}
       </dl>
       <div className="triage-box"><Icon name="spark" size={18} /><div>
         <strong>Triagem</strong>

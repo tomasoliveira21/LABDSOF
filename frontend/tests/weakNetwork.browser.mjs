@@ -8,6 +8,9 @@ const id = "493a3cc9-7ab4-45e8-824e-690da1fd3ac7";
 const path = `/events/${id}`;
 const event = { eventId: id, name: "Festival", status: "Published" };
 const publishedAt = new Date().toISOString();
+// Points A, B and C of a venue of about 110 m by 84 m (US-23 AC-2)
+const references = [[0, 0], [1, 0], [0, 1]].map(([x, y]) =>
+  ({ position: { x, y }, latitude: 41.18 - y * 0.001, longitude: -8.61 + x * 0.001 }));
 // Produce noisy, incompressible pixel data at venue-plan dimensions.
 async function mapPng(page, width, height) {
   const url = await page.evaluate(([width, height]) => {
@@ -30,6 +33,7 @@ async function mapPng(page, width, height) {
 test("US-46 AC-1 · the participant can read the map and notices after losing the network", async t => {
   let version = 1, imageStatus = 200, feedStatus = 200, writes = 0;
   let image, imageDelay = 0, downloads = 0, meStatus = 200;
+  const sent = [];
   const files = new Map();
   const server = createServer((request, response) => {
     const url = new URL(request.url, "http://localhost").pathname;
@@ -45,7 +49,12 @@ test("US-46 AC-1 · the participant can read the map and notices after losing th
       items: [{ announcementId: "a", message: "Entrada norte aberta", version: 1, publishedAt }] }, undefined, feedStatus);
     if (url.endsWith("/map-versions/current")) return send({ version, pointsOfInterest: [
       { poiId: "p", name: `Posto ${version}`, type: "FirstAid", position: { x: 0.3, y: 0.5 } },
-    ] });
+    ], referencePoints: version < 3 ? [] : references });
+    if (url.endsWith("/help-requests") && request.method === "POST") {
+      let body = "";
+      request.on("data", chunk => { body += chunk; }).on("end", () => { sent.push(body); send({}, undefined, 503); });
+      return;
+    }
     if (url.endsWith("/image")) {
       downloads++;
       response.writeHead(imageStatus, { "Content-Type": "image/png", "Cache-Control": "no-store" });
@@ -86,6 +95,7 @@ test("US-46 AC-1 · the participant can read the map and notices after losing th
   for (const width of [375, 1280]) {
     version = 1;
     feedStatus = 200;
+    writes = 0;
     const context = await browser.newContext({ viewport: { width, height: 900 } });
     const page = await context.newPage();
     const errors = [];
@@ -188,9 +198,25 @@ test("US-46 AC-1 · the participant can read the map and notices after losing th
     await button("Atualizar mapa").click();
     await pin("Posto 2").waitFor();
     version = 3;
+    await context.grantPermissions(["geolocation"], { origin });
+    await context.setGeolocation({ latitude: 41.1795, longitude: -8.6095, accuracy: 12 });
     await button("Pedir ajuda").click();
     await page.locator('.live-map-pin[aria-label="Posto 3"]').waitFor();
-    await page.locator("dialog .live-map-pick").waitFor();
+    // The phone's place on the saved image, and the same request again when its reply is lost (US-23 AC-2, US-25)
+    await page.getByText(/Estás aqui · precisão ± 12 m/).waitFor();
+    await page.locator("dialog textarea").fill("Ajuda");
+    sent.length = 0;
+    await button("Enviar pedido").click();
+    await button("Reenviar").waitFor();
+    await button("Fechar pedido de ajuda").click();
+    await context.setGeolocation({ latitude: 41.1792, longitude: -8.6092, accuracy: 12 });
+    await button("Pedir ajuda").click();
+    await page.getByText(/Localização do pedido que não foi confirmado/).waitFor();
+    await button("Reenviar").click();
+    while (sent.length < 2) await page.waitForTimeout(50);
+    assert.equal(sent[1], sent[0]);
+    assert.deepEqual(JSON.parse(sent[0]).location, { mapVersion: 3, x: 0.5, y: 0.5, source: "Gps", accuracyMetres: 12 });
+    await button("Reenviar").waitFor();
     await button("Fechar pedido de ajuda").click();
     await context.setOffline(true);
     await page.getByRole("link", { name: "Farol, início" }).click();

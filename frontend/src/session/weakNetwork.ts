@@ -42,6 +42,7 @@ export function rememberEvent(snapshot: Snapshot) {
       version: venue.version, checked: venue.checked,
       pointsOfInterest: venue.pointsOfInterest.map(({ poiId, name, type, position: { x, y } }) =>
         ({ poiId, name, type, position: { x, y } })),
+      referencePoints: venue.referencePoints,
     };
     const details = JSON.stringify({ userId, eventId, name, home, venue: metadata, notices: feed });
     try {
@@ -88,7 +89,7 @@ export function offlineEvent(path: string, now = Date.now()) {
         && (!item.expiresAt || Number.isFinite(Date.parse(item.expiresAt)))) ? feed : undefined;
     const image = saved.venue && (saved.venue.image ?? sessionStorage.getItem(imageKey));
     const venue = saved.venue && valid(Date.parse(saved.venue.checked)) && Array.isArray(saved.venue.pointsOfInterest)
-      ? { ...saved.venue, image: image?.startsWith("data:image/png;base64,") ? image : undefined } : undefined;
+      ? { ...saved.venue, referencePoints: saved.venue.referencePoints ?? [], image: image?.startsWith("data:image/png;base64,") ? image : undefined } : undefined;
     if (venue || notices) return { name: saved.name, eventId: saved.eventId, venue, notices };
   } catch { /* No usable snapshot. */ }
 }

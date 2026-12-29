@@ -4,14 +4,15 @@ import { Icon } from "../farol/icon";
 import { eventApi } from "../operations/api";
 import { formatTime } from "../operations/labels";
 import { RequestBadge } from "../operations/RequestBadge";
+import type { PhonePoint } from "../operations/phoneLocation";
 import type { ParticipantRequest, Point } from "../operations/types";
 import { Feedback, Loading } from "../operations/ui";
 import { useApi } from "../operations/useApi";
 import type { VenueState } from "./useVenue";
 import { dataTime } from "../transport/busView";
-import { VenueMapImage } from "../operations/VenueMap";
 import { apiFetch } from "./client";
-import { firstAidPins, sendHelpRequest } from "./helpSubmission";
+import HelpLocation from "./HelpLocation";
+import { firstAidPins, isUnconfirmedPlace, sendHelpRequest } from "./helpSubmission";
 import type { Pending } from "./helpSubmission";
 import { startVisiblePolling } from "./polling";
 
@@ -20,7 +21,7 @@ export default function HelpRequests({ map, eventId, canSubmit, open, showList, 
   onClose: () => void; onSent: (id: string) => void;
 }) {
   const path = eventApi(eventId);
-  const [picked, setPicked] = useState<{ point: Point; version: number }>();
+  const [picked, setPicked] = useState<{ point: Point | PhonePoint; version: number }>();
   const mapVersion = map.data?.version;
   const point = picked?.version === mapVersion ? picked?.point : undefined;
   const [description, setDescription] = useState("");
@@ -33,7 +34,9 @@ export default function HelpRequests({ map, eventId, canSubmit, open, showList, 
   const detail = useApi<ParticipantRequest>(selected && showList && !denied ? `${path}/help-requests/${selected}` : undefined);
   const recent = items?.find(item => item.id === detail.data?.id);
   const request = recent && detail.data && recent.updatedAt > detail.data.updatedAt ? recent : detail.data;
-  const pending = useRef<Pending>(undefined);
+  const [pending, setPending] = useState<Pending>();
+  const fields = mapVersion !== undefined && point
+    ? { description: description.trim(), location: { mapVersion, ...point } } : undefined;
   const submission = useRef<AbortController>(undefined);
   const revision = useRef(0);
   const dialog = useRef<HTMLDialogElement>(null);
@@ -75,22 +78,20 @@ export default function HelpRequests({ map, eventId, canSubmit, open, showList, 
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const text = description.trim();
     if (navigator.onLine && !map.verified) return;
-    if (!canSubmit || !map.data?.image || !point || !text || text.length > 500 || submission.current) return;
+    if (!canSubmit || !map.data?.image || !fields?.description || fields.description.length > 500 || submission.current) return;
 
-    const fields = { description: text, location: { mapVersion: map.data.version, ...point } };
     const controller = new AbortController();
     submission.current = controller;
     setBusy(true);
     try {
       const result = await sendHelpRequest({
-        fields, previous: pending.current, online: navigator.onLine !== false, signal: controller.signal,
+        fields, previous: pending, online: navigator.onLine !== false, signal: controller.signal,
         post: init => apiFetch(`${path}/help-requests`, init),
       });
       if (controller.signal.aborted) return;
       if ("error" in result) {
-        pending.current = result.pending;
+        setPending(result.pending);
         setSubmitError(result.error);
         if (result.refreshMap) {
           setPicked(undefined);
@@ -101,7 +102,7 @@ export default function HelpRequests({ map, eventId, canSubmit, open, showList, 
       const { saved } = result;
       setSubmitError("");
       revision.current += 1;
-      pending.current = undefined;
+      setPending(undefined);
       setItems(previous => [...(previous ?? []).filter(item => item.id !== saved.id), saved]);
       setDescription("");
       setPicked(undefined);
@@ -123,7 +124,7 @@ export default function HelpRequests({ map, eventId, canSubmit, open, showList, 
       {open && <form onSubmit={event => void submit(event)}>
         <div className="dialog-header">
           <span className="dialog-icon"><Icon name="cross" size={23} /></span>
-          <div><h2 id="help-dialog-title">Pedir ajuda</h2><p>Marca o local e descreve o que aconteceu.</p></div>
+          <div><h2 id="help-dialog-title">Pedir ajuda</h2><p>Diz onde estás e o que aconteceu.</p></div>
           <button type="button" className="close" aria-label="Fechar pedido de ajuda" disabled={busy} onClick={onClose}><Icon name="x" /></button>
         </div>
         <label className="form-field">O que aconteceu?
@@ -134,12 +135,10 @@ export default function HelpRequests({ map, eventId, canSubmit, open, showList, 
         {!map.data && !map.loading && !map.error && <p role="status">Sem mapa guardado. Procura a equipa ou um posto de primeiros socorros.</p>}
         {map.loading && <Loading>A carregar a planta do recinto…</Loading>}
         <Feedback error={map.error} retry={map.refresh} />
-        {mapVersion !== undefined && map.data?.image && <>
-          <VenueMapImage key={mapVersion} eventId={eventId} version={mapVersion} source={map.data?.image} point={point} compact
-            onPick={busy ? undefined : position => setPicked({ point: position, version: mapVersion })}
-            pins={firstAid} />
-          <small role="status">{point ? "Localização assinalada." : "Toca no mapa ou usa as setas e Enter para marcar o local."}</small>
-        </>}
+        {map.data?.image && <HelpLocation key={JSON.stringify([map.data.version, map.data.referencePoints])} eventId={eventId}
+          map={map.data} point={point} busy={busy} pins={firstAid}
+          unconfirmed={isUnconfirmedPlace(pending, fields?.location)}
+          onChange={(place, version) => setPicked(place && { point: place, version })} />}
         <Feedback error={busy ? undefined : submitError} />
         {showAid && map.data && <p className="help-first-aid">{firstAid.length
           ? `Postos de primeiros socorros no mapa: ${firstAid.map(pin => pin.label).join(", ")}.`

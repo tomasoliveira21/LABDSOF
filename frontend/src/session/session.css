@@ -43,17 +43,26 @@
   position: absolute; inset: 0; border: 0; background: transparent; padding: 0;
   width: 100%; height: 100%; cursor: crosshair;
 }
+/* The card gives its buttons a background, which would cover the map. */
+.member-card button.live-map-pick { border: 0; border-radius: 0; background: transparent; }
 .live-map-pin {
   position: absolute; transform: translate(-50%, -50%); width: 33px; height: 33px; padding: 0;
   display: grid; place-items: center; border: 2px solid #e8b958; border-radius: 50%;
   color: var(--accent); background: #192b44; box-shadow: 0 1px 5px #080f1baa; pointer-events: none;
 }
+.venue .live-map-image > svg.live-map-accuracy {
+  position: absolute; inset: 0; width: 100%; height: 100%; max-height: none; pointer-events: none;
+}
+.live-map-accuracy circle { fill: #4c9aff33; stroke: #2f7de1; stroke-width: 1.5px; stroke-dasharray: 4 3; }
 button.live-map-pin { pointer-events: auto; }
 .live-map-pin-active { color: #172133; background: var(--accent); box-shadow: 0 0 0 5px #d8a95055; }
 .follow-card > small { display: block; color: var(--muted); margin: .45rem 0; }
 .live-own-detail { scroll-margin-block: .75rem; }
 .live-own-detail .reference { margin-top: .55rem; overflow-wrap: anywhere; }
 .help-dialog .secondary-action { color: var(--text); background: var(--soft); border: 1px solid var(--stroke); }
+.help-location { display: grid; gap: 8px; }
+.help-location > p { margin: 0; line-height: 1.45; }
+.help-location .secondary-action { justify-self: start; }
 .help-dialog form > small { color: var(--muted); }
 .help-dialog .member-ops-feedback { padding: 0; }
 .help-dialog .plot { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; }

@@ -4,8 +4,10 @@ import { Icon } from "../farol/icon";
 import { apiFetch } from "../session/client";
 import { assertOk, errorMessage, eventApi } from "./api";
 import { poiTypes } from "./labels";
-import type { Point } from "./types";
+import { accuracyMatrix } from "./phoneLocation";
+import type { MapVersion, Point, ReferencePoint } from "./types";
 import { Feedback, Loading } from "./ui";
+import { useApi } from "./useApi";
 import type { VenueState } from "../session/useVenue";
 import { dataTime } from "../transport/busView";
 
@@ -16,21 +18,29 @@ const filters = {
   Apoio: ["FirstAid", "Information"], Paragens: ["TransportStop"],
 } as const;
 type Filter = keyof typeof filters;
-type Pin = Point & { id: string; label: string; icon?: string; highlighted?: boolean };
+/** The accuracy of a phone's position, drawn as a circle on the map's scale (US-23 AC-2). */
+type Located = Point & { accuracyMetres?: number | null; letter?: string };
+type Pin = Located & { id: string; label: string; icon?: string; highlighted?: boolean };
 type ImageResult = { key: string; url?: string; error?: string };
 
 const center = { x: 0.5, y: 0.5 };
 const coordinate = (value: number) => Math.round(Math.min(1, Math.max(0, value)) * 10_000) / 10_000;
 
-export function VenueMapImage({ eventId, version, pins = [], onSelect, onPick, point, compact = false, source }: {
+export function VenueMapImage({ eventId, version, pins = [], onSelect, onPick, point, references: given, compact = false, source }: {
   eventId: string; version: number; pins?: Pin[]; onSelect?: (id: string) => void; onPick?: (position: Point) => void;
-  point?: Point; compact?: boolean; source?: string;
+  point?: Located; compact?: boolean; source?: string;
+  /** Those of this version, when the caller has them; otherwise they are read when a circle needs them. */
+  references?: ReferencePoint[];
 }) {
   const path = `${eventApi(eventId)}/map-versions/${version}/image` as const;
   const [image, setImage] = useState<ImageResult>();
   const [attempt, setAttempt] = useState(0);
   const [zoom, setZoom] = useState(1);
   const scroll = useRef<HTMLDivElement>(null);
+  const circles = [...pins, ...(point ? [point] : [])].filter(item => item.accuracyMetres);
+  // Events does not serve an older version's reference points yet (501), so an older map has no circles.
+  const current = useApi<MapVersion>(circles.length && !given ? `${eventApi(eventId)}/map-versions/current` : undefined);
+  const references = given ?? (current.data?.version === version ? current.data.referencePoints : []);
 
   useEffect(() => {
     if (source) return;
@@ -59,7 +69,8 @@ export function VenueMapImage({ eventId, version, pins = [], onSelect, onPick, p
 
   function pick(event: MouseEvent<HTMLButtonElement>) {
     if (event.detail === 0) {
-      onPick?.(point ?? center);
+      const { x, y } = point ?? center;
+      onPick?.({ x, y });
       return;
     }
     const bounds = event.currentTarget.getBoundingClientRect();
@@ -78,16 +89,23 @@ export function VenueMapImage({ eventId, version, pins = [], onSelect, onPick, p
     onPick?.({ x: coordinate(from.x + movement.x), y: coordinate(from.y + movement.y) });
   }
 
-  const current: ImageResult | undefined = source ? { key: path, url: source } : image?.key === path ? image : undefined;
-  if (!current) return <Loading>A carregar a imagem do mapa…</Loading>;
-  if (current.error) return <Feedback error={current.error} retry={() => setAttempt(value => value + 1)} />;
+  const shown: ImageResult | undefined = source ? { key: path, url: source } : image?.key === path ? image : undefined;
+  if (!shown) return <Loading>A carregar a imagem do mapa…</Loading>;
+  if (shown.error) return <Feedback error={shown.error} retry={() => setAttempt(value => value + 1)} />;
 
   return <figure className={`venue live-venue${compact ? " venue-compact" : ""}`}>
     <div className="plot">
       <div className="live-map-scroll" ref={scroll} tabIndex={zoom > 1 ? 0 : undefined}
         aria-label={zoom > 1 ? "Área do mapa ampliado" : undefined}>
         <div className="live-map-image" style={{ width: `${zoom * 100}%` }}>
-          <img src={current.url} alt="Mapa do recinto" draggable={false} />
+          <img src={shown.url} alt="Mapa do recinto" draggable={false} />
+          <svg className="live-map-accuracy" viewBox="0 0 1 1" preserveAspectRatio="none" aria-hidden="true">
+            {circles.map((item, index) => {
+              const matrix = accuracyMatrix(references, item.accuracyMetres ?? 0);
+              return matrix && <circle key={index} r="1" vectorEffect="non-scaling-stroke"
+                transform={`matrix(${matrix.join(" ")} ${item.x} ${item.y})`} />;
+            })}
+          </svg>
           {onPick && <button className="live-map-pick" type="button" aria-label="Marcar local no mapa do recinto"
             onClick={pick} onKeyDown={pickWithArrows} />}
           {pins.map(pin => onSelect && !onPick
@@ -98,10 +116,10 @@ export function VenueMapImage({ eventId, version, pins = [], onSelect, onPick, p
               </button>
             : <span className="live-map-pin" key={pin.id} title={pin.label}
                 style={{ left: `${pin.x * 100}%`, top: `${pin.y * 100}%` }} aria-hidden="true">
-                <Icon name={pin.icon ?? "pin"} size={17} />
+                {pin.letter ?? <Icon name={pin.icon ?? "pin"} size={17} />}
               </span>)}
           {point && <span className="live-map-pin live-map-pin-active" aria-hidden="true"
-            style={{ left: `${point.x * 100}%`, top: `${point.y * 100}%` }}><Icon name="pin" size={17} /></span>}
+            style={{ left: `${point.x * 100}%`, top: `${point.y * 100}%` }}>{point.letter ?? <Icon name="pin" size={17} />}</span>}
         </div>
       </div>
       <div className="zoom-tools" aria-label="Controlos do mapa">

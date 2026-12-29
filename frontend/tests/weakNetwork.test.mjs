@@ -7,7 +7,8 @@ const eventId = "493a3cc9-7ab4-45e8-824e-690da1fd3ac7";
 const path = `/events/${eventId}`;
 const checked = "2026-07-14T21:14:00Z";
 const now = Date.parse(checked);
-const venue = { version: 3, checked, image: "data:image/png;base64,QQ==", pointsOfInterest: [] };
+const venue = { version: 3, checked, image: "data:image/png;base64,QQ==", pointsOfInterest: [],
+  referencePoints: [{ position: { x: 0, y: 0 }, latitude: 41.18, longitude: -8.61 }] };
 const notices = { saved: now, serverTime: "2026-07-14T21:05:00Z", canPublish: true, cursor: "23",
   items: [{ announcementId: "a", version: 1, publishedAt: checked, message: "Entrada norte aberta", expiresAt: "2026-07-14T21:05:10Z", author: "Private" }] };
 const snapshot = { userId: "rita", eventId, home: false, name: "Festival", venue, notices };
