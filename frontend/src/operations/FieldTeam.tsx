@@ -13,7 +13,9 @@ export default function FieldTeam({ eventId, userId }: { eventId: string; userId
   const tasks = useApi<{ items: FieldTask[] }>(path, { period: 2_000 });
   const action = useAction();
   const [selected, setSelected] = useState("");
-  const detail = tasks.data?.items.find(task => task.id === selected);
+  // The reports to check on site (Verify, US-52) have no page yet: shown here they would read as deleted requests
+  const requests = tasks.data?.items.filter(task => task.purpose === "Assist") ?? [];
+  const detail = requests.find(task => task.id === selected);
   const canResolve = detail?.status === "Accepted" && detail.acceptedBy === userId;
   const taken = (task: FieldTask) => task.status === "Accepted"
     ? task.acceptedBy === userId ? "Aceite por ti" : "Aceite por outro membro" : taskStatuses[task.status];
@@ -25,8 +27,8 @@ export default function FieldTeam({ eventId, userId }: { eventId: string; userId
     {tasks.data && <div className="field-grid">
       <section className="ops-queue">
         <div className="section-bar"><span><Icon name="shield" size={18} /> Pedidos atribuídos</span>
-          <span className="count">{tasks.data.items.length}</span></div>
-        {tasks.data.items.length ? <div className="request-list">{tasks.data.items.map(task =>
+          <span className="count">{requests.length}</span></div>
+        {requests.length ? <div className="request-list">{requests.map(task =>
           <button key={task.id} type="button" className={selected === task.id ? "request-selected" : undefined}
             aria-pressed={selected === task.id} onClick={() => setSelected(task.id)}>
             <div className="row-ref"><span className="reference">{task.target.id.slice(0, 8).toUpperCase()}</span>

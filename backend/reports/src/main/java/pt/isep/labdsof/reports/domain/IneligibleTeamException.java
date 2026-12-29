@@ -6,6 +6,11 @@ package pt.isep.labdsof.reports.domain;
  */
 public class IneligibleTeamException extends RuntimeException {
   public IneligibleTeamException() {
-    super("The team cannot take help requests");
+    this("The team cannot take help requests");
+  }
+
+  /** The same answer for a team a report is sent to, without Reports.Respond (US-52 D3). */
+  public IneligibleTeamException(String message) {
+    super(message);
   }
 }

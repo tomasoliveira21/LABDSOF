@@ -216,7 +216,8 @@ class JdbcCommunityReports implements CommunityReports {
         .update();
   }
 
-  private static CommunityReport map(ResultSet rs, int row) throws SQLException {
+  /** A report from its own columns, also joined to its task (US-52). */
+  static CommunityReport map(ResultSet rs, int row) throws SQLException {
     var expiresAt = rs.getTimestamp("expires_at");
     return new CommunityReport(
         rs.getObject("id", UUID.class),

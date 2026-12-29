@@ -125,6 +125,16 @@ def main(env_path: str) -> int:
         idp.check(call(gateway, decide, None, {}) == 401, f"{action} a report needs a token (401)")
         idp.check(call(gateway, decide, token, {}) == 404,
                   f"{action} a report answers 404 to a user who is not a member of the event")
+    # US-52 (#110): sending a report to be checked on site, and the team's answer, go through the gateway
+    dispatch = f"{reports}/{uuid.uuid4()}/dispatch"
+    check = {"teamId": str(uuid.uuid4()), "purpose": "Verify"}
+    idp.check(call(gateway, dispatch, None, check) == 401, "sending a report to a team needs a token (401)")
+    idp.check(call(gateway, dispatch, token, check) == 404,
+              "sending a report to a team answers 404 to a user who is not a member of the event")
+    answer = f"{tasks}/{uuid.uuid4()}/answer"
+    idp.check(call(gateway, answer, None, {"found": True}) == 401, "answering a task needs a token (401)")
+    idp.check(call(gateway, answer, token, {"found": True}) == 404,
+              "answering a task answers 404 to a user who is not a member of the event")
 
     for failure in idp.failures:
         print(f"::error::{failure}")
