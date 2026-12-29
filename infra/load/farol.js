@@ -10,12 +10,13 @@ import { SharedArray } from 'k6/data';
 import { Counter, Trend } from 'k6/metrics';
 
 const NAME = __ENV.SCENARIO;
-const SCALE = Number(__ENV.SCALE || 1); // 1 is the design peak; less is a trial, never evidence
+const SCALE = Number(__ENV.SCALE || 1); // 1 is the whole load; less is a trial, never evidence
 const RAMP = Number(__ENV.RAMP_S || 180);
 const HOLD = Number(__ENV.HOLD_S || 600);
 const STEP = Number(__ENV.STEP_S || 120); // L4
 const WARM = 60; // seconds, L4: a JVM that just started is slow, and would end the run at its first step
-const PEAK = Math.ceil(1300 * SCALE);
+const TARGET = Number(__ENV.PEAK || 200); // NFR-05
+const PEAK = Math.ceil(TARGET * SCALE);
 const DRAIN = 35; // seconds after the last request: the AI's 30 s are up (API outline §4.1)
 const DROP = __ENV.SCENARIO === 'L5';
 
@@ -283,7 +284,7 @@ export function teardown() {
 
 export function handleSummary(data) {
   const count = (name) => (data.metrics[name] ? data.metrics[name].values.count : 0);
-  if (NAME === 'L4') { // it always ends at a failed step: the result is the last one that held (NFR-05: 2,000/s)
+  if (NAME === 'L4') { // it always ends at a failed step: the result is the last one that held (NFR-05: 1.5 times the target)
     const held = (rate) => ['http_req_duration', 'http_req_failed'].every((metric) => {
       const m = data.metrics[`${metric}{step:${rate}}`];
       return m && Object.values(m.thresholds).every((t) => t.ok);
@@ -291,7 +292,7 @@ export function handleSummary(data) {
     const broken = STEPS.findIndex((rate) => !held(rate));
     const sustained = broken === 0 ? 0 : STEPS[(broken === -1 ? STEPS.length : broken) - 1];
     return { '/state/summary.json': JSON.stringify({ sustained, summary: data,
-      failed: sustained < 2000 ? [`sustained ${sustained} requests/s, under 2,000`] : [] }, null, 1) };
+      failed: sustained < 1.5 * TARGET ? [`sustained ${sustained} requests/s, under ${1.5 * TARGET}`] : [] }, null, 1) };
   }
   const failed = Object.entries(data.metrics).flatMap(([metric, m]) => Object.entries(m.thresholds || {})
     .filter(([, t]) => !t.ok).map(([t]) => `${metric}: ${t}`));

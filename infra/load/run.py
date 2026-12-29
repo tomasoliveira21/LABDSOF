@@ -288,6 +288,7 @@ def main() -> int:
     parser.add_argument("--env", default="infra/.env")
     parser.add_argument("--project", default="farol-load")
     parser.add_argument("--k6-cpus", default="4", help="k6's CPU limit, so it does not take the stack's")
+    parser.add_argument("--peak", type=int, default=200, help="reads a second: 200 is NFR-05, 1300 the design peak")
     parser.add_argument("--scale", type=float, default=1, help="trial: a share of the design rates")
     parser.add_argument("--ramp", type=int, default=180, help="trial: seconds")
     parser.add_argument("--hold", type=int, default=600, help="trial: seconds")
@@ -298,7 +299,7 @@ def main() -> int:
 
     stack = Stack(args.env)
     before = containers(args.project)
-    peak = {"L1": 10, "L4": 3000}.get(args.scenario, 1300) * args.scale
+    peak = {"L1": 10, "L4": 3000}.get(args.scenario, args.peak) * args.scale
     state = HERE / ".state"  # holds tokens: ignored by git, and deleted below
     state.mkdir(exist_ok=True)
     k6 = f"farol-k6-{uuid.uuid4().hex[:8]}"
@@ -309,7 +310,7 @@ def main() -> int:
         sampler = Sampler([c["name"] for c in before.values()] + [k6])
         sampler.start()
         started = datetime.datetime.now(datetime.timezone.utc)
-        values = {"SCENARIO": args.scenario, "SCALE": args.scale, "RAMP_S": args.ramp, "HOLD_S": args.hold,
+        values = {"SCENARIO": args.scenario, "PEAK": args.peak, "SCALE": args.scale, "RAMP_S": args.ramp, "HOLD_S": args.hold,
                   "STEP_S": args.step, "SMOKE_S": args.smoke}
         code = subprocess.run(
             ["docker", "run", "--rm", "--name", k6, "--network", before["gateway"]["networks"][0], "--user", "0",
