@@ -21,7 +21,7 @@ Short trials of scenario L4 on a development laptop that also ran k6 (12 threads
 
 | | Before | Now |
 |---|---|---|
-| Limit found | About 260 requests a second. The gateway then answered `503` to everything until it was restarted, and its container stayed healthy | Between 160 a second (with Prometheus and Grafana running too) and 320 (without them), p95 near 500 ms and no errors. One trial of each, so the numbers can move |
+| Limit found | About 260 requests a second. The gateway then answered `503` to everything until it was restarted, and its container stayed healthy | Between 160 a second (with Prometheus and Grafana running too) and 320 (without them), p95 near 500 ms and no errors. One trial of each, with a stray process on the laptop, so the numbers can move |
 | Far over the limit (900 a second) | Not run | 6.6 % of `503`, and normal answers as soon as the load ends |
 
 - **Threads.** Each introspection started a native thread, and the container allows 128. The gateway's client now uses virtual threads and HTTP/1.1. With 1 or 2 CPUs the JDK still starts one short-lived thread for each call. The other services had the same fault: Tomcat's own maximum of 200 threads went over the 128, and Events stopped answering for good. Compose now sets 40 (`SERVER_TOMCAT_THREADS_MAX`).
