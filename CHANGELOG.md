@@ -2,6 +2,18 @@
 
 All notable changes to the repository documentation. Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [Unreleased] · 2026-12-29 · Retention after the event (#346, Bruno de Abreu Lopes)
+
+**Why:** the sign-up terms promise that help requests and reports go 30 days after the event ends, and nothing deleted them; check-ins waited for a closure that is optional. Spec: [`Docs/specs/346-retention-after-the-event.md`](Docs/specs/346-retention-after-the-event.md). **The start of the 30 days is *Proposed*, for the team to confirm.**
+
+### Added
+- Reports: a job every 10 minutes that, 30 days after the event's end date and whatever its status, leaves only anonymous statistics of the help requests and deletes the community reports, their history and tasks, and the outbox rows that name who asked. It cannot be undone.
+- Flyway `V15`: Reports keeps the event's end date, from `EventChanged`. An event copied before has none until its next change, and its data is not deleted ([local delivery](Docs/Technical/local-delivery.md)).
+
+### Changed
+- Events: the check-in job counts the 30 days from the event's end date, not from its closure.
+- A request, report or check-in made after the end date keeps its own 30 days.
+
 ## [Unreleased] · 2026-12-29 · Browser checks (#281, Tomás Oliveira)
 
 ### Added
