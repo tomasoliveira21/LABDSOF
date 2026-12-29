@@ -15,6 +15,7 @@ import com.nimbusds.jwt.SignedJWT;
 import com.sun.net.httpserver.HttpServer;
 import java.io.IOException;
 import java.io.UncheckedIOException;
+import java.lang.management.ManagementFactory;
 import java.net.InetSocketAddress;
 import java.net.URI;
 import java.net.http.HttpClient;
@@ -300,6 +301,21 @@ class RouteTableTest {
           });
     } finally {
       REPLIES.remove(bearer);
+    }
+  }
+
+  /** One for each check reached the container's limit of 128 at some 260 requests a second (#282). */
+  @Test
+  void checkingASessionStartsNoThreadOfTheSystem() throws Exception {
+    var bearer = token("threads-test");
+    var threads = ManagementFactory.getThreadMXBean(); // it does not count virtual threads
+    try (var client = HttpClient.newHttpClient()) {
+      var call = request("/api/v1/me").header("Authorization", "Bearer " + bearer).GET().build();
+      long before = threads.getTotalStartedThreadCount();
+      for (int i = 0; i < 100; i++) { // under the account's limit
+        assertThat(client.send(call, HttpResponse.BodyHandlers.discarding()).statusCode()).isEqualTo(200);
+      }
+      assertThat(threads.getTotalStartedThreadCount() - before).isLessThan(50);
     }
   }
 

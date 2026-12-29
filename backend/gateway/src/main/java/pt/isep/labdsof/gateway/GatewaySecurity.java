@@ -3,6 +3,7 @@ package pt.isep.labdsof.gateway;
 import java.net.http.HttpClient;
 import java.time.Duration;
 import java.util.List;
+import java.util.concurrent.Executors;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -61,8 +62,11 @@ class GatewaySecurity {
   }
 
   private static RestClient introspectionClient(RestClient.Builder builder, String uri, String clientId, String secret) {
+    // Virtual threads: by default each check starts one of the system's, and the container allows 128. HTTP/1.1: over
+    // HTTP/2 the checks would share one connection and its limit of streams.
     var factory = new JdkClientHttpRequestFactory(HttpClient.newBuilder()
-        .connectTimeout(Duration.ofSeconds(2)).build());
+        .connectTimeout(Duration.ofSeconds(2)).version(HttpClient.Version.HTTP_1_1)
+        .executor(Executors.newVirtualThreadPerTaskExecutor()).build());
     factory.setReadTimeout(Duration.ofSeconds(2));
     return builder.baseUrl(uri).requestFactory(factory)
         .defaultHeaders(headers -> headers.setBasicAuth(clientId, secret))
