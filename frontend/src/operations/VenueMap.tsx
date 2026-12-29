@@ -147,9 +147,9 @@ export default function VenueMap({ eventId, current, onVenue }: {
           {Object.keys(filters).map(item => <button key={item} type="button" aria-pressed={filter === item}
             onClick={() => {setSelected(undefined); setFilter(item as Filter);}}>{item}</button>)}
         </div>
-        <VenueMapImage key={current.data.version} eventId={eventId} version={current.data.version} source={current.data.image}
+        {current.data.image && <VenueMapImage key={current.data.version} eventId={eventId} version={current.data.version} source={current.data.image}
           pins={pois.map(poi => ({ id: poi.poiId, label: poi.name, icon: poiIcons[poi.type],
-            highlighted: selected === poi.poiId, ...poi.position }))} onSelect={choose} />
+            highlighted: selected === poi.poiId, ...poi.position }))} onSelect={choose} />}
       </>}
     </section>
     <div className="context-stack">

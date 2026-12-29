@@ -18,7 +18,10 @@ self.addEventListener("fetch", event => {
   const url = new URL(request.url);
   if (request.method !== "GET" || url.origin !== self.location.origin) return;
   if (request.mode === "navigate" && (url.pathname === "/" || url.pathname.startsWith("/events/"))) {
-    event.respondWith(fetch(request).catch(() => new Response(documentHtml, {
+    event.respondWith(fetch(request, { signal: AbortSignal.timeout(10_000) }).then(response => {
+      if (response.status >= 500) throw new Error("Navigation unavailable");
+      return response;
+    }).catch(() => new Response(documentHtml, {
       headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" },
     })));
   } else if (assets.includes(url.pathname) && !url.search) {

@@ -76,7 +76,8 @@ export default function HelpRequests({ map, eventId, canSubmit, open, showList, 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const text = description.trim();
-    if (!canSubmit || !map.data || !point || !text || text.length > 500 || submission.current) return;
+    if (navigator.onLine && !map.verified) return;
+    if (!canSubmit || !map.data?.image || !point || !text || text.length > 500 || submission.current) return;
 
     const fields = { description: text, location: { mapVersion: map.data.version, ...point } };
     const controller = new AbortController();
@@ -112,7 +113,8 @@ export default function HelpRequests({ map, eventId, canSubmit, open, showList, 
     }
   }
 
-  const firstAid = submitError ? firstAidPins(map.data) : [];
+  const showAid = Boolean(submitError || (map.data && !map.data.image) || (map.error && !map.verified));
+  const firstAid = showAid ? firstAidPins(map.data) : [];
   return <>
     <dialog className="help-dialog" aria-labelledby="help-dialog-title" ref={dialog} onCancel={event => {
       event.preventDefault();
@@ -132,19 +134,19 @@ export default function HelpRequests({ map, eventId, canSubmit, open, showList, 
         {!map.data && !map.loading && !map.error && <p role="status">Sem mapa guardado. Procura a equipa ou um posto de primeiros socorros.</p>}
         {map.loading && <Loading>A carregar a planta do recinto…</Loading>}
         <Feedback error={map.error} retry={map.refresh} />
-        {mapVersion !== undefined && <>
+        {mapVersion !== undefined && map.data?.image && <>
           <VenueMapImage key={mapVersion} eventId={eventId} version={mapVersion} source={map.data?.image} point={point} compact
             onPick={busy ? undefined : position => setPicked({ point: position, version: mapVersion })}
             pins={firstAid} />
           <small role="status">{point ? "Localização assinalada." : "Toca no mapa ou usa as setas e Enter para marcar o local."}</small>
         </>}
         <Feedback error={busy ? undefined : submitError} />
-        {submitError && map.data && <p className="help-first-aid">{firstAid.length
+        {showAid && map.data && <p className="help-first-aid">{firstAid.length
           ? `Postos de primeiros socorros no mapa: ${firstAid.map(pin => pin.label).join(", ")}.`
           : "Não há postos de primeiros socorros assinalados neste mapa."}</p>}
         <div className="dialog-actions">
           <button type="button" className="secondary-action" disabled={busy} onClick={onClose}>Cancelar</button>
-          <button type="submit" className="help-cta" disabled={busy || !point || !description.trim()}>
+          <button type="submit" className="help-cta" disabled={busy || !point || !map.data?.image || (navigator.onLine && !map.verified) || !description.trim()}>
             {busy ? "A enviar…" : submitError ? "Reenviar" : "Enviar pedido"} <Icon name="arrow-right" size={17} />
           </button>
         </div>

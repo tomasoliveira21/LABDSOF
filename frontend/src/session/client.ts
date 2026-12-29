@@ -61,19 +61,36 @@ export function logout() {
   return keycloak.logout({ redirectUri: new URL("/", window.location.origin).href });
 }
 
-let lostConnection = false;
+export function sessionSubject() {
+  return keycloak.subject;
+}
 
+export function unavailable(error: unknown) {
+  if (error instanceof TypeError || (error instanceof DOMException && error.name === "TimeoutError")) return true;
+  const response = (error as { response?: Response } | null)?.response;
+  return Boolean(response && (response.status >= 500 || response.status === 429 || response.status === 408));
+}
+
+// Keycloak rejects every waiter on the same refresh. Only the first one
+// should clear the token and decide whether the read-only copy survives.
+let ending: Promise<void> | undefined;
+let lostConnection = false;
 function endAfterRefreshFailure(error: unknown) {
-  // A fetch failure can still show the read-only participant copy. An HTTP
-  // refusal from Keycloak must go straight back to sign-in.
-  lostConnection = error instanceof TypeError;
-  return keycloak.clearToken();
+  if (!ending) {
+    lostConnection = unavailable(error);
+    ending = keycloak.clearToken();
+  }
+  return ending;
 }
 
 export function onSessionEnd(callback: (offline: boolean) => void) {
+  ending = undefined;
+  lostConnection = false;
+  let ended = false;
   keycloak.onAuthLogout = () => {
+    if (ended) return;
+    ended = true;
     callback(lostConnection);
-    lostConnection = false;
   };
   keycloak.onTokenExpired = () => { void keycloak.updateToken(30).catch(endAfterRefreshFailure); };
   return () => {

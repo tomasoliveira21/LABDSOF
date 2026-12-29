@@ -8,14 +8,20 @@ import { Feedback, Loading } from "../operations/ui";
 import { useAction } from "../operations/useApi";
 import { accessDenied, announcementBody, bannerItems, changeWarning, editBody, feedPath, localExpiry, mergeFeed } from "./announcementFeed";
 import type { Announcement, AnnouncementFeed } from "./announcementFeed";
+import { offlineNotices, type Notices } from "./weakNetwork";
 import { startVisiblePolling } from "./polling";
 
-export function useAnnouncements(eventId: string, enabled: boolean, online: boolean) {
+export function useAnnouncements(eventId: string, enabled: boolean, online: boolean, initial?: Notices) {
   const path = `${eventApi(eventId)}/announcements` as const;
   const [denied, setDenied] = useState(false);
   const [feed, setFeed] = useState<AnnouncementFeed & {
     banners: Announcement[]; received: number; saved: number;
-  }>();
+  } | undefined>(() => {
+    if (!initial) return;
+    const items = offlineNotices(initial, Date.now());
+    return { ...initial, items, banners: items.slice(0, 1), canPublish: false, cursor: "",
+      received: performance.now() - Math.max(0, Date.now() - initial.saved) };
+  });
   const [error, setError] = useState("");
   const [revision, setRevision] = useState(0);
 

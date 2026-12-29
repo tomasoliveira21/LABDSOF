@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test, { beforeEach } from "node:test";
-import { forgetEvent, offlineEvent, offlineNotices, rememberEvent } from "../src/session/weakNetwork.ts";
+import { checkOwner, forgetEvent, offlineEvent, offlineNotices, rememberEvent } from "../src/session/weakNetwork.ts";
 import { dataTime } from "../src/transport/busView.ts";
 
 const eventId = "493a3cc9-7ab4-45e8-824e-690da1fd3ac7";
@@ -9,8 +9,8 @@ const checked = "2026-07-14T21:14:00Z";
 const now = Date.parse(checked);
 const venue = { version: 3, checked, image: "data:image/png;base64,QQ==", pointsOfInterest: [] };
 const notices = { saved: now, serverTime: "2026-07-14T21:05:00Z", canPublish: true, cursor: "23",
-  items: [{ message: "Entrada norte aberta", expiresAt: "2026-07-14T21:05:10Z", author: "Private" }] };
-const snapshot = { eventId, home: false, name: "Festival", venue, notices };
+  items: [{ announcementId: "a", version: 1, publishedAt: checked, message: "Entrada norte aberta", expiresAt: "2026-07-14T21:05:10Z", author: "Private" }] };
+const snapshot = { userId: "rita", eventId, home: false, name: "Festival", venue, notices };
 
 const values = new Map();
 beforeEach(() => {
@@ -68,7 +68,7 @@ test("US-46 · storage quota cannot pair an old PNG with new points or break the
   rememberEvent({ ...snapshot, venue: { ...venue, image: "data:image/png;base64,Qg==", version: 4 } });
   assert.equal(offlineEvent(path, now).venue.version, 4);
   const reload = await import("../src/session/weakNetwork.ts?quota");
-  assert.equal(reload.offlineEvent(path, now).venue, undefined);
+  assert.equal(reload.offlineEvent(path, now).venue.image, undefined);
   assert.equal(reload.offlineEvent(path, now).notices.items.length, 1);
 });
 
@@ -78,4 +78,32 @@ test("US-46 · a missing map and a removed announcement stay gone", () => {
   assert.equal(offlineEvent(path, now).venue, undefined);
   assert.deepEqual(offlineEvent(path, now).notices.items, []);
   assert.doesNotMatch(JSON.stringify([...values.values()]), /image\/png|Entrada norte/);
+});
+
+test("US-46 · a reconnect preserves the same owner's copy but cannot transfer it to another account", () => {
+  rememberEvent(snapshot);
+  checkOwner("rita");
+  assert.equal(offlineEvent(path, now).venue.version, 3);
+  checkOwner("ana");
+  assert.equal(offlineEvent(path, now), undefined);
+  assert.equal(values.size, 0);
+});
+
+test("US-46 · a PNG evicted for a long notice returns when there is space again", async () => {
+  const set = sessionStorage.setItem;
+  const png = venue.image + "a".repeat(800);
+  const original = { ...snapshot, venue: { ...venue, image: png } };
+  rememberEvent(original);
+  const limit = [...values.values()].join("").length;
+  sessionStorage.setItem = (key, value) => {
+    const next = new Map(values).set(key, value);
+    if ([...next.values()].join("").length > limit) throw new Error("Quota exceeded");
+    set(key, value);
+  };
+  const reload = await import("../src/session/weakNetwork.ts?recover");
+  rememberEvent({ ...original, notices: { ...notices, items: [{ ...notices.items[0], message: "x".repeat(500) }] } });
+  assert.equal(reload.offlineEvent(path, now).venue.image, undefined);
+  assert.equal(reload.offlineEvent(path, now).notices.items[0].message.length, 500);
+  rememberEvent(original);
+  assert.equal(reload.offlineEvent(path, now).venue.image, png);
 });

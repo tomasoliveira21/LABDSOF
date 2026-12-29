@@ -8,12 +8,28 @@ const id = "493a3cc9-7ab4-45e8-824e-690da1fd3ac7";
 const path = `/events/${id}`;
 const event = { eventId: id, name: "Festival", status: "Published" };
 const publishedAt = new Date().toISOString();
-const image = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=", "base64");
+// Produce noisy, incompressible pixel data at venue-plan dimensions.
+async function mapPng(page, width, height) {
+  const url = await page.evaluate(([width, height]) => {
+    const canvas = document.createElement("canvas");
+    canvas.width = width;
+    canvas.height = height;
+    const context = canvas.getContext("2d");
+    const pixels = context.createImageData(width, height);
+    for (let i = 0; i < pixels.data.length; i++) {
+      pixels.data[i] = i % 4 === 3 ? 255 : Math.floor(Math.random() * 256);
+    }
+    context.putImageData(pixels, 0, 0);
+    return canvas.toDataURL();
+  }, [width, height]);
+  return Buffer.from(url.split(",")[1], "base64");
+}
 
 // Build the production shell in memory with a local identity provider. No route
 // interception: Chromium really loses the HTTP server, including on reload.
 test("US-46 AC-1 · the participant can read the map and notices after losing the network", async t => {
   let version = 1, imageStatus = 200, feedStatus = 200, writes = 0;
+  let image, imageDelay = 0, downloads = 0, meStatus = 200;
   const files = new Map();
   const server = createServer((request, response) => {
     const url = new URL(request.url, "http://localhost").pathname;
@@ -22,16 +38,21 @@ test("US-46 AC-1 · the participant can read the map and notices after losing th
       response.writeHead(status, { "Content-Type": type, "Cache-Control": "no-store" });
       response.end(type === "application/json" ? JSON.stringify(body) : body);
     }
-    if (url === "/api/v1/me") return send({ userId: "rita", displayName: "Rita", globalRoles: [] });
-    if (url === "/api/v1/me/memberships") return send([{ eventId: id, role: "RegularUser", teamIds: [] }]);
+    if (url === "/api/v1/me") return send({ userId: "rita", displayName: "Rita", globalRoles: [] }, undefined, meStatus);
+    if (url === "/api/v1/me/memberships") return send([{ eventId: id, eventStatus: "Published", role: "RegularUser", teamIds: [] }]);
     if (url === "/api/v1" + path) return send(event);
-    if (url.endsWith("/announcements")) return send({ cursor: "1", serverTime: publishedAt, canPublish: false,
+    if (url.endsWith("/announcements")) return send({ cursor: "1", serverTime: publishedAt, canPublish: true,
       items: [{ announcementId: "a", message: "Entrada norte aberta", version: 1, publishedAt }] }, undefined, feedStatus);
     if (url.endsWith("/map-versions/current")) return send({ version, pointsOfInterest: [
       { poiId: "p", name: `Posto ${version}`, type: "FirstAid", position: { x: 0.3, y: 0.5 } },
     ] });
-    if (url.endsWith("/image")) return send(image, "image/png", imageStatus);
-    if (url === path) return send(files.get("/index.html"), "text/html");
+    if (url.endsWith("/image")) {
+      downloads++;
+      response.writeHead(imageStatus, { "Content-Type": "image/png", "Cache-Control": "no-store" });
+      response.write(image.subarray(0, 1024));
+      return setTimeout(() => response.end(image.subarray(1024)), imageDelay);
+    }
+    if (url === path || url === "/") return send(files.get("/index.html"), "text/html");
     if (files.has(url)) return send(files.get(url), url.endsWith(".css") ? "text/css" : "text/javascript");
     send({}, undefined, 404);
   });
@@ -44,10 +65,17 @@ test("US-46 AC-1 · the participant can read the map and notices after losing th
       name: "test-identity", enforce: "pre",
       resolveId: name => name === "keycloak-js" ? "\0test-identity" : null,
       load: name => name === "\0test-identity" ? `export default class {
-        authenticated = true; token = "test-only";
+        authenticated = true; token = "test-only"; subject = "rita"; clears = 0;
         init() { window.identity = this; return true }
-        async updateToken() { if (!navigator.onLine) throw new TypeError("offline"); }
-        clearToken() { this.onAuthLogout() }
+        async updateToken() {
+          if (this.status) throw Object.assign(new Error("refresh"), { response: new Response(null, {status: this.status}) });
+          if (!navigator.onLine) throw new TypeError("offline");
+        }
+        async clearToken() {
+          this.clears++;
+          await new Promise(resolve => setTimeout(resolve, 20));
+          this.onAuthLogout();
+        }
       }` : null,
     }],
   });
@@ -65,8 +93,18 @@ test("US-46 AC-1 · the participant can read the map and notices after losing th
     page.setDefaultTimeout(15000);
     const button = name => page.getByRole("button", { name, exact: true });
     const pin = name => page.locator(".live-map-pin").and(button(name));
+    image = await mapPng(page, 1024, 768);
+    assert(image.length > 1_000_000);
+    imageDelay = width === 375 ? 21_000 : 1_000;
+    downloads = 0;
+    const started = page.waitForResponse(response => response.url().endsWith("/image"));
     await page.goto(origin + path, { waitUntil: "domcontentloaded" });
-    await pin("Posto 1").waitFor();
+    await started;
+    await button("Avisos").click();
+    await button("Mapa").click();
+    await pin("Posto 1").waitFor({ timeout: 45_000 });
+    assert.equal(downloads, 1);
+    imageDelay = 0;
     await page.getByText("Entrada norte aberta", { exact: false }).waitFor();
     await page.waitForFunction(() => Boolean(navigator.serviceWorker.controller));
     const cached = await page.evaluate(async () => {
@@ -99,8 +137,13 @@ test("US-46 AC-1 · the participant can read the map and notices after losing th
     assert.equal(writes, 0);
     await page.waitForFunction(() => sessionStorage.getItem("farol-event-v1")?.includes("Posto 2"));
     await context.setOffline(true);
-    await page.evaluate(() => window.identity.onTokenExpired());
+    await page.evaluate(() => {
+      window.identity.onTokenExpired();
+      window.identity.onTokenExpired();
+    });
     await button("Voltar a ligar").waitFor();
+    assert(await button("Voltar a ligar").isDisabled());
+    assert.equal(await page.evaluate(() => window.identity.clears), 1);
     await pin("Posto 2").waitFor();
     await page.reload({ waitUntil: "domcontentloaded" });
     await pin("Posto 2").waitFor();
@@ -109,25 +152,75 @@ test("US-46 AC-1 · the participant can read the map and notices after losing th
     assert(await page.locator(".live-map-image img").evaluate(img => img.naturalWidth > 0));
     assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
     assert.equal(await button("Pedir ajuda").count(), 0);
+    await context.setOffline(false);
+    await page.getByText(/Ligação disponível/).waitFor();
+    meStatus = 503;
+    await button("Voltar a ligar").click();
+    await pin("Posto 2").waitFor();
+    await button("Voltar a ligar").waitFor();
+    meStatus = 200;
+    await context.setOffline(true);
     await page.goto(origin + path.replace("493a", "593a"), { waitUntil: "domcontentloaded" });
     await page.getByText(/Sem mapa guardado/).waitFor();
     assert.equal(await page.getByText("Entrada norte aberta").count(), 0);
     await context.setOffline(false);
     await page.goto(origin + path, { waitUntil: "domcontentloaded" });
     await pin("Posto 2").waitFor();
+    await button("Avisos").click();
+    const draft = page.getByRole("textbox", { name: "Mensagem para os participantes" });
+    await draft.fill("Rascunho local");
     feedStatus = 403;
     await context.setOffline(true);
     await page.getByText(/Sem ligação/).waitFor();
     await context.setOffline(false);
     await page.getByText(/acesso ao evento não está disponível/).waitFor();
+    assert.equal(await draft.inputValue(), "Rascunho local");
+    assert(await button("Publicar aviso").isDisabled());
     await page.waitForFunction(() => !sessionStorage.getItem("farol-event-v1"));
     assert.equal(await page.locator(".live-map-pin").count(), 0);
     feedStatus = 200;
-    await page.reload({ waitUntil: "domcontentloaded" });
+    imageStatus = 503;
+    await page.goto(origin + path, { waitUntil: "domcontentloaded" });
+    await page.getByText(/serviço está indisponível/).waitFor();
+    await button("Posto 2").waitFor();
+    assert.equal(await page.locator(".live-map-image").count(), 0);
+    imageStatus = 200;
+    await button("Atualizar mapa").click();
     await pin("Posto 2").waitFor();
+    version = 3;
+    await button("Pedir ajuda").click();
+    await page.locator('.live-map-pin[aria-label="Posto 3"]').waitFor();
+    await page.locator("dialog .live-map-pick").waitFor();
+    await button("Fechar pedido de ajuda").click();
+    await context.setOffline(true);
+    await page.getByRole("link", { name: "Farol, início" }).click();
+    await page.waitForFunction(() => JSON.parse(sessionStorage.getItem("farol-event-v1"))?.home);
+    await page.reload({ waitUntil: "domcontentloaded" });
+    await pin("Posto 3").waitFor();
+    await context.setOffline(false);
+    await page.goto(origin + path, { waitUntil: "domcontentloaded" });
+    await button("Pedir ajuda").waitFor();
     await page.evaluate(() => window.identity.clearToken());
     await button("Iniciar sessão").waitFor();
     assert.equal(await page.evaluate(() => sessionStorage.getItem("farol-event-png-v1")), null);
+    if (width === 1280) {
+      image = await mapPng(page, 1600, 1100);
+      assert(image.length > 4_600_000);
+      await page.goto(origin + path, { waitUntil: "domcontentloaded" });
+      await pin("Posto 3").waitFor();
+      await page.evaluate(path => {
+        history.pushState(null, "", "/eventos");
+        history.pushState(null, "", path);
+        window.identity.status = 503;
+        window.identity.onTokenExpired();
+      }, path);
+      await button("Voltar a ligar").waitFor();
+      await context.setOffline(true);
+      await page.goBack();
+      await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+      assert(await button("Voltar a ligar").isDisabled());
+      await pin("Posto 3").waitFor();
+    }
     assert.deepEqual(errors, []);
     await context.close();
   }
