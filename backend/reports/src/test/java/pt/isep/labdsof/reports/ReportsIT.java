@@ -287,7 +287,8 @@ class ReportsIT extends IntegrationTest {
     assertThat(post(reports(event), JWKS.valid(rita), body("Hazard", client)).statusCode()).isEqualTo(200);
     assertThat(ids(admin)).hasSize(1);
     var unknown = UUID.randomUUID();
-    member(unknown, admin, Role.EventAdmin);
+    // An event Reports holds no copy of: the refusal must come from the missing status, not the membership
+    memberOfUncopiedEvent(unknown, admin, Role.EventAdmin);
     assertThat(post(reports(unknown), JWKS.valid(admin), body("Hazard", UUID.randomUUID())).statusCode())
         .isEqualTo(422);
     assertThat(saved(event)).isEqualTo(1);

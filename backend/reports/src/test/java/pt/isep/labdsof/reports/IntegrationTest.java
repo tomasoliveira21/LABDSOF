@@ -50,13 +50,25 @@ public abstract class IntegrationTest {
   protected final RabbitTemplate broker = Infrastructure.adminTemplate();
 
   /**
-   * An active member of the event — and, at version 1, the published event copy that member implies. Nobody can
-   * join an event Reports has never heard of: Auth &amp; Users only joins a published one (US-12), and since
-   * US-13 D7 a help request to an event with no copy is refused like one to a closed event. A test that wants
-   * another status sets it itself at a later version, which {@code upsertIfNewer} then keeps.
+   * An active member of the event — and, at version 1, the published event copy that membership implies. Nobody
+   * can be a member of an event Reports has never heard of: Auth &amp; Users only joins a published one (US-12),
+   * and a write to an event with no copy is refused, reports since US-47 D6 and help requests since US-13 D7. A
+   * test that wants another status sets it itself at a later version, which {@code upsertIfNewer} then keeps.
+   *
+   * <p>For the one state this does not reproduce — a membership of an event with <em>no</em> copy, which the real
+   * system reaches only on a restart with an empty database — use {@link #memberOfUncopiedEvent}.
    */
   protected void member(UUID eventId, String user, Membership.Role role, UUID... teams) {
     copies.upsertIfNewer(new EventState(eventId, EventState.Status.Published, 1));
+    memberOfUncopiedEvent(eventId, user, role, teams);
+  }
+
+  /**
+   * An active member of an event Reports holds no copy of, so that a write to it is refused by US-47 D6 and
+   * US-13 D8 rather than by the membership. Only the tests of that refusal want this; everything else wants
+   * {@link #member}.
+   */
+  protected void memberOfUncopiedEvent(UUID eventId, String user, Membership.Role role, UUID... teams) {
     copies.upsertIfNewer(new Membership(eventId, user, role, Membership.Status.Active, Set.of(teams), 1));
   }
 
