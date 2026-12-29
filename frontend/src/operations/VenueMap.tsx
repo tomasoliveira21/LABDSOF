@@ -8,6 +8,8 @@ import { accuracyMatrix } from "./phoneLocation";
 import type { MapVersion, Point, ReferencePoint } from "./types";
 import { Feedback, Loading } from "./ui";
 import { useApi } from "./useApi";
+import type { VenueState } from "../session/useVenue";
+import { dataTime } from "../transport/busView";
 
 const poiIcons = { Entrance: "enter", Stage: "music", Wc: "wc", FirstAid: "cross",
   Information: "info", TransportStop: "bus", Other: "pin" };
@@ -24,9 +26,9 @@ type ImageResult = { key: string; url?: string; error?: string };
 const center = { x: 0.5, y: 0.5 };
 const coordinate = (value: number) => Math.round(Math.min(1, Math.max(0, value)) * 10_000) / 10_000;
 
-export function VenueMapImage({ eventId, version, pins = [], onSelect, onPick, point, references: given, compact = false }: {
+export function VenueMapImage({ eventId, version, pins = [], onSelect, onPick, point, references: given, compact = false, source }: {
   eventId: string; version: number; pins?: Pin[]; onSelect?: (id: string) => void; onPick?: (position: Point) => void;
-  point?: Located; compact?: boolean;
+  point?: Located; compact?: boolean; source?: string;
   /** Those of this version, when the caller has them; otherwise they are read when a circle needs them. */
   references?: ReferencePoint[];
 }) {
@@ -41,6 +43,7 @@ export function VenueMapImage({ eventId, version, pins = [], onSelect, onPick, p
   const references = given ?? (current.data?.version === version ? current.data.referencePoints : []);
 
   useEffect(() => {
+    if (source) return;
     const controller = new AbortController();
     const { signal } = controller;
     let url: string | undefined;
@@ -62,7 +65,7 @@ export function VenueMapImage({ eventId, version, pins = [], onSelect, onPick, p
       controller.abort();
       if (url) URL.revokeObjectURL(url);
     };
-  }, [path, attempt]);
+  }, [path, attempt, source]);
 
   function pick(event: MouseEvent<HTMLButtonElement>) {
     if (event.detail === 0) {
@@ -86,7 +89,7 @@ export function VenueMapImage({ eventId, version, pins = [], onSelect, onPick, p
     onPick?.({ x: coordinate(from.x + movement.x), y: coordinate(from.y + movement.y) });
   }
 
-  const shown = image?.key === path ? image : undefined;
+  const shown: ImageResult | undefined = source ? { key: path, url: source } : image?.key === path ? image : undefined;
   if (!shown) return <Loading>A carregar a imagem do mapa…</Loading>;
   if (shown.error) return <Feedback error={shown.error} retry={() => setAttempt(value => value + 1)} />;
 
@@ -134,8 +137,9 @@ export function VenueMapImage({ eventId, version, pins = [], onSelect, onPick, p
   </figure>;
 }
 
-export default function VenueMap({ eventId, onVenue }: { eventId: string; onVenue: () => void }) {
-  const current = useApi<MapVersion>(`${eventApi(eventId)}/map-versions/current`);
+export default function VenueMap({ eventId, current, onVenue }: {
+  eventId: string; current: VenueState; onVenue?: () => void;
+}) {
   const [filter, setFilter] = useState<Filter>("Tudo");
   const [selected, setSelected] = useState<string>();
   const [detailsOpen, setDetailsOpen] = useState(false);
@@ -151,18 +155,19 @@ export default function VenueMap({ eventId, onVenue }: { eventId: string; onVenu
   return <div className="participant-grid">
     <section className="map-panel" aria-label="Mapa e filtros">
       <div className="section-bar"><span><Icon name="map" size={18} /> Planta do recinto</span>
-        <button className="live-quiet" type="button" onClick={current.refresh}>Atualizar mapa</button>
+        {current.refresh && <button className="live-quiet" type="button" onClick={current.refresh}>Atualizar mapa</button>}
       </div>
       {current.loading && <Loading>A carregar o mapa do recinto…</Loading>}
       <Feedback error={current.error} retry={current.refresh} />
       {current.data && <>
+        <p className="data-time">{dataTime(current.data.checked, new Date())}</p>
         <div className="map-filters" aria-label="Filtrar pontos do mapa">
           {Object.keys(filters).map(item => <button key={item} type="button" aria-pressed={filter === item}
             onClick={() => {setSelected(undefined); setFilter(item as Filter);}}>{item}</button>)}
         </div>
-        <VenueMapImage key={current.data.version} eventId={eventId} version={current.data.version}
+        {current.data.image && <VenueMapImage key={current.data.version} eventId={eventId} version={current.data.version} source={current.data.image}
           pins={pois.map(poi => ({ id: poi.poiId, label: poi.name, icon: poiIcons[poi.type],
-            highlighted: selected === poi.poiId, ...poi.position }))} onSelect={choose} />
+            highlighted: selected === poi.poiId, ...poi.position }))} onSelect={choose} />}
       </>}
     </section>
     <div className="context-stack">
@@ -181,10 +186,10 @@ export default function VenueMap({ eventId, onVenue }: { eventId: string; onVenu
           {current.data && pois.length === 0 && <p className="live-map-empty">Sem pontos de referência para este filtro.</p>}
         </div>}
       </section>
-      <button type="button" className="scene-link" onClick={onVenue}>
+      {onVenue && <button type="button" className="scene-link" onClick={onVenue}>
         <img src="/assets/recinto.svg" alt="" />
         <span><Icon name="cube" size={19} /> Explorar em 3D</span><Icon name="arrow-right" size={18} />
-      </button>
+      </button>}
     </div>
     {place && detailsOpen && <div className="mobile-detail">
       <button className="sheet-shade" type="button" aria-label="Fechar ponto de referência" onClick={() => setDetailsOpen(false)} />

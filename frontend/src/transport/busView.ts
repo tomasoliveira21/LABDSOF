@@ -43,6 +43,11 @@ export function otherLisbonDay(at: Date, reference: Date): string | undefined {
   return lisbonDate.format(at) === lisbonDate.format(reference) ? undefined : dayAndMonth.format(at);
 }
 
+export function dataTime(iso: string, now: Date) {
+  const day = otherLisbonDay(new Date(iso), now);
+  return day ? `Dados de ${day} às ${formatTime(iso)}` : `Dados das ${formatTime(iso)}`;
+}
+
 function routeLabel(route: string, name?: string) {
   return name ? `Linha ${route} (${name})` : `Linha ${route}`;
 }
@@ -73,8 +78,7 @@ export function busNotice(view: BusObservations, now: Date): BusNotice {
   const notice: BusNotice = {};
   const at = new Date(view.dataAsOf ?? NaN);
   if (view.dataAsOf && !Number.isNaN(at.getTime())) {
-    const day = otherLisbonDay(at, now);
-    notice.time = day ? `Dados de ${day} às ${formatTime(view.dataAsOf)}` : `Dados das ${formatTime(view.dataAsOf)}`;
+    notice.time = dataTime(view.dataAsOf, now);
   }
   if (view.stale) {
     notice.warning = {

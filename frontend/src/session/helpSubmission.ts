@@ -23,7 +23,7 @@ export function isUnconfirmedPlace(pending: Pending | undefined, location: Field
   return JSON.stringify(sent) === JSON.stringify(location);
 }
 
-export function firstAidPins(map?: MapVersion) {
+export function firstAidPins(map?: Pick<MapVersion, "pointsOfInterest">) {
   return map?.pointsOfInterest.filter(poi => poi.type === "FirstAid")
     .map(poi => ({ id: poi.poiId, label: poi.name, icon: "cross", ...poi.position })) ?? [];
 }
