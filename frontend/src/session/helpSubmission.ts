@@ -12,7 +12,7 @@ type Submission = {
   post: (init: RequestInit) => Promise<Response>;
 };
 
-export function firstAidPins(map?: MapVersion) {
+export function firstAidPins(map?: Pick<MapVersion, "pointsOfInterest">) {
   return map?.pointsOfInterest.filter(poi => poi.type === "FirstAid")
     .map(poi => ({ id: poi.poiId, label: poi.name, icon: "cross", ...poi.position })) ?? [];
 }

@@ -21,6 +21,12 @@ All notable changes to the repository documentation. Format based on [Keep a Cha
 - **This close is what switches on the check-in retention job.** NFR-19 (#283, merged the same day) deletes check-ins where `status = 'Closed' AND updated_at <= cutoff`, and its own comment rests on *"only the transition into Closed sets `updated_at` for a closed event"* — the transition this story adds. Until now nothing could reach `Closed`, so that job could never have deleted anything. It holds, because no other write touches a closed event's row: the edit, the suspend, the reactivate and the publish all refuse one.
 - **An event that is over but never closed keeps its check-ins for ever.** Retention is counted from the close, not from the event's end date, so the 30 days the terms promise only start when an EventAdmin presses the button. Raised for the team below.
 - Help requests and reports still have no retention job at all, and the retention their terms promise is enforced by nothing.
+## [Unreleased] · 2026-12-29 · Weak-network mode (US-46, #117, Tomás Oliveira)
+
+### Added
+- [Weak-network mode](Docs/specs/US-46-weak-network-mode.md) keeps the last complete venue map, points and active notices available to participants when the connection drops. Each shows when it was last read.
+- The Chrome check for SC10 cuts the connection, reloads the event and checks recovery on phone and laptop layouts.
+
 ## [Unreleased] · 2026-12-28 · Event attendance badge (US-57, #115, Tomás Oliveira)
 
 ### Added

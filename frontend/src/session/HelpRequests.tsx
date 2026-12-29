@@ -4,21 +4,22 @@ import { Icon } from "../farol/icon";
 import { eventApi } from "../operations/api";
 import { formatTime } from "../operations/labels";
 import { RequestBadge } from "../operations/RequestBadge";
-import type { MapVersion, ParticipantRequest, Point } from "../operations/types";
+import type { ParticipantRequest, Point } from "../operations/types";
 import { Feedback, Loading } from "../operations/ui";
 import { useApi } from "../operations/useApi";
+import type { VenueState } from "./useVenue";
+import { dataTime } from "../transport/busView";
 import { VenueMapImage } from "../operations/VenueMap";
 import { apiFetch } from "./client";
 import { firstAidPins, sendHelpRequest } from "./helpSubmission";
 import type { Pending } from "./helpSubmission";
 import { startVisiblePolling } from "./polling";
 
-export default function HelpRequests({ eventId, canSubmit, open, showList, onClose, onSent }: {
-  eventId: string; canSubmit: boolean; open: boolean; showList: boolean;
+export default function HelpRequests({ map, eventId, canSubmit, open, showList, onClose, onSent }: {
+  map: VenueState; eventId: string; canSubmit: boolean; open: boolean; showList: boolean;
   onClose: () => void; onSent: (id: string) => void;
 }) {
   const path = eventApi(eventId);
-  const map = useApi<MapVersion>(open && canSubmit ? `${path}/map-versions/current` : undefined);
   const [picked, setPicked] = useState<{ point: Point; version: number }>();
   const mapVersion = map.data?.version;
   const point = picked?.version === mapVersion ? picked?.point : undefined;
@@ -75,7 +76,8 @@ export default function HelpRequests({ eventId, canSubmit, open, showList, onClo
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const text = description.trim();
-    if (!canSubmit || !map.data || !point || !text || text.length > 500 || submission.current) return;
+    if (navigator.onLine && !map.verified) return;
+    if (!canSubmit || !map.data?.image || !point || !text || text.length > 500 || submission.current) return;
 
     const fields = { description: text, location: { mapVersion: map.data.version, ...point } };
     const controller = new AbortController();
@@ -92,7 +94,7 @@ export default function HelpRequests({ eventId, canSubmit, open, showList, onClo
         setSubmitError(result.error);
         if (result.refreshMap) {
           setPicked(undefined);
-          map.refresh();
+          map.refresh?.();
         }
         return;
       }
@@ -111,7 +113,8 @@ export default function HelpRequests({ eventId, canSubmit, open, showList, onClo
     }
   }
 
-  const firstAid = submitError ? firstAidPins(map.data) : [];
+  const showAid = Boolean(submitError || (map.data && !map.data.image) || (map.error && !map.verified));
+  const firstAid = showAid ? firstAidPins(map.data) : [];
   return <>
     <dialog className="help-dialog" aria-labelledby="help-dialog-title" ref={dialog} onCancel={event => {
       event.preventDefault();
@@ -127,21 +130,23 @@ export default function HelpRequests({ eventId, canSubmit, open, showList, onClo
           <textarea value={description} required maxLength={500} rows={2} disabled={busy}
             onChange={event => setDescription(event.currentTarget.value)} />
         </label>
+        {map.data && <small>{dataTime(map.data.checked, new Date())}</small>}
+        {!map.data && !map.loading && !map.error && <p role="status">Sem mapa guardado. Procura a equipa ou um posto de primeiros socorros.</p>}
         {map.loading && <Loading>A carregar a planta do recinto…</Loading>}
         <Feedback error={map.error} retry={map.refresh} />
-        {mapVersion !== undefined && <>
-          <VenueMapImage key={mapVersion} eventId={eventId} version={mapVersion} point={point} compact
+        {mapVersion !== undefined && map.data?.image && <>
+          <VenueMapImage key={mapVersion} eventId={eventId} version={mapVersion} source={map.data?.image} point={point} compact
             onPick={busy ? undefined : position => setPicked({ point: position, version: mapVersion })}
             pins={firstAid} />
           <small role="status">{point ? "Localização assinalada." : "Toca no mapa ou usa as setas e Enter para marcar o local."}</small>
         </>}
         <Feedback error={busy ? undefined : submitError} />
-        {submitError && map.data && <p className="help-first-aid">{firstAid.length
+        {showAid && map.data && <p className="help-first-aid">{firstAid.length
           ? `Postos de primeiros socorros no mapa: ${firstAid.map(pin => pin.label).join(", ")}.`
           : "Não há postos de primeiros socorros assinalados neste mapa."}</p>}
         <div className="dialog-actions">
           <button type="button" className="secondary-action" disabled={busy} onClick={onClose}>Cancelar</button>
-          <button type="submit" className="help-cta" disabled={busy || !point || !description.trim()}>
+          <button type="submit" className="help-cta" disabled={busy || !point || !map.data?.image || (navigator.onLine && !map.verified) || !description.trim()}>
             {busy ? "A enviar…" : submitError ? "Reenviar" : "Enviar pedido"} <Icon name="arrow-right" size={17} />
           </button>
         </div>
