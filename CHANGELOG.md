@@ -11,7 +11,7 @@ All notable changes to the repository documentation. Format based on [Keep a Cha
 
 ## [Unreleased] · 2026-12-29 · Retention after the event (#346, Bruno de Abreu Lopes)
 
-**Why:** the sign-up terms promise that help requests and reports go 30 days after the event ends, and nothing deleted them; check-ins waited for a closure that is optional. Spec: [`Docs/specs/346-retention-after-the-event.md`](Docs/specs/346-retention-after-the-event.md). **The start of the 30 days is *Proposed*, for the team to confirm.**
+**Why:** the sign-up terms promise that help requests and reports go 30 days after the event ends, and nothing deleted them; check-ins waited for a closure that is optional. Spec: [`Docs/specs/346-retention-after-the-event.md`](Docs/specs/346-retention-after-the-event.md). **The team approved the start of the 30 days on 31 December 2026** ([record](Docs/Meetings/2026-12-31-approval-of-proposed-decisions.md), which also approves every decision still marked *Proposed*).
 
 ### Added
 - Reports: a job every 10 minutes that, 30 days after the event's end date, or after its closure if that came first, leaves only anonymous statistics of the help requests and deletes the community reports, their history and tasks, and the outbox rows that name who asked. It cannot be undone.

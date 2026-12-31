@@ -24,9 +24,9 @@ The gates of [#194](194-reports-postgres-outbox.md) §2 for `backend/reports` an
 
 ## 3. Decisions
 
-**All of them are *Proposed*.** The issue asks for a team decision with a meeting record, because the terms are live; the review of this PR is where the team confirms D1 or refuses it.
+**All of them were approved by the team** in the [meeting of 31 December 2026](../Meetings/2026-12-31-approval-of-proposed-decisions.md). The issue asked for a decision with a record because the terms are live.
 
-| # | Decision (*Proposed*) | Options weighed and why |
+| # | Decision | Options weighed and why |
 |---|---|---|
 | D1 | **The 30 days count from the event's end date, and need no closure**, for help requests, reports and check-ins (an earlier closure only brings them forward, D13) | (a) From the closure, as today: closing is optional (US-13), so an event never closed would keep the data for ever. (b) A job that closes finished events: it changes the state machine and has to settle `Suspended → Closed` first. (c) **The end date**: every event has one, it needs no one to act, and *30 dias depois do fim do evento* is what the terms say. The terms need no change: for reports and help requests they say *fim do evento*, and D13 keeps what they say of check-ins |
 | D2 | **Whole days in Europe/Lisbon.** The end date is a local date (US-06) and the event lasts to the end of it. Day 30 after it is still kept; the data goes on the first run of day 31. An event that ends on 9 May keeps its data through 8 June and loses it on 9 June | An exact instant would need an end time, which events do not have. Counting the day in UTC would start the deletion an hour early in summer. Rounding goes in favour of keeping, since a deletion cannot be undone |
@@ -89,7 +89,6 @@ The gates of [#194](194-reports-postgres-outbox.md) §2 for `backend/reports` an
 
 ### Open points for the team
 
-- **Confirm D1**, and record it in a meeting: the issue asks for one, as the terms are live.
 - **Existing volumes** need the one-off update of [local delivery](../Technical/local-delivery.md) for events that will not change again (D6).
 - **A mistyped end date can no longer delete data at once** (D14). What is left: a wrong date still in the future, or one given when the event is created, counts as any other, so there are 30 days to correct it, and D4 keeps what is under 30 days old.
 - **An event nobody closed keeps taking help requests** after its end date. D4 keeps them safe, but whether it should take them is not decided here.
