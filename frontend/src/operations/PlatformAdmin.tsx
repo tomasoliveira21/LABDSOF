@@ -13,6 +13,7 @@ export default function PlatformAdmin() {
   const create = useAction();
   const lookup = useAction();
   const appoint = useAction();
+  const organiser = useAction();
   const [eventId, setEventId] = useState("");
   const [email, setEmail] = useState("");
   const [account, setAccount] = useState<AccountMatch>();
@@ -49,6 +50,15 @@ export default function PlatformAdmin() {
       await awaitProjection(() => writeApi(`${eventApi(eventId)}/members`, "POST", { userId: account.userId, role: "EventAdmin" }));
       events.refresh();
     }, `${account.displayName} foi nomeado EventAdmin.`);
+  }
+
+  function correctOrganiser(event: FormEvent<HTMLFormElement>, target: EventSummary) {
+    event.preventDefault();
+    const organiserName = new FormData(event.currentTarget).get("organisation");
+    void organiser.run(async () => {
+      await writeApi(`${eventApi(target.eventId)}/organiser`, "PUT", { organiserName });
+      events.refresh();
+    }, `Organização de ${target.name} corrigida.`);
   }
 
   return <section className="member-card">
@@ -93,6 +103,7 @@ export default function PlatformAdmin() {
       <h2>Eventos da plataforma</h2>
       {events.loading && <Loading />}
       <Feedback error={events.error} retry={events.refresh} />
+      <Feedback {...organiser} />
       {events.data?.length === 0 && <p>Ainda não há eventos.</p>}
       <ul className="member-ops-list">
         {events.data?.map(event => <li key={event.eventId}>
@@ -101,6 +112,13 @@ export default function PlatformAdmin() {
           <div>{event.dates.start} – {event.dates.end}</div>
           {event.eventAdmins.length > 0 && <small>EventAdmins: {event.eventAdmins.join(", ")}</small>}
           <button type="button" onClick={() => setEventId(event.eventId)}>Selecionar para nomeação</button>
+          <details>
+            <summary>Corrigir organização</summary>
+            <form className="member-ops-form" onSubmit={submitted => correctOrganiser(submitted, event)}>
+              <label>Organização<input name="organisation" required maxLength={100} defaultValue={event.organiserName} /></label>
+              <button type="submit" disabled={organiser.busy}>Guardar organização</button>
+            </form>
+          </details>
         </li>)}
       </ul>
     </section>

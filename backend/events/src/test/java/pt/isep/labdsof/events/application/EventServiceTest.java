@@ -590,6 +590,44 @@ class EventServiceTest {
   }
 
   @ParameterizedTest(name = "{0}")
+  @EnumSource(EventStatus.class)
+  @DisplayName("#335 the FarolAdmin corrects the organiser's name in any status: stored, published and recorded")
+  void theFarolAdminCorrectsTheOrganiserInAnyStatus(EventStatus status) {
+    var farolAdmin = farolAdmin();
+    var event = status == EventStatus.Suspended ? suspendedFrom(EventStatus.Published) : event(status);
+
+    service.correctOrganiser(farolAdmin, event.eventId(), " Associação Académica ");
+
+    var stored = ports.findById(event.eventId()).orElseThrow();
+    assertThat(stored).isEqualTo(new Event(event.eventId(), event.name(), "Associação Académica", event.dates(),
+        event.description(), status, event.previousStatus(), event.joinCode(), 2));
+    assertThat(ports.published).singleElement().satisfies(published -> assertThat(published.payload())
+        .containsEntry("organiserName", "Associação Académica").containsEntry("version", 2L));
+    assertThat(ports.edits)
+        .containsExactly(new InMemoryPorts.Edited(farolAdmin, event.eventId(), NOW, List.of("organiserName"), 2));
+  }
+
+  @Test
+  @DisplayName("#335 only the FarolAdmin corrects it, with a valid name, on an event that is there")
+  void aRefusedCorrectionOfTheOrganiserChangesNothing() {
+    var event = eventOfAdmin(EventStatus.Published);
+    var id = event.eventId();
+    assertThatThrownBy(() -> service.correctOrganiser(admin, id, "Outra"))
+        .isInstanceOf(NotPlatformAdminException.class);
+    assertThat(ports.platformRefusals).containsExactly(new PlatformRefused(admin, NOW, "correctOrganiser"));
+
+    var farolAdmin = farolAdmin();
+    assertThatThrownBy(() -> service.correctOrganiser(farolAdmin, id, " "))
+        .isInstanceOf(InvalidEventException.class);
+    assertThatThrownBy(() -> service.correctOrganiser(farolAdmin, UUID.randomUUID(), "Outra"))
+        .isInstanceOf(EventNotFoundException.class);
+    ports.publishOutcome = Events.Write.CONFLICT;
+    assertThatThrownBy(() -> service.correctOrganiser(farolAdmin, id, "Outra"))
+        .isInstanceOf(EventChangedConcurrentlyException.class);
+    assertNothingHappened();
+  }
+
+  @ParameterizedTest(name = "{0}")
   @CsvSource({"suspendEvent", "reactivateEvent"})
   @DisplayName("US-09 AC-1 a caller who is not the FarolAdmin changes no status, and the refusal is recorded")
   void aCallerWhoIsNotTheFarolAdminChangesNoStatus(String operation) {
