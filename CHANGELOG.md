@@ -2,6 +2,13 @@
 
 All notable changes to the repository documentation. Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [Unreleased] · 2026-12-31 · CI: browsers from an image (#338, Bruno de Abreu Lopes)
+
+**Why:** on 29 December the stack job of #348 was cancelled at its 20-minute limit, because the Ubuntu mirror took about 12 minutes to send the system packages of the browsers. Spec: [`Docs/specs/338-ci-browser-install.md`](Docs/specs/338-ci-browser-install.md).
+
+### Changed
+- `ci.yml`, *Build and check the stack*: the browser tests run in the official Playwright image, pinned by digest, and nothing is installed with `apt`. The download is a step of its own, with two attempts of at most 3 minutes, and says so when it fails. The tests and their thresholds are the same.
+
 ## [Unreleased] · 2026-12-29 · Retention after the event (#346, Bruno de Abreu Lopes)
 
 **Why:** the sign-up terms promise that help requests and reports go 30 days after the event ends, and nothing deleted them; check-ins waited for a closure that is optional. Spec: [`Docs/specs/346-retention-after-the-event.md`](Docs/specs/346-retention-after-the-event.md). **The start of the 30 days is *Proposed*, for the team to confirm.**
