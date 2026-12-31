@@ -2,6 +2,7 @@ package pt.isep.labdsof.events.adapters.out.persistence;
 
 import java.sql.Timestamp;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.Optional;
 import java.util.UUID;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -14,6 +15,13 @@ import pt.isep.labdsof.events.domain.Membership;
 
 @Repository
 class JdbcCheckIns implements CheckIns, CheckInRetention {
+  /**
+   * The event {@code e} ended before the first day kept: by its end date or, when it was closed earlier, by its closure.
+   * Closed is terminal, and only the transition into it sets updated_at for a closed event (US-13).
+   */
+  private static final String ENDED =
+      " (e.end_date < :day OR (e.status = 'Closed' AND e.updated_at < :start)) ";
+
   private final JdbcClient jdbc;
 
   JdbcCheckIns(JdbcClient jdbc) {
@@ -33,19 +41,18 @@ class JdbcCheckIns implements CheckIns, CheckInRetention {
 
   @Override
   @Transactional
-  public Deleted deleteClosedThrough(Instant latestClosure) {
-    // Closed is terminal. Only the transition into Closed sets updated_at for a closed event.
-    var cutoff = Timestamp.from(latestClosure);
+  public Deleted deleteEndedBefore(LocalDate firstDayKept) {
+    var start = Timestamp.from(firstDayKept.atStartOfDay(ZONE).toInstant());
     int attendances = jdbc.sql("""
         DELETE FROM attendance_check_in a USING event e
-        WHERE a.event_id = e.event_id AND e.status = 'Closed' AND e.updated_at <= :cutoff
-        """).param("cutoff", cutoff).update();
+        WHERE a.event_id = e.event_id AND a.checked_in_at < :start AND""" + ENDED)
+        .param("day", firstDayKept).param("start", start).update();
     // Use the envelope's event ID independently so a leftover message also expires on its own.
     int messages = jdbc.sql("""
         DELETE FROM outbox o USING event e
         WHERE o.type = 'CheckInRecorded' AND o.body->>'eventId' = e.event_id::text
-          AND e.status = 'Closed' AND e.updated_at <= :cutoff
-        """).param("cutoff", cutoff).update();
+          AND CAST(o.body->>'occurredAt' AS timestamptz) < :start AND""" + ENDED)
+        .param("day", firstDayKept).param("start", start).update();
     return new Deleted(attendances, messages);
   }
 

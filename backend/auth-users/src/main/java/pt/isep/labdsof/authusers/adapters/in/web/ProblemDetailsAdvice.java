@@ -18,6 +18,7 @@ import pt.isep.labdsof.authusers.application.AccountDisabledException;
 import pt.isep.labdsof.authusers.application.AccountUnavailableException;
 import pt.isep.labdsof.authusers.application.DeleteAccountService;
 import pt.isep.labdsof.authusers.application.EventNotFoundException;
+import pt.isep.labdsof.authusers.application.EventNotOpenException;
 import pt.isep.labdsof.authusers.application.FriendLinkNotFoundException;
 import pt.isep.labdsof.authusers.application.FriendRequestNotFoundException;
 import pt.isep.labdsof.authusers.application.FriendshipNotFoundException;
@@ -105,6 +106,13 @@ class ProblemDetailsAdvice extends ResponseEntityExceptionHandler {
   ResponseEntity<ProblemDetail> notFound(EventNotFoundException e) {
     return ResponseEntity.status(HttpStatus.NOT_FOUND)
         .body(ProblemDetail.forStatusAndDetail(HttpStatus.NOT_FOUND, "Event not found."));
+  }
+
+  /** The words Events answers for the same rule (US-18 D11). */
+  @ExceptionHandler(EventNotOpenException.class)
+  ResponseEntity<ProblemDetail> eventNotOpen(EventNotOpenException e) {
+    return ResponseEntity.status(HttpStatus.CONFLICT)
+        .body(ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, "This event is not open to changes."));
   }
 
   @ExceptionHandler(NotAFarolAdminException.class)

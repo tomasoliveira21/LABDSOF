@@ -68,7 +68,7 @@ The gates of the [specs README](README.md) apply where the modules have them: Ja
 ## 6. Open points for the owner
 
 - **D3:** keep the JDK client (bounded wait, the JDK's one resend on a closed connection) or take Apache HttpClient 5 (exactly one request, a new dependency in six services).
-- **D5:** keep expired keys in use while Keycloak is down (a key source of our own, with Nimbus' outage tolerance), or leave §9.1 as now written.
+- **D5:** keep expired keys in use while Keycloak is down (a key source of our own, with Nimbus' outage tolerance), or leave §9.1 as now written. *Answered on 31 December 2026* ([meeting record of 31 December 2026](../Meetings/2026-12-31-approval-of-proposed-decisions.md) §4, question 12): §9.1 as now written.
 - **Unknown key ids:** Spring Security turns off Nimbus' rate limit on fetching the keys, so every token that names a key id not in the cache makes the service fetch the keys again. With the 3 s bound this cannot hold a thread for long, but a flood of such tokens through the gateway (which counts requests per account only after the token is valid) means a flood of requests to Keycloak. To weigh with the gateway's rate limit (ADR-013).
 
 ## 7. Handoff and changelog
@@ -80,6 +80,8 @@ The gates of the [specs README](README.md) apply where the modules have them: Ja
 ## 8. Venue check-in retention (NFR-19)
 
 [Privacy assessment §7](../Technical/security-and-privacy-assessment.md) sets a 30-day limit for [US-58](US-58-check-in-at-the-venue.md). This part of [#283](https://github.com/tomasoliveira21/LABDSOF/issues/283) covers the Events database. The remaining NFR checks, including Reports cleanup, stay open.
+
+> **Replaced in part on 29 December 2026** by [spec 346](346-retention-after-the-event.md): the 30 days now count from the event's end date in any status, or from its closure if that came first, in whole days of Europe/Lisbon. *Start of retention*, the selection in *Schedule* and the cases in *Verification* below are the rule as #283 built it.
 
 - **Start of retention.** `Closed` is terminal. [US-10](US-10-edit-event-details.md) forbids later edits. The timestamp of the last event write, `event.updated_at`, therefore identifies the transition to `Closed`. [US-13](https://github.com/tomasoliveira21/LABDSOF/issues/93) must set it when closing the event. An old end date or a suspension cannot trigger cleanup.
 - **Schedule.** `CheckInRetentionJob` runs every minute in UTC. It selects events closed at least 30 × 24 hours ago, including the exact deadline. A missed run catches up on the next tick. A failure rolls both deletes back for a later retry.
