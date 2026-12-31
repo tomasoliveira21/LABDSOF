@@ -16,7 +16,7 @@ cd ..
 docker compose -p farol-nfr -f infra/compose.yaml --env-file infra/.env.example down
 ```
 
-The last command retains volumes. Use a fresh project or allow ten minutes between help runs. Each run uses the full allowance of five submissions per account. To isolate one measurement, use e.g. `npm run test:nfr -- --grep NFR-01`.
+CI runs the same command in the Playwright image instead of installing the browsers ([#338](338-ci-browser-install.md)). The last command retains volumes. Use a fresh project or allow ten minutes between help runs. Each run uses the full allowance of five submissions per account. To isolate one measurement, use e.g. `npm run test:nfr -- --grep NFR-01`.
 
 The browser signs in through Keycloak with the local demo accounts. The fixture uses the signed-in member's bearer in memory through the gateway to prepare an event, map, point of interest, memberships and transport options. It retries projection delays during setup only. Nothing writes directly to a service database. The suite leaves tracing, video and screenshots off to keep credentials and venue codes out of artifacts.
 

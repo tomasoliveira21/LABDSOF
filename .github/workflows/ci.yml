@@ -59,6 +59,8 @@ jobs:
     name: Build and check the stack
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    env:
+      PLAYWRIGHT_IMAGE: mcr.microsoft.com/playwright:v1.65.1-resolute@sha256:dcf385f7a31aa1cbb0a7a0c97a539142bf70480b661f89f26a774ec1fe2edd1d
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
@@ -245,12 +247,23 @@ jobs:
           node-version: 22
           cache: npm
           cache-dependency-path: frontend/package-lock.json
-      - name: Check browser NFRs against the running stack (#281)
-        working-directory: frontend
+      # The browsers with their system packages, in the image of the Playwright version of frontend/package.json (change
+      # both together: another version finds no browser and says so). Installed with apt, 140 MB took 11 minutes from a
+      # slow mirror, and the job was cancelled at its limit without a cause (#338). Two attempts of at most 3 minutes; the
+      # second keeps the layers that the first completed.
+      - name: Get the browsers
+        shell: bash
         run: |
-          npm ci
-          npx playwright install --with-deps chromium webkit
-          npm run test:nfr
+          for attempt in 1 2; do
+            timeout 180 docker pull --quiet "$PLAYWRIGHT_IMAGE" && exit 0
+            echo "::warning::Attempt $attempt to download the browsers image failed or took over 3 minutes"
+          done
+          echo "::error title=Browsers not downloaded::The registry of the browsers image is slow or unavailable. No browser test ran: run the job again."
+          exit 1
+      - name: Check browser NFRs against the running stack (#281)
+        run: |
+          npm ci --prefix frontend
+          docker run --rm --init --network host --ipc host -v "$PWD:/repo" -w /repo/frontend "$PLAYWRIGHT_IMAGE" npm run test:nfr
       - name: Show container logs on failure
         if: failure()
         run: docker compose -p farol-ci -f infra/compose.yaml --env-file infra/.env.example logs --no-color --tail=100
