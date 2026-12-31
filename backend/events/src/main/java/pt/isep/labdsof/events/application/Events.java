@@ -46,6 +46,13 @@ public interface Events {
   Write edit(Event event, UUID actor, Instant at);
 
   /**
+   * Stores the closed event — {@code Closed} and its next version — only if the row is still the published event
+   * the use case read (US-13 D4). The join code is left as it is, which the table requires of a closed event
+   * (US-13 D5).
+   */
+  Write close(Event event, UUID actor, Instant at);
+
+  /**
    * Stores the suspended event — {@code Suspended}, the status it came from and its next version — only if the
    * row is still in that status, and at the version the use case read (US-09 D4).
    */

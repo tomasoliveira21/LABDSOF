@@ -134,6 +134,25 @@ class JdbcEvents implements Events {
   }
 
   /**
+   * The close of US-13, guarded as every status change here is: the row must still be the published event the use
+   * case read, at the version it read. The join code is deliberately not touched —
+   * {@code event_join_code_once_published} names {@code Closed}, so a closed event keeps the code it published
+   * with (US-13 D5).
+   */
+  @Override
+  public Write close(Event event, UUID actor, Instant at) {
+    return jdbc.sql("""
+        UPDATE event SET status = 'Closed', version = :version, updated_at = :at, updated_by = :actor
+        WHERE event_id = :eventId AND status = 'Published' AND version = :version - 1
+        """)
+        .param(VERSION, event.version())
+        .param("at", Timestamp.from(at))
+        .param("actor", actor)
+        .param(EVENT_ID, event.eventId())
+        .update() == 1 ? Write.STORED : missed(event, EventStatus.Published);
+  }
+
+  /**
    * The suspend of US-09, guarded the same way: the row must still be in the status the event remembers having
    * come from, at the version the use case read. {@code previous_status IS NULL} is implied by that status — the
    * table's {@code event_previous_status_only_suspended} ties the two — and is stated anyway, so the statement

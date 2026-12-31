@@ -84,6 +84,23 @@ public record Event(UUID eventId, String name, String organiserName, DateRange d
   }
 
   /**
+   * The same event closed, which is how its EventAdmin ends it when it is over (US-13 AC-1), one version later.
+   * Only a published event closes: a draft was never open to anyone, a suspended event has to be reactivated
+   * first and a closed one is terminal, so all three are refused here and never reach the database (US-13 D2).
+   *
+   * <p>The join code is kept, and that is not a choice: {@code event_join_code_once_published} is an equivalence
+   * that names {@code Closed}, so a closed event must hold the code it published with — clearing it would break
+   * the constraint and leave the close a {@code 500}. Nothing is handed out, because {@code EventView} carries
+   * the join link only while the event is published and Auth &amp; Users joins nothing else (US-13 D5).
+   */
+  public Event closed() {
+    if (status != EventStatus.Published) {
+      throw new EventNotClosableException();
+    }
+    return new Event(eventId, name, organiserName, dates, description, EventStatus.Closed, joinCode, version + 1);
+  }
+
+  /**
    * The same event suspended, remembering the status it came from so that a reactivation can restore it
    * (US-09 AC-1), one version later. Only a draft or a published event is suspended: a closed event is terminal
    * and a suspended one is already suspended, so both are refused here and never reach the database (US-09 D2).

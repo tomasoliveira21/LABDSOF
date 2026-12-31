@@ -19,6 +19,7 @@ import pt.isep.labdsof.reports.application.HelpRequests;
 import pt.isep.labdsof.reports.application.LocalCopies;
 import pt.isep.labdsof.reports.domain.Category;
 import pt.isep.labdsof.reports.domain.CommunityReport;
+import pt.isep.labdsof.reports.domain.EventState;
 import pt.isep.labdsof.reports.domain.HelpRequest;
 import pt.isep.labdsof.reports.domain.HelpRequestStatus;
 import pt.isep.labdsof.reports.domain.Location;
@@ -47,7 +48,10 @@ class PersistenceIT extends IntegrationTest {
     var event = UUID.randomUUID();
     UUID id;
     try (var before = start()) {
-      before.getBean(LocalCopies.class).upsertIfNewer(
+      var copies = before.getBean(LocalCopies.class);
+      // The event copy too: a help request to an event with no copy is refused (US-13 D8)
+      copies.upsertIfNewer(new EventState(event, EventState.Status.Published, 1));
+      copies.upsertIfNewer(
           new Membership(event, "ana", Membership.Role.RegularUser, Membership.Status.Active, Set.of(), 1));
       id = before.getBean(HelpRequestService.class)
           .submit(event, "ana", UUID.randomUUID(), "Friend fainted", POINT).request().id();

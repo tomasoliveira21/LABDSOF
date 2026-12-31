@@ -202,6 +202,74 @@ class JdbcEventsIT extends IntegrationTest {
         .param("id", eventId).query(String.class).single();
   }
 
+  @Test
+  @DisplayName("US-13 AC-1 closing writes the status, keeps the join code and takes the next version")
+  void closingWritesTheStatusAndKeepsTheJoinCode() {
+    var joinCode = code();
+    var event = stored("Published", null, joinCode);
+    var actor = UUID.randomUUID();
+
+    assertThat(events.close(event.closed(), actor, AT)).isEqualTo(Write.STORED);
+
+    var closed = events.findById(event.eventId()).orElseThrow();
+    assertThat(closed.status()).isEqualTo(EventStatus.Closed);
+    assertThat(closed.previousStatus()).isNull();
+    // event_join_code_once_published names Closed, so the code must stay: clearing it would be a 500 (D5)
+    assertThat(closed.joinCode()).isEqualTo(joinCode);
+    assertThat(closed.version()).isEqualTo(2);
+    assertThat(jdbc.sql("SELECT updated_by FROM event WHERE event_id = :id").param("id", event.eventId())
+        .query(UUID.class).single()).isEqualTo(actor);
+  }
+
+  @Test
+  @DisplayName("US-13 AC-1 the second close from the same read is refused, and the first one stands")
+  void secondCloseFromTheSameReadIsRefused() {
+    var read = stored("Published", null, code());
+
+    // Both closes start from the same read, as two requests arriving together do
+    assertThat(events.close(read.closed(), UUID.randomUUID(), AT)).isEqualTo(Write.STORED);
+    assertThat(events.close(read.closed(), UUID.randomUUID(), AT)).isEqualTo(Write.WRONG_STATUS);
+
+    assertThat(storedStatusAndPrevious(read.eventId())).isEqualTo("Closed -");
+    assertThat(events.findById(read.eventId()).orElseThrow().version()).isEqualTo(2);
+  }
+
+  @Test
+  @DisplayName("US-13 AC-1 a close that lands on a published event at another version is a conflict")
+  void closeLandingOnAnotherVersionIsAConflict() {
+    var read = stored("Published", null, code());
+    // Still published, but another request has moved it on, so a close built from the earlier read is a race
+    var moved = read.edited("Queima 2029", null, null);
+    assertThat(events.edit(moved, UUID.randomUUID(), AT)).isEqualTo(Write.STORED);
+
+    assertThat(events.close(read.closed(), UUID.randomUUID(), AT)).isEqualTo(Write.CONFLICT);
+
+    assertThat(storedStatusAndPrevious(read.eventId())).isEqualTo("Published -");
+    assertThat(events.findById(read.eventId()).orElseThrow().version()).isEqualTo(2);
+  }
+
+  @Test
+  @DisplayName("US-13 AC-1 a close of an event that is no longer published writes nothing")
+  void closeOfAnEventThatIsNoLongerPublishedWritesNothing() {
+    var read = stored("Published", null, code());
+    // Suspended between the read and the write: the close must report the status it found, not a lost race
+    assertThat(events.suspend(read.suspended(), UUID.randomUUID(), AT)).isEqualTo(Write.STORED);
+
+    assertThat(events.close(read.closed(), UUID.randomUUID(), AT)).isEqualTo(Write.WRONG_STATUS);
+
+    assertThat(storedStatusAndPrevious(read.eventId())).isEqualTo("Suspended Published");
+    assertThat(events.findById(read.eventId()).orElseThrow().version()).isEqualTo(2);
+  }
+
+  @Test
+  @DisplayName("US-13 AC-1 a close of an event that is not there is reported as gone")
+  void closeOfAnEventThatIsNotThereIsGone() {
+    var read = stored("Published", null, code());
+    jdbc.sql("DELETE FROM event WHERE event_id = :id").param("id", read.eventId()).update();
+
+    assertThat(events.close(read.closed(), UUID.randomUUID(), AT)).isEqualTo(Write.GONE);
+  }
+
   @ParameterizedTest(name = "[{index}] from {0}")
   @CsvSource({"Draft", "Published"})
   @DisplayName("US-09 AC-1 suspending writes the status it came from, keeps the join code and takes the next "

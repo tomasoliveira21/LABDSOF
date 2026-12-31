@@ -139,6 +139,46 @@ class EventTest {
     assertThat(event.edited("n".repeat(100), null, null).name()).hasSize(100);
   }
 
+  @Test
+  @DisplayName("US-13 AC-1 a closed event keeps its details and its join code, one version later")
+  void closedEventKeepsItsDetailsAndItsJoinCode() {
+    var published = event(EventStatus.Published);
+
+    var closed = published.closed();
+
+    assertThat(closed).isEqualTo(new Event(published.eventId(), published.name(), published.organiserName(),
+        published.dates(), published.description(), EventStatus.Closed, published.joinCode(), 4));
+    // Participants keep a closed event: unlike a suspension, closing ends the writes, not the reading (#192 D5)
+    assertThat(closed.status().visibleToParticipants()).isTrue();
+    // The code stays because event_join_code_once_published names Closed; EventView is what stops answering it
+    assertThat(closed.joinCode()).isEqualTo(published.joinCode());
+    assertThat(closed.previousStatus()).isNull();
+    assertThat(published.status()).isEqualTo(EventStatus.Published); // the event itself is unchanged
+  }
+
+  @ParameterizedTest(name = "{0}")
+  @EnumSource(value = EventStatus.class, names = {"Draft", "Suspended", "Closed"})
+  @DisplayName("US-13 AC-1 only a published event is closed")
+  void onlyAPublishedEventIsClosed(EventStatus status) {
+    var event = event(status);
+
+    assertThatThrownBy(event::closed).isInstanceOf(EventNotClosableException.class)
+        .hasMessage("event is not published");
+  }
+
+  @Test
+  @DisplayName("US-13 AC-1 a closed event takes no further change, because Closed is terminal")
+  void aClosedEventTakesNoFurtherChange() {
+    var closed = event(EventStatus.Published).closed();
+
+    assertThatThrownBy(closed::closed).isInstanceOf(EventNotClosableException.class);
+    assertThatThrownBy(closed::suspended).isInstanceOf(EventNotSuspendableException.class);
+    assertThatThrownBy(closed::reactivated).isInstanceOf(EventNotSuspendedException.class);
+    assertThatThrownBy(() -> closed.published("NEW-CODE")).isInstanceOf(EventNotDraftException.class);
+    // The edit's gate is the use case's, not the domain's (US-10 D4), so acceptsChanges is what refuses it there
+    assertThat(closed.status().acceptsChanges()).isFalse();
+  }
+
   @ParameterizedTest(name = "{0}")
   @EnumSource(value = EventStatus.class, names = {"Draft", "Published"})
   @DisplayName("US-09 AC-1 a suspended event keeps its details and remembers the status it came from")

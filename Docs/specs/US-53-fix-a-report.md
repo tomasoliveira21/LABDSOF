@@ -33,7 +33,7 @@ The gates of [US-52](US-52-check-a-report-on-site.md) §2, unchanged. No new end
 | D7 | **A member cannot fix the report they made:** `409` *You made this report: another member must fix it* | *Proposed*, from the independent review, as US-52 D13. A `Resolved` report can no longer be unconfirmed (D3), so the reporter could make the credit of a false report permanent. *Let a `Resolved` report be unconfirmed:* the domain model has no such transition, and another member has seen the problem |
 | D8 | **No migration:** `V14` already allows a *Fix* task of a report, one live task per report whatever its purpose | US-52 D12 |
 | D9 | **A code sent as a number is `400`**, in every body of the service (`fail-on-numbers-for-enums`) | Found by this story's tests: `"purpose": 1` was read as `Fix`, and `"type": 0` as `QueueAtEntrance`, against the contract |
-| D10 | **The answer of a resolve has no `location`** (`null`), the first time and in a retry | From the independent review. The team reads the point only while its fix is live ([assessment](../Technical/security-and-privacy-assessment.md) §6), and a retry had no end. It also gives one answer once the reporter deletes the account, when the point is gone |
+| D10 | **The answer of a resolve, and of a check's `answer`, has no `location`** (`null`), the first time and in a retry | From the independent review; the check's `answer` from the review of the pull request (31 December 2026), as it still returned the point since US-52. The team reads the point only while its check or fix is live ([assessment](../Technical/security-and-privacy-assessment.md) §6), and a retry had no end. It also gives one answer once the reporter deletes the account, when the point is gone |
 
 ## 4. Features (build order)
 
@@ -60,6 +60,7 @@ The gates of [US-52](US-52-check-a-report-on-site.md) §2, unchanged. No new end
 | A check resolved, a fix answered | `404` | `ReportTaskServiceTest` · `US-53 AC-1 a check is not resolved and a fix is not answered` |
 | The reporter's account is deleted with a live fix | The fix is cancelled | `AccountDeletionServiceTest` · `US-53 AC-1 a deleted reporter's report ends its fix` |
 | The whole path over HTTP | On the phone with its type and point; off everyone's map; the reporter and the reviewers read `Resolved`; only `ReportConfirmed` in the outbox | `ReportFixIT` · `US-53 AC-1 the resolved report leaves the map and keeps its badge credit` |
+| A check answered, and answered again the same | The same answer, without the point | `ReportCheckIT` · `US-52 AC-2 a check is answered once, by who accepted it` |
 | Resolved, then unconfirmed or sent again; the resolve repeated, also once the reporter's account is deleted | `409`; the same answer, without the point | the same test |
 | Two members resolving at once; an unconfirm and a resolve at once | One `200` and one `409`; exactly one of the two wins | `ReportFixIT` · `US-53 AC-1 a resolve and an unconfirm at once: one wins` |
 | The report expires, is unconfirmed; the team is deleted, the member leaves or their account is deleted | Off the phones, `Cancelled`; it can be sent again while `Confirmed` | `ReportFixIT` · `US-53 AC-1 a fix that can no longer be done leaves the phones` |

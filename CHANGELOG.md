@@ -2,6 +2,13 @@
 
 All notable changes to the repository documentation. Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [Unreleased] · 2026-12-31 · CI: browsers from an image (#338, Bruno de Abreu Lopes)
+
+**Why:** on 29 December the stack job of #348 was cancelled at its 20-minute limit, because the Ubuntu mirror took about 12 minutes to send the system packages of the browsers. Spec: [`Docs/specs/338-ci-browser-install.md`](Docs/specs/338-ci-browser-install.md).
+
+### Changed
+- `ci.yml`, *Build and check the stack*: the browser tests run in the official Playwright image, pinned by digest, and nothing is installed with `apt`. The download is a step of its own, with two attempts of at most 3 minutes, and says so when it fails. The tests and their thresholds are the same.
+
 ## [Unreleased] · 2026-12-29 · Load tests L1 to L5, part 2 of #282 (#282, Bruno de Abreu Lopes)
 
 **Why:** nothing had measured how the system behaves at the end of a concert (NFR-05), or the help-request NFRs under that load. Report: [`Docs/Technical/evidence/282-k6-runs.md`](Docs/Technical/evidence/282-k6-runs.md).
@@ -33,6 +40,7 @@ All notable changes to the repository documentation. Format based on [Keep a Cha
 ### Fixed
 - Reports refuses a number where its contract has a code: `"type": 0` or `"purpose": 1` is `400`. It was read as the code in that position.
 - Gateway and services: under load they reached the container's limit of 128 threads and stopped answering until a restart. The gateway checks a session on virtual threads, and Compose limits Tomcat to 40 threads (#282, [US-02](Docs/specs/US-02-logout.md#first-k6-trials-282-29-december-2026)).
+- `POST …/field-tasks/{taskId}/answer` no longer returns the report's map point: the team reads it only while its check is live.
 - Events: 10 database connections, the most a service may have, no longer 5. The read peak waited for them (#282).
 
 ### Notes
@@ -89,6 +97,25 @@ All notable changes to the repository documentation. Format based on [Keep a Cha
 - [Weak-network mode](Docs/specs/US-46-weak-network-mode.md) keeps the last complete venue map, points and active notices available to participants when the connection drops. Each shows when it was last read.
 - The Chrome check for SC10 cuts the connection, reloads the event and checks recovery on phone and laptop layouts.
 
+## [Unreleased] · 2026-12-28 · Close an event (US-13, #93, Tiago Teixeira)
+
+**Why:** an event that is over must stop taking help requests and reports, while everything it already holds stays readable to the people who worked it. Spec: [`Docs/specs/US-13-close-an-event.md`](Docs/specs/US-13-close-an-event.md).
+
+### Added
+- Events: `POST /api/v1/events/{eventId}/close`, the event's **EventAdmin's** and the last status change of this resource. Only a published event closes — a draft, a suspended and an already closed one are `409` *Only a published event is closed.* It publishes one `EventChanged` in the same transaction and writes the same `INFO` line every status change has written since US-09.
+- **Reports now refuses a help request to an event that is not published** (`422` *The event does not take help requests*), which is the other half of this story's acceptance criterion. Reports had gated **reports** on `Published` since US-47, but `HelpRequestService` never read the event copy at all — so a closed event went on taking help requests, and **so did a suspended one**, the identical hole US-09 left. One check closes both. A retry of a request saved before the close is still answered (US-25), and a refused submission uses none of the account's five (L-2).
+- `Docs/specs/US-13-close-an-event.md`; the acceptance-criteria tests of US-13 (the close itself, participants still reading the closed event and its map, every refusal, two closes from one read, a close racing a suspend, the control room still working on the requests it has); two refusal checks in `infra/tests/events_smoke.py`.
+
+### Changed
+- A closed event **keeps its join code and never answers it**. That is not a choice: `event_join_code_once_published` is an equivalence that names `Closed`, so clearing the code would break the constraint and turn the close into a `500`. Nothing is handed out, because `EventView` carries the join link only while the event is published and Auth & Users joins nothing else — which is the *new joins are refused* of the API outline, needing no code of this story.
+- `EventNotOpenException` (Reports) names what it refused, so help requests and reports do not share one message.
+- The API outline (§3 and §5, dated notes).
+
+### Known gaps
+- **A suspended event cannot be closed.** The domain model has the one `Published → Closed` edge, so an abandoned event suspended by the FarolAdmin has to be reactivated before its EventAdmin can end it — two roles and two steps. Adding `Suspended → Closed` changes a document the team agreed, so it is raised for the Sprint C review rather than decided in a spec.
+- **This close is what switches on the check-in retention job.** NFR-19 (#283, merged the same day) deletes check-ins where `status = 'Closed' AND updated_at <= cutoff`, and its own comment rests on *"only the transition into Closed sets `updated_at` for a closed event"* — the transition this story adds. Until now nothing could reach `Closed`, so that job could never have deleted anything. It holds, because no other write touches a closed event's row: the edit, the suspend, the reactivate and the publish all refuse one.
+- **An event that is over but never closed keeps its check-ins for ever.** Retention is counted from the close, not from the event's end date, so the 30 days the terms promise only start when an EventAdmin presses the button. Raised for the team below.
+- Help requests and reports still have no retention job at all, and the retention their terms promise is enforced by nothing. Filed as [#346](https://github.com/tomasoliveira21/LABDSOF/issues/346) with the question of when the clock starts.
 ## [Unreleased] · 2026-12-28 · Event attendance badge (US-57, #115, Tomás Oliveira)
 
 ### Added

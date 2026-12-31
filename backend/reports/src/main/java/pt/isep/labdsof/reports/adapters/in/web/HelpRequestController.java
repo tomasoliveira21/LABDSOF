@@ -30,6 +30,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import pt.isep.labdsof.reports.application.ClientRequestConflictException;
+import pt.isep.labdsof.reports.application.EventNotOpenException;
 import pt.isep.labdsof.reports.application.TooManyHelpRequestsException;
 import pt.isep.labdsof.reports.application.ForbiddenException;
 import pt.isep.labdsof.reports.application.HelpRequestService;
@@ -297,10 +298,10 @@ class HelpRequestController {
         task.acceptedBy(), task.dispatchedAt(), task.updatedAt());
   }
 
-  /** Without the point once the fix is done: the team reads it only while it has the work (US-53 D10). */
+  /** Without the point once the work is done: the team reads it only while its check or fix is live (US-53 D10). */
   private static FieldTaskView fieldTask(ReportTask task) {
     var r = task.report();
-    var location = task.status() == ReportTask.Status.Resolved ? null : LocationBody.of(r.location());
+    var location = task.isLive() ? LocationBody.of(r.location()) : null;
     return new FieldTaskView(task.id(), task.purpose().name(), task.status().name(), task.teamId(),
         new ReportTarget("CommunityReport", r.id(), r.type(), location),
         task.acceptedBy(), task.dispatchedAt(), task.updatedAt());
@@ -326,6 +327,13 @@ class HelpRequestController {
     return ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS)
         .header(HttpHeaders.RETRY_AFTER, Long.toString(e.retryAfter().toSeconds()))
         .body(ProblemDetail.forStatusAndDetail(HttpStatus.TOO_MANY_REQUESTS, e.getMessage()));
+  }
+
+  /** US-13 D7: the event is closed or suspended, or its status has not reached Reports yet, so it takes none. */
+  @ExceptionHandler(EventNotOpenException.class)
+  ResponseEntity<ProblemDetail> notOpen(EventNotOpenException e) {
+    return ResponseEntity.status(HttpStatus.UNPROCESSABLE_CONTENT)
+        .body(ProblemDetail.forStatusAndDetail(HttpStatus.UNPROCESSABLE_CONTENT, e.getMessage()));
   }
 
   @ExceptionHandler(ClientRequestConflictException.class)

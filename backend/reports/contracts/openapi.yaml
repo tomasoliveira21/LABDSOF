@@ -57,7 +57,10 @@ paths:
         HelpRequestSubmitted is written to the outbox in the same transaction. Sending the same
         clientRequestId again returns the request already saved (200) and publishes nothing new; sending it
         with another description or location is refused (409), so a reused id never drops a request.
-        Planned with US-23: 422 when the event is closed or suspended or the map version does not exist.
+        422 when the event is not published — closed (US-13), suspended (US-09), still a draft, or a status
+        Reports has not received yet: "The event does not take help requests", and nothing is saved. A retry of
+        a request saved before the event closed is still answered, and a refused submission uses none of the
+        account's five (spec US-13 D7, D8). Still planned with US-23: 422 when the map version does not exist.
         After 5 help requests of the account in 10 minutes, in any event, Reports answers 429 with
         Retry-After (ADR-013 L-2, enforced by Reports since 24 November 2026, spec US-23): only saved requests
         count, so a retry with the same clientRequestId is answered at the limit and uses nothing up.
@@ -1253,7 +1256,9 @@ components:
         location:
           allOf: [{$ref: '#/components/schemas/Location'}]
           nullable: true
-          description: Null in the answer of resolveFieldTask, as the work is over (spec US-53 D10); never in the list.
+          description: >-
+            Null in the answers of answerFieldTask and resolveFieldTask, as the work is over (spec US-53 D10); never in
+            the list.
     ReportCheck:
       type: object
       additionalProperties: false
