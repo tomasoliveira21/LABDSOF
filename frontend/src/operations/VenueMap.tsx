@@ -3,6 +3,7 @@ import type { KeyboardEvent, MouseEvent } from "react";
 import { Icon } from "../farol/icon";
 import { apiFetch } from "../session/client";
 import { assertOk, errorMessage, eventApi } from "./api";
+import { entranceNotice } from "./entranceView";
 import { poiTypes } from "./labels";
 import { emptyFilterMessage, filterPoints, mapFilters } from "./mapFilter";
 import type { MapFilter } from "./mapFilter";
@@ -17,9 +18,11 @@ const poiIcons = { Entrance: "enter", Stage: "music", Wc: "wc", FirstAid: "cross
   Information: "info", TransportStop: "bus", Other: "pin" };
 /** The accuracy of a phone's position, drawn as a circle on the map's scale (US-23 AC-2). */
 type Located = Point & { accuracyMetres?: number | null; letter?: string };
-type Pin = Located & { id: string; label: string; icon?: string; highlighted?: boolean };
+type Pin = Located & { id: string; label: string; icon?: string; highlighted?: boolean; tag?: { text: string; className: string } };
 type ImageResult = { key: string; url?: string; error?: string };
 
+/** Entrances are mostly at the edge of the map: there the tag turns inwards, so that it is not cut. */
+const tagSide = ({ x, y }: Point) => (x < .25 ? " tag-right" : x > .75 ? " tag-left" : "") + (y > .8 ? " tag-above" : "");
 const center = { x: 0.5, y: 0.5 };
 const coordinate = (value: number) => Math.round(Math.min(1, Math.max(0, value)) * 10_000) / 10_000;
 
@@ -111,6 +114,7 @@ export function VenueMapImage({ eventId, version, pins = [], onSelect, onPick, p
                 key={pin.id} aria-label={pin.label} aria-pressed={Boolean(pin.highlighted)} title={pin.label}
                 style={{ left: `${pin.x * 100}%`, top: `${pin.y * 100}%` }} onClick={() => onSelect(pin.id)}>
                 <Icon name={pin.icon ?? "pin"} size={17} />
+                {pin.tag && <span className={`live-map-tag${tagSide(pin)} ${pin.tag.className}`}>{pin.tag.text}</span>}
               </button>
             : <span className="live-map-pin" key={pin.id} title={pin.label}
                 style={{ left: `${pin.x * 100}%`, top: `${pin.y * 100}%` }} aria-hidden="true">
@@ -147,6 +151,14 @@ export default function VenueMap({ eventId, current, onVenue }: {
   const pois = filterPoints(current.data?.pointsOfInterest ?? [], filter);
   const empty = current.data && pois.length === 0;
   const place = pois.find(poi => poi.poiId === selected);
+  // Each minute, so that a status turns old on a page left open (US-60 D2)
+  const [now, setNow] = useState(() => new Date());
+  useEffect(() => {
+    setNow(new Date());
+    const timer = window.setInterval(() => setNow(new Date()), 60_000);
+    return () => window.clearInterval(timer);
+  }, [current.data]);
+  const notice = place && entranceNotice(place, now);
 
   function choose(id: string) {
     setSelected(id);
@@ -168,8 +180,12 @@ export default function VenueMap({ eventId, current, onVenue }: {
         </div>
         <p className="live-map-empty" role="status">{empty && emptyFilterMessage(filter)}</p>
         {current.data.image && <VenueMapImage key={current.data.version} eventId={eventId} version={current.data.version} source={current.data.image} requestFull={current.requestFull}
-          pins={pois.map(poi => ({ id: poi.poiId, label: poi.name, icon: poiIcons[poi.type],
-            highlighted: selected === poi.poiId, ...poi.position }))} onSelect={choose} />}
+          pins={pois.map(poi => {
+            const status = entranceNotice(poi, now);
+            return { id: poi.poiId, label: status ? `${poi.name} · ${status.line}` : poi.name, icon: poiIcons[poi.type],
+              tag: status && { text: status.tag, className: `entrance-${status.state}${status.old ? " entrance-old" : ""}` },
+              highlighted: selected === poi.poiId, ...poi.position };
+          })} onSelect={choose} />}
       </>}
     </section>
     <div className="context-stack">
@@ -178,12 +194,14 @@ export default function VenueMap({ eventId, current, onVenue }: {
         {place ? <div className="poi-details">
           <div className="poi-heading"><span><Icon name={poiIcons[place.type]} size={22} /></span><h2>{place.name}</h2></div>
           <p>{poiTypes[place.type]}</p>
+          {notice && <p>{notice.line}</p>}
           <button type="button" className="text-action" onClick={() => {setSelected(undefined); setDetailsOpen(false);}}>
             Ver pontos <Icon name="chevronRight" size={16} />
           </button>
         </div> : <div className="point-list">
           {pois.map(poi => <button key={poi.poiId} type="button" onClick={() => choose(poi.poiId)}>
-            <Icon name={poiIcons[poi.type]} size={18} /><span>{poi.name}</span><Icon name="chevronRight" size={16} />
+            <Icon name={poiIcons[poi.type]} size={18} /><span>{poi.name}
+              {poi.entranceStatus && <small>{entranceNotice(poi, now)?.line}</small>}</span><Icon name="chevronRight" size={16} />
           </button>)}
         </div>}
       </section>}
@@ -200,6 +218,7 @@ export default function VenueMap({ eventId, current, onVenue }: {
           <button type="button" aria-label="Fechar detalhes" className="close" onClick={() => setDetailsOpen(false)}><Icon name="x" /></button>
         </div>
         <p>{poiTypes[place.type]}</p>
+        {notice && <p>{notice.line}</p>}
       </section>
     </div>}
   </div>;

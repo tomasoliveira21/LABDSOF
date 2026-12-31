@@ -57,6 +57,18 @@
 .live-map-accuracy circle { fill: #4c9aff33; stroke: #2f7de1; stroke-width: 1.5px; stroke-dasharray: 4 3; }
 button.live-map-pin { pointer-events: auto; }
 .live-map-pin-active { color: #172133; background: var(--accent); box-shadow: 0 0 0 5px #d8a95055; }
+.live-map-tag {
+  position: absolute; top: 100%; left: 50%; transform: translate(-50%, 3px); padding: 1px 6px; border-radius: 6px;
+  white-space: nowrap; font-size: .68rem; font-weight: 700; line-height: 1.5; border: 1px solid; pointer-events: none;
+}
+.tag-right { left: 0; transform: translate(0, 3px); }
+.tag-left { left: auto; right: 0; transform: translate(0, 3px); }
+.tag-above { top: auto; bottom: 100%; margin-bottom: 6px; }
+.entrance-ShortQueue { background: #143a2c; color: #a4dac1; }
+.entrance-MediumQueue { background: #3a3117; color: #ffdc99; }
+.entrance-LongQueue, .entrance-Closed { background: #452129; color: #ffc1c1; }
+.entrance-old { background: #1b2a40; color: #c3d0e0; border-style: dashed; }
+.point-list small { display: block; font-weight: 400; color: var(--muted); font-size: .74rem; }
 .follow-card > small { display: block; color: var(--muted); margin: .45rem 0; }
 .live-own-detail { scroll-margin-block: .75rem; }
 .live-own-detail .reference { margin-top: .55rem; overflow-wrap: anywhere; }
