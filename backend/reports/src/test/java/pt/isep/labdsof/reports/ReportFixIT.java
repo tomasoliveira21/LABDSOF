@@ -234,7 +234,7 @@ class ReportFixIT extends IntegrationTest {
     var expired = confirmed();
     var left = confirmed();
     var unconfirmedTask = sent(unconfirmed);
-    var expiredTask = acceptedByInes(expired);
+    var expiredTask = sent(expired);
     acceptedByInes(left);
     assertThat(items(tasksPath(), rui)).hasSize(3);
 
@@ -244,7 +244,7 @@ class ReportFixIT extends IntegrationTest {
     jdbc.sql("UPDATE community_report SET expires_at = now() WHERE id = :id").param("id", UUID.fromString(expired))
         .update();
     assertThat(items(tasksPath(), rui)).hasSize(1);
-    assertThat(ReportCheckIT.detail(act(ines, expiredTask, "resolve"))).isEqualTo("The report has expired");
+    assertThat(ReportCheckIT.detail(act(ines, expiredTask, "accept"))).isEqualTo("The report has expired");
     reportService.expireDue();
     assertThat(taskStatuses(expired)).containsExactly("Cancelled");
     assertThat(taskStatuses(left)).containsExactly("Accepted");
@@ -268,6 +268,52 @@ class ReportFixIT extends IntegrationTest {
     deleteAccount(rita, Instant.now());
     assertThat(items(tasksPath(), driver)).isEmpty();
     assertThat(taskStatuses(left)).containsOnly("Cancelled").hasSize(4);
+  }
+
+  @Test
+  @DisplayName("US-53 AC-1 a fix accepted in time is resolved after the report expired")
+  void acceptedInTime() throws Exception {
+    var id = confirmed();
+    var orphan = confirmed();
+    var task = acceptedByInes(id);
+    acceptedByInes(orphan);
+    jdbc.sql("UPDATE community_report SET expires_at = now() WHERE event_id = :event").param("event", event).update();
+    // Before the job and after it: off everyone's map, still on the team's phones with its point
+    assertThat(items(tasksPath(), rui)).hasSize(2);
+    reportService.expireDue();
+    assertThat(items(reports(), nurse)).isEmpty();
+    assertThat(listed(rita, id)).containsEntry("status", "Expired");
+    assertThat(items(tasksPath(), ines)).filteredOn(t -> task.equals(t.get("id"))).singleElement()
+        .extracting("target").extracting("location").isNotNull();
+    assertThat(act(ines, task, "accept").statusCode()).isEqualTo(200);
+
+    var resolved = act(ines, task, "resolve");
+
+    assertThat(resolved.statusCode()).as(resolved.body()).isEqualTo(200);
+    assertThat(listed(rita, id)).containsEntry("status", "Resolved");
+    assertThat(taskStatuses(id)).containsExactly("Resolved");
+    assertThat(jdbc.sql("""
+        SELECT old_status || '->' || new_status FROM community_report_change WHERE report_id = :id AND actor_user_id = :ines
+        """).param("id", UUID.fromString(id)).param("ines", ines).query(String.class).list())
+        .containsExactly("Expired->Resolved");
+    assertThat(jdbc.sql("SELECT type FROM outbox WHERE body->'payload'->>'reportId' = :id").param("id", id)
+        .query(String.class).list()).containsExactly("ReportConfirmed");
+    // The reporter's account is deleted: the point is gone, so the other fix ends although it was accepted
+    deleteAccount(rita, Instant.now());
+    assertThat(items(tasksPath(), ines)).isEmpty();
+    assertThat(taskStatuses(orphan)).containsExactly("Cancelled");
+  }
+
+  @Test
+  @DisplayName("US-53 AC-1 an expired report whose fix is accepted can still be unconfirmed")
+  void unconfirmedAfterExpiry() throws Exception {
+    var id = confirmed();
+    var task = acceptedByInes(id);
+    jdbc.sql("UPDATE community_report SET expires_at = now() WHERE id = :id").param("id", UUID.fromString(id)).update();
+    reportService.expireDue();
+    assertThat(review(id, "unconfirm").statusCode()).isEqualTo(200);
+    assertThat(taskStatuses(id)).containsExactly("Cancelled");
+    assertThat(ReportCheckIT.detail(act(ines, task, "resolve"))).isEqualTo("The task is no longer open");
   }
 
   @Test

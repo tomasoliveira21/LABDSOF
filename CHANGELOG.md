@@ -35,7 +35,7 @@ All notable changes to the repository documentation. Format based on [Keep a Cha
 ### Changed
 - `POST …/field-tasks/{taskId}/resolve` needs `HelpRequests.Respond` or `Reports.Respond`, as the accept. A member with only the second gets `404`, no longer `403`, for a help request's task.
 - A member cannot fix a report they made, as they cannot check it (*Proposed*, D7).
-- A fix is cancelled when its report is unconfirmed or expires, and in the cases that cancel a check (*Proposed*, D4).
+- A fix is cancelled when its report is unconfirmed, and in the cases that cancel a check. When the report expires, only a fix nobody accepted is cancelled: an accepted one stays on the team's phones and can still be resolved (`Expired → Resolved`, new in the domain model, D4).
 
 ### Fixed
 - Reports refuses a number where its contract has a code: `"type": 0` or `"purpose": 1` is `400`. It was read as the code in that position.

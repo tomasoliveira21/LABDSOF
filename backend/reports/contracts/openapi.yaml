@@ -483,7 +483,7 @@ paths:
         the caller's own teams that are not deleted, Assist tasks (a help request) of those with HelpRequests.Respond
         and Verify and Fix tasks (a report to check on site, or to fix) of those with Reports.Respond; an EventAdmin in no such team gets
         an empty list. A Verify task also
-        leaves the list when its report is decided or expires, a Fix task when it is unconfirmed or expires. A task that ends (the request routed elsewhere or closed, the team deleted) is not in the
+        leaves the list when its report is decided or expires, a Fix task when it is unconfirmed, or expires before a member accepted it. A task that ends (the request routed elsewhere or closed, the team deleted) is not in the
         next answer, so the page replaces its list with each answer; there is no updatedSince. Poll every 2 s
         while the screen is visible, so a routed request is on the phone within 5 s (spec US-31 D2, D4).
       x-farol-status: implemented
@@ -522,7 +522,7 @@ paths:
         Implemented (US-32, US-52, US-53): requires HelpRequests.Respond or Reports.Respond in the event (403 with neither), and
         the task must be of one of the caller's own teams that are not deleted and hold the permission of its purpose
         (Assist, Verify, Fix); any other task, or a non-member, gets 404 without revealing it. Accepting a Verify or
-        a Fix task does not change its report; 409 when the report no longer needs it or has expired, and for the
+        a Fix task does not change its report; 409 when the report no longer needs it or has expired (a Fix the caller already accepted goes on), and for the
         member who made the report. An Open Assist task becomes Accepted by the caller and its help request OnTheWay, recorded
         as the member's status change, so the control room's and the participant's next poll show it. 409 when
         another member already accepted it (the team's list shows who), or when the task is no longer Open; the
@@ -601,8 +601,8 @@ paths:
         team's list. 409 when the task is still Open ("Accept the task first"), was accepted by another member, or was
         cancelled; the caller's own resolve again answers 200 and changes nothing, so a retry is safe while the caller
         is in the team (spec US-33 D1 to D6). An Accepted Fix task becomes Resolved and so does its report, which leaves
-        the map and keeps its badge credit; nothing is published. 409 also when the report was unconfirmed or has
-        expired (spec US-53 D2 to D4). Its answer has no location (D10).
+        the map and keeps its badge credit; nothing is published. 409 also when the report was
+        unconfirmed; one that expired after the member accepted goes from Expired to Resolved (spec US-53 D2 to D4). Its answer has no location (D10).
       x-farol-status: implemented
       responses:
         '200':
@@ -845,7 +845,7 @@ paths:
         loses Reports.Respond, and when the member who accepted it leaves (D9). With purpose Fix, the same rules for a Confirmed report, which stays
         Confirmed until the team resolves the task: 409 when it is Pending (The report is not confirmed), has another
         status or is past its expiresAt; 422 The team cannot fix reports; its state comes back as the report's fix, and
-        a live fix is Cancelled when the report is unconfirmed or expires (spec US-53 D1, D4, D5).
+        a live fix is Cancelled when the report is unconfirmed, and an Open one when it expires (spec US-53 D1, D4, D5).
       x-farol-status: implemented
       requestBody:
         required: true

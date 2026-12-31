@@ -31,8 +31,13 @@ class JdbcReportTasks implements ReportTasks {
       WHERE f.event_id = :eventId
       """;
 
-  /** The status a report has while its task is worth doing (US-52 D9, US-53 D4). */
-  private static final String NEEDED = "CASE f.purpose WHEN 'Verify' THEN 'Pending' ELSE 'Confirmed' END";
+  /** An accepted fix goes on when its report expires, until the report is anonymised (US-53 D4). */
+  private static final String FIX_GOES_ON = "(f.purpose = 'Fix' AND f.status = 'Accepted' "
+      + "AND r.status IN ('Confirmed', 'Expired') AND r.reporter_id IS NOT NULL)";
+
+  /** Whether the report's status still needs the task (US-52 D9, US-53 D4). */
+  private static final String NEEDED =
+      "(r.status = CASE f.purpose WHEN 'Verify' THEN 'Pending' ELSE 'Confirmed' END OR " + FIX_GOES_ON + ")";
 
   /** Ends live report tasks, followed by which ones and {@link #IN_ORDER}. */
   private static final String CANCEL = "UPDATE field_task SET status = 'Cancelled', updated_at = :at, "
@@ -80,8 +85,7 @@ class JdbcReportTasks implements ReportTasks {
     }
     return jdbc.sql("SELECT " + COLUMNS + """
           AND f.team_id IN (:teamIds) AND f.status IN ('Open', 'Accepted')
-          AND (r.expires_at IS NULL OR r.expires_at > :now)
-          AND r.status = """ + " " + NEEDED + " ORDER BY f.dispatched_at, f.id")
+          AND (r.expires_at IS NULL OR r.expires_at > :now OR\s""" + FIX_GOES_ON + ") AND " + NEEDED + " ORDER BY f.dispatched_at, f.id")
         .param(EVENT_ID, eventId)
         .param("teamIds", teamIds)
         .param("now", Timestamp.from(now))
@@ -149,7 +153,7 @@ class JdbcReportTasks implements ReportTasks {
   @Override
   public int cancelOfEndedReports(Instant at) {
     return cancel(CANCEL + "EXISTS (SELECT 1 FROM community_report r WHERE r.id = f.report_id "
-        + "AND r.status <> " + NEEDED + ")" + IN_ORDER, at, Map.of());
+        + "AND NOT " + NEEDED + ")" + IN_ORDER, at, Map.of());
   }
 
   /** {@code sql} is a constant: {@link #CANCEL}, which checks, {@link #IN_ORDER}. Its values go as parameters. */

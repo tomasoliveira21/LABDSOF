@@ -893,23 +893,25 @@ class ReportServiceTest {
   }
 
   @Test
-  @DisplayName("US-53 AC-1 an unconfirm or an expiry ends a live fix")
+  @DisplayName("US-53 AC-1 an unconfirm ends a live fix, an expiry only one not accepted")
   void endOfTheFix() {
     checkingTeams();
     var admin = actor("admin");
     var unconfirmed = confirmed(ReportType.QueueAtEntrance).id();
     var expired = confirmed(ReportType.QueueAtEntrance);
     var hazard = confirmed(ReportType.Hazard).id();
-    for (var id : List.of(unconfirmed, expired.id(), hazard)) {
+    var accepted = confirmed(ReportType.QueueAtEntrance).id();
+    for (var id : List.of(unconfirmed, expired.id(), hazard, accepted)) {
       service().dispatch(EVENT, admin, id, STEWARDS, Purpose.Fix);
     }
+    tasks.save(tasks.tasks.getLast().accept("ines", NOW), ReportTask.Status.Open);
 
     service().unconfirm(EVENT, admin, unconfirmed);
     clock = Clock.fixed(expired.expiresAt(), ZoneOffset.UTC);
     service().expireDue();
 
     assertThat(tasks.tasks).extracting(ReportTask::status).containsExactly(ReportTask.Status.Cancelled,
-        ReportTask.Status.Cancelled, ReportTask.Status.Open);
+        ReportTask.Status.Cancelled, ReportTask.Status.Open, ReportTask.Status.Accepted);
   }
 
   @Test

@@ -77,10 +77,15 @@ public record CommunityReport(UUID id, UUID eventId, String reporterId, UUID cli
 
   /**
    * Confirmed becomes Resolved at {@code at}: a field team fixed the problem, so it leaves the map and still counts for
-   * the reporter's badges (US-53 AC-1).
+   * the reporter's badges (US-53 AC-1). Also after its expiry, and from Expired: the member accepted the fix in time
+   * (US-53 D4).
    */
   public CommunityReport resolve(Instant at) {
-    return change(ReportStatus.Confirmed, ReportStatus.Resolved, at, true);
+    if (status == ReportStatus.Resolved) {
+      return this;
+    }
+    requireResolvable();
+    return change(status, ReportStatus.Resolved, at, false);
   }
 
   /** Whether the report is on everyone's map at {@code now}: Confirmed and before its expiry (spec US-49 D1). */
@@ -108,6 +113,16 @@ public record CommunityReport(UUID id, UUID eventId, String reporterId, UUID cli
       throw new RequestConflictException("The report is not confirmed");
     }
     requireBeforeExpiry(ReportStatus.Confirmed, at);
+  }
+
+  /**
+   * A conflict unless an accepted fix of the report can go on: Confirmed, or Expired with its content (US-53 D4). Only a
+   * confirmed report is sent to be fixed, so an Expired one with an accepted fix was confirmed before.
+   */
+  public void requireResolvable() {
+    if (status != ReportStatus.Confirmed && (status != ReportStatus.Expired || isAnonymised())) {
+      throw new RequestConflictException("The report is already " + status);
+    }
   }
 
   private void requireBeforeExpiry(ReportStatus expected, Instant at) {

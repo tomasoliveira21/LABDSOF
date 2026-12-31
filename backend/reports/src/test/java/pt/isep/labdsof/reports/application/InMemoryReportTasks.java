@@ -56,13 +56,20 @@ class InMemoryReportTasks implements ReportTasks {
     return of(eventId, t -> t.isLive() && teamIds.contains(t.teamId()) && neededAt(t, now));
   }
 
-  private static ReportStatus needed(ReportTask t) {
-    return t.purpose() == Purpose.Verify ? ReportStatus.Pending : ReportStatus.Confirmed;
+  private static boolean needed(ReportTask t) {
+    return t.report().status() == (t.purpose() == Purpose.Verify ? ReportStatus.Pending : ReportStatus.Confirmed)
+        || fixGoesOn(t);
+  }
+
+  private static boolean fixGoesOn(ReportTask t) {
+    var status = t.report().status();
+    return t.purpose() == Purpose.Fix && t.status() == ReportTask.Status.Accepted && !t.report().isAnonymised()
+        && (status == ReportStatus.Confirmed || status == ReportStatus.Expired);
   }
 
   private static boolean neededAt(ReportTask t, Instant now) {
     var r = t.report();
-    return r.status() == needed(t) && (r.expiresAt() == null || r.expiresAt().isAfter(now));
+    return needed(t) && (r.expiresAt() == null || r.expiresAt().isAfter(now) || fixGoesOn(t));
   }
 
   @Override
@@ -107,7 +114,7 @@ class InMemoryReportTasks implements ReportTasks {
 
   @Override
   public int cancelOfEndedReports(Instant at) {
-    return cancel(t -> current(t).report().status() != needed(t), at);
+    return cancel(t -> !needed(current(t)), at);
   }
 
   private int cancel(Predicate<ReportTask> which, Instant at) {
