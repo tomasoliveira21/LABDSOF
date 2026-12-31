@@ -13,6 +13,8 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.RepeatedTest;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
 
@@ -26,9 +28,9 @@ class ChangeMemberRoleIT extends IntegrationTest {
     return UUID.randomUUID();
   }
 
-  private void eventCopy() {
-    jdbc.sql("INSERT INTO event_copy (event_id, name, status, version) VALUES (:id, 'Queima 2027', 'Published', 1)")
-        .param("id", event).update();
+  private void eventCopy(String status) {
+    jdbc.sql("INSERT INTO event_copy (event_id, name, status, version) VALUES (:id, 'Queima 2027', :s, 1)")
+        .param("id", event).param("s", status).update();
   }
 
   private UUID member(String name, String role) {
@@ -128,7 +130,7 @@ class ChangeMemberRoleIT extends IntegrationTest {
   @Test
   @DisplayName("US-15 AC-3 the last EventAdmin gets 422 naming the event, and keeps the role")
   void theLastEventAdminIsRefused(CapturedOutput output) {
-    eventCopy();
+    eventCopy("Published");
     var sofia = member("Sofia Organiser", "EventAdmin");
     var disabled = member("Disabled Organiser", "EventAdmin");
     jdbc.sql("UPDATE user_account SET status = 'Disabled' WHERE user_id = :u").param("u", disabled).update();
@@ -145,6 +147,26 @@ class ChangeMemberRoleIT extends IntegrationTest {
     assertThat(publishedVersions(sofia)).isEmpty();
     assertThat(logLines(output)).anyMatch(line -> "LAST_EVENT_ADMIN".equals(line.get("refusal"))
         && event.toString().equals(line.get("eventId")));
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = {"Suspended", "Closed"})
+  @DisplayName("US-15 D9 a suspended or closed event answers 409, and the roles stay")
+  void aSuspendedOrClosedEventTakesNoChange(String status) {
+    eventCopy(status);
+    var sofia = member("Sofia Organiser", "EventAdmin");
+    var miguel = member("Miguel Organiser", "EventAdmin");
+    var rita = member("Rita Participante", "RegularUser");
+
+    ApiClient.assertProblem(change(event, sofia, rita, "EventAdmin"), 409);
+    ApiClient.assertProblem(change(event, sofia, miguel, "RegularUser"), 409);
+    ApiClient.assertProblem(change(event, rita, rita, "EventAdmin"), 403);
+
+    assertThat(roleOf(rita)).isEqualTo("RegularUser");
+    assertThat(roleOf(miguel)).isEqualTo("EventAdmin");
+    assertThat(changesOf(rita)).isEmpty();
+    assertThat(publishedVersions(rita)).isEmpty();
+    assertThat(publishedVersions(miguel)).isEmpty();
   }
 
   @Test

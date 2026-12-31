@@ -2,7 +2,7 @@
 
 > **Issue:** [#94](https://github.com/tomasoliveira21/LABDSOF/issues/94) · **Type:** user story (F4, event roles, teams and permissions) · **Service:** Auth & Users · **Owner:** Tiago Teixeira · **Spec rules:** [README](README.md)
 > **Sources:** issue #94; [`features.md`](../Product/features.md) US-15 and §4.1; [API outline](../Technical/api-outline.md) §2 (`PATCH /events/{eventId}/members/{userId}`); the [security and privacy assessment](../Technical/security-and-privacy-assessment.md) AC-5 and AC-10; specs [US-05](US-05-delete-my-account.md) (D23, D24: the locks and the last EventAdmin), [US-08](US-08-name-a-new-eventadmin.md) (the record of a role change) and [US-18](US-18-team-members.md) (D2, D7, D11).
-> **Base:** `main` at `7e93350`. Dependency US-12 (#63) is merged.
+> **Base:** `main` with #351 merged. Dependency US-12 (#63) is merged.
 
 ## 1. Source
 
@@ -32,7 +32,7 @@ Those of the [README](README.md) for `backend/auth-users`, unchanged.
 | D6 | **The change is recorded in `event_membership_change` (`V8`) with the same fields as US-08, and no operation reads it.** No migration: the table already accepts `RegularUser` | US-08 D5 expected this story to show the record, but its criteria only ask for it to be recorded. Showing it needs a contract and a page of its own |
 | D7 | **The `422` is the `last-event-admin` problem of `DELETE /me`**, with this event in `events` | One rule, one answer: the web app already knows it |
 | D8 | **The member keeps their teams**, in both directions | A team's permissions are given and taken by US-17 and US-18. After losing the role, the member still has what their teams give |
-| D9 | **The event's status is not checked** | As US-18 D11 for the teams: a suspended or closed event still needs someone in charge |
+| D9 | **A suspended or closed event takes no change of role: `409`**, also for the role the member already has. With no copy of the event yet, the change is made | The same rule as for its teams, decided on 31 December 2026 (US-18 D11, #351). The FarolAdmin can still name an EventAdmin there (US-08), so the event is not left without someone in charge |
 
 ## 4. Edge-case matrix
 
@@ -42,6 +42,7 @@ Those of the [README](README.md) for `backend/auth-users`, unchanged.
 | An EventAdmin made RegularUser | `200`; their next call is `403` | `ChangeMemberRoleIT` · `US-15 AC-2 …` |
 | The last EventAdmin; the only other one is disabled or being deleted | `422` with the event; nothing written | `ChangeMemberRoleIT`, `ChangeMemberRoleServiceTest` · `US-15 AC-3 …` |
 | Two EventAdmins remove each other at once | One `200`, one `403`, one EventAdmin left | `ChangeMemberRoleIT` · `US-15 AC-3 two EventAdmins who remove each other at once leave one` |
+| A suspended or closed event; a draft, or an event with no copy yet | `409`, nothing written (a RegularUser still gets `403`); `200` | `ChangeMemberRoleIT`, `ChangeMemberRoleServiceTest` · `US-15 D9 …` |
 | The caller loses the role while the call waits | `403`, nothing changes | `ChangeMemberRoleIT` · `US-15 D3 …` |
 | The other EventAdmin starts deleting their account first | `422` | `ChangeMemberRoleIT` · `US-15 AC-3 the other EventAdmin's account deletion begins first …` |
 | The same role again | `200`, nothing written | `ChangeMemberRoleIT` · `US-15 D4 …` |
@@ -53,7 +54,7 @@ Those of the [README](README.md) for `backend/auth-users`, unchanged.
 
 ## 5. Handoff
 
-- **31 December 2026:** `mvn clean verify` green: 379 unit and 561 integration tests, JaCoCo 1729 of 1738 lines and 420 of 425 branches, PIT 339 of 345.
+- **31 December 2026:** `mvn clean verify` green: 386 unit and 565 integration tests, JaCoCo 1741 of 1750 lines and 428 of 433 branches, PIT 348 of 354. Run with #351 merged and D9 as it is now.
 - **The lock of D2 was taken out on purpose in a copy:** the five runs of *two EventAdmins who remove each other* and the test of D3 failed. Put back, they pass.
 - The new step of `permission_change_smoke.py` was not run locally; the *Build and check the stack* job of the pull request runs it.
 - **Left:** the page, in *Membros do evento* (note on #94).

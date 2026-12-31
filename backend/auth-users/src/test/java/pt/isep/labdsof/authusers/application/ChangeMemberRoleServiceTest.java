@@ -205,6 +205,35 @@ class ChangeMemberRoleServiceTest {
     nothingWasWritten();
   }
 
+  @ParameterizedTest
+  @EnumSource(value = Status.class, names = {"Suspended", "Closed"})
+  @DisplayName("US-15 D9 a suspended or closed event takes no change of role, and nothing is locked")
+  void aSuspendedOrClosedEventTakesNoChange(Status status) {
+    ports.eventCopy(event, "Queima das Fitas 2027", status);
+
+    for (var role : EventRole.values()) {
+      assertThatThrownBy(() -> service.change(sofia, event, rita, role)).isInstanceOf(EventNotOpenException.class);
+    }
+    assertThatThrownBy(() -> service.change(rita, event, rita, EventRole.EventAdmin))
+        .isInstanceOf(NotAnEventAdminException.class);
+
+    assertThat(ports.lockedEvents).isEmpty();
+    assertThat(ports.lockedAccounts).isEmpty();
+    nothingWasWritten();
+  }
+
+  @Test
+  @DisplayName("US-15 D9 a draft takes a change of role, and so does an event with no copy yet")
+  void aDraftTakesAChange() {
+    ports.eventCopy(event, "Queima das Fitas 2027", Status.Draft);
+    service.change(sofia, event, rita, EventRole.EventAdmin);
+    assertThat(roleOf(rita)).isEqualTo(EventRole.EventAdmin);
+
+    ports.eventCopies.clear();
+    service.change(sofia, event, rita, EventRole.RegularUser);
+    assertThat(roleOf(rita)).isEqualTo(EventRole.RegularUser);
+  }
+
   @Test
   @DisplayName("US-15 D3 a caller who lost the role while waiting for the lock is refused")
   void aCallerWhoLostTheRoleMeanwhileIsRefused() {

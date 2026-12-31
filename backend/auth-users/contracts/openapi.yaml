@@ -269,6 +269,8 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
         '422':
           description: >-
             The event would be left without an EventAdmin whose account is active
@@ -543,7 +545,7 @@ components:
           schema:
             $ref: '#/components/schemas/Problem'
     Conflict:
-      description: The event is suspended or closed, so its teams take no change (US-18 D11)
+      description: The event is suspended or closed, so its members keep their teams and roles (US-18 D11, US-15 D9)
       content:
         application/problem+json:
           schema:

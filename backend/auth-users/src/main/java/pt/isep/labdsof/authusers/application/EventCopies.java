@@ -17,6 +17,16 @@ public interface EventCopies {
    */
   Optional<Copy> find(UUID eventId);
 
+  /**
+   * A suspended or closed event takes no change of its members' teams or roles, as in Events (US-18 D11, US-15 D9).
+   * With no copy of the event yet there is nothing to refuse on: Events publishes an event before any of its teams.
+   */
+  default void requireOpen(UUID eventId) {
+    if (find(eventId).filter(event -> !event.acceptsChanges()).isPresent()) {
+      throw new EventNotOpenException();
+    }
+  }
+
   /** The name and status of an event, as the copy holds them. */
   record Copy(UUID eventId, String name, Status status) {
 

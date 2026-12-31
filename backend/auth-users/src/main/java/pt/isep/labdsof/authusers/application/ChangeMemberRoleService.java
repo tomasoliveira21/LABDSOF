@@ -45,7 +45,7 @@ public class ChangeMemberRoleService {
   }
 
   /**
-   * Gives the member the role. A role they already have changes, publishes and records nothing (D4).
+   * Gives the member the role, unless the event is suspended or closed (D9). A role they already have changes, publishes and records nothing (D4).
    *
    * <p>The locks go in the order the deletion of an account takes them, account and then memberships (US-05 D23).
    * The caller is checked again once the event's EventAdmins are locked: of two EventAdmins who remove each other at
@@ -54,6 +54,7 @@ public class ChangeMemberRoleService {
   @Transactional
   public Changed change(UUID actorUserId, UUID eventId, UUID userId, EventRole role) {
     admins.require(actorUserId, eventId);
+    events.requireOpen(eventId);
     if (role == EventRole.EventAdmin) {
       requireActive(actorUserId, eventId, userId);
     }

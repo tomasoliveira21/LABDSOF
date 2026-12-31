@@ -72,7 +72,7 @@ See [AccountStatus](domain-model.md#accountstatus) and [MembershipStatus](domain
 | `POST` | `/events/{eventId}/members` | Name a user EventAdmin of an event (`{ userId, role: EventAdmin }`), the first one or a new one; recorded with who and when | FarolAdmin | US-06, US-08 |
 | `POST` | `/events/{eventId}/members/me` | Join the event as RegularUser (QR code or link); `404` if the event is not published in the local copy | Authenticated | US-12 |
 | `GET` | `/events/{eventId}/members` | List the event's members with role and teams; filters `role`, `teamId` | EventAdmin | US-15, US-18 |
-| `PATCH` | `/events/{eventId}/members/{userId}` | Make a member EventAdmin or RegularUser (`{ role }`); `422` for the last EventAdmin; recorded with who and when | EventAdmin | US-15 |
+| `PATCH` | `/events/{eventId}/members/{userId}` | Make a member EventAdmin or RegularUser (`{ role }`); `422` for the last EventAdmin, `409` if the event is suspended or closed; recorded with who and when | EventAdmin | US-15 |
 | `PUT` | `/events/{eventId}/members/{userId}/teams/{teamId}` | Add a member to a team; `404` if the user is not a member or the team is not in the local copy, `409` if the event is suspended or closed | EventAdmin | US-18 |
 | `DELETE` | `/events/{eventId}/members/{userId}/teams/{teamId}` | Remove a member from a team; `409` if the event is suspended or closed | EventAdmin | US-18 |
 | `GET` | `/me/friends` | My friend link's code (`linkCode`, once I created one), my `friends` and the requests `received` and `sent`, each entry `{ friendshipId, displayName }` | Authenticated | US-61 |
