@@ -34,6 +34,9 @@ import pt.isep.labdsof.events.adapters.in.web.generated.model.AnnouncementFeed;
 import pt.isep.labdsof.events.adapters.in.web.generated.model.DateRange;
 import pt.isep.labdsof.events.adapters.in.web.generated.model.VenueCode;
 import pt.isep.labdsof.events.adapters.in.web.generated.model.EditAnnouncement;
+import pt.isep.labdsof.events.adapters.in.web.generated.model.EntranceState;
+import pt.isep.labdsof.events.adapters.in.web.generated.model.EntranceStatus;
+import pt.isep.labdsof.events.adapters.in.web.generated.model.EntranceStatusChange;
 import pt.isep.labdsof.events.adapters.in.web.generated.model.Event;
 import pt.isep.labdsof.events.adapters.in.web.generated.model.EventChange;
 import pt.isep.labdsof.events.adapters.in.web.generated.model.EventStatus;
@@ -113,6 +116,10 @@ class ContractIT extends IntegrationTest {
         enumCase(ReportType.HAZARD, "Hazard", ReportType::fromValue),
         enumCase(ReportType.TRANSPORT_PROBLEM, "TransportProblem", ReportType::fromValue),
         enumCase(ReportType.WRONG_INFORMATION, "WrongInformation", ReportType::fromValue),
+        enumCase(EntranceState.SHORT_QUEUE, "ShortQueue", EntranceState::fromValue),
+        enumCase(EntranceState.MEDIUM_QUEUE, "MediumQueue", EntranceState::fromValue),
+        enumCase(EntranceState.LONG_QUEUE, "LongQueue", EntranceState::fromValue),
+        enumCase(EntranceState.CLOSED, "Closed", EntranceState::fromValue),
         enumCase(PoiType.ENTRANCE, "Entrance", PoiType::fromValue),
         enumCase(PoiType.STAGE, "Stage", PoiType::fromValue),
         enumCase(PoiType.WC, "Wc", PoiType::fromValue),
@@ -130,6 +137,7 @@ class ContractIT extends IntegrationTest {
         Arguments.of(new EnumType(HelpCategory.class, HelpCategory::fromValue)),
         Arguments.of(new EnumType(Permission.class, Permission::fromValue)),
         Arguments.of(new EnumType(ReportType.class, ReportType::fromValue)),
+        Arguments.of(new EnumType(EntranceState.class, EntranceState::fromValue)),
         Arguments.of(new EnumType(PoiType.class, PoiType::fromValue)),
         Arguments.of(new EnumType(ServiceStatus.ServiceEnum.class, ServiceStatus.ServiceEnum::fromValue)),
         Arguments.of(new EnumType(ServiceStatus.StatusEnum.class, ServiceStatus.StatusEnum::fromValue)));
@@ -141,7 +149,8 @@ class ContractIT extends IntegrationTest {
 
   private static final DateRange DATES = new DateRange(LocalDate.of(2027, 5, 2), LocalDate.of(2027, 5, 9));
   private static final MapPosition POSITION = new MapPosition(0.25, 0.75);
-  private static final PointOfInterest POINT = new PointOfInterest(ID, PoiType.STAGE, "Main stage", POSITION);
+  private static final PointOfInterest POINT = new PointOfInterest(ID, PoiType.STAGE, "Main stage", POSITION, null);
+  private static final EntranceStatus GATE = new EntranceStatus(EntranceState.LONG_QUEUE, UPLOADED);
   private static final ReferencePoint REFERENCE = new ReferencePoint(POSITION, 41.178, -8.608);
   private static final TeamPermission REVIEW = new TeamPermission(Permission.REPORTS_REVIEW,
       List.of(ReportType.HAZARD, ReportType.NO_WATER));
@@ -173,6 +182,10 @@ class ContractIT extends IntegrationTest {
         model(new TeamChange("Nursing", List.of(HelpCategory.LOST_PERSON)), "name", "handledCategories"),
         model(POSITION, "x", "y"),
         model(POINT, "poiId", "type", "name", "position"),
+        model(new PointOfInterest(ID, PoiType.ENTRANCE, "Gate 2", POSITION, GATE),
+            "poiId", "type", "name", "position", "entranceStatus"),
+        model(GATE, "state", "updatedAt"),
+        model(new EntranceStatusChange(EntranceState.CLOSED), "state"),
         model(new NewPointOfInterest(PoiType.WC, "North WC", POSITION), "type", "name", "position"),
         model(new PointOfInterestChange("Renamed", POSITION), "name", "position"),
         model(new MapVersion(2, UPLOADED, List.of(POINT), List.of(REFERENCE)), "version", "uploadedAt",
@@ -328,6 +341,7 @@ class ContractIT extends IntegrationTest {
         "GET /api/v1/events/{eventId}/map-versions/{version}/image",
         "POST /api/v1/events/{eventId}/map-versions/{version}/points-of-interest",
         "PUT /api/v1/events/{eventId}/map-versions/{version}/reference-points",
+        "PUT /api/v1/events/{eventId}/map-versions/{version}/points-of-interest/{poiId}/entrance-status",
         "PATCH /api/v1/events/{eventId}/map-versions/{version}/points-of-interest/{poiId}",
         "DELETE /api/v1/events/{eventId}/map-versions/{version}/points-of-interest/{poiId}");
   }
@@ -363,6 +377,8 @@ class ContractIT extends IntegrationTest {
           "{\"type\":\"Stage\",\"name\":\"Main stage\",\"position\":{\"x\":0.25,\"y\":0.75}}"),
       Map.entry("PATCH /api/v1/events/{eventId}/map-versions/{version}/points-of-interest/{poiId}",
           "{\"name\":\"Main stage\"}"),
+      Map.entry("PUT /api/v1/events/{eventId}/map-versions/{version}/points-of-interest/{poiId}/entrance-status",
+          "{\"state\":\"LongQueue\"}"),
       Map.entry("PUT /api/v1/events/{eventId}/map-versions/{version}/reference-points",
           "{\"referencePoints\":[{\"position\":{\"x\":0.1,\"y\":0.1},\"latitude\":41.178,\"longitude\":-8.608},"
           + "{\"position\":{\"x\":0.9,\"y\":0.1},\"latitude\":41.178,\"longitude\":-8.6056},"

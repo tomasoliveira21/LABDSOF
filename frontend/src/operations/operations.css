@@ -25,6 +25,8 @@
 .member-ops-facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(6rem, 1fr)); gap: .6rem; }
 .member-ops-facts dd { margin: .15rem 0 0; font-weight: 600; }
 .member-ops-team details > summary { cursor: pointer; font-weight: 700; padding-block: .35rem; }
+.entrance-states { margin-top: .5rem; }
+.entrance-states button[aria-pressed="true"] { background: #f5c77021; border-color: #a38046; color: #ffdc99; }
 .member-ops-description { white-space: pre-wrap; overflow-wrap: anywhere; }
 .member-ops-feedback { padding: .45rem .65rem; }
 .member-ops-feedback p { margin-bottom: .45rem; }

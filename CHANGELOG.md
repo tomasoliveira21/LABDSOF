@@ -2,6 +2,14 @@
 
 All notable changes to the repository documentation. Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [Unreleased] · 2026-12-31 · Set the status of an entrance (US-59, #118, Tiago Teixeira)
+
+**Why:** waiting to get in is the most common problem in the student survey (80 %), and the team had no way to say which entrance is faster. Spec: [`Docs/specs/US-59-set-entrance-status.md`](Docs/specs/US-59-set-entrance-status.md).
+
+### Added
+- Events: `PUT …/points-of-interest/{poiId}/entrance-status`, for `Entrances.Update`, sets an entrance to short, medium or long queue, or closed. The current map answers it with the time of the update. Flyway `V10`.
+- Web app: *Estado das entradas*, in the control room and in the field team's page.
+
 ## [Unreleased] · 2026-12-31 · CI: browsers from an image (#338, Bruno de Abreu Lopes)
 
 **Why:** on 29 December the stack job of #348 was cancelled at its 20-minute limit, because the Ubuntu mirror took about 12 minutes to send the system packages of the browsers. Spec: [`Docs/specs/338-ci-browser-install.md`](Docs/specs/338-ci-browser-install.md).

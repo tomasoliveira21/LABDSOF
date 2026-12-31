@@ -60,6 +60,8 @@ classDiagram
             +PoiType type
             +string name
             +MapPosition position
+            +EntranceState entranceState
+            +datetime entranceUpdatedAt
         }
         class Announcement {
             +string message
@@ -218,7 +220,7 @@ classDiagram
 | Events | **Team** | A team created by an EventAdmin for one event (e.g. *Control room*, *Nursing*, *Security*), with a name unique in the event and the help categories it handles. The handled categories give the default team when a request is routed (the AI suggests a category, never a team). Deleting a team returns the requests routed to it to the control-room queue (US-16). Which team is the default when two teams handle the same category is still open. |
 | Events | **TeamPermission** | One permission given to a team, from the fixed list in features §4.2: `HelpRequests.Triage`, `HelpRequests.Respond`, `Reports.Review`, `Reports.Respond`, `Announcements.Publish`, `Map.Edit`, `Transport.Edit`, `Entrances.Update`. For `Reports.Review` it also lists the report types the team reviews. A change applies at the member's next action and is audited. |
 | Events | **VenueMapVersion** | A version of the uploaded venue image/PDF. Historical versions remain available for the requests and reports that refer to them. Uploaded by an EventAdmin or a member with `Map.Edit`. |
-| Events | **PointOfInterest** | A named place on a map version, such as an entrance, stage, WC, first-aid point or transport stop. Edited by an EventAdmin or a member with `Map.Edit`. |
+| Events | **PointOfInterest** | A named place on a map version, such as an entrance, stage, WC, first-aid point or transport stop. Edited by an EventAdmin or a member with `Map.Edit`. An entrance also has the status its team set, with the time ([EntranceState](#entrancestate)). |
 | Events | **Announcement** | Official event information published by an EventAdmin or a member with `Announcements.Publish`, with publication time, optional expiry and latest edit time. Flyway V7 separates publication order from the change cursor. The version prevents stale edits and removals. Removal erases the text and retains a timestamp and cursor position for incremental readers. |
 | Events | **AttendanceCheckIn** | Records an authenticated participant's attendance at the venue during the event dates. Counts once per account/event; included as a Should-have feature. |
 | Reports | **HelpRequest** | A participant's request for assistance, with a map location and a required short description of 1 to 500 characters (assessment M-2), a status, and a category and priority that stay empty until the AI suggestion is accepted or a member sets them (the participant does not choose a category, 15 November 2026). Goes to the shared queue of the members with `HelpRequests.Triage` (the control room), who route it to a team with `HelpRequests.Respond`; it never earns badges. |
@@ -342,6 +344,10 @@ stateDiagram-v2
 | `Published` | `Closed` | EventAdmin closes it. The event remains readable to members with access, and new joins, help requests and reports are refused | [US-13](https://github.com/tomasoliveira21/LABDSOF/issues/93), [US-12](https://github.com/tomasoliveira21/LABDSOF/issues/63) |
 
 `Closed` is terminal. Editing a `Draft` or `Published` event keeps its status ([US-10](https://github.com/tomasoliveira21/LABDSOF/issues/92)).
+
+### EntranceState
+
+*Proposed on 31 December 2026* ([spec US-59](../specs/US-59-set-entrance-status.md) D1). An entrance starts with no state. A member with `Entrances.Update` sets `ShortQueue`, `MediumQueue`, `LongQueue` or `Closed`, from any to any other, with the time of the update. No state ends by itself, and a new map version keeps it.
 
 ### RequestStatus
 

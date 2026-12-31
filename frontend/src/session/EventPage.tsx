@@ -6,6 +6,7 @@ import BusSection from "../transport/BusSection";
 import ShuttleSection from "../transport/ShuttleSection";
 import TransportSourceWarning from "../transport/TransportSourceWarning";
 import ControlRoom from "../operations/ControlRoom";
+import Entrances from "../operations/Entrances";
 import EventSetup from "../operations/EventSetup";
 import FieldTeam from "../operations/FieldTeam";
 import TeamAdmin from "../operations/TeamAdmin";
@@ -114,6 +115,7 @@ export default function EventPage({ membership, preload, home, view, userId, onV
       {view === "venue" && <section className="venue-page"><VenuePresentation /></section>}
       {view === "control" && <ControlRoom eventId={eventId} />}
       {view === "field" && <FieldTeam eventId={eventId} userId={userId} />}
+      {(view === "control" || view === "field") && <Entrances eventId={eventId} />}
       {view === "teams" && <TeamAdmin eventId={eventId} editable={isAdmin && ["Draft", "Published"].includes(event.data.status)} />}
       {view === "setup" && <div className="member-card">
         <small>{eventStatuses[event.data.status]} · {event.data.organiserName}</small>

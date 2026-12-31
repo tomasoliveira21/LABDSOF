@@ -29,6 +29,9 @@ export const poiTypes = {
   Entrance: "Entrada", Stage: "Palco", Wc: "WC", FirstAid: "Primeiros socorros",
   Information: "Informação", TransportStop: "Paragem", Other: "Outro",
 };
+export const entranceStates = {
+  ShortQueue: "Fila curta", MediumQueue: "Fila média", LongQueue: "Fila longa", Closed: "Fechada",
+};
 export const fallbackReasons: Record<string, string> = {
   Timeout: "Tempo de resposta excedido", ProviderError: "Falha do fornecedor", InvalidOutput: "Resposta inválida",
   Abstained: "A IA não fez uma sugestão", Unavailable: "IA indisponível",

@@ -2,6 +2,7 @@ package pt.isep.labdsof.events.application;
 
 import java.time.Instant;
 import java.util.UUID;
+import pt.isep.labdsof.events.domain.EntranceStatus;
 import pt.isep.labdsof.events.domain.MapSourceType;
 import pt.isep.labdsof.events.domain.PoiType;
 
@@ -22,6 +23,9 @@ public interface MapAudit {
    */
   void pointChanged(UUID userId, UUID eventId, Instant at, int mapVersion, UUID poiId, PoiType type,
       String action);
+
+  /** US-59: the status of an entrance was set, by whom and when; **never the entrance's name** (M-10). */
+  void entranceSet(UUID eventId, int mapVersion, UUID poiId, EntranceStatus status);
 
   /** #251: the reference points of a version were set; **never a coordinate** (spec US-23 AC-2 D7, M-10). */
   void referencePointsSet(UUID userId, UUID eventId, Instant at, int mapVersion);
