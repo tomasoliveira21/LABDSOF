@@ -9,6 +9,13 @@ All notable changes to the repository documentation. Format based on [Keep a Cha
 ### Changed
 - `ci.yml`, *Build and check the stack*: the browser tests run in the official Playwright image, pinned by digest, and nothing is installed with `apt`. The download is a step of its own, with two attempts of at most 3 minutes, and says so when it fails. The tests and their thresholds are the same.
 
+## [Unreleased] · 2026-12-31 · CI: mutation tests only where a pull request changes code (#338, Bruno de Abreu Lopes)
+
+**Why:** the question #338 left open, answered on 31 December 2026 (the record is in #351).
+
+### Changed
+- `ci.yml`: in a pull request, the mutation tests run only for the modules it changes; on `main`, tags and manual runs they still run for all. The threshold is the same. The SonarQube job no longer repeats the ones of Reports.
+
 ## [Unreleased] · 2026-12-29 · Load tests L1 to L5, part 2 of #282 (#282, Bruno de Abreu Lopes)
 
 **Why:** nothing had measured how the system behaves at the end of a concert (NFR-05), or the help-request NFRs under that load. Report: [`Docs/Technical/evidence/282-k6-runs.md`](Docs/Technical/evidence/282-k6-runs.md).
@@ -22,6 +29,17 @@ All notable changes to the repository documentation. Format based on [Keep a Cha
 
 ### Notes
 - For the team: confirm the new target. 200 requests a second is about 1,800 open apps, not the 12,000 estimated for the busiest night.
+
+## [Unreleased] · 2026-12-31 · Gateway: map size limit and coverage gate (#68, Bruno de Abreu Lopes)
+
+**Why:** two open questions about the gateway, answered on 31 December 2026 (the record is in #351).
+
+### Added
+- Gateway: a map upload above 20 MB is `413` before it reaches Events ([ADR-013](Docs/Technical/adr/0013-api-gateway.md) L-4).
+- Gateway: the build fails below 90 % of lines or branches covered, as in the services.
+
+### Changed
+- Gateway: its own `404` and `413` answers are Problem Details, as in the services.
 
 ## [Unreleased] · 2026-12-29 · Fix a report (US-53, #111, Bruno de Abreu Lopes)
 
