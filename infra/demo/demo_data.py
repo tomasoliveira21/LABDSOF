@@ -72,9 +72,11 @@ def main(env_path: str) -> None:
             env["FAROL_BOOTSTRAP_FAROL_ADMIN_EMAIL"],
             "sofia@farol.test", "rita@farol.test", "miguel@farol.test", "ines@farol.test"))
 
-    # Until tomorrow, so that a demo near midnight stays inside the event's dates
+    # Until tomorrow, so that a demo near midnight stays inside the event's dates. The time tells the runs apart in
+    # "Os meus eventos"
     today = dt.date.today()
-    event = admin("POST", "/events", {"name": "Queima Demo", "organiserName": "Farol (synthetic)", "dates": {
+    name = f"Queima Demo {dt.datetime.now():%d/%m %H:%M}"
+    event = admin("POST", "/events", {"name": name, "organiserName": "Farol (synthetic)", "dates": {
         "start": today.isoformat(), "end": (today + dt.timedelta(days=1)).isoformat()}})
     path = f"/events/{event['eventId']}"
     admin("POST", f"{path}/members", {"userId": SOFIA, "role": "EventAdmin"})
@@ -113,17 +115,19 @@ def main(env_path: str) -> None:
         sofia("PUT", f"{team}/permissions", [{"permission": item} for item in permissions])
         sofia("PUT", f"{path}/members/{member}/teams/{team.rsplit('/', 1)[1]}")
 
+    # Three hours of departures: the page lists them all. Run this on the day, on the backup laptop too
     now = dt.datetime.now(dt.timezone.utc).replace(second=0, microsecond=0)
     sofia("POST", f"{path}/transport-options", {
         "mode": "Shuttle", "name": "Shuttle Trindade", "stopPoiIds": [stops["TransportStop"]],
         "departures": [{"destination": "Trindade", "scheduledAt": (now + dt.timedelta(minutes=m)).isoformat().replace("+00:00", "Z")}
                        for m in (30, 60, 90, 120, 180)]})
-    for route in ("205", "500", "502"):
+    # With these five, every one of the 300 recorded snapshots has at least two buses
+    for route in ("200", "205", "500", "502", "504"):
         sofia("POST", f"{path}/transport-options", {"mode": "ExternalBus", "externalRoute": route})
 
     code = sofia("GET", f"{path}/check-ins/venue-code")["venueCode"]
     web = f"http://{env.get('PUBLIC_HOST', 'localhost')}:{env.get('WEB_PORT', '3000')}{path}"
-    print(f"Rita, participant : {web}\nRita, venue QR    : {web}#check-in={code}\n"
+    print(f"Event             : {name}\nRita, participant : {web}\nRita, venue QR    : {web}#check-in={code}\n"
           f"Miguel, control   : {web}?view=control\nInês, field team  : {web}?view=field\nSofia, set-up     : {web}?view=setup\n"
           "Phone position    : 41.1724, -8.6841 (accuracy 12 m)")
 

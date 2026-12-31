@@ -34,13 +34,13 @@ The demo uses only what has a page. Community reports (US-47 to US-52), points o
    docker compose -f infra/compose.yaml logs -f reports                # wait for "AI model warmed up", up to 3 minutes
    ```
 
-3. Create the event. The script prints the address for each person and the venue QR address. Each run makes a new event, so run it again for each rehearsal. On Windows the command is `python`, not `python3`.
+3. Create the event. The script prints the name of the event, the address for each person and the venue QR address. Each run makes a new event with the date and time in its name, so run it again for each rehearsal and open the last one. On Windows the command is `python`, not `python3`.
 
    ```sh
    python3 -I infra/demo/demo_data.py infra/.env
    ```
 
-4. Record the backup video (section 5) and copy the setup to the backup laptop.
+4. Record the backup video (section 5) and prepare the backup laptop with steps 1 to 3.
 
 ## 2. Thirty minutes before
 
@@ -48,7 +48,7 @@ The demo uses only what has a page. Community reports (US-47 to US-52), points o
 |---|---|
 | Laptop plugged in, notifications off, no other containers | `docker compose -f infra/compose.yaml ps`: every container healthy |
 | Nothing else uses the processor | no screen recording, no video call, no build. The AI needs 11 s to 17 s of its 20 s limit: with three video recorders on the same laptop, one rehearsal lost the suggestion |
-| A new event for today | run `demo_data.py` again |
+| A new event for today, on both laptops | run `demo_data.py` again on each. Its shuttle has departures for 3 hours only, so the event of the day before would show *Sem mais partidas.* In *Os meus eventos*, open the one with the latest time |
 | The AI is warm | from Inês's window, area *Participante*, send one help request (mark the place on the map). Wait for its suggestion, close the request in the control room, and put Inês back on *Equipa no terreno* |
 | Bus positions are arriving | Rita, *Transportes*: at least one bus, with the current time |
 | Internet on | the background of the bus map comes from OpenStreetMap; without it the buses and the list still show |
@@ -106,6 +106,6 @@ python3 -I infra/demo/demo_data.py infra/.env
 | The position is refused | Mark the place on the map: that is the product's own fallback |
 | The warning of scene 5 is late | Use slide 13, which has the mockup and the sequence |
 | The stack is down | Play the backup video from the start of the scene. Do not restart anything live |
-| The laptop is down | The backup laptop, prepared as in section 1 |
+| The laptop is down | The backup laptop, prepared as in section 1, with the event of section 2 |
 
 **Backup video: a draft exists**, one file per window from the rehearsal of 31 December 2026, without sound. For the final one, record the full section 3 once it runs without a stop: 1080p, the three windows visible, no password on screen, no sound. Record from another machine or with a light recorder: a heavy one takes the processor from the AI (section 2). Then cut it into the five scenes, so that one can be played alone. Keep it on both laptops, not in the repository.
