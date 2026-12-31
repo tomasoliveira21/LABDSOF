@@ -82,7 +82,7 @@ A request with an error is not lost in silence: the app keeps it and sends it ag
 - The files of 29 December have no count of the calls to the AI stub, which the script records since the review of the pull request. In L3, the suggestions show that the stub was used; in L5 nothing in the file does.
 - The AI was a stub, and the tokens lived for 2 hours: see [what the run does and does not measure](../../../infra/load/README.md#what-the-run-does-and-does-not-measure).
 
-## For the team to decide
+## Decided on 31 December 2026
 
-1. Confirm the lower target of NFR-05, 200 requests a second on one laptop.
-2. To go above it, first record how long the session check takes and try the gateway with more memory: one line in Compose and one more run of L2. If the check stays the limit, its design has to change, and [US-02](../../specs/US-02-logout.md) explains what a cache would cost.
+1. The target of NFR-05 is 200 requests a second on one laptop.
+2. The team does not go above it for now (the record is in #351). Whoever does should first record how long the session check takes and try the gateway with more memory: one line in Compose and one more run of L2. If the check stays the limit, its design has to change, and [US-02](../../specs/US-02-logout.md) explains what a cache would cost.

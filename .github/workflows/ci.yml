@@ -46,14 +46,26 @@ jobs:
         module: [backend/auth-users, backend/events, backend/reports, backend/transports, backend/badges, backend/gateway, infra/keycloak/extension]
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2 # the pull request's merge commit and its base
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '21'
           cache: maven
           cache-dependency-path: ${{ matrix.module }}/pom.xml
+      # Mutation tests: in a pull request, only for the modules it changes; everywhere else, for all (ADR-010 point 13).
+      # Whatever stops the comparison (no base, an error) runs them.
       - name: Build and test the module
-        run: mvn --batch-mode --no-transfer-progress -f "${{ matrix.module }}/pom.xml" verify
+        env:
+          MODULE: ${{ matrix.module }}
+        run: |
+          mutation=()
+          if [[ "$GITHUB_EVENT_NAME" == pull_request ]] && git diff --quiet HEAD^1 HEAD -- "$MODULE"; then
+            echo "::notice::$MODULE has no changes in this pull request: mutation tests skipped"
+            mutation=(-DskipPitest=true)
+          fi
+          mvn --batch-mode --no-transfer-progress -f "$MODULE/pom.xml" verify "${mutation[@]}"
 
   stack:
     name: Build and check the stack
@@ -360,7 +372,8 @@ jobs:
           key: ${{ runner.os }}-sonar
           restore-keys: ${{ runner.os }}-sonar
       - name: Build, test and generate coverage
-        run: mvn --batch-mode --no-transfer-progress -f backend/reports/pom.xml verify
+        # Sonar reads the coverage. The mutation tests of Reports run in its "Build and test" job
+        run: mvn --batch-mode --no-transfer-progress -f backend/reports/pom.xml verify -DskipPitest=true
       - name: Verify the coverage report exists
         run: test -s backend/reports/target/site/jacoco/jacoco.xml
       - name: Analyze and wait for the quality gate
