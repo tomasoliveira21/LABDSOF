@@ -8,7 +8,7 @@
 2. Puts the AI stub in WireMock: an answer after 2 to 5 s, or, in L5, a dropped connection.
 3. Runs k6 in a container on the stack's network, and samples the CPU and memory of every container meanwhile.
 4. Writes results/<scenario>-<time>.json: the machine, the commit, the limits, k6's summary, the restarts, and the
-   NFR-06 and NFR-12 figures of Reports' own metrics.
+   NFR-06 and NFR-12 figures of Reports' own metrics. Also when a container or k6 did not survive the run.
 
 Exit code 0 when every criterion holds. A trial (--scale, --hold, ...) is written with "trial": true and is not evidence.
 Standard library only.
@@ -43,6 +43,7 @@ import events_smoke as smoke  # noqa: E402
 import identity_smoke as idp  # noqa: E402
 
 K6 = "grafana/k6:1.4.0"
+TARGET = 200  # NFR-05, reads a second
 PER_ACCOUNT = 1.6  # requests a second: 96 a minute, under the gateway's 120
 TOKEN_LIFE = 2 * 3600
 SCENARIOS = ("L1", "L2", "L3", "L4", "L5")
@@ -215,18 +216,31 @@ def stub_ai(stack: Stack, drop: bool) -> None:
         sys.exit(f"WireMock refused the AI stub: {status} {body}")
 
 
+def ai_calls(stack: Stack) -> int:
+    """The calls WireMock got as the AI; in its journal of the last 1,000 requests, so only 0 or not 0 means much."""
+    return json.loads(send(f"{stack.wiremock}/__admin/requests/count", "POST",
+                           {"method": "POST", "url": "/api/chat"}, {})[1])["count"]
+
+
 def containers(project: str) -> dict[str, dict]:
     ids = docker("ps", "-q", "--filter", f"label=com.docker.compose.project={project}").split()
-    if not ids:
-        sys.exit(f"no running container in the Compose project {project}")
     found = {}
-    for c in json.loads(docker("inspect", *ids)):
+    for c in json.loads(docker("inspect", *ids)) if ids else []:
         host = c["HostConfig"]
         found[c["Config"]["Labels"]["com.docker.compose.service"]] = {
             "name": c["Name"].lstrip("/"), "image": c["Image"], "restarts": c["RestartCount"],
             "startedAt": c["State"]["StartedAt"], "health": c["State"].get("Health", {}).get("Status"), "memoryLimitMiB": host["Memory"] // 2**20,
-            "cpuLimit": host["NanoCpus"] / 1e9 or None, "networks": list(c["NetworkSettings"]["Networks"])}
+            "cpuLimit": host["NanoCpus"] / 1e9 or None, "networks": list(c["NetworkSettings"]["Networks"]),
+            "ports": sorted({int(p["HostPort"]) for bound in c["NetworkSettings"]["Ports"].values()
+                             for p in bound or []})}
     return found
+
+
+def not_ours(stack: Stack, running: dict[str, dict]) -> list[str]:
+    """The addresses this script writes to that the project's own containers do not publish: another stack may have them."""
+    return [f"{service} does not publish {url}" for service, url in (
+        ("gateway", stack.gateway), ("keycloak", stack.keycloak), ("wiremock", stack.wiremock))
+        if urllib.parse.urlparse(url).port not in running.get(service, {}).get("ports", [])]
 
 
 class Sampler(threading.Thread):
@@ -272,8 +286,10 @@ def creates(reports: str) -> dict[str, float]:
     return totals
 
 
-def slis(before: dict[str, float], after: dict[str, float]) -> dict:
+def slis(before: dict[str, float], after: dict[str, float] | None) -> dict | str:
     """NFR-06 and NFR-12 of the run, in the words of the dashboard's panels (spec 282 D3)."""
+    if after is None:
+        return "not available: Reports restarted, or was gone, and its counters with it"
     d = {k: after[k] - before[k] for k in after}
     tried = d["saved"] + d["failed"]
     return {"creates": d,
@@ -288,17 +304,21 @@ def main() -> int:
     parser.add_argument("--env", default="infra/.env")
     parser.add_argument("--project", default="farol-load")
     parser.add_argument("--k6-cpus", default="4", help="k6's CPU limit, so it does not take the stack's")
-    parser.add_argument("--peak", type=int, default=200, help="reads a second: 200 is NFR-05, 1300 the design peak")
+    parser.add_argument("--peak", type=int, default=TARGET,
+                        help="reads a second: 200 is NFR-05, 1300 the design peak; under 200 is a trial")
     parser.add_argument("--scale", type=float, default=1, help="trial: a share of the design rates")
     parser.add_argument("--ramp", type=int, default=180, help="trial: seconds")
     parser.add_argument("--hold", type=int, default=600, help="trial: seconds")
     parser.add_argument("--step", type=int, default=120, help="trial: seconds of each L4 step")
     parser.add_argument("--smoke", type=int, default=60, help="trial: seconds of L1")
     args = parser.parse_args()
-    trial = (args.scale, args.ramp, args.hold, args.step, args.smoke) != (1, 180, 600, 120, 60)
+    trial = (args.scale, args.ramp, args.hold, args.step, args.smoke) != (1, 180, 600, 120, 60) \
+        or args.peak < TARGET
 
     stack = Stack(args.env)
     before = containers(args.project)
+    if wrong := not_ours(stack, before):  # before anything is written
+        sys.exit(f"the Compose project {args.project} is not the stack of {args.env}: {'; '.join(wrong)}")
     peak = {"L1": 10, "L4": 3000}.get(args.scenario, args.peak) * args.scale
     state = HERE / ".state"  # holds tokens: ignored by git, and deleted below
     state.mkdir(exist_ok=True)
@@ -306,6 +326,7 @@ def main() -> int:
     try:
         (state / "run.json").write_text(json.dumps(prepare(stack, max(10, math.ceil(peak / PER_ACCOUNT)))))
         stub_ai(stack, drop=args.scenario == "L5")
+        send(f"{stack.wiremock}/__admin/requests", "DELETE", None, {})  # so ai_calls counts this run's only
         counted = creates(before["reports"]["name"])
         sampler = Sampler([c["name"] for c in before.values()] + [k6])
         sampler.start()
@@ -320,9 +341,9 @@ def main() -> int:
         sampler.stop.set()
         sampler.join()
         after = containers(args.project)
-        if not (state / "summary.json").exists():
-            sys.exit(f"k6 ended with {code} and no summary")
-        k6_result = json.loads((state / "summary.json").read_text(encoding="utf-8"))
+        written = state / "summary.json"
+        k6_result = json.loads(written.read_text(encoding="utf-8")) if written.exists() else {
+            "failed": [f"k6 ended with {code} and no summary"], "summary": None}
         failed = k6_result["failed"]
         changed = [s for s in before if s not in after or after[s]["startedAt"] != before[s]["startedAt"]]
         if changed:
@@ -330,7 +351,18 @@ def main() -> int:
         sick = [s for s, c in after.items() if c["health"] == "unhealthy"]
         if sick:
             failed.append(f"unhealthy after the run: {', '.join(sick)}")
-        if code not in (0, 99):  # 99: a threshold failed, already in the list
+        counters = None
+        if "reports" not in changed:
+            try:
+                counters = creates(after["reports"]["name"])
+            except subprocess.CalledProcessError:
+                failed.append("Reports did not answer with its metrics")
+        calls = None
+        if args.scenario in ("L3", "L5") and "wiremock" not in changed:
+            calls = ai_calls(stack)
+            if not calls:  # without FAROL_AI_URL every request is Not triaged, and L5 would pass for nothing
+                failed.append("the AI stub got no call: is FAROL_AI_URL=http://wiremock:8080 set?")
+        if code not in (0, 99) and k6_result["summary"]:  # 99: a threshold failed, already in the list
             failed.append(f"k6 ended with {code}")
         info = json.loads(docker("info", "--format", "{{json .}}"))
         commit = subprocess.run(["git", "describe", "--always", "--dirty", "--abbrev=12"], cwd=HERE, text=True,
@@ -343,7 +375,7 @@ def main() -> int:
                         "k6Cpus": args.k6_cpus, "k6OnTheSameMachine": True},
             "containers": after, "usage": sampler.result(),
             **({"sustainedPerSecond": k6_result["sustained"]} if "sustained" in k6_result else {}),
-            "helpRequestSlis": slis(counted, creates(after["reports"]["name"])),
+            "helpRequestSlis": slis(counted, counters), "aiStubCalls": calls,
             "k6": k6_result["summary"]}
     finally:
         for left in ("run.json", "summary.json"):

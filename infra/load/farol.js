@@ -50,7 +50,8 @@ const helpDuringThePeak = {
     duration: `${HOLD + DRAIN}s` },
   limits: { executor: 'per-vu-iterations', exec: 'limits', vus: 1, iterations: 1, startTime: `${RAMP + HOLD / 2}s` },
 };
-const STEPS = Array.from({ length: 15 }, (_, i) => Math.ceil(200 * (i + 1) * SCALE)); // to 3,000/s
+// 300 is the stress goal, 1.5 times the target; then 400, 600 ... to 3,000/s
+const STEPS = [200, 300].concat(Array.from({ length: 14 }, (_, i) => 200 * (i + 2))).map((rate) => Math.ceil(rate * SCALE));
 
 const scenarios = {
   L1: { smoke: { executor: 'constant-vus', exec: 'smoke', vus: 1, duration: __ENV.SMOKE_S ? `${__ENV.SMOKE_S}s` : '60s' } },
@@ -242,7 +243,7 @@ export function limits() {
   check(last, { 'past 120 calls a minute is 429 with Retry-After': Boolean }, tags);
 }
 
-/** L1: every read the participant's and the operator's pages make, and one of each write a participant sends. */
+/** L1: the reads the participant's and the operator's pages poll or open first, and one of each write a participant sends. */
 export function smoke() {
   const participant = turn();
   const ok = (name, answer, status = 200) => check(answer, { [`${name} answers ${status}`]: (r) => r.status === status });
@@ -276,7 +277,12 @@ export function teardown() {
   if (NAME !== 'L3' && NAME !== 'L5') {
     return;
   }
-  const items = (controlRoom() || { items: [] }).items.filter(mine);
+  let list = controlRoom();
+  for (let i = 0; i < 5 && !list; i++) { // one 503 here is not a lost help request
+    sleep(2);
+    list = controlRoom();
+  }
+  const items = (list || { items: [] }).items.filter(mine);
   helpShown.add(items.length);
   helpSuggested.add(items.filter((item) => item.triage.state === 'Suggested').length);
   helpNotTriaged.add(items.filter((item) => item.triage.state === 'NotTriaged').length);
@@ -296,6 +302,13 @@ export function handleSummary(data) {
   }
   const failed = Object.entries(data.metrics).flatMap(([metric, m]) => Object.entries(m.thresholds || {})
     .filter(([, t]) => !t.ok).map(([t]) => `${metric}: ${t}`));
+  if (NAME !== 'L1') { // each of the 20 watchers gets each announcement, but the ones of its first poll
+    const delivered = count('announcement_visible_ms');
+    const due = Math.floor(0.95 * 20 * Math.floor((RAMP + HOLD) / 60));
+    if (delivered < due) {
+      failed.push(`announcements: ${delivered} deliveries, under ${due}`);
+    }
+  }
   if (NAME === 'L3' || NAME === 'L5') {
     const created = count('help_created');
     const expected = Math.floor(HOLD);
