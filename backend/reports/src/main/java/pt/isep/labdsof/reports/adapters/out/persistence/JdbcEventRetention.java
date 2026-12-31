@@ -13,9 +13,12 @@ import pt.isep.labdsof.reports.application.EventRetention;
 @Repository
 class JdbcEventRetention implements EventRetention {
 
-  /** The help requests {@code r} whose time has passed: the event's end date (D1) and their own age (D4). */
+  /** The event {@code e} ended before the first day kept: by its end date (D1) or by an earlier closure (D13). */
+  private static final String ENDED = " (e.end_date < :day OR e.closed_at < :start) ";
+
+  /** The help requests and reports {@code r} whose time has passed: their event's and their own age (D4). */
   private static final String EXPIRED_REQUEST =
-      " r.event_id = e.event_id AND e.end_date < :day AND r.submitted_at < :start ";
+      " r.event_id = e.event_id AND r.submitted_at < :start AND" + ENDED;
 
   private final JdbcClient jdbc;
 
@@ -53,10 +56,8 @@ class JdbcEventRetention implements EventRetention {
     // The envelope names the account that asked or decided. A report event still to be sent is a badge credit (D11)
     var messages = jdbc.sql("""
         DELETE FROM outbox o USING event_copy e
-        WHERE o.body->>'eventId' = e.event_id::text AND e.end_date < :day
-          AND CAST(o.body->>'occurredAt' AS timestamptz) < :start
-          AND (o.published_at IS NOT NULL OR o.type = 'HelpRequestSubmitted')
-        """).params(limits).update();
+        WHERE o.body->>'eventId' = e.event_id::text AND CAST(o.body->>'occurredAt' AS timestamptz) < :start
+          AND (o.published_at IS NOT NULL OR o.type = 'HelpRequestSubmitted') AND""" + ENDED).params(limits).update();
     return new Deleted(helpRequests, reports, messages);
   }
 }

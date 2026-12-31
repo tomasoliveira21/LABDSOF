@@ -10,7 +10,7 @@ import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 import pt.isep.labdsof.reports.application.EventRetention;
 
-/** Deletes what Reports keeps of an event 30 days after its end date (NFR-19, spec 346). */
+/** Deletes what Reports keeps of an event 30 days after it ended (NFR-19, spec 346). */
 @Component
 class EventRetentionJob {
 

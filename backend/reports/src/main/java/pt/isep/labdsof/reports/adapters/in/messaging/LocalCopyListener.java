@@ -196,10 +196,12 @@ class LocalCopyListener {
     return version;
   }
 
+  /** Closed is terminal, so the message that says it is the closure's own, and its time is the closure's (spec 346 D5). */
   private EventState event(Envelope envelope) {
     var p = payload(envelope, EventPayload.class);
     return new EventState(required(envelope.eventId(), EVENT_ID), required(p.status(), STATUS),
-        p.dates() == null ? null : p.dates().end(), required(p.version(), VERSION));
+        p.dates() == null ? null : p.dates().end(),
+        p.status() == EventState.Status.Closed ? envelope.occurredAt() : null, required(p.version(), VERSION));
   }
 
   private Team team(Envelope envelope) {

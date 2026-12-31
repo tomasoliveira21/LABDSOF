@@ -233,7 +233,7 @@ class LocalCopiesIT extends IntegrationTest {
          "status":"Published","version":2}"""));
     await().atMost(WAIT).until(() -> copies.event(event).isPresent());
     assertThat(copies.event(event).orElseThrow()).isEqualTo(new EventState(event, EventState.Status.Published,
-        LocalDate.parse("2027-05-08"), 2));
+        LocalDate.parse("2027-05-08"), null, 2));
     var older = UUID.randomUUID();
     publish("farol.events", "event.changed", older, envelope(older, "EventChanged", event,
         "{\"status\":\"Draft\",\"version\":1}"));
@@ -267,7 +267,7 @@ class LocalCopiesIT extends IntegrationTest {
   }
 
   @Test
-  @DisplayName("346 AC-3 EventChanged keeps the event's end date")
+  @DisplayName("346 AC-3 EventChanged keeps the event's end date and its closure")
   void eventEndDate() {
     var changed = """
         {"dates":{"start":"2027-05-01","end":"%s"},"status":"Published","version":%d}""";
@@ -279,9 +279,9 @@ class LocalCopiesIT extends IntegrationTest {
     assertThat(endDate()).isEqualTo("2027-05-10");
     eventChanged(changed.formatted("2027-05-08", 2)); // stale
     assertThat(endDate()).isEqualTo("2027-05-10");
-    eventChanged("{\"status\":\"Closed\",\"version\":4}"); // no dates: the last one known stays
+    eventChanged("{\"status\":\"Closed\",\"version\":4}"); // no dates: the last one known stays; closed when it was sent
     assertThat(copies.event(event)).contains(new EventState(event, EventState.Status.Closed,
-        LocalDate.parse("2027-05-10"), 4));
+        LocalDate.parse("2027-05-10"), Instant.parse("2027-05-08T23:14:05Z"), 4));
 
     var invalid = UUID.randomUUID();
     publish("farol.events", "event.changed", invalid, envelope(invalid, "EventChanged", event,

@@ -69,7 +69,7 @@ class EventRetentionIT extends IntegrationTest {
   }
 
   private void ends(UUID eventId, LocalDate end, long version) {
-    copies.upsertIfNewer(new EventState(eventId, Status.Published, end, version));
+    copies.upsertIfNewer(new EventState(eventId, Status.Published, end, null, version));
   }
 
   /** A request with its triage, a history entry, an accepted task and its published message. */
@@ -179,12 +179,35 @@ class EventRetentionIT extends IntegrationTest {
   @EnumSource(value = Status.class, names = {"Published", "Suspended", "Closed"})
   @DisplayName("346 AC-1 an event that was never closed, or is suspended, follows its end date too")
   void anyStatus(Status status) {
-    copies.upsertIfNewer(new EventState(event, status, END, 5));
+    copies.upsertIfNewer(new EventState(event, status, END, null, 5));
     var request = request(event, "Closed", DURING);
     report(event, "Rejected", DURING);
     runAt(DUE.plusSeconds(86_400 * 90)); // switched off for months: the first run catches up
     assertThat(whole(request)).isFalse();
     assertThat(count("community_report", event)).isZero();
+  }
+
+  @Test
+  @DisplayName("346 AC-1 an event closed before its end date counts from the closure")
+  void closedEarly() {
+    // Planned until 30 September, closed on 9 May at the last microsecond of the day in Lisbon
+    copies.upsertIfNewer(new EventState(event, Status.Closed, LocalDate.parse("2025-09-30"),
+        Instant.parse("2025-05-09T22:59:59.999999Z"), 5));
+    copies.upsertIfNewer(new EventState(event, Status.Closed, null, DUE, 6)); // the first closure stays
+    var closedNextDay = UUID.randomUUID();
+    copies.upsertIfNewer(new EventState(closedNextDay, Status.Closed, LocalDate.parse("2025-09-30"),
+        Instant.parse("2025-05-09T23:00:00Z"), 5));
+    var request = request(event, "Seen", DURING);
+    report(event, "Confirmed", DURING);
+    var kept = request(closedNextDay, "Seen", DURING);
+    runAt(DUE.minusNanos(1000));
+    assertThat(whole(request)).isTrue();
+    runAt(DUE);
+    assertThat(whole(request)).isFalse();
+    assertThat(count("community_report", event)).isZero();
+    assertThat(messages(event)).isEmpty();
+    assertThat(whole(kept)).isTrue();
+    assertThat(messages(closedNextDay)).hasSize(1);
   }
 
   @Test
@@ -292,7 +315,7 @@ class EventRetentionIT extends IntegrationTest {
   @Test
   @DisplayName("346 AC-1 a long run does not hold the outbox or the expiry job")
   void ownThread(@Autowired ThreadPoolTaskScheduler scheduler) {
-    assertThat(scheduler.getScheduledThreadPoolExecutor().getCorePoolSize()).isEqualTo(3);
+    assertThat(scheduler.getScheduledThreadPoolExecutor().getCorePoolSize()).isEqualTo(4);
   }
 
   // ---- AC-2: community reports
