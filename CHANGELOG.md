@@ -9,6 +9,17 @@ All notable changes to the repository documentation. Format based on [Keep a Cha
 ### Changed
 - `ci.yml`, *Build and check the stack*: the browser tests run in the official Playwright image, pinned by digest, and nothing is installed with `apt`. The download is a step of its own, with two attempts of at most 3 minutes, and says so when it fails. The tests and their thresholds are the same.
 
+## [Unreleased] · 2026-12-31 · Transport stops, team members and the organiser's name (#335, #67, #69, Bruno de Abreu Lopes)
+
+**Why:** answers to questions the specs had left open ([record](Docs/Meetings/2026-12-31-approval-of-proposed-decisions.md) §4, for the team to confirm in the review).
+
+### Added
+- Events: `PUT …/events/{eventId}/organiser`, for the FarolAdmin and in any status, corrects the organiser's name. The web app has it in *Eventos da plataforma*. On a closed event it does not move the time the retention counts from.
+
+### Changed
+- Events: a member with `Transport.Edit` can also change and remove transport stops, not only place them.
+- Auth & Users: adding a member to a team, or removing them, is `409` in a suspended or closed event.
+
 ## [Unreleased] · 2026-12-29 · Retention after the event (#346, Bruno de Abreu Lopes)
 
 **Why:** the sign-up terms promise that help requests and reports go 30 days after the event ends, and nothing deleted them; check-ins waited for a closure that is optional. Spec: [`Docs/specs/346-retention-after-the-event.md`](Docs/specs/346-retention-after-the-event.md). **The team approved the start of the 30 days on 31 December 2026** ([record](Docs/Meetings/2026-12-31-approval-of-proposed-decisions.md), which also approves every decision still marked *Proposed*).

@@ -68,7 +68,7 @@ The gates of the [specs README](README.md) apply where the modules have them: Ja
 ## 6. Open points for the owner
 
 - **D3:** keep the JDK client (bounded wait, the JDK's one resend on a closed connection) or take Apache HttpClient 5 (exactly one request, a new dependency in six services).
-- **D5:** keep expired keys in use while Keycloak is down (a key source of our own, with Nimbus' outage tolerance), or leave §9.1 as now written.
+- **D5:** keep expired keys in use while Keycloak is down (a key source of our own, with Nimbus' outage tolerance), or leave §9.1 as now written. *Answered on 31 December 2026* ([meeting record of 31 December 2026](../Meetings/2026-12-31-approval-of-proposed-decisions.md) §4, question 12): §9.1 as now written.
 - **Unknown key ids:** Spring Security turns off Nimbus' rate limit on fetching the keys, so every token that names a key id not in the cache makes the service fetch the keys again. With the 3 s bound this cannot hold a thread for long, but a flood of such tokens through the gateway (which counts requests per account only after the token is valid) means a flood of requests to Keycloak. To weigh with the gateway's rate limit (ADR-013).
 
 ## 7. Handoff and changelog

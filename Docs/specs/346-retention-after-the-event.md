@@ -91,4 +91,4 @@ The gates of [#194](194-reports-postgres-outbox.md) §2 for `backend/reports` an
 
 - **Existing volumes** need the one-off update of [local delivery](../Technical/local-delivery.md) for events that will not change again (D6).
 - **A mistyped end date can no longer delete data at once** (D14). What is left: a wrong date still in the future, or one given when the event is created, counts as any other, so there are 30 days to correct it, and D4 keeps what is under 30 days old.
-- **An event nobody closed keeps taking help requests** after its end date. D4 keeps them safe, but whether it should take them is not decided here.
+- **An event nobody closed keeps taking help requests** after its end date. D4 keeps them safe, and on 31 December 2026 the team kept it so ([meeting record of 31 December 2026](../Meetings/2026-12-31-approval-of-proposed-decisions.md) §4, question 4): only the closure ends them.

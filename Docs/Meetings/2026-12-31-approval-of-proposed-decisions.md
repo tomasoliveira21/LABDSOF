@@ -32,9 +32,29 @@ The list helps to find them; §1 applies to any that is missing here.
 | Measurements | [#282](../specs/282-help-request-slis.md) D1, D2 · how NFR-03, NFR-12 and NFR-13 are measured, proposed on 3 December 2026 (#176) |
 | Broker | [#212](../specs/212-rabbitmq-topology-users.md): the RabbitMQ definitions are imported right after start-up |
 
-## 4. Not covered
+## 4. The questions that had no option chosen
 
-A question with no option chosen has nothing to approve and stays open, for example the tie-break when several teams qualify as the default team ([US-34](../specs/US-34-default-team.md) D2), or whether an event past its end date should still take help requests ([spec 346](../specs/346-retention-after-the-event.md), open points). The approval of a decision does not replace the review of its pull request.
+An approval cannot settle a question that proposes nothing, so these were answered one by one after the meeting, on 31 December 2026, **by Bruno de Abreu Lopes. The rest of the team confirms them in the reviews of the pull requests that apply them.**
+
+| # | Question | Answer | Where |
+|---|---|---|---|
+| 1 | Several teams handle the same category: is one the default ([US-34](../specs/US-34-default-team.md) D2) | No, the operator chooses | As today |
+| 2 | Is the join code a credential ([US-12](../specs/US-12-join-event.md)) | No, only a marker. Known limit: the event id is enough to join a published event | As today |
+| 3 | Can a suspended event be closed without being reactivated ([US-13](../specs/US-13-close-an-event.md)) | No | As today |
+| 4 | Does an event past its end date, and not closed, take help requests ([spec 346](../specs/346-retention-after-the-event.md)) | Yes, only the closure ends them | As today |
+| 5 | Does `Transport.Edit` also change and remove transport stops ([US-20](../specs/US-20-points-of-interest.md) D3) | **Yes**, and no other type of point | #351 |
+| 6 | Can team members change in a suspended or closed event ([US-18](../specs/US-18-team-members.md) D11) | **No**, `409`, as for the teams themselves | #351 |
+| 7 | Who corrects the organiser's name, and when ([#335](https://github.com/tomasoliveira21/LABDSOF/issues/335)) | **The FarolAdmin, in any status** | #351 |
+| 8 | Check-ins and shuttles outside the dates of an event that shrank ([#336](https://github.com/tomasoliveira21/LABDSOF/issues/336)) | They stay as they are | As today |
+| 9 | Mutation tests in CI ([ADR-010](../Technical/adr/0010-cicd-strategy.md)) | **In a pull request, only the modules it changes; on `main`, all** | #348 |
+| 10 | Republish `MembershipChanged` when a team is deleted ([#67](https://github.com/tomasoliveira21/LABDSOF/issues/67)) | No: Events, Reports and Transports already ignore a deleted team (checked in the code) | As today |
+| 11 | Does the gateway also refuse maps above 20 MB ([ADR-013](../Technical/adr/0013-api-gateway.md) L-4) | **Yes** | #344 |
+| 12 | Keep expired Keycloak keys in use while Keycloak is down ([spec 283](../specs/283-remaining-nfr-checks.md) D5) | No | As today |
+| 13 | A minimum of test coverage for the gateway | **Yes**, the one of the other services | #344 |
+| 14 | Go beyond 200 requests a second (NFR-05) | No | As today |
+| 15 | Try the map on real phones ([#196](https://github.com/tomasoliveira21/LABDSOF/issues/196)) | A member of the team does it, still to be named | #196 |
+
+The approval of a decision does not replace the review of its pull request.
 
 ## Applied
 
