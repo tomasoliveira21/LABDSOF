@@ -18,6 +18,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 import uuid
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -65,10 +66,11 @@ class Api:
 
 def main(env_path: str) -> None:
     env = idp.read_env(env_path)
-    admin = Api(env, env["FAROL_BOOTSTRAP_FAROL_ADMIN_EMAIL"])
-    sofia, rita = Api(env, "sofia@farol.test"), Api(env, "rita@farol.test")
-    for name in ("miguel", "ines"):
-        Api(env, f"{name}@farol.test")
+    # At the same time: on Windows each connection to localhost waits 2 s for IPv6 before it uses 127.0.0.1
+    with ThreadPoolExecutor() as pool:
+        admin, sofia, rita, miguel, ines = pool.map(lambda email: Api(env, email), (
+            env["FAROL_BOOTSTRAP_FAROL_ADMIN_EMAIL"],
+            "sofia@farol.test", "rita@farol.test", "miguel@farol.test", "ines@farol.test"))
 
     # Until tomorrow, so that a demo near midnight stays inside the event's dates
     today = dt.date.today()
@@ -99,7 +101,7 @@ def main(env_path: str) -> None:
                             {"type": kind, "name": name, "position": {"x": x, "y": y}})["poiId"]
 
     sofia("POST", f"{path}/publish")
-    for account in (rita, Api(env, "miguel@farol.test"), Api(env, "ines@farol.test")):
+    for account in (rita, miguel, ines):
         account("POST", f"{path}/members/me")
 
     for name, member, permissions, categories in (
