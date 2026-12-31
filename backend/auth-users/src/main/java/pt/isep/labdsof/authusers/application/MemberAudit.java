@@ -2,6 +2,7 @@ package pt.isep.labdsof.authusers.application;
 
 import java.time.Instant;
 import java.util.UUID;
+import pt.isep.labdsof.authusers.domain.EventRole;
 
 /**
  * Port: the record of what happened to an event's members (spec D8, story Definition of Done, US-14). Only
@@ -11,7 +12,7 @@ public interface MemberAudit {
 
   /** Why a call about an event's members was refused, recorded as US-14 asks. */
   enum Refusal { NOT_A_MEMBER, NOT_AN_EVENT_ADMIN, NO_SUCH_MEMBER, NO_SUCH_TEAM, NOT_JOINABLE,
-    NOT_A_FAROL_ADMIN, NO_SUCH_EVENT_COPY }
+    NOT_A_FAROL_ADMIN, NO_SUCH_EVENT_COPY, LAST_EVENT_ADMIN }
 
   /** US-12: the caller became a member of the event by its QR code or link. */
   void joined(UUID userId, UUID eventId, Instant at);
@@ -25,6 +26,9 @@ public interface MemberAudit {
 
   /** US-06: a user was named EventAdmin of the event, the first one or a further one. */
   void namedEventAdmin(UUID actorUserId, UUID eventId, UUID userId, Instant at);
+
+  /** US-15: an EventAdmin gave a member of the event another role. */
+  void roleChanged(UUID actorUserId, UUID eventId, UUID userId, EventRole role, Instant at);
 
   void teamAssigned(UUID actorUserId, UUID eventId, UUID userId, UUID teamId, Instant at);
 

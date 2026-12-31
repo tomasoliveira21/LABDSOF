@@ -7,6 +7,7 @@ import org.slf4j.LoggerFactory;
 import org.slf4j.spi.LoggingEventBuilder;
 import org.springframework.stereotype.Component;
 import pt.isep.labdsof.authusers.application.MemberAudit;
+import pt.isep.labdsof.authusers.domain.EventRole;
 
 /**
  * Logs a team assignment and every refusal at INFO/WARN with pseudonymous values only (US-18 D8, US-14, M-10).
@@ -45,6 +46,17 @@ class LoggingMemberAudit implements MemberAudit {
         .addKeyValue("userId", userId.toString())
         .addKeyValue("at", at.toString())
         .log("Named an EventAdmin of an event (US-06)");
+  }
+
+  @Override
+  public void roleChanged(UUID actorUserId, UUID eventId, UUID userId, EventRole role, Instant at) {
+    log.atInfo()
+        .addKeyValue("actorUserId", actorUserId.toString())
+        .addKeyValue("eventId", eventId.toString())
+        .addKeyValue("userId", userId.toString())
+        .addKeyValue("role", role.name())
+        .addKeyValue("at", at.toString())
+        .log("Changed the role of a member of an event (US-15)");
   }
 
   @Override

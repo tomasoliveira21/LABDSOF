@@ -2,6 +2,14 @@
 
 All notable changes to the repository documentation. Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [Unreleased] · 2026-12-31 · Make or remove an EventAdmin (US-15, #94, Tiago Teixeira)
+
+**Why:** only the FarolAdmin could name an EventAdmin, and nobody could take the role back. Spec: [`Docs/specs/US-15-make-or-remove-an-eventadmin.md`](Docs/specs/US-15-make-or-remove-an-eventadmin.md).
+
+### Added
+- Auth & Users: `PATCH /api/v1/events/{eventId}/members/{userId}` with `{ role }`, for the EventAdmins of the event. The member keeps their teams, and the change is recorded with who made it, their name and the time. The last EventAdmin gets `422`, also when two EventAdmins remove each other at the same time. No migration. The page is still to be built (note on #94).
+- `permission_change_smoke.py`: a sixth change for NFR-15, an EventAdmin made RegularUser again.
+
 ## [Unreleased] · 2026-12-31 · CI: browsers from an image (#338, Bruno de Abreu Lopes)
 
 **Why:** on 29 December the stack job of #348 was cancelled at its 20-minute limit, because the Ubuntu mirror took about 12 minutes to send the system packages of the browsers. Spec: [`Docs/specs/338-ci-browser-install.md`](Docs/specs/338-ci-browser-install.md).

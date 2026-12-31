@@ -232,6 +232,51 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
+  /api/v1/events/{eventId}/members/{userId}:
+    parameters:
+      - $ref: '#/components/parameters/EventId'
+      - name: userId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    patch:
+      tags: [Members]
+      operationId: changeMemberRole
+      summary: Make a member of the event EventAdmin, or RegularUser again (US-15); EventAdmin only
+      description: >-
+        The member keeps their teams. A role the member already has changes nothing and gets the same 200.
+        The caller may change their own role, unless they are the event's last EventAdmin.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ChangeMemberRole'
+      responses:
+        '200':
+          description: The member with the role they now have
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Member'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          description: >-
+            The event would be left without an EventAdmin whose account is active
+            (https://farol.test/problems/last-event-admin, which lists the event). Nothing changes.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/LastEventAdmin'
   /api/v1/events/{eventId}/members/{userId}/teams/{teamId}:
     parameters:
       - $ref: '#/components/parameters/EventId'
@@ -581,6 +626,13 @@ components:
           items:
             type: string
             format: uuid
+    ChangeMemberRole:
+      type: object
+      additionalProperties: false
+      required: [role]
+      properties:
+        role:
+          $ref: '#/components/schemas/EventRole'
     NameEventAdmin:
       type: object
       additionalProperties: false

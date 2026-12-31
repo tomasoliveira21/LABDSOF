@@ -35,6 +35,12 @@ public record EventMembership(UUID eventId, UUID userId, EventRole role, List<UU
     return teamIds.contains(teamId);
   }
 
+  /** This membership with the role and the next version; the same membership when it already has it (US-15 D4). */
+  public EventMembership withRole(EventRole newRole) {
+    Objects.requireNonNull(newRole, "newRole");
+    return newRole == role ? this : new EventMembership(eventId, userId, newRole, teamIds, version + 1);
+  }
+
   /** This membership with the team added and the next version; the same membership when it is already in it (D3). */
   public EventMembership withTeam(UUID teamId) {
     Objects.requireNonNull(teamId, "teamId");

@@ -71,7 +71,7 @@ class ProblemDetailsAdvice extends ResponseEntityExceptionHandler {
             "This operation needs a more recent login."));
   }
 
-  /** The events are the caller's own, so naming them tells nothing new (US-05 AC-3). */
+  /** The events are ones the caller administers, so naming them tells nothing new (US-05 AC-3, US-15 AC-3). */
   @ExceptionHandler(LastEventAdminException.class)
   ResponseEntity<ProblemDetail> lastEventAdmin(LastEventAdminException e) {
     var problem = typed(HttpStatus.UNPROCESSABLE_CONTENT, "last-event-admin",
