@@ -65,7 +65,7 @@ jobs:
             echo "::notice::$MODULE has no changes in this pull request: mutation tests skipped"
             mutation=(-DskipPitest=true)
           fi
-          mvn --batch-mode --no-transfer-progress -f "$MODULE/pom.xml" verify "${mutation[@]}"
+          mvn --batch-mode --no-transfer-progress -f "${{ matrix.module }}/pom.xml" verify "${mutation[@]}"
 
   stack:
     name: Build and check the stack
