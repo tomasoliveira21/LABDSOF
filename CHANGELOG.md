@@ -2,6 +2,13 @@
 
 All notable changes to the repository documentation. Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [Unreleased] · 2026-12-31 · Filter the map by type of place (US-22, #95, Tiago Teixeira)
+
+**Why:** the map had filters since #277, but *Apoio* showed first aid together with information, and the message for a type with no points was below the map. Spec: [`Docs/specs/US-22-filter-the-map.md`](Docs/specs/US-22-filter-the-map.md).
+
+### Changed
+- Web app, *Mapa*: one filter for each type of place, with *Primeiros socorros* and *Informações* in the place of *Apoio*. When the map has no point of that type, a message above the map says so and names the type.
+
 ## [Unreleased] · 2026-12-31 · CI: browsers from an image (#338, Bruno de Abreu Lopes)
 
 **Why:** on 29 December the stack job of #348 was cancelled at its 20-minute limit, because the Ubuntu mirror took about 12 minutes to send the system packages of the browsers. Spec: [`Docs/specs/338-ci-browser-install.md`](Docs/specs/338-ci-browser-install.md).
