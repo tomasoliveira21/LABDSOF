@@ -7,7 +7,7 @@ problem), including on the teams of US-16, the publish of US-11, the map upload 
 operations of US-20; a malformed id, a non-positive map version and a point type outside the contract's list get
 400; an operation of a later story gets 501; the create and the list of US-06 and US-07 and the suspend and the
 reactivate of US-09 refuse a caller who is not the FarolAdmin; the edit of US-10 refuses a non-member and a
-request with no version; a map upload without its file part is refused;
+request with no version; the close of US-13 refuses a non-member; a map upload without its file part is refused;
 the X-Correlation-Id
 comes back. Then it checks inside the stack that the `events` schema comes from Flyway, that the map directory of
 US-19 is writable by the service's user, and that Events consumes its queue as the `events` broker user.
@@ -301,6 +301,19 @@ def main(env_path: str, project: str | None = None) -> int:
                   and problem(body).get("detail") == "Only the FarolAdmin may do this.",
                   f"POST /api/v1/events/{{id}}/{operation} for a caller who is not the FarolAdmin gets 403 "
                   "(US-09)" + ("" if status == 403 else f" (got {status})"))
+
+    # US-13 (#93): the close is the event's own EventAdmin's, so Rita — a member of no event — gets the same 404
+    # as for an unknown one, and nothing is written
+    close = f"/api/v1/events/{uuid.uuid4()}/close"
+    status, headers, body = call(gateway, close, post=True)
+    idp.check(is_problem(status, headers, body, 401) and headers.get("www-authenticate", "").startswith("Bearer"),
+              "POST /api/v1/events/{id}/close without a token gets 401 Problem Details with "
+              "WWW-Authenticate: Bearer" + ("" if status == 401 else f" (got {status})"))
+
+    status, headers, body = call(gateway, close, rita, post=True)
+    idp.check(is_problem(status, headers, body, 404) and problem(body).get("detail") == NOT_FOUND,
+              "POST /api/v1/events/{id}/close of an event Rita is not a member of gets the same 404 (US-13)"
+              + ("" if status == 404 else f" (got {status})"))
 
     # US-10 (#92): the edit is the event's own EventAdmin's and carries the version it read. Rita is a member of
     # no event, so the gateway and Events refuse it before any row is touched, and a body with no version never

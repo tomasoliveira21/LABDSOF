@@ -30,6 +30,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import pt.isep.labdsof.reports.application.ClientRequestConflictException;
+import pt.isep.labdsof.reports.application.EventNotOpenException;
 import pt.isep.labdsof.reports.application.TooManyHelpRequestsException;
 import pt.isep.labdsof.reports.application.ForbiddenException;
 import pt.isep.labdsof.reports.application.HelpRequestService;
@@ -326,6 +327,13 @@ class HelpRequestController {
     return ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS)
         .header(HttpHeaders.RETRY_AFTER, Long.toString(e.retryAfter().toSeconds()))
         .body(ProblemDetail.forStatusAndDetail(HttpStatus.TOO_MANY_REQUESTS, e.getMessage()));
+  }
+
+  /** US-13 D7: the event is closed or suspended, or its status has not reached Reports yet, so it takes none. */
+  @ExceptionHandler(EventNotOpenException.class)
+  ResponseEntity<ProblemDetail> notOpen(EventNotOpenException e) {
+    return ResponseEntity.status(HttpStatus.UNPROCESSABLE_CONTENT)
+        .body(ProblemDetail.forStatusAndDetail(HttpStatus.UNPROCESSABLE_CONTENT, e.getMessage()));
   }
 
   @ExceptionHandler(ClientRequestConflictException.class)

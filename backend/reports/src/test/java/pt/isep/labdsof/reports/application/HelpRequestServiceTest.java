@@ -17,6 +17,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.slf4j.LoggerFactory;
@@ -26,6 +27,7 @@ import pt.isep.labdsof.reports.application.AccessAudit.Refusal;
 import pt.isep.labdsof.reports.domain.Actor;
 import pt.isep.labdsof.reports.domain.ActorKind;
 import pt.isep.labdsof.reports.domain.Category;
+import pt.isep.labdsof.reports.domain.EventState;
 import pt.isep.labdsof.reports.domain.FieldTask;
 import pt.isep.labdsof.reports.domain.HelpRequest;
 import pt.isep.labdsof.reports.domain.HelpRequestChange;
@@ -69,10 +71,100 @@ class HelpRequestServiceTest {
     ports.upsertIfNewer(new Membership(EVENT, user, role, Status.Active, Set.of(teams), 1));
   }
 
+  /** The copy of the event's status, from EventChanged: only a published event takes a request (US-13 D7). */
+  void event(EventState.Status status, long version) {
+    ports.upsertIfNewer(new EventState(EVENT, status, version));
+  }
+
+  @BeforeEach
+  void publishedEvent() {
+    event(EventState.Status.Published, 1);
+  }
+
   void controlRoomTeam() {
     ports.upsertIfNewer(new Team(CONTROL_ROOM, EVENT, "Control room",
         List.of(new TeamPermission(Permission.HELP_REQUESTS_TRIAGE, Set.of())), Set.of(Category.Health),
         false, 1));
+  }
+
+  @Test
+  @DisplayName("US-13 AC-1 a help request is refused unless the event is published")
+  void onlyAPublishedEventTakesHelpRequests() {
+    member("ana", Role.RegularUser);
+    var saved = UUID.randomUUID();
+    service().submit(EVENT, "ana", saved, "Friend fainted", POINT);
+    long version = 2;
+
+    for (var status : List.of(EventState.Status.Closed, EventState.Status.Suspended, EventState.Status.Draft)) {
+      event(status, version++);
+      var service = service();
+      var client = UUID.randomUUID();
+      assertThatThrownBy(() -> service.submit(EVENT, "ana", client, "Friend fainted", POINT)).as(status.name())
+          .isInstanceOf(EventNotOpenException.class).hasMessage("The event does not take help requests");
+    }
+
+    // Nothing was saved and nothing was published by any of the three
+    assertThat(ports.requests).hasSize(1);
+    assertThat(ports.outbox).hasSize(1);
+
+    // An event whose EventChanged has not reached Reports is refused too, rather than taken as open (D8)
+    var unknown = UUID.randomUUID();
+    ports.upsertIfNewer(new Membership(unknown, "ana", Role.RegularUser, Status.Active, Set.of(), 1));
+    var service = service();
+    var client = UUID.randomUUID();
+    assertThatThrownBy(() -> service.submit(unknown, "ana", client, "Friend fainted", POINT))
+        .isInstanceOf(EventNotOpenException.class);
+  }
+
+  @Test
+  @DisplayName("US-13 AC-1 a retry of a request saved before the close is still answered")
+  void aRetryOfARequestSavedBeforeTheCloseIsStillAnswered() {
+    member("ana", Role.RegularUser);
+    var client = UUID.randomUUID();
+    var sent = service().submit(EVENT, "ana", client, "Friend fainted", POINT);
+    event(EventState.Status.Closed, 2);
+
+    // The retry is answered before the status is read, or US-25 would have the app send the request twice (D7)
+    var again = service().submit(EVENT, "ana", client, "Friend fainted", POINT);
+
+    assertThat(again.created()).isFalse();
+    assertThat(again.request().id()).isEqualTo(sent.request().id());
+    assertThat(ports.requests).hasSize(1);
+    assertThat(ports.outbox).hasSize(1);
+  }
+
+  @Test
+  @DisplayName("US-13 AC-1 a request refused because the event is closed costs the account nothing")
+  void aRefusedRequestCostsTheAccountNothing() {
+    member("ana", Role.RegularUser);
+    event(EventState.Status.Closed, 2);
+    var closed = service();
+    for (var attempt = 0; attempt < LIMIT.max() + 2; attempt++) {
+      var client = UUID.randomUUID();
+      assertThatThrownBy(() -> closed.submit(EVENT, "ana", client, "Friend fainted", POINT))
+          .isInstanceOf(EventNotOpenException.class);
+    }
+
+    // The status is read before the limit, so none of the five of L-2 was spent: the event reopens and one lands
+    event(EventState.Status.Published, 3);
+    assertThat(service().submit(EVENT, "ana", UUID.randomUUID(), "Friend fainted", POINT).created()).isTrue();
+  }
+
+  @Test
+  @DisplayName("US-13 AC-1 closing the event does not stop the control room working on the requests it has")
+  void closingDoesNotStopTheControlRoom() {
+    member("ana", Role.RegularUser);
+    member("miguel", Role.RegularUser, CONTROL_ROOM);
+    controlRoomTeam();
+    var request = service().submit(EVENT, "ana", UUID.randomUUID(), "Friend fainted", POINT).request();
+    event(EventState.Status.Closed, 2);
+
+    // Closing ends the new requests, not the record: US-13 gates the submit and nothing else (D9)
+    var service = service();
+    assertThat(service.list(EVENT, "miguel", null).items()).hasSize(1);
+    assertThat(service.get(EVENT, "miguel", request.id()).controlRoom()).isTrue();
+    assertThat(service.acknowledge(EVENT, actor("miguel"), request.id()).status())
+        .isEqualTo(HelpRequestStatus.Seen);
   }
 
   @Test
@@ -365,6 +457,7 @@ class HelpRequestServiceTest {
     member("rui", Role.RegularUser);
     var elsewhere = UUID.randomUUID();
     ports.upsertIfNewer(new Membership(elsewhere, "ana", Role.RegularUser, Status.Active, Set.of(), 1));
+    ports.upsertIfNewer(new EventState(elsewhere, EventState.Status.Published, 1));
     var second = submitAt(NOW.plusSeconds(2), "second");
     var first = submitAt(NOW, "first");
     var closed = submitAt(NOW.plusSeconds(1), "closed");

@@ -68,6 +68,15 @@ class EventsController implements EventsApi {
     return ResponseEntity.ok(EventResponse.of(service.publish(TokenIdentity.currentUserId(), eventId)));
   }
 
+  /**
+   * The closed event, with no join link: it keeps its join code, because the table requires a closed event to,
+   * and never answers it, because the link joins nothing any more (US-13 D5).
+   */
+  @Override
+  public ResponseEntity<Event> closeEvent(UUID eventId) {
+    return ResponseEntity.ok(EventResponse.of(service.close(TokenIdentity.currentUserId(), eventId)));
+  }
+
   /** The suspended event, with no join link while it is suspended (US-09 D5, D6). */
   @Override
   public ResponseEntity<Event> suspendEvent(UUID eventId) {

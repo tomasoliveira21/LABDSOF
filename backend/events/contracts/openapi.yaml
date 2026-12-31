@@ -189,6 +189,39 @@ paths:
           $ref: '#/components/responses/NotFound'
         '409':
           $ref: '#/components/responses/Conflict'
+  /api/v1/events/{eventId}/close:
+    parameters:
+      - $ref: '#/components/parameters/EventId'
+    post:
+      tags: [Events]
+      summary: Close a published event when it is over (US-13); EventAdmin only
+      operationId: closeEvent
+      description: >-
+        The event stops taking new joins, help requests and reports, and remains readable to the members who
+        could see it: participants read it and see that it is closed, with its map and the requests they already
+        sent. Only a published event closes; a draft, a suspended one and an already closed one, a second close
+        of the same event included, are 409, and so is a close that lost a race with another write. A
+        RegularUser member of the event gets 403, and one of a draft or suspended event the same 404 as a
+        non-member, because neither is visible to participants. The answer is the whole event exactly as
+        GET /events/{eventId} returns it, with no join link: a closed event keeps its join code and never hands
+        it out (US-13 D2, D3, D5).
+      responses:
+        '200':
+          description: The closed event, with no join link
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Event'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
   /api/v1/events/{eventId}/suspend:
     parameters:
       - $ref: '#/components/parameters/EventId'
