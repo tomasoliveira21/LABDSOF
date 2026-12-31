@@ -4,6 +4,8 @@ import { Icon } from "../farol/icon";
 import { apiFetch } from "../session/client";
 import { assertOk, errorMessage, eventApi } from "./api";
 import { poiTypes } from "./labels";
+import { emptyFilterMessage, filterPoints, mapFilters } from "./mapFilter";
+import type { MapFilter } from "./mapFilter";
 import { accuracyMatrix } from "./phoneLocation";
 import type { MapVersion, Point, ReferencePoint } from "./types";
 import { Feedback, Loading } from "./ui";
@@ -13,11 +15,6 @@ import { dataTime } from "../transport/busView";
 
 const poiIcons = { Entrance: "enter", Stage: "music", Wc: "wc", FirstAid: "cross",
   Information: "info", TransportStop: "bus", Other: "pin" };
-const filters = {
-  Tudo: [], Entradas: ["Entrance"], Palcos: ["Stage"], WC: ["Wc"],
-  Apoio: ["FirstAid", "Information"], Paragens: ["TransportStop"],
-} as const;
-type Filter = keyof typeof filters;
 /** The accuracy of a phone's position, drawn as a circle on the map's scale (US-23 AC-2). */
 type Located = Point & { accuracyMetres?: number | null; letter?: string };
 type Pin = Located & { id: string; label: string; icon?: string; highlighted?: boolean };
@@ -144,11 +141,11 @@ export function VenueMapImage({ eventId, version, pins = [], onSelect, onPick, p
 export default function VenueMap({ eventId, current, onVenue }: {
   eventId: string; current: VenueState; onVenue?: () => void;
 }) {
-  const [filter, setFilter] = useState<Filter>("Tudo");
+  const [filter, setFilter] = useState<MapFilter>("All");
   const [selected, setSelected] = useState<string>();
   const [detailsOpen, setDetailsOpen] = useState(false);
-  const types: readonly string[] = filters[filter];
-  const pois = current.data?.pointsOfInterest.filter(poi => filter === "Tudo" || types.includes(poi.type)) ?? [];
+  const pois = filterPoints(current.data?.pointsOfInterest ?? [], filter);
+  const empty = current.data && pois.length === 0;
   const place = pois.find(poi => poi.poiId === selected);
 
   function choose(id: string) {
@@ -166,16 +163,17 @@ export default function VenueMap({ eventId, current, onVenue }: {
       {current.data && <>
         <p className="data-time">{dataTime(current.data.checked, new Date())}</p>
         <div className="map-filters" role="group" aria-label="Filtrar pontos do mapa">
-          {Object.keys(filters).map(item => <button key={item} type="button" aria-pressed={filter === item}
-            onClick={() => {setSelected(undefined); setFilter(item as Filter);}}>{item}</button>)}
+          {(Object.keys(mapFilters) as MapFilter[]).map(item => <button key={item} type="button" aria-pressed={filter === item}
+            onClick={() => {setSelected(undefined); setFilter(item);}}>{mapFilters[item]}</button>)}
         </div>
+        <p className="live-map-empty" role="status">{empty && emptyFilterMessage(filter)}</p>
         {current.data.image && <VenueMapImage key={current.data.version} eventId={eventId} version={current.data.version} source={current.data.image} requestFull={current.requestFull}
           pins={pois.map(poi => ({ id: poi.poiId, label: poi.name, icon: poiIcons[poi.type],
             highlighted: selected === poi.poiId, ...poi.position }))} onSelect={choose} />}
       </>}
     </section>
     <div className="context-stack">
-      <section className="nearby">
+      {!empty && <section className="nearby">
         <div className="section-bar"><span><Icon name="pin" size={19} /> {place ? "Ponto selecionado" : "Pontos de referência"}</span></div>
         {place ? <div className="poi-details">
           <div className="poi-heading"><span><Icon name={poiIcons[place.type]} size={22} /></span><h2>{place.name}</h2></div>
@@ -187,9 +185,8 @@ export default function VenueMap({ eventId, current, onVenue }: {
           {pois.map(poi => <button key={poi.poiId} type="button" onClick={() => choose(poi.poiId)}>
             <Icon name={poiIcons[poi.type]} size={18} /><span>{poi.name}</span><Icon name="chevronRight" size={16} />
           </button>)}
-          {current.data && pois.length === 0 && <p className="live-map-empty">Sem pontos de referência para este filtro.</p>}
         </div>}
-      </section>
+      </section>}
       {onVenue && <button type="button" className="scene-link" onClick={onVenue}>
         <img src="/assets/recinto.svg" alt="" />
         <span><Icon name="cube" size={19} /> Explorar em 3D</span><Icon name="arrow-right" size={18} />
