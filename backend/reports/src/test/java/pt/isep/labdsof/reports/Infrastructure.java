@@ -68,6 +68,8 @@ public final class Infrastructure {
     properties.put("farol.outbox.confirm-timeout", "2s");
     // The expiry job would change the reports of the tests under them: ReportsMapIT runs it (spec US-49 D3)
     properties.put("farol.reports.expiry-interval", "1h");
+    // EventRetentionIT runs the retention job itself, with its own clock (spec 346)
+    properties.put("farol.retention.cron", "-");
     // Short backoff keeps the retry tests fast; the production values are in application.properties.
     properties.put("spring.rabbitmq.listener.simple.retry.initial-interval", "50ms");
     properties.put("spring.rabbitmq.listener.simple.retry.max-interval", "200ms");

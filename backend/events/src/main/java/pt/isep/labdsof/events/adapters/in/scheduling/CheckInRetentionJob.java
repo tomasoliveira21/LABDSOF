@@ -1,6 +1,7 @@
 package pt.isep.labdsof.events.adapters.in.scheduling;
 
 import java.time.Clock;
+import java.time.LocalDate;
 import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -22,7 +23,8 @@ class CheckInRetentionJob {
 
   @Scheduled(cron = "${farol.check-in.retention-cron}", zone = "UTC")
   void run() {
-    var deleted = retention.deleteClosedThrough(clock.instant().minus(CheckInRetention.PERIOD));
+    var deleted = retention.deleteEndedBefore(
+        LocalDate.ofInstant(clock.instant(), CheckInRetention.ZONE).minusDays(CheckInRetention.DAYS));
     if (deleted.attendances() > 0 || deleted.messages() > 0) {
       log.atInfo().addKeyValue(Correlation.MDC_KEY, UUID.randomUUID().toString())
           .addKeyValue("attendances", deleted.attendances()).addKeyValue("messages", deleted.messages())

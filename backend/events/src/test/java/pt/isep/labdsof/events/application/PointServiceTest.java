@@ -217,8 +217,8 @@ class PointServiceTest {
   }
 
   @Test
-  @DisplayName("US-20 AC-1 Transport.Edit places a TransportStop but may not move or remove it (D3, on #69)")
-  void transportEditPlacesAStopButDoesNotChangeIt() {
+  @DisplayName("US-20 AC-1 Transport.Edit places, changes and removes a TransportStop and no other type (D3)")
+  void transportEditIsEnoughForAStopOnly() {
     eventWithAMap(EventStatus.Published);
     var transport = memberWith(Permission.TRANSPORT_EDIT);
 
@@ -228,11 +228,17 @@ class PointServiceTest {
     // Any other type needs Map.Edit, which this member does not have
     assertThatThrownBy(() -> service.place(transport, event, 1, PoiType.Stage, "Palco", 0.5, 0.5))
         .isInstanceOf(ForbiddenException.class);
-    // The asymmetry the contract fixes and D3 raises on #69: they cannot fix a typo in the stop they placed
-    assertThatThrownBy(() -> service.change(transport, event, 1, stop.poiId(), "Paragem 2", null, null))
+    var stage = placed("Palco");
+    assertThatThrownBy(() -> service.change(transport, event, 1, stage.poiId(), "Palco 2", null, null))
         .isInstanceOf(ForbiddenException.class);
-    assertThatThrownBy(() -> service.remove(transport, event, 1, stop.poiId()))
+    assertThatThrownBy(() -> service.remove(transport, event, 1, stage.poiId()))
         .isInstanceOf(ForbiddenException.class);
+
+    assertThat(service.change(transport, event, 1, stop.poiId(), "Paragem 2", null, null).name())
+        .isEqualTo("Paragem 2");
+    service.remove(transport, event, 1, stop.poiId());
+    assertThat(ports.findLivePoint(event, 1, stop.poiId())).isEmpty();
+    assertThat(ports.findLivePoint(event, 1, stage.poiId())).contains(stage);
   }
 
   @ParameterizedTest(name = "{0}")

@@ -84,6 +84,14 @@ public record Event(UUID eventId, String name, String organiserName, DateRange d
   }
 
   /**
+   * The same event with its organiser's name corrected, one version later (#335). Every status takes it: the name
+   * identifies the organiser to participants, who still read a closed event.
+   */
+  public Event organisedBy(String organiserName) {
+    return new Event(eventId, name, organiserName, dates, description, status, previousStatus, joinCode, version + 1);
+  }
+
+  /**
    * The same event closed, which is how its EventAdmin ends it when it is over (US-13 AC-1), one version later.
    * Only a published event closes: a draft was never open to anyone, a suspended event has to be reactivated
    * first and a closed one is terminal, so all three are refused here and never reach the database (US-13 D2).

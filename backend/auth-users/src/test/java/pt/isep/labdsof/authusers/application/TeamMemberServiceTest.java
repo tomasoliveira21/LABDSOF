@@ -14,6 +14,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 import pt.isep.labdsof.authusers.application.MemberAudit.Refusal;
+import pt.isep.labdsof.authusers.application.MyMemberships.Status;
 import pt.isep.labdsof.authusers.domain.AccountStatus;
 import pt.isep.labdsof.authusers.domain.EventMembership;
 import pt.isep.labdsof.authusers.domain.EventRole;
@@ -27,7 +28,7 @@ class TeamMemberServiceTest {
   private final InMemoryPorts ports = new InMemoryPorts();
   private final Clock clock = Clock.fixed(NOW, ZoneOffset.UTC);
   private final TeamMemberService service = new TeamMemberService(new EventAdmins(ports, ports, clock), ports,
-      ports, ports, ports, ports, clock);
+      ports, ports, ports, ports, ports, clock);
   private final UUID event = UUID.randomUUID();
   private final UUID sofia = UUID.randomUUID();
   private final UUID rita = UUID.randomUUID();
@@ -102,6 +103,37 @@ class TeamMemberServiceTest {
     assertThat(ports.outbox).hasSize(2);
     assertThat(ports.outbox.getLast().payload().get("teamIds"))
         .isEqualTo(stored(rita).teamIds().stream().map(UUID::toString).toList());
+  }
+
+  @ParameterizedTest(name = "{0}")
+  @EnumSource(value = Status.class, names = {"Suspended", "Closed"})
+  @DisplayName("US-18 AC-1 a suspended or closed event takes no change of its team members (D11)")
+  void aSuspendedOrClosedEventTakesNoChange(Status status) {
+    admin(sofia);
+    var before = regular(rita, nursing);
+    var security = UUID.randomUUID();
+    ports.liveTeam(event, security);
+    ports.eventCopy(event, "Queima das Fitas 2027", status);
+
+    assertThatThrownBy(() -> service.add(sofia, event, rita, security)).isInstanceOf(EventNotOpenException.class);
+    assertThatThrownBy(() -> service.remove(sofia, event, rita, nursing)).isInstanceOf(EventNotOpenException.class);
+
+    assertThat(stored(rita)).isEqualTo(before);
+    assertThat(ports.outbox).isEmpty();
+  }
+
+  @ParameterizedTest(name = "{0}")
+  @EnumSource(value = Status.class, names = {"Draft", "Published"})
+  @DisplayName("US-18 AC-1 a draft or published event takes the change (D11)")
+  void aDraftOrPublishedEventTakesTheChange(Status status) {
+    admin(sofia);
+    regular(rita);
+    ports.liveTeam(event, nursing);
+    ports.eventCopy(event, "Queima das Fitas 2027", status);
+
+    service.add(sofia, event, rita, nursing);
+
+    assertThat(stored(rita).teamIds()).containsExactly(nursing);
   }
 
   @Test
