@@ -45,3 +45,10 @@ The issue also asks whether mutation testing (PIT) must run on every push, or on
 
 ## 4. Handoff
 
+**31 December 2026.** Done: D1 and D2 in `ci.yml`; ADR-010 point 12; the browser checks page.
+
+- First run with the image ([52871716106](https://github.com/tomasoliveira21/LABDSOF/actions/runs/52871716106)): the stack job passed in 7 min 41 s. The image took 14 s to download, `apt` does not appear in the log, and the 5 browser tests passed in 2 min 12 s. The measures are the same as before the change: NFR-01 4.0 s cold (4.0 s before), NFR-02 p95 2.8 s (2.8 s before).
+- The download step alone, with a stand-in `docker` and a limit of 2 s: fast → passes; failing or too slow twice → fails with *Browsers not downloaded*; too slow only the first time → passes.
+- Independent review of the diff: no important findings.
+- No cache is used, so there is no run "with cache" to compare.
+- Left: the question of §3. A slow image registry can still fail the job, in its own step and with its cause.
