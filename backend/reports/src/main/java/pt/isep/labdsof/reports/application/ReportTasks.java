@@ -46,7 +46,8 @@ public interface ReportTasks {
 
   /**
    * The tasks whose report no longer needs them, in every event: it expired or was anonymised, so a check has no
-   * Pending report and a fix no Confirmed one (D9; US-53 D4). Run by the expiry job and the {@code UserDeleted} handler, never from a member's request.
+   * Pending report and a fix no Confirmed one (D9; US-53 D4). An accepted fix goes on when its report expires, and ends
+   * only when it is anonymised. Run by the expiry job and the {@code UserDeleted} handler, never from a member's request.
    */
   int cancelOfEndedReports(Instant at);
 }

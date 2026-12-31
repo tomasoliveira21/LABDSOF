@@ -61,7 +61,11 @@ public record ReportTask(UUID id, Purpose purpose, UUID teamId, Status status, S
     if (!isLive()) {
       throw new RequestConflictException("The task is no longer open");
     }
-    purpose.requireReady(report, now);
+    if (purpose == Purpose.Fix && status == Status.Accepted) {
+      report.requireResolvable(); // a retry, which the expiry does not end (US-53 D4)
+    } else {
+      purpose.requireReady(report, now);
+    }
     if (userId.equals(report.reporterId())) {
       throw new RequestConflictException("You made this report: another member must " + purpose.verb() + " it");
     }
@@ -91,15 +95,15 @@ public record ReportTask(UUID id, Purpose purpose, UUID teamId, Status status, S
   }
 
   /**
-   * The member who accepted the fix has done it: Accepted becomes Resolved, while the report is still on the map (US-53
-   * D2, D4). Their own resolve again is a retry and changes nothing.
+   * The member who accepted the fix has done it: Accepted becomes Resolved, also when the report expired after they
+   * accepted (US-53 D2, D4). Their own resolve again is a retry and changes nothing.
    */
   public ReportTask resolve(String userId, Instant now) {
     requireAcceptedBy(userId);
     if (status == Status.Resolved) {
       return this;
     }
-    report.requireFixableAt(now);
+    report.requireResolvable();
     return change(Status.Resolved, acceptedBy, null, now);
   }
 

@@ -139,7 +139,22 @@ class ReportTaskTest {
         "The report is already Unconfirmed");
     var due = CONFIRMED.expiresAt();
     conflict(() -> fix(Status.Open, null, CONFIRMED).accept("ines", due), "The report has expired");
-    conflict(() -> fix(Status.Accepted, "ines", CONFIRMED).resolve("ines", due), "The report has expired");
+    conflict(() -> fix(Status.Open, null, CONFIRMED.expire(due)).accept("ines", due), "The report is already Expired");
+    conflict(() -> fix(Status.Accepted, "ines", unconfirmed).accept("ines", LATER),
+        "The report is already Unconfirmed");
+  }
+
+  @Test
+  @DisplayName("US-53 AC-1 a fix accepted before the report expired is still resolved")
+  void fixAfterExpiry() {
+    var due = CONFIRMED.expiresAt();
+    for (var report : List.of(CONFIRMED, CONFIRMED.expire(due))) {
+      var accepted = fix(Status.Accepted, "ines", report);
+      assertThat(accepted.accept("ines", due)).isSameAs(accepted);
+      conflict(() -> accepted.accept("rui", due), "Another member already accepted this task");
+      conflict(() -> accepted.resolve("rui", due), "Another member accepted this task");
+      assertThat(accepted.resolve("ines", due).status()).isEqualTo(Status.Resolved);
+    }
   }
 
   @Test
