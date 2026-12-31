@@ -9,6 +9,30 @@ All notable changes to the repository documentation. Format based on [Keep a Cha
 ### Changed
 - `ci.yml`, *Build and check the stack*: the browser tests run in the official Playwright image, pinned by digest, and nothing is installed with `apt`. The download is a step of its own, with two attempts of at most 3 minutes, and says so when it fails. The tests and their thresholds are the same.
 
+## [Unreleased] · 2026-12-31 · Transport stops, team members and the organiser's name (#335, #67, #69, Bruno de Abreu Lopes)
+
+**Why:** answers to questions the specs had left open ([record](Docs/Meetings/2026-12-31-approval-of-proposed-decisions.md) §4, for the team to confirm in the review).
+
+### Added
+- Events: `PUT …/events/{eventId}/organiser`, for the FarolAdmin and in any status, corrects the organiser's name. The web app has it in *Eventos da plataforma*. On a closed event it does not move the time the retention counts from.
+
+### Changed
+- Events: a member with `Transport.Edit` can also change and remove transport stops, not only place them.
+- Auth & Users: adding a member to a team, or removing them, is `409` in a suspended or closed event.
+
+## [Unreleased] · 2026-12-29 · Retention after the event (#346, Bruno de Abreu Lopes)
+
+**Why:** the sign-up terms promise that help requests and reports go 30 days after the event ends, and nothing deleted them; check-ins waited for a closure that is optional. Spec: [`Docs/specs/346-retention-after-the-event.md`](Docs/specs/346-retention-after-the-event.md). **The team approved the start of the 30 days on 31 December 2026** ([record](Docs/Meetings/2026-12-31-approval-of-proposed-decisions.md), which also approves every decision still marked *Proposed*).
+
+### Added
+- Reports: a job every 10 minutes that, 30 days after the event's end date, or after its closure if that came first, leaves only anonymous statistics of the help requests and deletes the community reports, their history and tasks, and the outbox rows that name who asked. It cannot be undone.
+- Flyway `V15`: Reports keeps the event's end date and closure, from `EventChanged`. An event copied before has neither until its next change, and its data is not deleted ([local delivery](Docs/Technical/local-delivery.md)).
+
+### Changed
+- Events: the check-in job counts the 30 days from the event's end date, or from its closure if that came first, so an event never closed no longer keeps its check-ins for ever.
+- A request, report or check-in made after the end date keeps its own 30 days.
+- Events: an edit that moves the end date back to a day that has passed is `400`, so a mistyped date cannot delete an event's data (D14).
+
 ## [Unreleased] · 2026-12-29 · Browser checks (#281, Tomás Oliveira)
 
 ### Added

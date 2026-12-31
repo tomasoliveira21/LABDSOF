@@ -335,8 +335,8 @@ class PointsOfInterestIT extends IntegrationTest {
   }
 
   @Test
-  @DisplayName("US-20 AC-1 Transport.Edit places a TransportStop but no other type, and may not move or remove it")
-  void transportEditOnlyPlacesAStop() {
+  @DisplayName("US-20 AC-1 Transport.Edit places, changes and removes a TransportStop and no other type (D3)")
+  void transportEditIsEnoughForAStopOnly() {
     var event = published();
     mapVersion(event, 1);
     var carla = teamMember(event, "Transport.Edit");
@@ -347,12 +347,15 @@ class PointsOfInterestIT extends IntegrationTest {
     var poiId = UUID.fromString((String) ApiClient.json(stop).get("poiId"));
     ApiClient.assertProblem(place(event, 1, carla, FIRST_AID), 403);
     ApiClient.assertProblem(place(event, 1, carla, FIRST_AID.replace("FirstAid", "Stage")), 403);
-    // The asymmetry of D3, built as the contract says and raised on #69: the member who placed the stop cannot
-    // fix a typo in its name, nor remove it
-    ApiClient.assertProblem(change(event, 1, poiId, carla, "{\"name\":\"Paragem norte\"}"), 403);
-    ApiClient.assertProblem(remove(event, 1, poiId, carla), 403);
-    assertThat(row(poiId)).isEqualTo(new Row("Posto medico", 0.25, 0.5, 1, false));
-    assertThat(publishedCount(event)).isEqualTo(1);
+    var firstAid = placed(event, admin(event));
+    ApiClient.assertProblem(change(event, 1, firstAid, carla, "{\"name\":\"Nao\"}"), 403);
+    ApiClient.assertProblem(remove(event, 1, firstAid, carla), 403);
+    assertThat(row(firstAid)).isEqualTo(new Row("Posto medico", 0.25, 0.5, 1, false));
+
+    assertThat(change(event, 1, poiId, carla, "{\"name\":\"Paragem norte\"}").statusCode()).isEqualTo(200);
+    assertThat(remove(event, 1, poiId, carla).statusCode()).isEqualTo(204);
+    assertThat(row(poiId)).isEqualTo(new Row("Paragem norte", 0.25, 0.5, 3, true));
+    assertThat(publishedCount(event)).isEqualTo(4);
   }
 
   @Test

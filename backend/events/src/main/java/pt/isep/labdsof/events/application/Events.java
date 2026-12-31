@@ -46,6 +46,13 @@ public interface Events {
   Write edit(Event event, UUID actor, Instant at);
 
   /**
+   * Stores the corrected organiser's name with the next version, in any status, only if the row is still at the
+   * version the use case read (#335). A closed event keeps the time of its closure, which the retention of the
+   * check-ins counts from (spec 346 D2).
+   */
+  Write correctOrganiser(Event event, UUID actor, Instant at);
+
+  /**
    * Stores the closed event — {@code Closed} and its next version — only if the row is still the published event
    * the use case read (US-13 D4). The join code is left as it is, which the table requires of a closed event
    * (US-13 D5).

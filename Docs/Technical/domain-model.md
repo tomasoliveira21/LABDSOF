@@ -198,7 +198,7 @@ classDiagram
     UserAccount "1" -- "0..*" BadgeProgress : earns
     Event "0..1" -- "0..*" BadgeProgress : event reporter scope
     note for FieldTask "Targets exactly one HelpRequest or CommunityReport"
-    note for Team "Open product decision:<br/>default team when two teams<br/>handle the same category"
+    note for Team "No default team when two teams<br/>handle the same category:<br/>the operator chooses"
     note for TeamPermission "Permission: fixed list (features §4.2)<br/>reportTypes only for Reports.Review"
     note for BusObservation "GeoPosition: longitude, latitude<br/>Separate from venue MapPosition"
     note for PortoDigitalAPI "Porto Digital FIWARE — NGSI v2<br/>GET /v2/entities<br/>q=vehicleType==bus, buses within 2 km of the venue<br/>(georel=near;maxDistance:2000)"
