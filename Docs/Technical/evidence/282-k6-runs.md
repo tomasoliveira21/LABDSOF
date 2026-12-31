@@ -1,4 +1,4 @@
-# Load tests L1 to L5 (#282): results of 29 December 2026
+# Load tests L1 to L5 (#282): results of 29 and 31 December 2026
 
 The five k6 scenarios of [`architecture.md` §10.1](../architecture.md#101-peak-load-and-scaling-j3), at the full rate, on a development laptop that also ran k6. How to repeat them: [`infra/load`](../../../infra/load/README.md). The measurements are the JSON files in [`infra/load/results`](../../../infra/load/results); the free memory and the causes in the gateway's log were noted apart from them.
 
@@ -21,7 +21,9 @@ The five k6 scenarios of [`architecture.md` §10.1](../architecture.md#101-peak-
 | **L5** AI connection dropped | 100 % of the requests shown as *Not triaged* | 601 of 601 | Passed |
 | | The other criteria of L3 | 0 errors; p95 158 ms, p99 383 ms; back office p95 2.0 s; announcements in 10.4 s at most | Passed |
 
-The stress goal of 1.5 times the target, 300 a second, is **not shown**: L4 below goes from 200 to 400, and 400 failed.
+**With Prometheus and Grafana running** (`--profile observability`), L2 was run once more on 31 December 2026, from `70268aa`, and passed too: 0 errors in 137,874 reads, p95 89 ms, p99 218 ms, no container restarted, and all 280 deliveries of the 14 announcements within 10.4 s. The two together used about 5 % of one core and 224 MiB. The runs above, and those at 1,300, were made without them.
+
+The stress goal of 1.5 times the target, 300 a second, is **not shown**: L4 below goes from 200 to 400, and 400 failed. The script now has a step at 300. Its run was tried on 31 December and stopped by the system while it made the accounts, because the laptop was short of memory, so it has no result.
 
 ## Results at the estimated peak, 1,300 requests a second, and the limit
 
@@ -69,11 +71,15 @@ A request with an error is not lost in silence: the app keeps it and sends it ag
 - 12th Gen Core i5-12450H (12 threads), 16 GB; Docker with 12 CPUs and 7.6 GB; Windows 11, on mains power. The images were built from `6cb2e9f`: the product code of #344, because `main` still had the fault that stopped the gateway and Events under load.
 - **k6 ran on the same machine**, limited to 4 CPUs, and used about 0.6 of one on average at the peak. A desktop session was open.
 - **Memory was short.** Windows had 1.3 to 3.2 GB free during L2, L3 and L5, mostly under 2 GB, 2.2 to 2.8 GB during L4, and 2.2 to 3.7 GB in the runs at 200. An effect on the numbers cannot be excluded.
+- **Prometheus and Grafana were off**, but for the L2 of 31 December. Two short trials of [US-02](../../specs/US-02-logout.md#first-k6-trials-282-29-december-2026) had found a limit of about 160 a second with them and 320 without, with a stray process on the laptop; the full run did not confirm the first number.
+- In the L2 of 31 December, Windows had 2.0 to 2.8 GB free.
 - The runs at 200 used the same images. `f110b59` only lets the script choose the peak.
+- **A lost help request is found by comparing totals**, not ids. Reports' own counters leave no room for a hidden loss at 200 a second, and for at most 1 (L3) and 3 (L5) at 1,300.
 - **One run of each scenario counts**, so there is no real measure of how much they vary.
 - **An earlier set of runs on the same day was discarded.** A process left running by mistake used about one of the 12 threads and wrote to the disk all the time. It gave the same verdict in L2 to L5, with worse numbers: about 45 % of errors at the peak, and 200 a second held in L4. Its files are in the history of the pull request.
 - **L1 was repeated.** Its first run on the clean machine had 21 `429` in 655 requests: the script made the EventAdmin's account go over 120 calls a minute. That is the limit doing its work, not a fault of the product. `8ce7428` makes the pause of L1 longer and changes nothing else. Both files are kept.
 - The real limit is somewhere between 200 and 400.
+- The files of 29 December have no count of the calls to the AI stub, which the script records since the review of the pull request. In L3, the suggestions show that the stub was used; in L5 nothing in the file does.
 - The AI was a stub, and the tokens lived for 2 hours: see [what the run does and does not measure](../../../infra/load/README.md#what-the-run-does-and-does-not-measure).
 
 ## For the team to decide

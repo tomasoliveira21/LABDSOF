@@ -30,7 +30,9 @@ docker compose -p farol-load -f infra/compose.yaml --env-file infra/.env down --
 
 A **trial** checks the scripts in about a minute: `--scale 0.05 --ramp 10 --hold 40` (`--step 10` for L4, after its minute of warm-up, `--smoke 15` for L1). It goes to `trials/` with `"trial": true` and is never evidence.
 
-`--peak 1300` runs L2, L3 or L5 at the estimated peak of the festival instead of the 200 requests a second of NFR-05.
+`--peak 1300` runs L2, L3 or L5 at the estimated peak of the festival instead of the 200 requests a second of NFR-05. Under 200 it is a trial; under about 193, L3 and L5 have too few accounts for the limit of 5 help requests each in 10 minutes.
+
+The script refuses to start when the project's own containers do not publish the ports of the `.env` file, so it cannot write to another stack. The result is written also when a container or k6 did not survive: `failed` says so, and `helpRequestSlis` is then not available. L3 and L5 fail when the AI stub got no call (`FAROL_AI_URL` not set).
 
 ## What the run does and does not measure
 

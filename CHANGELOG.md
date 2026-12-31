@@ -14,7 +14,7 @@ All notable changes to the repository documentation. Format based on [Keep a Cha
 **Why:** nothing had measured how the system behaves at the end of a concert (NFR-05), or the help-request NFRs under that load. Report: [`Docs/Technical/evidence/282-k6-runs.md`](Docs/Technical/evidence/282-k6-runs.md).
 
 ### Added
-- `infra/load`: the five k6 scenarios of `architecture.md` §10.1, the script that runs one of them against a fresh stack, and the JSON of each run.
+- `infra/load`: the five k6 scenarios of `architecture.md` §10.1, the script that runs one of them against a fresh stack, and the JSON of each run. L2 passes at 200 requests a second with Prometheus and Grafana running too.
 
 ### Changed
 - `non-functional-requirements.md` §7: NFR-02, NFR-04, NFR-05, NFR-06, NFR-12 and NFR-17 have a result under load. The laptop holds 200 requests a second with every criterion met, not 1,300. No confirmed help request was lost.
