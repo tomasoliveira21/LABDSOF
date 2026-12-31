@@ -1,5 +1,9 @@
 # ADR-013: the only public entry point. JWT, CORS, routing and per-account limits.
 spring:
+  mvc:
+    problemdetails:
+      # Problem Details for the gateway's own errors too, as in the services (API outline 1.7)
+      enabled: true
   threads:
     virtual:
       enabled: true
@@ -32,6 +36,15 @@ spring:
               uri: ${FAROL_ROUTE_TRANSPORTS_URI:http://transports:8080}
               predicates:
                 - Path=/api/v1/events/*/transport-options/**,/api/v1/events/*/bus-observations/**,/api/v1/events/*/transport-source-status
+            # ADR-013 L-4: a map above 20 MB stops here. The same 21 MB for the whole body as in Events, which still
+            # refuses the file itself and a body sent with no Content-Length.
+            - id: events-map-upload
+              uri: ${FAROL_ROUTE_EVENTS_URI:http://events:8080}
+              predicates:
+                - Path=/api/v1/events/*/map-versions
+                - Method=POST
+              filters:
+                - RequestSize=21MB
             - id: events
               uri: ${FAROL_ROUTE_EVENTS_URI:http://events:8080}
               predicates:

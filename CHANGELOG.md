@@ -9,6 +9,17 @@ All notable changes to the repository documentation. Format based on [Keep a Cha
 ### Changed
 - `ci.yml`, *Build and check the stack*: the browser tests run in the official Playwright image, pinned by digest, and nothing is installed with `apt`. The download is a step of its own, with two attempts of at most 3 minutes, and says so when it fails. The tests and their thresholds are the same.
 
+## [Unreleased] · 2026-12-31 · Gateway: map size limit and coverage gate (#68, Bruno de Abreu Lopes)
+
+**Why:** two open questions about the gateway, answered on 31 December 2026 (the record is in #351).
+
+### Added
+- Gateway: a map upload above 20 MB is `413` before it reaches Events ([ADR-013](Docs/Technical/adr/0013-api-gateway.md) L-4).
+- Gateway: the build fails below 90 % of lines or branches covered, as in the services.
+
+### Changed
+- Gateway: its own `404` and `413` answers are Problem Details, as in the services.
+
 ## [Unreleased] · 2026-12-29 · Fix a report (US-53, #111, Bruno de Abreu Lopes)
 
 **Why:** a confirmed problem that a team fixed stayed on everyone's map until its time was up, or for ever for a *Hazard* (F13, `features.md` §6.2 item 7). Spec: [`Docs/specs/US-53-fix-a-report.md`](Docs/specs/US-53-fix-a-report.md).
