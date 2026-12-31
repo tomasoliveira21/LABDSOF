@@ -1,6 +1,6 @@
 # Approval of the proposed decisions, 31 December 2026
 
-**Meeting:** team meeting, 31 December 2026 · **Recorded:** 31 December 2026, with #346, from the account of Bruno de Abreu Lopes, who approved this record · **Present:** not written down in this record · **Sources:** the specs, issues and pull requests cited in each row.
+**Meeting:** team meeting, 31 December 2026 · **Recorded:** 31 December 2026, with #346, from the account of Bruno de Abreu Lopes, who approved this record · **Present:** Tomás Oliveira, Tiago Teixeira, António Guerra, Bruno de Abreu Lopes · **Sources:** the specs, issues and pull requests cited in each row.
 
 ## 1. Decision
 
