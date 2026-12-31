@@ -75,8 +75,8 @@ def main(env_path: str) -> None:
     # Until tomorrow, so that a demo near midnight stays inside the event's dates. The time tells the runs apart in
     # "Os meus eventos"
     today = dt.date.today()
-    name = f"Queima Demo {dt.datetime.now():%d/%m %H:%M}"
-    event = admin("POST", "/events", {"name": name, "organiserName": "Farol (synthetic)", "dates": {
+    event_name = f"Queima Demo {dt.datetime.now():%d/%m %H:%M}"
+    event = admin("POST", "/events", {"name": event_name, "organiserName": "Farol (synthetic)", "dates": {
         "start": today.isoformat(), "end": (today + dt.timedelta(days=1)).isoformat()}})
     path = f"/events/{event['eventId']}"
     admin("POST", f"{path}/members", {"userId": SOFIA, "role": "EventAdmin"})
@@ -127,7 +127,7 @@ def main(env_path: str) -> None:
 
     code = sofia("GET", f"{path}/check-ins/venue-code")["venueCode"]
     web = f"http://{env.get('PUBLIC_HOST', 'localhost')}:{env.get('WEB_PORT', '3000')}{path}"
-    print(f"Event             : {name}\nRita, participant : {web}\nRita, venue QR    : {web}#check-in={code}\n"
+    print(f"Event             : {event_name}\nRita, participant : {web}\nRita, venue QR    : {web}#check-in={code}\n"
           f"Miguel, control   : {web}?view=control\nInês, field team  : {web}?view=field\nSofia, set-up     : {web}?view=setup\n"
           "Phone position    : 41.1724, -8.6841 (accuracy 12 m)")
 
