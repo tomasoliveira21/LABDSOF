@@ -143,6 +143,7 @@ public class EventService {
     }
     var at = clock.instant();
     var edited = event.edited(name, editedRange(start, end), description);
+    requireNoEarlierPastEnd(event.dates().end(), edited.dates().end(), LocalDate.ofInstant(at, CheckInRetention.ZONE));
     stored(events.edit(edited, userId, at), edited, userId, EventNotOpenException::new);
     outbox.add(EventEvents.changed(edited, userId, at));
     audit.edited(userId, edited.eventId(), at, changedFields(name, start, description), edited.version());
@@ -160,6 +161,16 @@ public class EventService {
       return null;
     }
     return dateRange(start, end);
+  }
+
+  /**
+   * The retention jobs of Events and Reports count from the end date and cannot be undone, so a mistyped one must not
+   * put the event's end in the past (spec 346 D14). Unchanged, or moved later, it only keeps the data longer.
+   */
+  private static void requireNoEarlierPastEnd(LocalDate current, LocalDate end, LocalDate today) {
+    if (end.isBefore(current) && end.isBefore(today)) {
+      throw new InvalidEventException("the end date cannot be moved back to a day that has passed");
+    }
   }
 
   /**

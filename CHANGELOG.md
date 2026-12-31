@@ -20,6 +20,7 @@ All notable changes to the repository documentation. Format based on [Keep a Cha
 ### Changed
 - Events: the check-in job counts the 30 days from the event's end date, or from its closure if that came first, so an event never closed no longer keeps its check-ins for ever.
 - A request, report or check-in made after the end date keeps its own 30 days.
+- Events: an edit that moves the end date back to a day that has passed is `400`, so a mistyped date cannot delete an event's data (D14).
 
 ## [Unreleased] · 2026-12-29 · Browser checks (#281, Tomás Oliveira)
 

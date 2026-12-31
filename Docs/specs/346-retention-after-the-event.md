@@ -16,10 +16,11 @@
 | AC-2 | Given the same event, when the job runs, then its community reports are deleted, with their history and their checks | `EventRetentionIT` |
 | AC-3 | Given an event still inside the 30 days, or one whose end is not known, when the job runs, then nothing of it changes; a new end date moves the limit | `EventRetentionIT`, `LocalCopiesIT` |
 | AC-4 | Given check-ins of an event, when the Events job runs, then the same rule decides, and a closure before the end date only makes it earlier | `CheckInRetentionIT` (Events) |
+| AC-5 | Given an event, when its EventAdmin moves the end date back to a day that has passed, then it is refused and nothing changes; added in the review | `EventServiceTest`, `EditEventIT` (Events) |
 
 ## 2. Quality gates
 
-The gates of [#194](194-reports-postgres-outbox.md) §2 for `backend/reports` and of the [README](README.md) for `backend/events`, unchanged: `mvn verify` green, JaCoCo ≥ 90 % lines and branches, PIT ≥ 80 % on `domain` and `application`, Testcontainers with the production migrations, `ContractIT`, the `ci.yml` smoke, `DocumentationIT`, the diff guard, an independent review, and green CI with SonarQube. No endpoint changes.
+The gates of [#194](194-reports-postgres-outbox.md) §2 for `backend/reports` and of the [README](README.md) for `backend/events`, unchanged: `mvn verify` green, JaCoCo ≥ 90 % lines and branches, PIT ≥ 80 % on `domain` and `application`, Testcontainers with the production migrations, `ContractIT`, the `ci.yml` smoke, `DocumentationIT`, the diff guard, an independent review, and green CI with SonarQube. No new endpoint; the edit of an event has one more `400` (D14).
 
 ## 3. Decisions
 
@@ -40,6 +41,7 @@ The gates of [#194](194-reports-postgres-outbox.md) §2 for `backend/reports` an
 | D11 | **The local outbox goes too.** Its rows name the account that asked for help next to the request's id, which would undo D8. `HelpRequestSubmitted` goes in any state, as nothing can use it after the triage deadline of 30 s. The two report events go only once published | A confirmation not published yet is a badge credit still owed to the reporter; it goes on the first run after it is sent |
 | D12 | **Every 10 minutes, one transaction, idempotent.** A run that finds nothing writes nothing. A failure rolls back everything, and the next run catches up, also after days switched off. A run that changed something logs one line with totals and a correlation id | Same shape as the job in Events, which stays at one minute. The rule works in days, so 10 minutes is prompt enough. Reports gets a scheduler thread per job (`spring.task.scheduling.pool.size=4`: outbox, report expiry, retention and the AI's keep-loaded, which can take 20 s): with the one it had, a long clean-up would hold the outbox, and a new request would miss its triage (found by the independent review) |
 | D13 | **The closure, if it came first**, in both services and in the same whole days. `CheckInRetentionJob` (Events) now also reads `event.end_date`, and still counts from an earlier closure; Reports does the same with `closed_at` | The issue asks for one rule for the three kinds, so an event never closed must follow its end date. But the live terms promise check-ins *30 dias após o encerramento do evento*: counting only from the end date would keep those of an event cancelled and closed early for longer than promised (found by the independent review). The change in Events is a commit of its own, so its owner can take it out if the team refuses D1. **Reports, from the review of 31 December 2026:** it counted only from the end date, so an event planned until 30 September and closed on 5 May would have kept its help requests, which can describe someone's health, until 31 October |
+| D14 | **`PATCH /events/{eventId}` refuses, with `400`, an end date moved back to a day that has passed** (Europe/Lisbon). The same date sent again, a later one, and today are accepted | A mistyped year deleted the data of a long event within minutes, for good. Refused where it is written, it protects both services, and any date still accepted leaves at least 30 days to notice the mistake. An event that ended early is closed (US-13), which D13 already counts from. *A confirmation in the page:* it does not protect the API. *A grace period in the jobs:* one more date to keep in both services. *Refuse every past date:* an event that is over could no longer have its date corrected to a later one |
 
 ## 4. Features (build order)
 
@@ -72,6 +74,7 @@ The gates of [#194](194-reports-postgres-outbox.md) §2 for `backend/reports` an
 | A long run while a help request is sent | The outbox has its own thread | `EventRetentionIT` · `346 AC-1 a long run does not hold the outbox or the expiry job` |
 | Check-ins: published, suspended and closed; a recent end date; a recent check-in | The end date decides, and the check-in's own age | `CheckInRetentionIT` · `346 AC-4 an event that was never closed follows its end date` |
 | Check-ins of an event closed before its end date | 30 days after the closure | `CheckInRetentionIT` · `346 AC-4 an event closed before its end date counts from the closure, as the terms say` |
+| The end date moved to yesterday in Lisbon while it is still that day in UTC, to a year before, and earlier in an event that is over; to today; unchanged; to a later day that has passed | `400`, nothing stored or published; accepted | `EventServiceTest` · `346 AC-5 an end date is not moved back to a day that has passed` |
 | The documentation | The changed documents say it and the tests named here exist | `DocumentationIT` · `346 AC-1 the assessment, the NFRs and the changelog have the rule, and every test its spec names exists` |
 
 ## 6. Handoff
@@ -82,11 +85,11 @@ The gates of [#194](194-reports-postgres-outbox.md) §2 for `backend/reports` an
 - **G5:** the smoke was not run locally; the *Build and check the stack* job of the pull request is the evidence.
 - **G6:** guard against `cf5d6c6`: no blocking finding; census 2602 → 2618 test declarations. `CheckInRetentionIT` was rewritten because its rule changed: a published or suspended event used to be left alone and now follows its end date.
 - **G8, independent review:** two findings, both fixed: check-ins of an event closed early (D13) and the single scheduler thread (D12).
-- **Review of the pull request (31 December 2026):** Reports now counts from an earlier closure too (D13), and the scheduler has a thread for each of its four jobs (D12).
+- **Review of the pull request (31 December 2026):** Reports now counts from an earlier closure too (D13), and the scheduler has a thread for each of its four jobs (D12). An end date moved back to the past is refused (D14).
 
 ### Open points for the team
 
 - **Confirm D1**, and record it in a meeting: the issue asks for one, as the terms are live.
 - **Existing volumes** need the one-off update of [local delivery](../Technical/local-delivery.md) for events that will not change again (D6).
-- **A mistyped end date can delete data for good.** Events accepts an end date in the past (US-10), and the jobs act on it within minutes. D4 keeps what is under 30 days old, so an event shorter than that is safe while it runs, and a longer one is not. A confirmation in the edit, or a grace period, would cover it.
+- **A mistyped end date can no longer delete data at once** (D14). What is left: a wrong date still in the future, or one given when the event is created, counts as any other, so there are 30 days to correct it, and D4 keeps what is under 30 days old.
 - **An event nobody closed keeps taking help requests** after its end date. D4 keeps them safe, but whether it should take them is not decided here.

@@ -153,6 +153,32 @@ class EventServiceTest {
     assertNothingHappened();
   }
 
+  @ParameterizedTest(name = "from {0} to {1}: allowed {2}")
+  @CsvSource({
+      "2027-05-20, 2027-05-08, false", // yesterday in Lisbon, still today in UTC
+      "2027-05-20, 2026-05-20, false", // the mistyped year
+      "2027-05-20, 2027-05-09, true", // today
+      "2027-05-03, 2027-05-03, true", // over, and sent unchanged
+      "2027-05-03, 2027-05-04, true", // over, and corrected to a later day
+      "2027-05-03, 2027-05-02, false"})
+  @DisplayName("346 AC-5 an end date is not moved back to a day that has passed")
+  void anEndDateIsNotMovedIntoThePast(LocalDate current, LocalDate end, boolean allowed) {
+    var start = LocalDate.of(2026, 5, 1);
+    var event = new Event(UUID.randomUUID(), "Queima das Fitas 2027", "FAP", new DateRange(start, current), "",
+        EventStatus.Published, "OLD-CODE", 1);
+    ports.events.put(event.eventId(), event);
+    member(event, admin, Role.EventAdmin, Status.Active);
+
+    if (allowed) {
+      assertThat(service.edit(admin, event.eventId(), 1, null, start, end, null).dates().end()).isEqualTo(end);
+    } else {
+      assertThatThrownBy(() -> service.edit(admin, event.eventId(), 1, null, start, end, null))
+          .isInstanceOf(InvalidEventException.class)
+          .hasMessage("the end date cannot be moved back to a day that has passed");
+      assertNothingHappened();
+    }
+  }
+
   @Test
   @DisplayName("US-10 AC-1 an edit that sets the values the event already has is still a version and an event")
   void anEditThatChangesNothingStillCostsAVersion() {

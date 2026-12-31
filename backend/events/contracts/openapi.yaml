@@ -121,7 +121,9 @@ paths:
       summary: Edit the name, dates or description of a draft or published event (US-10); EventAdmin only
       description: >-
         The fields sent replace what the event holds; those left out are unchanged, and a body with
-        none of the three is 400. The dates are replaced as a pair or not at all (US-10 D2). The
+        none of the three is 400. The dates are replaced as a pair or not at all (US-10 D2). An end date
+        moved back to a day that has passed in Europe/Lisbon is 400, because the data goes 30 days after
+        it (spec 346 D14). The
         organiser's name is not editable here (D1, #335). A suspended or closed event takes no change
         and is 409, as its teams and its map are (US-16 D2, US-19 D6). A RegularUser of a published
         event is 403; one of a draft gets the same 404 as a non-member, because a draft is not visible
