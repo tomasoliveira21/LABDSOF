@@ -305,6 +305,8 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
     delete:
       tags: [Members]
       operationId: removeMemberFromTeam
@@ -318,6 +320,8 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
   /api/v1/me/friends:
     get:
       tags: [Friends]
@@ -534,6 +538,12 @@ components:
             $ref: '#/components/schemas/Problem'
     NotFound:
       description: Not found, or not a member of the event (API outline §1.7)
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+    Conflict:
+      description: The event is suspended or closed, so its teams take no change (US-18 D11)
       content:
         application/problem+json:
           schema:

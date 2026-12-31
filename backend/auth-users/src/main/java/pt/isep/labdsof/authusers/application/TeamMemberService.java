@@ -20,6 +20,7 @@ import pt.isep.labdsof.authusers.domain.EventMembership;
 public class TeamMemberService {
 
   private final EventAdmins admins;
+  private final EventCopies events;
   private final UserAccounts accounts;
   private final EventMemberships memberships;
   private final TeamCopies teams;
@@ -27,9 +28,10 @@ public class TeamMemberService {
   private final MemberAudit audit;
   private final Clock clock;
 
-  TeamMemberService(EventAdmins admins, UserAccounts accounts, EventMemberships memberships, TeamCopies teams,
-      Outbox outbox, MemberAudit audit, Clock clock) {
+  TeamMemberService(EventAdmins admins, EventCopies events, UserAccounts accounts, EventMemberships memberships,
+      TeamCopies teams, Outbox outbox, MemberAudit audit, Clock clock) {
     this.admins = admins;
+    this.events = events;
     this.accounts = accounts;
     this.memberships = memberships;
     this.teams = teams;
@@ -45,6 +47,7 @@ public class TeamMemberService {
   @Transactional
   public void add(UUID actorUserId, UUID eventId, UUID userId, UUID teamId) {
     admins.require(actorUserId, eventId);
+    requireOpen(eventId);
     if (!teams.isLiveTeamOf(eventId, teamId)) {
       audit.refused(actorUserId, eventId, Refusal.NO_SUCH_TEAM, now());
       throw new EventNotFoundException();
@@ -69,6 +72,7 @@ public class TeamMemberService {
   @Transactional
   public void remove(UUID actorUserId, UUID eventId, UUID userId, UUID teamId) {
     admins.require(actorUserId, eventId);
+    requireOpen(eventId);
     var membership = locked(actorUserId, eventId, userId);
     var updated = membership.withoutTeam(teamId);
     if (updated == membership) {
@@ -81,6 +85,16 @@ public class TeamMemberService {
     memberships.removeFromTeam(updated, teamId, actorUserId, at);
     published(updated, at, actorUserId);
     audit.teamUnassigned(actorUserId, eventId, userId, teamId, at);
+  }
+
+  /**
+   * A suspended or closed event takes no change of its teams, here as in Events (US-18 D11). With no copy of the event
+   * yet there is nothing to refuse on: Events publishes an event before any of its teams.
+   */
+  private void requireOpen(UUID eventId) {
+    if (events.find(eventId).filter(event -> !event.acceptsChanges()).isPresent()) {
+      throw new EventNotOpenException();
+    }
   }
 
   /**

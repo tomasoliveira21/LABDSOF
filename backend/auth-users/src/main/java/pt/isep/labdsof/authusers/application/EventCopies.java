@@ -23,5 +23,10 @@ public interface EventCopies {
     public boolean isPublished() {
       return status == Status.Published;
     }
+
+    /** As in Events: a draft or a published event does, a suspended or closed one does not. */
+    public boolean acceptsChanges() {
+      return status == Status.Draft || status == Status.Published;
+    }
   }
 }

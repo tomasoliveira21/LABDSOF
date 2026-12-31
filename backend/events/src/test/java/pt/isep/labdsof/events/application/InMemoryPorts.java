@@ -247,6 +247,13 @@ class InMemoryPorts implements Events, LocalCopies, ProcessedMessages, AccessAud
     return changeStatus(event, EventStatus.Draft, actor, at);
   }
 
+  /** #335: any status, at the version the use case read. */
+  @Override
+  public Events.Write correctOrganiser(Event event, UUID actor, Instant at) {
+    var stored = events.get(event.eventId());
+    return changeStatus(event, stored == null ? null : stored.status(), actor, at);
+  }
+
   /** US-13 D4: the row must still be the published event the use case read. */
   @Override
   public Events.Write close(Event event, UUID actor, Instant at) {

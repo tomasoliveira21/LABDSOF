@@ -55,7 +55,7 @@ public record HelpRequest(
     }
   }
 
-  /** Whether the requester's account was deleted and only the statistics are left (spec US-05 D13). */
+  /** Whether only the statistics are left: the account was deleted (spec US-05 D13) or the event ended (spec 346). */
   public boolean isAnonymised() {
     return requesterId == null;
   }

@@ -101,6 +101,33 @@ class SuspendEventIT extends IntegrationTest {
   }
 
   @Test
+  @DisplayName("#335 the FarolAdmin corrects the organiser's name of a closed event, and nobody else does")
+  void theFarolAdminCorrectsTheOrganiserOfAClosedEvent() {
+    var event = insertEvent("Closed", null, "su-" + UUID.randomUUID());
+    var sofia = UUID.randomUUID();
+    member(event, sofia, Role.EventAdmin, Status.Active, 1);
+    var path = "/api/v1/events/" + event + "/organiser";
+    var body = "{\"organiserName\":\"AAUP\"}";
+
+    ApiClient.assertProblem(put(path, sofia, body), 403);
+    var daniel = farolAdmin();
+    ApiClient.assertProblem(put(path, daniel, "{\"organiserName\":\" \"}"), 400);
+    ApiClient.assertProblem(put("/api/v1/events/" + UUID.randomUUID() + "/organiser", daniel, body), 404);
+    var response = put(path, daniel, body);
+
+    assertThat(response.statusCode()).isEqualTo(204);
+    assertThat(response.body()).isEmpty();
+    assertThat(ApiClient.json(get(event, sofia))).containsEntry("organiserName", "AAUP")
+        .containsEntry("status", "Closed");
+    assertThat(changes(event)).singleElement().satisfies(payload ->
+        assertThat(payload).containsEntry("organiserName", "AAUP").containsEntry("version", 2));
+  }
+
+  private HttpResponse<String> put(String path, UUID user, String body) {
+    return api().send("PUT", path, "Bearer " + JWKS.valid(user.toString()), body);
+  }
+
+  @Test
   @DisplayName("US-09 AC-1 a suspended event is no longer open to participants, and its EventAdmins see that it "
       + "is suspended")
   void participantsLoseASuspendedEventAndAdminsSeeIt() {
