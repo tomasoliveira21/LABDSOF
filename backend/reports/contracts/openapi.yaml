@@ -1256,7 +1256,9 @@ components:
         location:
           allOf: [{$ref: '#/components/schemas/Location'}]
           nullable: true
-          description: Null in the answer of resolveFieldTask, as the work is over (spec US-53 D10); never in the list.
+          description: >-
+            Null in the answers of answerFieldTask and resolveFieldTask, as the work is over (spec US-53 D10); never in
+            the list.
     ReportCheck:
       type: object
       additionalProperties: false

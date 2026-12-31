@@ -246,6 +246,8 @@ class ReportCheckIT extends IntegrationTest {
       assertThat(accept(ines, task).statusCode()).isEqualTo(200);
       var answered = answer(ines, task, found);
       assertThat(answered.statusCode()).as(answered.body()).isEqualTo(200);
+      // The team reads the point only while the check is live (US-53 D10)
+      assertThat(JsonPath.<Map<String, Object>>read(answered.body(), "$.target")).containsEntry("location", null);
       assertThat(answer(ines, task, found).body()).isEqualTo(answered.body());
       assertThat(detail(answer(ines, task, !found))).isEqualTo("You already answered this task");
       assertThat(detail(answer(rui, task, found))).isEqualTo("Another member accepted this task");
