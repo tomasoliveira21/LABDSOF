@@ -252,7 +252,7 @@ class ContractIT extends IntegrationTest {
   @Test
   @DisplayName("US-47 AC-1 the consumed EventChanged matches its JSON Schema")
   void consumedEventChanged() {
-    // As Events sends it (EventEvents.payload): Reports reads the status and the version, and ignores the rest
+    // As Events sends it (EventEvents.payload): Reports reads the status, the end date and the version only
     var event = """
         {"messageId":"%s","type":"EventChanged","schemaVersion":1,"occurredAt":"2027-05-08T23:14:05Z",
          "producer":"events","eventId":"%s","actorUserId":"%s","payload":{"name":"Queima","organiserName":"FAP",
@@ -261,7 +261,7 @@ class ContractIT extends IntegrationTest {
     var schema = schema("consumed/event.changed.schema.json");
     assertThat(schema.validate(event, InputFormat.JSON)).isEmpty();
     for (var invalid : List.of(event.replace("Published", "Cancelled"), event.replace("\"version\":2", "\"version\":0"),
-        event.replace(",\"version\":2", ""))) {
+        event.replace(",\"version\":2", ""), event.replace("{\"start\":\"2027-05-01\",\"end\":\"2027-05-08\"}", "\"2027\""))) {
       assertThat(schema.validate(invalid, InputFormat.JSON)).as(invalid).isNotEmpty();
     }
   }

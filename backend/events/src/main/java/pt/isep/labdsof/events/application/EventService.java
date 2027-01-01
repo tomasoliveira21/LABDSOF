@@ -143,6 +143,7 @@ public class EventService {
     }
     var at = clock.instant();
     var edited = event.edited(name, editedRange(start, end), description);
+    requireNoEarlierPastEnd(event.dates().end(), edited.dates().end(), LocalDate.ofInstant(at, CheckInRetention.ZONE));
     stored(events.edit(edited, userId, at), edited, userId, EventNotOpenException::new);
     outbox.add(EventEvents.changed(edited, userId, at));
     audit.edited(userId, edited.eventId(), at, changedFields(name, start, description), edited.version());
@@ -160,6 +161,16 @@ public class EventService {
       return null;
     }
     return dateRange(start, end);
+  }
+
+  /**
+   * The retention jobs of Events and Reports count from the end date and cannot be undone, so a mistyped one must not
+   * put the event's end in the past (spec 346 D14). Unchanged, or moved later, it only keeps the data longer.
+   */
+  private static void requireNoEarlierPastEnd(LocalDate current, LocalDate end, LocalDate today) {
+    if (end.isBefore(current) && end.isBefore(today)) {
+      throw new InvalidEventException("the end date cannot be moved back to a day that has passed");
+    }
   }
 
   /**
@@ -229,7 +240,23 @@ public class EventService {
   }
 
   /**
-   * The event itself, for the two operations of the FarolAdmin, who is a member of none (D3). An event that is
+   * Corrects the organiser's name, which only the FarolAdmin sets, in any status (#335): nobody else can, and
+   * participants still read it on a closed event. Answers nothing, because the FarolAdmin sees an event only through
+   * {@link #list} (US-07).
+   */
+  @Transactional
+  public void correctOrganiser(UUID userId, UUID eventId, String organiserName) {
+    var at = clock.instant();
+    platformAdmin(userId, at, "correctOrganiser");
+    var corrected = platformEvent(userId, eventId).organisedBy(organiserName);
+    // No status refuses it, so the only miss of an event that is still there is a lost race
+    stored(events.correctOrganiser(corrected, userId, at), corrected, userId, EventChangedConcurrentlyException::new);
+    outbox.add(EventEvents.changed(corrected, userId, at));
+    audit.edited(userId, eventId, at, List.of("organiserName"), corrected.version());
+  }
+
+  /**
+   * The event itself, for the three operations of the FarolAdmin, who is a member of none (D3). An event that is
    * not there is the same {@code 404} as one a member may not see, and is recorded as a refusal like every other
    * (US-14, spec #192 D8).
    */

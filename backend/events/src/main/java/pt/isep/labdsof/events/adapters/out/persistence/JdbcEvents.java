@@ -134,6 +134,25 @@ class JdbcEvents implements Events {
   }
 
   /**
+   * The organiser's name (#335), guarded on the version alone. {@code updated_at} is the only record of when an event
+   * was closed, and the check-in retention reads it (spec 346 D2), so a correction after the closure leaves it.
+   */
+  @Override
+  public Write correctOrganiser(Event event, UUID actor, Instant at) {
+    return jdbc.sql("""
+        UPDATE event SET organiser_name = :organiser, version = :version, updated_by = :actor,
+                         updated_at = CASE WHEN status = 'Closed' THEN updated_at ELSE :at END
+        WHERE event_id = :eventId AND version = :version - 1
+        """)
+        .param("organiser", event.organiserName())
+        .param(VERSION, event.version())
+        .param("at", Timestamp.from(at))
+        .param("actor", actor)
+        .param(EVENT_ID, event.eventId())
+        .update() == 1 ? Write.STORED : missed(event, EventStatus.values());
+  }
+
+  /**
    * The close of US-13, guarded as every status change here is: the row must still be the published event the use
    * case read, at the version it read. The join code is deliberately not touched —
    * {@code event_join_code_once_published} names {@code Closed}, so a closed event keeps the code it published
