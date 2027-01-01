@@ -275,6 +275,16 @@ class DocumentationIT {
   }
 
   @Test
+  @DisplayName("US-53 AC-1 the changelog and the API outline have the story, and every test its spec names exists")
+  void us53SpecNamesRealTests() throws Exception {
+    assertThat(Files.readString(ROOT.resolve("CHANGELOG.md")))
+        .contains("Fix a report (US-53, #111, Bruno de Abreu Lopes)");
+    assertThat(Files.readString(ROOT.resolve("Docs/Technical/api-outline.md")))
+        .contains("29 December 2026 (#111, US-53)");
+    specNamesRealTests(ROOT.resolve("Docs/specs/US-53-fix-a-report.md"), "US-53", 19, 1);
+  }
+
+  @Test
   @DisplayName("346 AC-1 the assessment, the NFRs and the changelog have the rule, and every test its spec names exists")
   void retentionSpecNamesRealTests() throws Exception {
     assertThat(Files.readString(ROOT.resolve("CHANGELOG.md")))

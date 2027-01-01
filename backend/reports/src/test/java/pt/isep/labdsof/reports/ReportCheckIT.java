@@ -246,6 +246,8 @@ class ReportCheckIT extends IntegrationTest {
       assertThat(accept(ines, task).statusCode()).isEqualTo(200);
       var answered = answer(ines, task, found);
       assertThat(answered.statusCode()).as(answered.body()).isEqualTo(200);
+      // The team reads the point only while the check is live (US-53 D10)
+      assertThat(JsonPath.<Map<String, Object>>read(answered.body(), "$.target")).containsEntry("location", null);
       assertThat(answer(ines, task, found).body()).isEqualTo(answered.body());
       assertThat(detail(answer(ines, task, !found))).isEqualTo("You already answered this task");
       assertThat(detail(answer(rui, task, found))).isEqualTo("Another member accepted this task");
@@ -462,7 +464,7 @@ class ReportCheckIT extends IntegrationTest {
     assertThat(dispatch(guard, "'%20OR%20'1'='1", stewards).statusCode()).isEqualTo(400);
     assertThat(answer(ines, "not-a-uuid", true).statusCode()).isEqualTo(400);
     for (var body : List.of("", "{", "{}", "{\"teamId\":\"" + stewards + "\"}", "{\"purpose\":\"Verify\"}",
-        body(stewards).replace("Verify", "Fix"), body(stewards).replace(stewards.toString(), "x"),
+        body(stewards).replace("Verify", "Assist"), body(stewards).replace(stewards.toString(), "x"),
         body(stewards).replace("}", ",\"status\":\"Confirmed\"}"))) {
       assertThat(post(reports() + "/" + id + "/dispatch", JWKS.valid(guard), body).statusCode()).as(body)
           .isEqualTo(400);
@@ -494,7 +496,7 @@ class ReportCheckIT extends IntegrationTest {
         || b.contains(guard) || b.contains("Miguel") || b.contains("Rocha"));
     assertThat(reviewers).doesNotContain(ines);
     assertThat(output.getAll()).contains("Report " + id + " sent to team " + stewards)
-        .contains("Check " + task + " of report " + id + ": Accepted -> Answered, found true")
+        .contains("Verify task " + task + " of report " + id + ": Accepted -> Answered, found true")
         .doesNotContain(rita).doesNotContain(guard).doesNotContain(ines);
   }
 

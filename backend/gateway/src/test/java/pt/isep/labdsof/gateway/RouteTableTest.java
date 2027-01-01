@@ -1,6 +1,8 @@
 package pt.isep.labdsof.gateway;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 import com.nimbusds.jose.JOSEException;
 import com.nimbusds.jose.JOSEObjectType;
@@ -15,7 +17,9 @@ import com.nimbusds.jwt.SignedJWT;
 import com.sun.net.httpserver.HttpServer;
 import java.io.IOException;
 import java.io.UncheckedIOException;
+import java.lang.management.ManagementFactory;
 import java.net.InetSocketAddress;
+import java.net.Socket;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
@@ -29,6 +33,8 @@ import java.util.List;
 import java.util.UUID;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ForkJoinPool;
+import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -52,6 +58,9 @@ class RouteTableTest {
       List.of("auth-users", "events", "reports", "transports", "badges");
   // Each stub upstream answers "<service> <path it received>".
   private static final List<HttpServer> UPSTREAMS = SERVICES.stream().map(RouteTableTest::stub).toList();
+
+  private static final int MAP_UPLOAD_LIMIT = 21 * 1024 * 1024;
+  private static final AtomicInteger LAST_BODY_LENGTH = new AtomicInteger();
 
   private static final String ISSUER = "https://issuer.example/realms/farol";
   private static final String WEB_ORIGIN = "http://localhost:3000";
@@ -118,6 +127,36 @@ class RouteTableTest {
     assertThat(get("/api/v1/unknown", token("unknown-path-test")).statusCode()).isEqualTo(404);
   }
 
+  /** ADR-013 L-4: 20 MB of map and its multipart headers pass whole. */
+  @Test
+  void aMapUploadWithinTheLimitReachesEvents() throws Exception {
+    var response = send(request("/api/v1/events/e1/map-versions")
+        .header("Authorization", "Bearer " + token("map-upload-test"))
+        .header("Content-Type", "multipart/form-data; boundary=farol")
+        .POST(HttpRequest.BodyPublishers.ofByteArray(new byte[MAP_UPLOAD_LIMIT])).build());
+
+    assertThat(response.statusCode()).isEqualTo(200);
+    assertThat(response.body()).isEqualTo("events /api/v1/events/e1/map-versions");
+    assertThat(LAST_BODY_LENGTH).hasValue(MAP_UPLOAD_LIMIT);
+  }
+
+  /** ADR-013 L-4: refused on the declared length, before the body is sent, so only the headers go. */
+  @Test
+  void aMapUploadAboveTheLimitIsRefusedAtTheGateway() throws Exception {
+    try (var socket = new Socket("127.0.0.1", port)) {
+      socket.setSoTimeout(10_000);
+      socket.getOutputStream().write(("POST /api/v1/events/e1/map-versions HTTP/1.1\r\nHost: 127.0.0.1\r\n"
+          + "Authorization: Bearer " + token("map-upload-test") + "\r\n"
+          + "Content-Type: multipart/form-data; boundary=farol\r\n"
+          + "Content-Length: " + (MAP_UPLOAD_LIMIT + 1) + "\r\n\r\n").getBytes(StandardCharsets.US_ASCII));
+      var answer = new StringBuilder();
+      for (int next; answer.indexOf("}") < 0 && (next = socket.getInputStream().read()) >= 0; ) {
+        answer.append((char) next);
+      }
+      assertThat(answer.toString()).startsWith("HTTP/1.1 413").contains("application/problem+json", "\"status\":413");
+    }
+  }
+
   @Test
   void gatewayStatusAnswers() throws Exception {
     assertThat(get("/api/v1/status").body()).isEqualTo("{\"service\":\"gateway\",\"status\":\"ok\"}");
@@ -134,11 +173,15 @@ class RouteTableTest {
   }
 
   @ParameterizedTest
-  @ValueSource(strings = {"signature", "issuer", "audience", "expiry", "subject"})
+  @ValueSource(strings = {"signature", "issuer", "audience", "expiry", "subject", "no subject"})
   void protectedRouteRejectsInvalidToken(String failedCheck) throws Exception {
     var expiry = failedCheck.equals("expiry") ? Instant.now().minusSeconds(180) : Instant.now().plusSeconds(600);
     var claims = new JWTClaimsSet.Builder()
-        .subject(failedCheck.equals("subject") ? " " : "invalid-token-test")
+        .subject(switch (failedCheck) {
+          case "subject" -> " ";
+          case "no subject" -> null;
+          default -> "invalid-token-test";
+        })
         .issuer(failedCheck.equals("issuer") ? "https://wrong.example" : ISSUER)
         .audience(failedCheck.equals("audience") ? "wrong-audience" : "farol-api")
         .expirationTime(Date.from(expiry))
@@ -172,6 +215,11 @@ class RouteTableTest {
     assertThat(rejected.body()).contains("\"status\":429");
     assertThat(INTROSPECTED).contains(accountToken).doesNotContain(rejectedToken);
     assertThat(get("/api/v1/events", token("another-account")).statusCode()).isEqualTo(200);
+  }
+
+  @Test
+  void aRateLimitOfZeroIsRefusedAtStartUp() {
+    assertThatThrownBy(() -> new AccountRateLimitFilter(0)).isInstanceOf(IllegalArgumentException.class);
   }
 
   @Test
@@ -277,7 +325,7 @@ class RouteTableTest {
 
   @ParameterizedTest
   @CsvSource({"401, upstream-secret-marker, Unauthorized", "503, upstream-secret-marker, ServiceUnavailable",
-      "200, {}, MISSING_ACTIVE"})
+      "200, {}, MISSING_ACTIVE", "200, null, MISSING_ACTIVE", "200, {upstream-secret-marker, RestClientException"})
   void identityProviderFailureNeverPassesTheTokenUpstream(
       int status, String body, String failureType, CapturedOutput output) throws Exception {
     String bearer = token("unavailable-idp-account-" + status);
@@ -300,6 +348,23 @@ class RouteTableTest {
           });
     } finally {
       REPLIES.remove(bearer);
+    }
+  }
+
+  /** One for each check reached the container's limit of 128 at some 260 requests a second (#282). */
+  @Test
+  void checkingASessionStartsNoThreadOfTheSystem() throws Exception {
+    // With 1 or 2 CPUs the JDK itself starts a thread to complete each asynchronous call
+    assumeTrue(ForkJoinPool.commonPool().getParallelism() > 1);
+    var bearer = token("threads-test");
+    var threads = ManagementFactory.getThreadMXBean(); // it does not count virtual threads
+    try (var client = HttpClient.newHttpClient()) {
+      var call = request("/api/v1/me").header("Authorization", "Bearer " + bearer).GET().build();
+      long before = threads.getTotalStartedThreadCount();
+      for (int i = 0; i < 100; i++) { // under the account's limit
+        assertThat(client.send(call, HttpResponse.BodyHandlers.discarding()).statusCode()).isEqualTo(200);
+      }
+      assertThat(threads.getTotalStartedThreadCount() - before).isLessThan(50);
     }
   }
 
@@ -347,6 +412,7 @@ class RouteTableTest {
     try {
       var server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
       server.createContext("/", exchange -> {
+        LAST_BODY_LENGTH.set(exchange.getRequestBody().readAllBytes().length);
         byte[] body = (service + " " + exchange.getRequestURI().getPath())
             .getBytes(StandardCharsets.UTF_8);
         exchange.sendResponseHeaders(200, body.length);
