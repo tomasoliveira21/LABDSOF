@@ -4,7 +4,7 @@ The five k6 scenarios of [`architecture.md` §10.1](../architecture.md#101-peak-
 
 **Result: one instance of each service on this laptop serves 200 requests a second for 10 minutes, with no errors and every criterion met. It does not serve the estimated peak of 1,300**: there, 33 to 38 % of the reads failed, the 3-minute ramp included. The limit is between 200 and 400. In every run, no confirmed help request was lost, no container restarted, and all of them were healthy at the end.
 
-**The target of NFR-05 was lowered from 1,300 to 200 requests a second after the runs at 1,300** (29 December 2026, *Proposed*: the team confirms it in the review of this pull request). The runs at 200 came after that decision, to check it for the whole 10 minutes. With the assumptions of §10.1, 200 a second is about 1,800 open apps, not the 12,000 of the busiest night.
+**The target of NFR-05 was lowered from 1,300 to 200 requests a second after the runs at 1,300** (29 December 2026; [approved by the team](../../Meetings/2026-12-31-approval-of-proposed-decisions.md) on 31 December 2026). The runs at 200 came after that decision, to check it for the whole 10 minutes. With the assumptions of §10.1, 200 a second is about 1,800 open apps, not the 12,000 of the busiest night.
 
 ## Results at the target, 200 requests a second
 

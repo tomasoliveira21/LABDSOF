@@ -295,7 +295,7 @@ Why these pass criteria: **p95 < 500 ms** on the server leaves most of SC1's 5 s
 | **L4 Stress** | 200, 300 and 400 req/s, then +200 req/s, 2 min each, until p95 > 1 s or errors > 5 % | No pass or fail: records the limit of each service on one instance on the local machine, the evidence for the scaling plan. Goal ≥ 1.5 × the target (300 req/s) |
 | **L5 D1 under load** (Should) | L3 with the WireMock *connection dropped* stub on the AI provider | 100 % of requests shown as "Not triaged" (SC5) |
 
-**Measured on 29 December 2026 (#282):** one instance of each service on the development laptop holds 200 requests a second for 10 minutes with every criterion met, not the estimated peak of 1,300. The load-test target of NFR-05 was lowered to 200 (*Proposed*, to be confirmed by the team). The peak above stays as the estimate that guides the scaling order. [Results and conditions](evidence/282-k6-runs.md).
+**Measured on 29 December 2026 (#282):** one instance of each service on the development laptop holds 200 requests a second for 10 minutes with every criterion met, not the estimated peak of 1,300. The load-test target of NFR-05 was lowered to 200 (approved by the team on [31 December 2026](../Meetings/2026-12-31-approval-of-proposed-decisions.md)). The peak above stays as the estimate that guides the scaling order. [Results and conditions](evidence/282-k6-runs.md).
 
 ## 11. Architectural style and its evolution
 

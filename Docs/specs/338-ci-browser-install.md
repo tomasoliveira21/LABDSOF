@@ -43,7 +43,7 @@ Eight other runs of the job on 29 December took 7 min 21 s to 9 min 31 s.
 
 The issue also asks whether mutation testing (PIT) must run on every push, or only for the modules that a pull request changes. That changes a quality gate, so it is **not decided or changed here**. It needs a meeting record.
 
-**Answer** (31 December 2026, question 9 of the record in #351): in a pull request, only the modules it changes; on `main`, tags and manual runs, all. Built with #282 ([ADR-010](../Technical/adr/0010-cicd-strategy.md) point 13).
+**Answer** (31 December 2026, question 9 of the [record](../Meetings/2026-12-31-approval-of-proposed-decisions.md)): in a pull request, only the modules it changes; on `main`, tags and manual runs, all. Built with #282 ([ADR-010](../Technical/adr/0010-cicd-strategy.md) point 13).
 
 ## 4. Handoff
 

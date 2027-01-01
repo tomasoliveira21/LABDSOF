@@ -11,7 +11,7 @@ All notable changes to the repository documentation. Format based on [Keep a Cha
 
 ## [Unreleased] · 2026-12-31 · CI: mutation tests only where a pull request changes code (#338, Bruno de Abreu Lopes)
 
-**Why:** the question #338 left open, answered on 31 December 2026 (the record is in #351).
+**Why:** the question #338 left open, answered on 31 December 2026 ([record](Docs/Meetings/2026-12-31-approval-of-proposed-decisions.md) §4).
 
 ### Changed
 - `ci.yml`: in a pull request, the mutation tests run only for the modules it changes; on `main`, tags and manual runs they still run for all. The threshold is the same. The SonarQube job no longer repeats the ones of Reports.
@@ -25,14 +25,14 @@ All notable changes to the repository documentation. Format based on [Keep a Cha
 
 ### Changed
 - `non-functional-requirements.md` §7: NFR-02, NFR-04, NFR-05, NFR-06, NFR-12 and NFR-17 have a result under load. The laptop holds 200 requests a second with every criterion met, not 1,300. No confirmed help request was lost.
-- **The target of NFR-05 is lowered from about 1,300 to 200 requests a second** (*Proposed*, to be confirmed by the team). 1,300 stays in `architecture.md` §10.1 as the estimated peak, not demonstrated.
+- **The target of NFR-05 is lowered from about 1,300 to 200 requests a second** (approved by the team on 31 December 2026, [record](Docs/Meetings/2026-12-31-approval-of-proposed-decisions.md) §3). 1,300 stays in `architecture.md` §10.1 as the estimated peak, not demonstrated.
 
 ### Notes
-- For the team: confirm the new target. 200 requests a second is about 1,800 open apps, not the 12,000 estimated for the busiest night.
+- 200 requests a second is about 1,800 open apps, not the 12,000 estimated for the busiest night.
 
 ## [Unreleased] · 2026-12-31 · Gateway: map size limit and coverage gate (#68, Bruno de Abreu Lopes)
 
-**Why:** two open questions about the gateway, answered on 31 December 2026 (the record is in #351).
+**Why:** two open questions about the gateway, answered on 31 December 2026 ([record](Docs/Meetings/2026-12-31-approval-of-proposed-decisions.md) §4).
 
 ### Added
 - Gateway: a map upload above 20 MB is `413` before it reaches Events ([ADR-013](Docs/Technical/adr/0013-api-gateway.md) L-4).
