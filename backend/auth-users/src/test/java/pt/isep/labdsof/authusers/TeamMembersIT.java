@@ -9,6 +9,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -89,6 +90,27 @@ class TeamMembersIT extends IntegrationTest {
       assertThat(published.path("payload").path("version").asLong()).isEqualTo(2);
       assertThat(teamIdsIn(published)).containsExactly(nursing.toString());
     });
+  }
+
+  @ParameterizedTest(name = "{0}")
+  @ValueSource(strings = {"Suspended", "Closed"})
+  @DisplayName("US-18 AC-1 a suspended or closed event answers 409 to a change of its team members (D11)")
+  void aSuspendedOrClosedEventTakesNoChange(String status) {
+    admin();
+    member();
+    seedTeam(event, nursing, false);
+    jdbc.sql("INSERT INTO event_copy (event_id, name, status, version) VALUES (:id, 'Queima', :status, 1)")
+        .param("id", event).param("status", status).update();
+    var api = new ApiClient(port);
+
+    for (var method : List.of("PUT", "DELETE")) {
+      var response = api.send(method, path(rita, nursing), "Bearer " + JWKS.valid(sofia.toString()));
+      ApiClient.assertProblem(response, 409);
+      assertThat(ApiClient.json(response).get("detail")).isEqualTo("This event is not open to changes.");
+    }
+    assertThat(teamsOf(rita)).isEmpty();
+    assertThat(versionOf(rita)).isEqualTo(1);
+    assertThat(publishedFor(rita)).isEmpty();
   }
 
   @Test

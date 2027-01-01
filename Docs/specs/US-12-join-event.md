@@ -95,4 +95,5 @@ least once for the account to exist (US-01 does it at login).
   event is recorded as its own reason (`NOT_JOINABLE`), not reused from US-18's `NOT_A_MEMBER`.
 - **Open point, on #63 and not decided here:** the join code (D1). The contract's join takes no body, so the
   event id alone is enough; making the code a credential is a contract change for the team, and the PR asks for
-  that decision explicitly rather than patching it.
+  that decision explicitly rather than patching it. *Answered on 31 December 2026* ([meeting record of 31 December 2026](../Meetings/2026-12-31-approval-of-proposed-decisions.md) §4, question 2): the code
+  stays only a marker. Known limit: whoever has the event id can join a published event.

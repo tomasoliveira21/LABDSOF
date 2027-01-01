@@ -10,6 +10,7 @@ import pt.isep.labdsof.events.adapters.in.web.generated.model.Event;
 import pt.isep.labdsof.events.adapters.in.web.generated.model.EventChange;
 import pt.isep.labdsof.events.adapters.in.web.generated.model.EventSummary;
 import pt.isep.labdsof.events.adapters.in.web.generated.model.NewEvent;
+import pt.isep.labdsof.events.adapters.in.web.generated.model.OrganiserCorrection;
 import pt.isep.labdsof.events.application.EventQueryService;
 import pt.isep.labdsof.events.application.EventService;
 
@@ -81,6 +82,13 @@ class EventsController implements EventsApi {
   @Override
   public ResponseEntity<Event> suspendEvent(UUID eventId) {
     return ResponseEntity.ok(EventResponse.of(service.suspend(TokenIdentity.currentUserId(), eventId)));
+  }
+
+  /** The organiser's name, corrected by the FarolAdmin in any status (#335). */
+  @Override
+  public ResponseEntity<Void> correctOrganiser(UUID eventId, OrganiserCorrection organiserCorrection) {
+    service.correctOrganiser(TokenIdentity.currentUserId(), eventId, organiserCorrection.organiserName());
+    return ResponseEntity.noContent().build();
   }
 
   /** The event back in the status it had before, with the join link again if that status is Published (US-09). */

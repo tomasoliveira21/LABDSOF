@@ -14,7 +14,8 @@ import pt.isep.labdsof.events.domain.PointOfInterest;
 
 /**
  * The points of interest of an event's map (US-20): a member with {@code Map.Edit} places them, moves them,
- * renames them and removes them, so participants find entrances, stages, WC, first aid and transport stops.
+ * renames them and removes them, so participants find entrances, stages, WC, first aid and transport stops. A member
+ * with {@code Transport.Edit} does the same to the transport stops only (D3).
  *
  * <p>Three rules shape every one of these operations:
  *
@@ -47,14 +48,13 @@ public class PointService {
 
   /**
    * Places a point on the event's current map version (AC-1). A {@code TransportStop} may also be placed by a
-   * member with {@code Transport.Edit}, which is what the contract and API outline §3 say (D3) — but moving or
-   * removing it still needs {@code Map.Edit}, an asymmetry raised on #69 rather than decided here.
+   * member with {@code Transport.Edit} (D3).
    */
   @Transactional
   public PointOfInterest place(UUID userId, UUID eventId, int mapVersion, PoiType type, String name,
       double x, double y) {
     var at = clock.instant();
-    editor(userId, eventId, type);
+    editor(userId, eventId, type == PoiType.TransportStop);
     currentVersion(userId, eventId, mapVersion);
     var point = PointOfInterest.placed(UUID.randomUUID(), eventId, mapVersion, type, name, x, y);
     maps.addPoint(point, userId, at);
@@ -86,7 +86,7 @@ public class PointService {
   @Transactional
   public VenueMapVersion setReferencePoints(UUID userId, UUID eventId, int mapVersion, List<ReferencePoint> points) {
     var at = clock.instant();
-    editor(userId, eventId, null);
+    editor(userId, eventId, false);
     currentVersion(userId, eventId, mapVersion);
     var checked = ReferencePoint.checked(points);
     maps.setReferencePoints(eventId, mapVersion, checked, userId, at);
@@ -96,26 +96,29 @@ public class PointService {
   }
 
   /**
-   * The live point this caller may change: {@code Map.Edit} on an open event, the current version, and a point
-   * that is still live on it. Each of those failures is the same {@code 404} as an unknown event except the
+   * The live point this caller may change: {@code Map.Edit}, or {@code Transport.Edit} when it is a
+   * {@code TransportStop} (D3), on an open event, the current version, and a point that is still live on it. Each of those failures is the same {@code 404} as an unknown event except the
    * permission, which is a {@code 403} — and the visibility of #192 D5 is checked first, so a participant never
    * learns that a draft event exists (D6). The two that are this story's own are recorded under their own names,
    * {@code NO_SUCH_MAP_VERSION} and {@code NO_SUCH_POINT}: the answer hides which it was, the log must not.
    */
   private PointOfInterest editable(UUID userId, UUID eventId, int mapVersion, UUID poiId) {
-    editor(userId, eventId, null);
+    editor(userId, eventId, true);
     currentVersion(userId, eventId, mapVersion);
-    return maps.findLivePoint(eventId, mapVersion, poiId)
+    var live = maps.findLivePoint(eventId, mapVersion, poiId)
         .orElseThrow(() -> reader.refused(userId, eventId, AccessAudit.Refusal.NO_SUCH_POINT));
+    if (live.type() != PoiType.TransportStop) {
+      reader.with(userId, eventId, Permission.MAP_EDIT);
+    }
+    return live;
   }
 
   /**
-   * A member who may edit this map, of an event that still accepts changes (D6). {@code type} is the point being
-   * placed, or null when the operation is not a placement: a {@code TransportStop} is the one case where
-   * {@code Transport.Edit} is enough (D3).
+   * A member who may edit this map, of an event that still accepts changes (D6). {@code stop} says that the point is,
+   * or may still turn out to be, a {@code TransportStop}, the one type {@code Transport.Edit} is enough for (D3).
    */
-  private void editor(UUID userId, UUID eventId, PoiType type) {
-    var allowed = type == PoiType.TransportStop
+  private void editor(UUID userId, UUID eventId, boolean stop) {
+    var allowed = stop
         ? reader.withAny(userId, eventId, Permission.MAP_EDIT, Permission.TRANSPORT_EDIT)
         : reader.with(userId, eventId, Permission.MAP_EDIT);
     if (!allowed.event().status().acceptsChanges()) {

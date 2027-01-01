@@ -60,7 +60,7 @@ spring:
           audiences: farol-api
 
 farol:
-  # NFR-19: run on the next minute after 30 days have elapsed since closure.
+  # NFR-19: every minute, for the events that ended, or were closed, more than 30 days ago (spec 346).
   check-in:
     retention-cron: "0 * * * * *"
   # US-19 D9 and API outline D6: the venue map images live on a volume of this service, and only their names are

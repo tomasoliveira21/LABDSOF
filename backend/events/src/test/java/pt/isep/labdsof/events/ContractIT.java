@@ -45,6 +45,7 @@ import pt.isep.labdsof.events.adapters.in.web.generated.model.NewAnnouncement;
 import pt.isep.labdsof.events.adapters.in.web.generated.model.NewEvent;
 import pt.isep.labdsof.events.adapters.in.web.generated.model.NewPointOfInterest;
 import pt.isep.labdsof.events.adapters.in.web.generated.model.NewTeam;
+import pt.isep.labdsof.events.adapters.in.web.generated.model.OrganiserCorrection;
 import pt.isep.labdsof.events.adapters.in.web.generated.model.Permission;
 import pt.isep.labdsof.events.adapters.in.web.generated.model.PoiType;
 import pt.isep.labdsof.events.adapters.in.web.generated.model.PointOfInterest;
@@ -162,6 +163,7 @@ class ContractIT extends IntegrationTest {
         model(new Event(ID, "Queima das Fitas", "FAP", DATES, "Semana academica", EventStatus.PUBLISHED, 2L,
             "https://farol.test/join/ABC"),
             "eventId", "name", "organiserName", "dates", "description", "status", "version", "joinLink"),
+        model(new OrganiserCorrection("FAP"), "organiserName"),
         model(new EventChange("Queima das Fitas 2027", DATES, "Semana academica"),
             "name", "dates", "description"),
         model(new EventSummary(ID, "Queima das Fitas", "FAP", DATES, EventStatus.DRAFT, List.of(OTHER)),
@@ -311,6 +313,7 @@ class ContractIT extends IntegrationTest {
         "POST /api/v1/events/{eventId}/close",
         "POST /api/v1/events/{eventId}/suspend",
         "POST /api/v1/events/{eventId}/reactivate",
+        "PUT /api/v1/events/{eventId}/organiser",
         "GET /api/v1/events/{eventId}/check-ins/venue-code",
         "POST /api/v1/events/{eventId}/check-ins/me",
         "GET /api/v1/events/{eventId}/announcements",
@@ -349,6 +352,7 @@ class ContractIT extends IntegrationTest {
 
   private static final Map<String, String> BODIES = Map.ofEntries(
       Map.entry(EDIT_EVENT, "{\"name\":\"Queima das Fitas 2027\"}"),
+      Map.entry("PUT /api/v1/events/{eventId}/organiser", "{\"organiserName\":\"FAP\"}"),
       Map.entry("POST /api/v1/events/{eventId}/check-ins/me", "{\"venueCode\":\"" + ID + "\"}"),
       Map.entry("PATCH /api/v1/events/{eventId}/announcements/{announcementId}", "{\"message\":\"Gate 2\"}"),
       Map.entry("POST /api/v1/events/{eventId}/announcements", "{\"message\":\"Gate 1\"}"),

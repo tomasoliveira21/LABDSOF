@@ -121,7 +121,9 @@ paths:
       summary: Edit the name, dates or description of a draft or published event (US-10); EventAdmin only
       description: >-
         The fields sent replace what the event holds; those left out are unchanged, and a body with
-        none of the three is 400. The dates are replaced as a pair or not at all (US-10 D2). The
+        none of the three is 400. The dates are replaced as a pair or not at all (US-10 D2). An end date
+        moved back to a day that has passed in Europe/Lisbon is 400, because the data goes 30 days after
+        it (spec 346 D14). The
         organiser's name is not editable here (D1, #335). A suspended or closed event takes no change
         and is 409, as its teams and its map are (US-16 D2, US-19 D6). A RegularUser of a published
         event is 403; one of a draft gets the same 404 as a non-member, because a draft is not visible
@@ -272,6 +274,36 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Event'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /api/v1/events/{eventId}/organiser:
+    parameters:
+      - $ref: '#/components/parameters/EventId'
+    put:
+      tags: [Events]
+      summary: Correct the organiser's name of an event, in any status; FarolAdmin only
+      operationId: correctOrganiser
+      description: >-
+        The name set at the creation, which no EventAdmin changes (US-10 D1). A closed or suspended event takes the
+        correction too. A caller who is not the FarolAdmin gets 403; 409 means another request changed the event at
+        the same time, and the call can be repeated.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OrganiserCorrection'
+      responses:
+        '204':
+          description: The name is corrected
         '400':
           $ref: '#/components/responses/BadRequest'
         '401':
@@ -579,8 +611,7 @@ paths:
       summary: Place a point of interest (US-20); Map.Edit, or Transport.Edit for a TransportStop (API outline D8)
       description: >-
         Placed on the event's current map version only: any other version is 404
-        (US-20 D1). Transport.Edit reaches this operation for a TransportStop but not
-        its PATCH or DELETE, which the contract leaves to Map.Edit (question on #69).
+        (US-20 D1).
       requestBody:
         required: true
         content:
@@ -615,7 +646,7 @@ paths:
     patch:
       tags: [Map]
       operationId: updatePointOfInterest
-      summary: Move or rename a point of interest (US-20); Map.Edit
+      summary: Move or rename a point of interest (US-20); Map.Edit, or Transport.Edit for a TransportStop
       description: >-
         Only the event's current map version takes writes: an older version, a point
         of another event or version, and one already removed are all the same 404
@@ -646,7 +677,7 @@ paths:
     delete:
       tags: [Map]
       operationId: deletePointOfInterest
-      summary: Remove a point of interest (US-20); Map.Edit
+      summary: Remove a point of interest (US-20); Map.Edit, or Transport.Edit for a TransportStop
       description: >-
         A soft delete: the point leaves the map and PointOfInterestChanged carries
         deleted = true, which is how Transports learns a stop is gone (US-20 D4). A
@@ -956,6 +987,15 @@ components:
         description:
           type: string
           maxLength: 2000
+    OrganiserCorrection:
+      type: object
+      additionalProperties: false
+      required: [organiserName]
+      properties:
+        organiserName:
+          type: string
+          minLength: 1
+          maxLength: 100
     EventSummary:
       type: object
       additionalProperties: false

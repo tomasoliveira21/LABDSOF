@@ -153,6 +153,32 @@ class EventServiceTest {
     assertNothingHappened();
   }
 
+  @ParameterizedTest(name = "from {0} to {1}: allowed {2}")
+  @CsvSource({
+      "2027-05-20, 2027-05-08, false", // yesterday in Lisbon, still today in UTC
+      "2027-05-20, 2026-05-20, false", // the mistyped year
+      "2027-05-20, 2027-05-09, true", // today
+      "2027-05-03, 2027-05-03, true", // over, and sent unchanged
+      "2027-05-03, 2027-05-04, true", // over, and corrected to a later day
+      "2027-05-03, 2027-05-02, false"})
+  @DisplayName("346 AC-5 an end date is not moved back to a day that has passed")
+  void anEndDateIsNotMovedIntoThePast(LocalDate current, LocalDate end, boolean allowed) {
+    var start = LocalDate.of(2026, 5, 1);
+    var event = new Event(UUID.randomUUID(), "Queima das Fitas 2027", "FAP", new DateRange(start, current), "",
+        EventStatus.Published, "OLD-CODE", 1);
+    ports.events.put(event.eventId(), event);
+    member(event, admin, Role.EventAdmin, Status.Active);
+
+    if (allowed) {
+      assertThat(service.edit(admin, event.eventId(), 1, null, start, end, null).dates().end()).isEqualTo(end);
+    } else {
+      assertThatThrownBy(() -> service.edit(admin, event.eventId(), 1, null, start, end, null))
+          .isInstanceOf(InvalidEventException.class)
+          .hasMessage("the end date cannot be moved back to a day that has passed");
+      assertNothingHappened();
+    }
+  }
+
   @Test
   @DisplayName("US-10 AC-1 an edit that sets the values the event already has is still a version and an event")
   void anEditThatChangesNothingStillCostsAVersion() {
@@ -560,6 +586,44 @@ class EventServiceTest {
     assertThatThrownBy(() -> service.reactivate(farolAdmin, event.eventId()))
         .isInstanceOf(EventNotSuspendedException.class);
     assertThat(ports.findById(event.eventId()).orElseThrow()).isEqualTo(event);
+    assertNothingHappened();
+  }
+
+  @ParameterizedTest(name = "{0}")
+  @EnumSource(EventStatus.class)
+  @DisplayName("#335 the FarolAdmin corrects the organiser's name in any status: stored, published and recorded")
+  void theFarolAdminCorrectsTheOrganiserInAnyStatus(EventStatus status) {
+    var farolAdmin = farolAdmin();
+    var event = status == EventStatus.Suspended ? suspendedFrom(EventStatus.Published) : event(status);
+
+    service.correctOrganiser(farolAdmin, event.eventId(), " Associação Académica ");
+
+    var stored = ports.findById(event.eventId()).orElseThrow();
+    assertThat(stored).isEqualTo(new Event(event.eventId(), event.name(), "Associação Académica", event.dates(),
+        event.description(), status, event.previousStatus(), event.joinCode(), 2));
+    assertThat(ports.published).singleElement().satisfies(published -> assertThat(published.payload())
+        .containsEntry("organiserName", "Associação Académica").containsEntry("version", 2L));
+    assertThat(ports.edits)
+        .containsExactly(new InMemoryPorts.Edited(farolAdmin, event.eventId(), NOW, List.of("organiserName"), 2));
+  }
+
+  @Test
+  @DisplayName("#335 only the FarolAdmin corrects it, with a valid name, on an event that is there")
+  void aRefusedCorrectionOfTheOrganiserChangesNothing() {
+    var event = eventOfAdmin(EventStatus.Published);
+    var id = event.eventId();
+    assertThatThrownBy(() -> service.correctOrganiser(admin, id, "Outra"))
+        .isInstanceOf(NotPlatformAdminException.class);
+    assertThat(ports.platformRefusals).containsExactly(new PlatformRefused(admin, NOW, "correctOrganiser"));
+
+    var farolAdmin = farolAdmin();
+    assertThatThrownBy(() -> service.correctOrganiser(farolAdmin, id, " "))
+        .isInstanceOf(InvalidEventException.class);
+    assertThatThrownBy(() -> service.correctOrganiser(farolAdmin, UUID.randomUUID(), "Outra"))
+        .isInstanceOf(EventNotFoundException.class);
+    ports.publishOutcome = Events.Write.CONFLICT;
+    assertThatThrownBy(() -> service.correctOrganiser(farolAdmin, id, "Outra"))
+        .isInstanceOf(EventChangedConcurrentlyException.class);
     assertNothingHappened();
   }
 

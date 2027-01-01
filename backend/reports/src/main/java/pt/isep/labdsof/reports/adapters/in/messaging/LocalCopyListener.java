@@ -1,6 +1,7 @@
 package pt.isep.labdsof.reports.adapters.in.messaging;
 
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.Collection;
 import java.util.List;
 import java.util.Set;
@@ -58,8 +59,10 @@ class LocalCopyListener {
   /** UserDeleted (spec US-05 D7), validated here and applied by the deletion (spec US-05 D14). */
   record UserDeletedPayload(String userId, Instant deletedAt, Long version) {}
 
-  /** Only what Reports keeps of EventChanged: the status (spec US-47 D6). */
-  record EventPayload(EventState.Status status, Long version) {}
+  /** Only what Reports keeps of EventChanged: the status (spec US-47 D6) and the end date (spec 346 D5). */
+  record EventPayload(EventState.Status status, DatesPayload dates, Long version) {}
+
+  record DatesPayload(LocalDate end) {}
 
   private final LocalCopyService copies;
   private final AccountDeletionService deletions;
@@ -193,10 +196,12 @@ class LocalCopyListener {
     return version;
   }
 
+  /** Closed is terminal, so the message that says it is the closure's own, and its time is the closure's (spec 346 D5). */
   private EventState event(Envelope envelope) {
     var p = payload(envelope, EventPayload.class);
     return new EventState(required(envelope.eventId(), EVENT_ID), required(p.status(), STATUS),
-        required(p.version(), VERSION));
+        p.dates() == null ? null : p.dates().end(),
+        p.status() == EventState.Status.Closed ? envelope.occurredAt() : null, required(p.version(), VERSION));
   }
 
   private Team team(Envelope envelope) {

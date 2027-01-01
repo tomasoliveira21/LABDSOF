@@ -3,8 +3,10 @@ package pt.isep.labdsof.reports.adapters.out.persistence;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Timestamp;
+import java.sql.Types;
 import java.time.Clock;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.time.temporal.ChronoUnit;
 import java.util.Arrays;
 import java.util.Collection;
@@ -181,20 +183,30 @@ class JdbcLocalCopies implements LocalCopies, ProcessedMessages {
   @Override
   public Optional<EventState> event(UUID eventId) {
     return jdbc.sql("SELECT * FROM event_copy WHERE event_id = :eventId").param(EVENT_ID, eventId)
-        .query((rs, row) -> new EventState(rs.getObject(EVENT_ID_COLUMN, UUID.class),
-            EventState.Status.valueOf(rs.getString(STATUS)), rs.getLong(VERSION)))
+        .query((rs, row) -> {
+          var closedAt = rs.getTimestamp("closed_at");
+          return new EventState(rs.getObject(EVENT_ID_COLUMN, UUID.class),
+              EventState.Status.valueOf(rs.getString(STATUS)), rs.getObject("end_date", LocalDate.class),
+              closedAt == null ? null : closedAt.toInstant(), rs.getLong(VERSION));
+        })
         .optional();
   }
 
   @Override
   public boolean upsertIfNewer(EventState e) {
+    // A message without dates keeps the last end date known, and the first closure stays (spec 346 D5)
     return jdbc.sql("""
-        INSERT INTO event_copy (event_id, status, version) VALUES (:eventId, :status, :version)
-        ON CONFLICT (event_id) DO UPDATE SET status = excluded.status, version = excluded.version
+        INSERT INTO event_copy (event_id, status, end_date, closed_at, version)
+        VALUES (:eventId, :status, :endDate, :closedAt, :version)
+        ON CONFLICT (event_id) DO UPDATE SET status = excluded.status, version = excluded.version,
+            end_date = COALESCE(excluded.end_date, event_copy.end_date),
+            closed_at = COALESCE(event_copy.closed_at, excluded.closed_at)
           WHERE event_copy.version < excluded.version
         """)
         .param(EVENT_ID, e.eventId())
         .param(STATUS, e.status().name())
+        .param("endDate", e.endDate(), Types.DATE)
+        .param("closedAt", e.closedAt() == null ? null : Timestamp.from(e.closedAt()), Types.TIMESTAMP)
         .param(VERSION, e.version())
         .update() == 1;
   }

@@ -83,7 +83,7 @@ The gates of the [specs README](README.md) apply to `backend/transports`, as in 
 
 - The participant's and the team's reading of the shuttles (`GET …/transport-options`, US-39, #100) and the backoffice form (D1, web app).
 - Marking a shuttle delayed or cancelled (US-38, #99), which adds `expectedAt` and the status to the same option.
-- Placing, moving or removing the stops themselves: Events, merged with US-20 (#69). The asymmetry US-20 left open (`Transport.Edit` may place a stop but not move or remove it) is still #69's question.
+- Placing, moving or removing the stops themselves: Events, merged with US-20 (#69). The asymmetry US-20 left open (`Transport.Edit` may place a stop but not move or remove it) was settled on 31 December 2026: `Transport.Edit` does all three ([meeting record of 31 December 2026](../Meetings/2026-12-31-approval-of-proposed-decisions.md) §4, question 5).
 - Showing a shuttle's stops on the venue map (US-21, US-22) and the buses (US-41, US-42).
 - The points of interest of #69 that are missing from the copy: recovered by changing them in Events (D3), not by code here.
 
