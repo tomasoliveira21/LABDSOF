@@ -46,6 +46,7 @@ import pt.isep.labdsof.reports.domain.Membership;
 import pt.isep.labdsof.reports.domain.Priority;
 import pt.isep.labdsof.reports.domain.ReportStatus;
 import pt.isep.labdsof.reports.domain.ReportTask;
+import pt.isep.labdsof.reports.domain.ReportTask.Purpose;
 import pt.isep.labdsof.reports.domain.ReportType;
 import pt.isep.labdsof.reports.domain.TriageSuggestion;
 
@@ -497,7 +498,7 @@ class AccountDeletionServiceTest {
       var report = CommunityReport.submit(UUID.randomUUID(), EVENT, pair.getFirst(), UUID.randomUUID(),
           ReportType.Hazard, new Location(1, 0.3, 0.4), NOW.minusSeconds(60));
       ports.reports.add(report);
-      var task = ReportTask.dispatch(UUID.randomUUID(), SECURITY, report, NOW.minusSeconds(50));
+      var task = ReportTask.dispatch(UUID.randomUUID(), Purpose.Verify, SECURITY, report, NOW.minusSeconds(50));
       checks.dispatch(task, "sara");
       checks.save(task.accept(pair.getLast(), NOW.minusSeconds(40)), ReportTask.Status.Open);
     }
@@ -507,5 +508,23 @@ class AccountDeletionServiceTest {
     assertThat(checks.tasks).extracting(ReportTask::status).containsExactly(ReportTask.Status.Cancelled,
         ReportTask.Status.Cancelled, ReportTask.Status.Accepted);
     assertThat(checks.tasks.getFirst().updatedAt()).isEqualTo(NOW);
+  }
+
+  @Test
+  @DisplayName("US-53 AC-1 a deleted reporter's report ends its fix")
+  void fixOfADeletedReporter() {
+    var fixes = new InMemoryReportTasks(ports);
+    for (var reporter : List.of(ANA, RUI)) {
+      var report = CommunityReport.submit(UUID.randomUUID(), EVENT, reporter, UUID.randomUUID(), ReportType.Hazard,
+          new Location(1, 0.3, 0.4), NOW.minusSeconds(60)).confirm(NOW.minusSeconds(55));
+      ports.reports.add(report);
+      fixes.dispatch(ReportTask.dispatch(UUID.randomUUID(), Purpose.Fix, SECURITY, report, NOW.minusSeconds(50)),
+          "sara");
+    }
+
+    service(ports, fixes).apply(UUID.randomUUID(), DELETION);
+
+    assertThat(fixes.tasks).extracting(ReportTask::status).containsExactly(ReportTask.Status.Cancelled,
+        ReportTask.Status.Open);
   }
 }

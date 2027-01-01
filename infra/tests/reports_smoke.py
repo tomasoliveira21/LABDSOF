@@ -131,6 +131,9 @@ def main(env_path: str) -> int:
     idp.check(call(gateway, dispatch, None, check) == 401, "sending a report to a team needs a token (401)")
     idp.check(call(gateway, dispatch, token, check) == 404,
               "sending a report to a team answers 404 to a user who is not a member of the event")
+    # US-53 (#111): the same path sends it to be fixed; resolving the task is US-33's path, checked above
+    idp.check(call(gateway, dispatch, token, check | {"purpose": "Fix"}) == 404,
+              "sending a report to be fixed answers 404 to a user who is not a member of the event")
     answer = f"{tasks}/{uuid.uuid4()}/answer"
     idp.check(call(gateway, answer, None, {"found": True}) == 401, "answering a task needs a token (401)")
     idp.check(call(gateway, answer, token, {"found": True}) == 404,

@@ -9,6 +9,40 @@ All notable changes to the repository documentation. Format based on [Keep a Cha
 ### Changed
 - `ci.yml`, *Build and check the stack*: the browser tests run in the official Playwright image, pinned by digest, and nothing is installed with `apt`. The download is a step of its own, with two attempts of at most 3 minutes, and says so when it fails. The tests and their thresholds are the same.
 
+## [Unreleased] · 2026-12-31 · Gateway: map size limit and coverage gate (#68, Bruno de Abreu Lopes)
+
+**Why:** two open questions about the gateway, answered on 31 December 2026 (the record is in #351).
+
+### Added
+- Gateway: a map upload above 20 MB is `413` before it reaches Events ([ADR-013](Docs/Technical/adr/0013-api-gateway.md) L-4).
+- Gateway: the build fails below 90 % of lines or branches covered, as in the services.
+
+### Changed
+- Gateway: its own `404` and `413` answers are Problem Details, as in the services.
+
+## [Unreleased] · 2026-12-29 · Fix a report (US-53, #111, Bruno de Abreu Lopes)
+
+**Why:** a confirmed problem that a team fixed stayed on everyone's map until its time was up, or for ever for a *Hazard* (F13, `features.md` §6.2 item 7). Spec: [`Docs/specs/US-53-fix-a-report.md`](Docs/specs/US-53-fix-a-report.md).
+
+### Added
+- Reports: `purpose: Fix` in `POST …/reports/{reportId}/dispatch` sends a confirmed report to a team with `Reports.Respond`, with the rules of a check. Its members get it in `GET …/field-tasks`, and the one who accepted it marks it resolved with `POST …/field-tasks/{taskId}/resolve`: the report becomes `Resolved`, leaves the map and keeps its badge credit.
+- The reviewers read the state of the fix as `fix` on the report, beside `check` (*Proposed*, D5).
+- `Docs/specs/US-53-fix-a-report.md`; no migration (`V14` already allows it).
+
+### Changed
+- `POST …/field-tasks/{taskId}/resolve` needs `HelpRequests.Respond` or `Reports.Respond`, as the accept. A member with only the second gets `404`, no longer `403`, for a help request's task.
+- A member cannot fix a report they made, as they cannot check it (*Proposed*, D7).
+- A fix is cancelled when its report is unconfirmed, and in the cases that cancel a check. When the report expires, only a fix nobody accepted is cancelled: an accepted one stays on the team's phones and can still be resolved (`Expired → Resolved`, new in the domain model, D4).
+
+### Fixed
+- Reports refuses a number where its contract has a code: `"type": 0` or `"purpose": 1` is `400`. It was read as the code in that position.
+- Gateway and services: under load they reached the container's limit of 128 threads and stopped answering until a restart. The gateway checks a session on virtual threads, and Compose limits Tomcat to 40 threads (#282, [US-02](Docs/specs/US-02-logout.md#first-k6-trials-282-29-december-2026)).
+- `POST …/field-tasks/{taskId}/answer` no longer returns the report's map point: the team reads it only while its check is live.
+- Events: 10 database connections, the most a service may have, no longer 5. The read peak waited for them (#282).
+
+### Notes
+- Not in it: the pages, which the web app builds (what they need is on #111).
+
 ## [Unreleased] · 2026-12-31 · Transport stops, team members and the organiser's name (#335, #67, #69, Bruno de Abreu Lopes)
 
 **Why:** answers to questions the specs had left open ([record](Docs/Meetings/2026-12-31-approval-of-proposed-decisions.md) §4, for the team to confirm in the review).
