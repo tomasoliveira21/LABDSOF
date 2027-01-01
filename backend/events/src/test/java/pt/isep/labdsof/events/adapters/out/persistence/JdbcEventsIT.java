@@ -117,6 +117,29 @@ class JdbcEventsIT extends IntegrationTest {
     assertThat(events.edit(event.edited("Queima 2028", null, null), UUID.randomUUID(), AT)).isEqualTo(Write.GONE);
   }
 
+  @ParameterizedTest(name = "[{index}] {0}")
+  @CsvSource({"Draft,", "Published,", "Suspended,Published", "Closed,"})
+  @DisplayName("#335 the organiser's name is corrected in any status, and a closed event keeps the time of its closure")
+  void theOrganiserIsCorrectedInAnyStatus(String status, String previous) {
+    var read = stored(status, previous, "Draft".equals(status) ? null : code());
+    var closure = updatedAt(read.eventId());
+    var actor = UUID.randomUUID();
+
+    assertThat(events.correctOrganiser(read.organisedBy("AAUP"), actor, AT)).isEqualTo(Write.STORED);
+    assertThat(events.correctOrganiser(read.organisedBy("AAUP"), actor, AT)).isEqualTo(Write.CONFLICT);
+
+    assertThat(events.findById(read.eventId())).contains(read.organisedBy("AAUP"));
+    // The check-in retention counts from it (spec 346 D2)
+    assertThat(updatedAt(read.eventId())).isEqualTo("Closed".equals(status) ? closure : AT);
+    jdbc.sql("DELETE FROM event WHERE event_id = :id").param("id", read.eventId()).update();
+    assertThat(events.correctOrganiser(read.organisedBy("AAUP"), actor, AT)).isEqualTo(Write.GONE);
+  }
+
+  private Instant updatedAt(UUID eventId) {
+    return jdbc.sql("SELECT updated_at FROM event WHERE event_id = :id").param("id", eventId)
+        .query(java.sql.Timestamp.class).single().toInstant();
+  }
+
   @Test
   @DisplayName("US-11 AC-1 publishing a draft writes the status, the join code and the next version")
   void publishingADraftWritesEverything() {

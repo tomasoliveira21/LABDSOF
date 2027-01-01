@@ -284,6 +284,19 @@ class DocumentationIT {
     specNamesRealTests(ROOT.resolve("Docs/specs/US-53-fix-a-report.md"), "US-53", 19, 1);
   }
 
+  @Test
+  @DisplayName("346 AC-1 the assessment, the NFRs and the changelog have the rule, and every test its spec names exists")
+  void retentionSpecNamesRealTests() throws Exception {
+    assertThat(Files.readString(ROOT.resolve("CHANGELOG.md")))
+        .contains("Retention after the event (#346, Bruno de Abreu Lopes)");
+    assertThat(Files.readString(ROOT.resolve("Docs/Technical/security-and-privacy-assessment.md")))
+        .contains("30 days after the event's end date").doesNotContain("Until the event closes, plus")
+        .doesNotContain("still await the Reports job");
+    assertThat(Files.readString(ROOT.resolve("Docs/Product/non-functional-requirements.md"))).contains("(#346)");
+    specNamesRealTests(ROOT.resolve("Docs/specs/346-retention-after-the-event.md"), "346", 16, 4,
+        ROOT.resolve("backend/events/src/test/java"));
+  }
+
   /** {@code otherTests}: the test folders of the other services a spec also names tests of (#251: Events). */
   static void specNamesRealTests(Path spec, String prefix, int atLeast, int criteria, Path... otherTests)
       throws Exception {

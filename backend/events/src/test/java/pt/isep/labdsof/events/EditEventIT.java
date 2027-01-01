@@ -156,6 +156,7 @@ class EditEventIT extends IntegrationTest {
       "{\"dates\":{\"start\":\"2028-05-01\"}}",
       "{\"dates\":{\"end\":\"2028-05-08\"}}",
       "{\"dates\":{\"start\":\"2028-05-08\",\"end\":\"2028-05-01\"}}",
+      "{\"dates\":{\"start\":\"2020-05-01\",\"end\":\"2020-05-08\"}}", // moved back to the past (spec 346 D14)
       "{\"name\":\"\"}",
       "{\"name\":\"   \"}",
       // Names that only look like names: trim() leaves them non-empty, but Auth & Users reads the name with

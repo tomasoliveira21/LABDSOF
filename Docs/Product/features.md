@@ -100,7 +100,7 @@ Defined on 22 October 2026 and **confirmed by the team on 15 November 2026** ([r
 
 | Role | Scope | What it can do |
 |---|---|---|
-| **FarolAdmin** | The whole platform (global) | Creates events for verified organisations and names their first EventAdmin; names a new EventAdmin when an event has none; suspends and reactivates events. Sees only each event's name, dates, organisation, EventAdmins and status, **never** its help requests, reports or participants (persona P4) |
+| **FarolAdmin** | The whole platform (global) | Creates events for verified organisations and names their first EventAdmin; names a new EventAdmin when an event has none; suspends and reactivates events; corrects the organisation's name. Sees only each event's name, dates, organisation, EventAdmins and status, **never** its help requests, reports or participants (persona P4) |
 | **EventAdmin** | One event | Everything in that event: edits, publishes and closes it; creates its teams and sets their permissions; adds users to teams; makes other members EventAdmin (persona P3) |
 | **RegularUser** | One event | Every user who joins the event (scanning its QR code or opening its link, US-12). Uses the participant features: asks for help, reports problems, checks in (persona P1). Gets more permissions only from the teams they are in |
 
@@ -120,7 +120,7 @@ An EventAdmin creates the teams of their event (e.g. *Security*, *Nursing*, *PCR
 | `Reports.Respond` | Receive the reports sent to their team, answer "true / not true" and mark them resolved | P5 |
 | `Announcements.Publish` | Publish, edit and remove announcements | P3, P2 |
 | `Map.Edit` | Upload the venue map and edit its points of interest | P3 |
-| `Transport.Edit` | Add and change event shuttles and temporary stops | P3 |
+| `Transport.Edit` | Add, change and remove event shuttles and temporary stops | P3 |
 | `Entrances.Update` | Update the status of each entrance | P2, P5 |
 
 - Each team also has the **help categories it handles** (`Health`, `Safety`, `LostPerson`, `Infrastructure`, `Other`; `Theft` removed and `Infrastructure` added on 15 November 2026: a theft is a `Safety` case, and `Infrastructure` is something broken or damaged on the site that needs a team now). The category the AI suggests (F8) gives the default team when a request is routed.
