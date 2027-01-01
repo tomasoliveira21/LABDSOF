@@ -11,17 +11,17 @@ The app keeps using Keycloak's RP-initiated logout. The only public API entry po
 
 ## Performance and availability
 
-Per-request introspection preserves immediate refusal of the old token. A 15–30 second positive cache would allow a previously checked token to work during that interval after logout. The gateway makes one synchronous Keycloak call per authenticated API request that passes its account limiter. At the [NFR-05](../Product/non-functional-requirements.md) peak, this means approximately 1,300 introspections per second in addition to the API workload, sustained for ten minutes. Keycloak latency counts toward API latency, and Keycloak errors or timeouts count toward the API error budget as `503`. The gateway configures two seconds each for connection and response timeouts.
+Per-request introspection preserves immediate refusal of the old token. A 15–30 second positive cache would allow a previously checked token to work during that interval after logout. The gateway makes one synchronous Keycloak call per authenticated API request that passes its account limiter. At the estimated peak of the festival ([architecture §10.1](../Technical/architecture.md#101-peak-load-and-scaling-j3)), this means approximately 1,300 introspections per second, and 200 at the [NFR-05](../Product/non-functional-requirements.md) target, in addition to the API workload, sustained for ten minutes. Keycloak latency counts toward API latency, and Keycloak errors or timeouts count toward the API error budget as `503`. The gateway configures two seconds each for connection and response timeouts.
 
 Sprint C's k6 run should use the production token-check path with one instance per service and the expected polling mix. Record API p95 and p99, the total API error rate, Keycloak introspection latency and rate, and the gateway's introspection-related `503` rate. The thresholds remain p95 < 500 ms, p99 < 1.5 s and errors < 1%. Revisit the revocation design if those targets are missed.
 
 ### First k6 trials (#282, 29 December 2026)
 
-Short trials of scenario L4 on a development laptop that also ran k6 (12 threads, 8 GB for Docker): they are not the evidence of NFR-05, which needs the full runs.
+Short trials of scenario L4 on a development laptop that also ran k6 (12 threads, 8 GB for Docker): they are not the evidence of NFR-05. The [full runs](../Technical/evidence/282-k6-runs.md) of the same day are: 200 a second held, which is now the target of NFR-05 ([approved](../Meetings/2026-12-31-approval-of-proposed-decisions.md) on 31 December 2026). Above it, nearly every error in the gateway's log is a failure of this check.
 
 | | Before | Now |
 |---|---|---|
-| Limit found | About 260 requests a second. The gateway then answered `503` to everything until it was restarted, and its container stayed healthy | Between 160 a second (with Prometheus and Grafana running too) and 320 (without them), p95 near 500 ms and no errors. One trial of each, so the numbers can move |
+| Limit found | About 260 requests a second. The gateway then answered `503` to everything until it was restarted, and its container stayed healthy | Between 160 a second (with Prometheus and Grafana running too) and 320 (without them), p95 near 500 ms and no errors. One trial of each, with a stray process on the laptop, so the numbers can move |
 | Far over the limit (900 a second) | Not run | 6.6 % of `503`, and normal answers as soon as the load ends |
 
 - **Threads.** Each introspection started a native thread, and the container allows 128. The gateway's client now uses virtual threads and HTTP/1.1. With 1 or 2 CPUs the JDK still starts one short-lived thread for each call. The other services had the same fault: Tomcat's own maximum of 200 threads went over the 128, and Events stopped answering for good. Compose now sets 40 (`SERVER_TOMCAT_THREADS_MAX`).

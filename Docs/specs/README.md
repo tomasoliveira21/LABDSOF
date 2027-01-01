@@ -17,7 +17,7 @@ Each implementation issue gets one spec, committed in the issue's pull request s
 | Gate | Rule | Where it runs |
 |---|---|---|
 | Coverage | JaCoCo `check`: at least **90% of lines and 90% of branches** per module | `mvn verify`, local and CI; the build fails below it |
-| Mutation | PIT, `DEFAULTS` mutators: **mutation score of at least 80%** on the `domain` and `application` packages | `mvn verify`, local and CI; the build fails below it |
+| Mutation | PIT, `DEFAULTS` mutators: **mutation score of at least 80%** on the `domain` and `application` packages | `mvn verify`, local and CI; the build fails below it. In CI, a pull request runs it only for the modules it changes, and `main` for all |
 | Integration | Testcontainers with real PostgreSQL and RabbitMQ and the same Flyway migrations as production | `mvn verify` |
 | Security | On every endpoint: no token, expired token, wrong signature, wrong issuer or audience → `401`; wrong role → `403`; a user from another event → `404`, without revealing that the resource exists. Input validation: bounds, malformed payloads, injection, unknown or other-event IDs, mass assignment, upload type and size | `mvn verify` |
 | Dependencies | `actions/dependency-review-action` on every pull request, failing on **high** severity or above | CI |
