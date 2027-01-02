@@ -319,6 +319,25 @@ final class InMemoryPorts implements UserAccounts, Tombstones, GlobalRoleGrants,
     return find(eventId, userId);
   }
 
+  /** US-15 D2: the events whose EventAdmins were locked; the hook runs then, as a change that committed first. */
+  final List<UUID> lockedEvents = new ArrayList<>();
+  Runnable changeBeforeTheLock = () -> {};
+
+  @Override
+  public void lockEventAdmins(UUID eventId) {
+    lockedEvents.add(eventId);
+    changeBeforeTheLock.run();
+  }
+
+  @Override
+  public boolean hasOtherActiveEventAdmin(UUID eventId, UUID userId) {
+    if (!lockedEvents.contains(eventId)) {
+      throw new IllegalStateException("counted without the lock");
+    }
+    return memberships.values().stream().anyMatch(other -> other.eventId().equals(eventId)
+        && other.isEventAdmin() && !other.userId().equals(userId) && isActive(other.userId()));
+  }
+
   @Override
   public void upsertRole(EventMembership updated, UUID actorUserId, Instant at) {
     member(updated);
@@ -381,6 +400,15 @@ final class InMemoryPorts implements UserAccounts, Tombstones, GlobalRoleGrants,
   @Override
   public void namedEventAdmin(UUID actorUserId, UUID eventId, UUID userId, Instant at) {
     namings.add(new Assignment(eventId, userId, null, actorUserId, at, true));
+  }
+
+  /** US-15: a role change as the audit logs it. */
+  record RoleChanged(UUID actorUserId, UUID eventId, UUID userId, EventRole role, Instant at) {}
+  final List<RoleChanged> auditedRoles = new ArrayList<>();
+
+  @Override
+  public void roleChanged(UUID actorUserId, UUID eventId, UUID userId, EventRole role, Instant at) {
+    auditedRoles.add(new RoleChanged(actorUserId, eventId, userId, role, at));
   }
 
   @Override

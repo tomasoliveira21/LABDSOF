@@ -39,9 +39,11 @@ Eight other runs of the job on 29 December took 7 min 21 s to 9 min 31 s.
 - **D2. The download is a step of its own**, with two attempts of at most 3 minutes. If both fail, the step fails with *Browsers not downloaded*, and GitHub reports a failure and not a cancelled job. With the slowest normal run (9 min 31 s) plus 6 minutes, the job stays under its 20 minutes.
 - **D3. The image and `@playwright/test` have the same version.** If only one changes, Playwright finds no browser and its own message says so.
 
-## 3. Open question for the team
+## 3. Mutation tests (answered on 31 December 2026)
 
 The issue also asks whether mutation testing (PIT) must run on every push, or only for the modules that a pull request changes. That changes a quality gate, so it is **not decided or changed here**. It needs a meeting record.
+
+**Answer** (31 December 2026, question 9 of the [record](../Meetings/2026-12-31-approval-of-proposed-decisions.md)): in a pull request, only the modules it changes; on `main`, tags and manual runs, all. Built with #282 ([ADR-010](../Technical/adr/0010-cicd-strategy.md) point 13).
 
 ## 4. Handoff
 
@@ -51,4 +53,4 @@ The issue also asks whether mutation testing (PIT) must run on every push, or on
 - The download step alone, with a stand-in `docker` and a limit of 2 s: fast → passes; failing or too slow twice → fails with *Browsers not downloaded*; too slow only the first time → passes.
 - Independent review of the diff: no important findings.
 - No cache is used, so there is no run "with cache" to compare.
-- Left: the question of §3. A slow image registry can still fail the job, in its own step and with its cause.
+- Left: a slow image registry can still fail the job, in its own step and with its cause.

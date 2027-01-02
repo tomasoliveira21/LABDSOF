@@ -10,12 +10,82 @@ All notable changes to the repository documentation. Format based on [Keep a Cha
 - Events: `PUT …/points-of-interest/{poiId}/entrance-status`, for `Entrances.Update`, sets an entrance to short, medium or long queue, or closed. The current map answers it with the time of the update. Flyway `V10`.
 - Web app: *Estado das entradas*, in the control room and in the field team's page.
 
+## [Unreleased] · 2026-12-31 · Make or remove an EventAdmin (US-15, #94, Tiago Teixeira)
+
+**Why:** only the FarolAdmin could name an EventAdmin, and nobody could take the role back. Spec: [`Docs/specs/US-15-make-or-remove-an-eventadmin.md`](Docs/specs/US-15-make-or-remove-an-eventadmin.md).
+
+### Added
+- Auth & Users: `PATCH /api/v1/events/{eventId}/members/{userId}` with `{ role }`, for the EventAdmins of the event. The member keeps their teams, and the change is recorded with who made it, their name and the time. The last EventAdmin gets `422`, also when two EventAdmins remove each other at the same time. A suspended or closed event takes no change (`409`), as for its teams. No migration. The page is still to be built (note on #94).
+- `permission_change_smoke.py`: a sixth change for NFR-15, an EventAdmin made RegularUser again.
+
+## [Unreleased] · 2026-12-31 · Filter the map by type of place (US-22, #95, Tiago Teixeira)
+
+**Why:** the map had filters since #277, but *Apoio* showed first aid together with information, and the message for a type with no points was below the map. Spec: [`Docs/specs/US-22-filter-the-map.md`](Docs/specs/US-22-filter-the-map.md).
+
+### Changed
+- Web app, *Mapa*: one filter for each type of place, with *Primeiros socorros* and *Informações* in the place of *Apoio*. When the map has no point of that type, a message above the map says so and names the type.
+
 ## [Unreleased] · 2026-12-31 · CI: browsers from an image (#338, Bruno de Abreu Lopes)
 
 **Why:** on 29 December the stack job of #348 was cancelled at its 20-minute limit, because the Ubuntu mirror took about 12 minutes to send the system packages of the browsers. Spec: [`Docs/specs/338-ci-browser-install.md`](Docs/specs/338-ci-browser-install.md).
 
 ### Changed
 - `ci.yml`, *Build and check the stack*: the browser tests run in the official Playwright image, pinned by digest, and nothing is installed with `apt`. The download is a step of its own, with two attempts of at most 3 minutes, and says so when it fails. The tests and their thresholds are the same.
+
+## [Unreleased] · 2026-12-31 · CI: mutation tests only where a pull request changes code (#338, Bruno de Abreu Lopes)
+
+**Why:** the question #338 left open, answered on 31 December 2026 ([record](Docs/Meetings/2026-12-31-approval-of-proposed-decisions.md) §4).
+
+### Changed
+- `ci.yml`: in a pull request, the mutation tests run only for the modules it changes; on `main`, tags and manual runs they still run for all. The threshold is the same. The SonarQube job no longer repeats the ones of Reports.
+
+## [Unreleased] · 2026-12-29 · Load tests L1 to L5, part 2 of #282 (#282, Bruno de Abreu Lopes)
+
+**Why:** nothing had measured how the system behaves at the end of a concert (NFR-05), or the help-request NFRs under that load. Report: [`Docs/Technical/evidence/282-k6-runs.md`](Docs/Technical/evidence/282-k6-runs.md).
+
+### Added
+- `infra/load`: the five k6 scenarios of `architecture.md` §10.1, the script that runs one of them against a fresh stack, and the JSON of each run. L2 passes at 200 requests a second with Prometheus and Grafana running too.
+
+### Changed
+- `non-functional-requirements.md` §7: NFR-02, NFR-04, NFR-05, NFR-06, NFR-12 and NFR-17 have a result under load. The laptop holds 200 requests a second with every criterion met, not 1,300. No confirmed help request was lost.
+- **The target of NFR-05 is lowered from about 1,300 to 200 requests a second** (approved by the team on 31 December 2026, [record](Docs/Meetings/2026-12-31-approval-of-proposed-decisions.md) §3). 1,300 stays in `architecture.md` §10.1 as the estimated peak, not demonstrated.
+
+### Notes
+- 200 requests a second is about 1,800 open apps, not the 12,000 estimated for the busiest night.
+
+## [Unreleased] · 2026-12-31 · Gateway: map size limit and coverage gate (#68, Bruno de Abreu Lopes)
+
+**Why:** two open questions about the gateway, answered on 31 December 2026 ([record](Docs/Meetings/2026-12-31-approval-of-proposed-decisions.md) §4).
+
+### Added
+- Gateway: a map upload above 20 MB is `413` before it reaches Events ([ADR-013](Docs/Technical/adr/0013-api-gateway.md) L-4).
+- Gateway: the build fails below 90 % of lines or branches covered, as in the services.
+
+### Changed
+- Gateway: its own `404` and `413` answers are Problem Details, as in the services.
+
+## [Unreleased] · 2026-12-29 · Fix a report (US-53, #111, Bruno de Abreu Lopes)
+
+**Why:** a confirmed problem that a team fixed stayed on everyone's map until its time was up, or for ever for a *Hazard* (F13, `features.md` §6.2 item 7). Spec: [`Docs/specs/US-53-fix-a-report.md`](Docs/specs/US-53-fix-a-report.md).
+
+### Added
+- Reports: `purpose: Fix` in `POST …/reports/{reportId}/dispatch` sends a confirmed report to a team with `Reports.Respond`, with the rules of a check. Its members get it in `GET …/field-tasks`, and the one who accepted it marks it resolved with `POST …/field-tasks/{taskId}/resolve`: the report becomes `Resolved`, leaves the map and keeps its badge credit.
+- The reviewers read the state of the fix as `fix` on the report, beside `check` (*Proposed*, D5).
+- `Docs/specs/US-53-fix-a-report.md`; no migration (`V14` already allows it).
+
+### Changed
+- `POST …/field-tasks/{taskId}/resolve` needs `HelpRequests.Respond` or `Reports.Respond`, as the accept. A member with only the second gets `404`, no longer `403`, for a help request's task.
+- A member cannot fix a report they made, as they cannot check it (*Proposed*, D7).
+- A fix is cancelled when its report is unconfirmed, and in the cases that cancel a check. When the report expires, only a fix nobody accepted is cancelled: an accepted one stays on the team's phones and can still be resolved (`Expired → Resolved`, new in the domain model, D4).
+
+### Fixed
+- Reports refuses a number where its contract has a code: `"type": 0` or `"purpose": 1` is `400`. It was read as the code in that position.
+- Gateway and services: under load they reached the container's limit of 128 threads and stopped answering until a restart. The gateway checks a session on virtual threads, and Compose limits Tomcat to 40 threads (#282, [US-02](Docs/specs/US-02-logout.md#first-k6-trials-282-29-december-2026)).
+- `POST …/field-tasks/{taskId}/answer` no longer returns the report's map point: the team reads it only while its check is live.
+- Events: 10 database connections, the most a service may have, no longer 5. The read peak waited for them (#282).
+
+### Notes
+- Not in it: the pages, which the web app builds (what they need is on #111).
 
 ## [Unreleased] · 2026-12-31 · Transport stops, team members and the organiser's name (#335, #67, #69, Bruno de Abreu Lopes)
 

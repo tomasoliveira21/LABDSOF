@@ -8,11 +8,13 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.RestController;
 import pt.isep.labdsof.authusers.adapters.in.web.generated.api.MembersApi;
+import pt.isep.labdsof.authusers.adapters.in.web.generated.model.ChangeMemberRole;
 import pt.isep.labdsof.authusers.adapters.in.web.generated.model.EventRole;
 import pt.isep.labdsof.authusers.adapters.in.web.generated.model.EventStatus;
 import pt.isep.labdsof.authusers.adapters.in.web.generated.model.Member;
 import pt.isep.labdsof.authusers.adapters.in.web.generated.model.Membership;
 import pt.isep.labdsof.authusers.adapters.in.web.generated.model.NameEventAdmin;
+import pt.isep.labdsof.authusers.application.ChangeMemberRoleService;
 import pt.isep.labdsof.authusers.application.JoinEventService;
 import pt.isep.labdsof.authusers.application.MemberQueryService;
 import pt.isep.labdsof.authusers.application.NameEventAdminService;
@@ -27,13 +29,15 @@ class MembersController implements MembersApi {
   private final TeamMemberService teams;
   private final JoinEventService join;
   private final NameEventAdminService name;
+  private final ChangeMemberRoleService roles;
 
   MembersController(MemberQueryService members, TeamMemberService teams, JoinEventService join,
-      NameEventAdminService name) {
+      NameEventAdminService name, ChangeMemberRoleService roles) {
     this.members = members;
     this.teams = teams;
     this.join = join;
     this.name = name;
+    this.roles = roles;
   }
 
   @Override
@@ -77,6 +81,17 @@ class MembersController implements MembersApi {
         EventStatus.fromValue(joined.eventStatus().name()), EventRole.fromValue(membership.role().name()),
         membership.teamIds());
     return ResponseEntity.status(joined.created() ? HttpStatus.CREATED : HttpStatus.OK).body(body);
+  }
+
+  /** US-15: {@code 200} with the member as they now are, whether the call changed the role or not (D4). */
+  @Override
+  public ResponseEntity<Member> changeMemberRole(UUID eventId, UUID userId, ChangeMemberRole changeMemberRole) {
+    var actor = TokenIdentity.current().userId();
+    log.info("PATCH /events/{}/members/{} by userId={}", eventId, userId, actor);
+    var changed = roles.change(actor, eventId, userId, domainRole(changeMemberRole.role()));
+    var membership = changed.membership();
+    return ResponseEntity.ok(new Member(membership.userId(), changed.displayName(),
+        EventRole.fromValue(membership.role().name()), membership.teamIds()));
   }
 
   @Override

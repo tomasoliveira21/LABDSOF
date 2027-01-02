@@ -20,6 +20,7 @@ import pt.isep.labdsof.reports.domain.Location;
 import pt.isep.labdsof.reports.domain.Permission;
 import pt.isep.labdsof.reports.domain.ReportStatus;
 import pt.isep.labdsof.reports.domain.ReportTask;
+import pt.isep.labdsof.reports.domain.ReportTask.Purpose;
 import pt.isep.labdsof.reports.domain.ReportType;
 import pt.isep.labdsof.reports.domain.RequestConflictException;
 import pt.isep.labdsof.reports.domain.SubmitLimit;
@@ -29,7 +30,8 @@ import pt.isep.labdsof.reports.domain.SubmitLimit;
  * the pending reports of the types they review and their own (spec US-47); the account's reports are limited in time
  * (spec US-48); who reviews its type confirms or rejects a report (spec US-50) and unconfirms a confirmed one (spec
  * US-51); every member sees the confirmed ones on the map until they expire, when Reports stores them Expired (spec
- * US-49); who reviews its type sends a pending one to a team to be checked on site (spec US-52). The reporter is never shown or logged (US-47 D4).
+ * US-49); who reviews its type sends a pending one to a team to be checked on site (spec US-52) and a
+ * confirmed one to be fixed (spec US-53). The reporter is never shown or logged (US-47 D4).
  */
 @Service
 public class ReportService {
@@ -161,34 +163,36 @@ public class ReportService {
   }
 
   /**
-   * The same access as {@link #confirm}: a pending report is sent to a team with Reports.Respond, to be checked on site
-   * (spec US-52 D2 to D4), and stays Pending. Sent again to the team that has it, nothing changes; an Open check of
+   * The same access as {@link #confirm}: a report is sent to a team with Reports.Respond, a pending one to be checked on
+   * site (spec US-52 D2 to D4) or a confirmed one to be fixed (spec US-53 D1), and keeps its status. Sent again to the
+   * team that has it, nothing changes; an Open task of
    * another team is cancelled; an Accepted one is a conflict, as someone is on the way. The team's copy is locked
    * before the report, the order a team deletion takes too (D10).
    */
   @Transactional
-  public CommunityReport dispatch(UUID eventId, Actor reviewer, UUID reportId, UUID teamId) {
+  public CommunityReport dispatch(UUID eventId, Actor reviewer, UUID reportId, UUID teamId, Purpose purpose) {
     var types = reviewedTypes(eventId, reviewer.userId());
     var team = copies.teamForShare(eventId, teamId).filter(t -> t.grants(Permission.REPORTS_RESPOND));
     var report = lockedReport(eventId, reviewer.userId(), reportId, types);
     var now = clock.instant().truncatedTo(ChronoUnit.MICROS);
-    report.requireCheckableAt(now);
+    purpose.requireReady(report, now);
     if (team.isEmpty()) {
-      throw new IneligibleTeamException("The team cannot check reports");
+      throw new IneligibleTeamException("The team cannot " + purpose.verb() + " reports");
     }
-    var last = tasks.latestChecks(eventId, List.of(reportId)).get(reportId);
-    if (last != null && last.isLive()) {
-      if (last.teamId().equals(teamId)) {
+    var live = tasks.latestTasks(eventId, List.of(reportId)).stream()
+        .filter(t -> t.purpose() == purpose && t.isLive()).findFirst();
+    if (live.isPresent()) {
+      if (live.get().teamId().equals(teamId)) {
         return report;
       }
-      if (last.status() == ReportTask.Status.Accepted) {
-        throw new RequestConflictException("A member of another team already accepted the check");
+      if (live.get().status() == ReportTask.Status.Accepted) {
+        throw new RequestConflictException("A member of another team already accepted the " + purpose.verb());
       }
       tasks.cancelOfReport(eventId, reportId, now);
     }
-    var task = ReportTask.dispatch(UUID.randomUUID(), teamId, report, now);
+    var task = ReportTask.dispatch(UUID.randomUUID(), purpose, teamId, report, now);
     tasks.dispatch(task, reviewer.userId());
-    log.info("Report {} sent to team {} to be checked: task {}", reportId, teamId, task.id());
+    log.info("Report {} sent to team {}: {} task {}", reportId, teamId, purpose, task.id());
     return report;
   }
 
@@ -229,7 +233,8 @@ public class ReportService {
         });
   }
 
-  /** Records a decision, which ends the report's live check (US-52 D9), and logs it without naming anyone; false when it was already taken, and nothing is written. */
+  /** Records a decision, which ends the report's live task (US-52 D9, US-53 D4), and logs it without naming anyone;
+   * false when it was already taken, and nothing is written. */
   private boolean saved(CommunityReport before, CommunityReport decided, Actor reviewer) {
     if (decided == before) {
       return false;
