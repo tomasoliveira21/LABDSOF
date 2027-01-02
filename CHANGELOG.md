@@ -7,10 +7,10 @@ All notable changes to the repository documentation. Format based on [Keep a Cha
 **Why:** the reviews of #355 and #356 left five notes that did not block the merge.
 
 ### Changed
-- Web app, *Mapa*: a closed entrance keeps its colour after 30 minutes, and the map is read again when the participant comes back to it from another tab (US-60 D2, D4).
+- Web app, *Mapa*: a closed entrance keeps its colour after 30 minutes, and the map is read again when the participant comes back to it from another tab (US-60 D2, D4): one request, and after the full image when that is still downloading.
 
 ### Fixed
-- Web app, *Estado das entradas*: a refused read no longer says that the event has no map, and a map uploaded later appears by itself.
+- Web app, *Estado das entradas*: a refused read no longer says that the event has no map, and a map uploaded later appears by itself. *Localização do telemóvel* has the same correction for a refused read.
 - Specs: `entrance_state_by` is in the columns that keep the id of a deleted account (US-05 D10), and US-59 §5 has the test counts of the merged version.
 
 ## [Unreleased] · 2026-12-31 · See the status of the entrances (US-60, #119, Tiago Teixeira)

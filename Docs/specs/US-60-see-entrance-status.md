@@ -32,6 +32,7 @@
 | Exactly 30 minutes, and one second more | As it was; *pode ter mudado* | `entranceView.test.mjs` · `US-60 D2 …` |
 | A closed entrance, hours later | As it was | `entranceView.test.mjs` · `US-60 D2 a closed …` |
 | The status changes while the participant is in *Avisos* | The new one is there when they come back to *Mapa* | `desktop.spec.mjs` |
+| Back on *Mapa* while the full image downloads, or from a staff view | The download goes on and the map is read after it; one read | `desktop.spec.mjs` · `US-60 D4 …` |
 | A page left open | Checked again each minute | By reading; no test |
 | A status of another day | The tag has the day | `entranceView.test.mjs` · `US-60 D2 …` |
 | No status, or a place that is not an entrance | Nothing | `entranceView.test.mjs` · `US-60 AC-1 a place …` |

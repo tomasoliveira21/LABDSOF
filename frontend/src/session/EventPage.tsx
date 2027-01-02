@@ -58,13 +58,20 @@ export default function EventPage({ membership, preload, home, view, userId, onV
   const venue = useVenue(eventId, event.loading ? undefined : Boolean(event.data) && participant && !denied, online, initial?.venue, preload);
   const refused = participant && (denied || venue.denied);
 
-  // Back on the map: an entrance may have another status by now (US-60 D4). A read still running is left alone.
+  // Back on the map: an entrance may have another status by now (US-60 D4). A read still running is left alone, and
+  // the full image is waited for, because a new read would start its download again.
   const lastView = useRef(view);
+  const rereadDue = useRef(false);
   const rereadMap = useEffectEvent(() => { if (!venue.loading) venue.refresh?.(); });
   useEffect(() => {
-    if (view === "map" && lastView.current !== "map") rereadMap();
+    const previous = lastView.current;
     lastView.current = view;
-  }, [view]);
+    // From a staff view useVenue reads the map by itself: it was off.
+    if (view !== previous) rereadDue.current = view === "map" && Object.hasOwn(participantViews, previous);
+    if (!rereadDue.current || venue.upgrading) return;
+    rereadDue.current = false;
+    rereadMap();
+  }, [view, venue.upgrading]);
 
   useEffect(() => {
     if (!event.data && !event.forbidden) return;
