@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import type { KeyboardEvent, MouseEvent } from "react";
 import { Icon } from "../farol/icon";
 import { apiFetch } from "../session/client";
+import { Sheet, useCompact } from "./DetailPanel";
 import { assertOk, errorMessage, eventApi } from "./api";
 import { entranceNotice } from "./entranceView";
 import { poiTypes } from "./labels";
@@ -125,12 +126,14 @@ export function VenueMapImage({ eventId, version, pins = [], onSelect, onPick, p
         </div>
       </div>
       <div className="zoom-tools" role="group" aria-label="Controlos do mapa">
-        <button type="button" aria-label="Ampliar mapa" disabled={zoom >= 3}
+        {/* aria-disabled and not disabled: a button that turns disabled under the keyboard loses the focus */}
+        <button type="button" aria-label="Ampliar mapa" aria-disabled={zoom >= 3}
           onClick={() => {
+            if (zoom >= 3) return;
             requestFull?.(version);
             setZoom(value => Math.min(3, value + .25));
           }}><Icon name="plus" size={17} /></button>
-        <button type="button" aria-label="Reduzir mapa" disabled={zoom <= 1}
+        <button type="button" aria-label="Reduzir mapa" aria-disabled={zoom <= 1}
           onClick={() => setZoom(value => Math.max(1, value - .25))}><Icon name="minus" size={17} /></button>
         <button type="button" aria-label="Repor mapa" onClick={() => {
           setZoom(1);
@@ -148,6 +151,9 @@ export default function VenueMap({ eventId, current, onVenue }: {
   const [filter, setFilter] = useState<MapFilter>("All");
   const [selected, setSelected] = useState<string>();
   const [detailsOpen, setDetailsOpen] = useState(false);
+  const [returnTo, setReturnTo] = useState<string>();
+  const heading = useRef<HTMLHeadingElement>(null);
+  const phone = useCompact();
   const pois = filterPoints(current.data?.pointsOfInterest ?? [], filter);
   const empty = current.data && pois.length === 0;
   const place = pois.find(poi => poi.poiId === selected);
@@ -160,7 +166,13 @@ export default function VenueMap({ eventId, current, onVenue }: {
   }, [current.data]);
   const notice = place && entranceNotice(place, now);
 
+  // The point chosen in the list takes the place of the list: without this the keyboard starts again at the top.
+  useEffect(() => {
+    if (selected && document.activeElement === document.body) heading.current?.focus();
+  }, [selected]);
+
   function choose(id: string) {
+    setReturnTo(undefined);
     setSelected(id);
     setDetailsOpen(true);
   }
@@ -176,7 +188,7 @@ export default function VenueMap({ eventId, current, onVenue }: {
         <p className="data-time">{dataTime(current.data.checked, new Date())}</p>
         <div className="map-filters" role="group" aria-label="Filtrar pontos do mapa">
           {(Object.keys(mapFilters) as MapFilter[]).map(item => <button key={item} type="button" aria-pressed={filter === item}
-            onClick={() => {setSelected(undefined); setFilter(item);}}>{mapFilters[item]}</button>)}
+            onClick={() => {setSelected(undefined); setReturnTo(undefined); setFilter(item);}}>{mapFilters[item]}</button>)}
         </div>
         <p className="live-map-empty" role="status">{empty && emptyFilterMessage(filter)}</p>
         {current.data.image && <VenueMapImage key={current.data.version} eventId={eventId} version={current.data.version} source={current.data.image} requestFull={current.requestFull}
@@ -192,14 +204,14 @@ export default function VenueMap({ eventId, current, onVenue }: {
       {!empty && <section className="nearby">
         <div className="section-bar"><span><Icon name="pin" size={19} /> {place ? "Ponto selecionado" : "Pontos de referência"}</span></div>
         {place ? <div className="poi-details">
-          <div className="poi-heading"><span><Icon name={poiIcons[place.type]} size={22} /></span><h2>{place.name}</h2></div>
+          <div className="poi-heading"><span><Icon name={poiIcons[place.type]} size={22} /></span><h2 ref={heading} tabIndex={-1}>{place.name}</h2></div>
           <p>{poiTypes[place.type]}</p>
           {notice && <p>{notice.line}</p>}
-          <button type="button" className="text-action" onClick={() => {setSelected(undefined); setDetailsOpen(false);}}>
+          <button type="button" className="text-action" onClick={() => {setReturnTo(selected); setSelected(undefined); setDetailsOpen(false);}}>
             Ver pontos <Icon name="chevronRight" size={16} />
           </button>
         </div> : <div className="point-list">
-          {pois.map(poi => <button key={poi.poiId} type="button" onClick={() => choose(poi.poiId)}>
+          {pois.map(poi => <button key={poi.poiId} type="button" autoFocus={poi.poiId === returnTo} onClick={() => choose(poi.poiId)}>
             <Icon name={poiIcons[poi.type]} size={18} /><span>{poi.name}
               {poi.entranceStatus && <small>{entranceNotice(poi, now)?.line}</small>}</span><Icon name="chevronRight" size={16} />
           </button>)}
@@ -210,16 +222,10 @@ export default function VenueMap({ eventId, current, onVenue }: {
         <span><Icon name="cube" size={19} /> Explorar em 3D</span><Icon name="arrow-right" size={18} />
       </button>}
     </div>
-    {place && detailsOpen && <div className="mobile-detail">
-      <button className="sheet-shade" type="button" aria-label="Fechar ponto de referência" onClick={() => setDetailsOpen(false)} />
-      <section className="sheet" aria-label="Ponto de referência">
-        <div className="sheet-grip" />
-        <div className="sheet-head"><div className="poi-heading"><span><Icon name={poiIcons[place.type]} /></span><h2>{place.name}</h2></div>
-          <button type="button" aria-label="Fechar detalhes" className="close" onClick={() => setDetailsOpen(false)}><Icon name="x" /></button>
-        </div>
-        <p>{poiTypes[place.type]}</p>
-        {notice && <p>{notice.line}</p>}
-      </section>
-    </div>}
+    {phone && place && detailsOpen && <Sheet label="Ponto de referência" closeOutside onClose={() => setDetailsOpen(false)}>
+      <div className="sheet-head"><div className="poi-heading"><span><Icon name={poiIcons[place.type]} /></span><h2>{place.name}</h2></div></div>
+      <p>{poiTypes[place.type]}</p>
+      {notice && <p>{notice.line}</p>}
+    </Sheet>}
   </div>;
 }

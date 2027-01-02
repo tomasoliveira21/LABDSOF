@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import type { FormEvent } from "react";
 import { Icon } from "../farol/icon";
 import DetailPanel, { EmptyPanel } from "./DetailPanel";
@@ -59,6 +59,7 @@ function ControlDetail({ eventId, requestId, onRefresh, teams }: {
   const action = useAction();
   const [pickedTeam, setPickedTeam] = useState<string>();
   const request = detail.data;
+  const heading = useRef<HTMLHeadingElement>(null);
 
   function refresh() {
     detail.refresh();
@@ -66,8 +67,15 @@ function ControlDetail({ eventId, requestId, onRefresh, teams }: {
     onRefresh();
   }
 
+  /** The button pressed is disabled while it saves, and then often goes away: the focus goes to the top of the request. */
+  async function act(work: () => Promise<unknown>, notice: string) {
+    const pressed = document.activeElement;
+    await action.run(work, notice);
+    if ([document.body, pressed].includes(document.activeElement)) heading.current?.focus();
+  }
+
   function post(suffix: "acknowledge" | "accept-suggestion" | "route" | "close", notice: string, body?: unknown) {
-    void action.run(async () => {
+    void act(async () => {
       await writeApi(`${path}/${suffix}`, "POST", body);
       refresh();
     }, notice);
@@ -80,7 +88,7 @@ function ControlDetail({ eventId, requestId, onRefresh, teams }: {
     const category = values.get("category");
     const priority = values.get("priority");
     if (!category && !priority) return;
-    void action.run(async () => {
+    void act(async () => {
       await writeApi(path, "PATCH", { ...(category && { category }), ...(priority && { priority }) });
       form.reset();
       refresh();
@@ -95,7 +103,7 @@ function ControlDetail({ eventId, requestId, onRefresh, teams }: {
     <Feedback error={detail.error} retry={refresh} />
     {request && <>
       <div className="request-heading"><span className="reference">{request.id.slice(0, 8).toUpperCase()}</span>
-        <h2>Detalhe do pedido</h2><RequestBadge status={request.status} /></div>
+        <h2 ref={heading} tabIndex={-1}>Detalhe do pedido</h2><RequestBadge status={request.status} /></div>
       <p className="request-description">{descriptionOf(request.description)}</p>
       <dl className="member-ops-facts">
         <div><dt>Estado</dt><dd>{requestStatuses[request.status]}</dd></div>

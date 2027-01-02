@@ -9,7 +9,7 @@ export default defineConfig({
   reporter: "line",
   use: { actionTimeout: 15_000, navigationTimeout: 30_000 },
   projects: [
-    { name: "chromium", testMatch: "desktop.spec.mjs", use: { browserName: "chromium" } },
+    { name: "chromium", testMatch: ["desktop.spec.mjs", "keyboard.spec.mjs"], use: { browserName: "chromium" } },
     { name: "webkit", testMatch: "phone.spec.mjs", use: { ...devices["iPhone 13"], browserName: "webkit" } },
   ],
 });
