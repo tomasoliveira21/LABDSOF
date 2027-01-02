@@ -70,6 +70,25 @@ class JdbcEventMemberships implements EventMemberships {
   }
 
   @Override
+  public void lockEventAdmins(UUID eventId) {
+    // By user_id, as JdbcAccountDeletions.eventsLeftWithoutAdmin: the two wait for each other and never deadlock
+    jdbc.sql("""
+        SELECT 1 FROM event_membership WHERE event_id = :event AND role = 'EventAdmin'
+        ORDER BY event_id, user_id
+        FOR UPDATE
+        """).param("event", eventId).query(Integer.class).list();
+  }
+
+  @Override
+  public boolean hasOtherActiveEventAdmin(UUID eventId, UUID userId) {
+    return jdbc.sql("""
+        SELECT EXISTS (SELECT 1 FROM event_membership m JOIN user_account a ON a.user_id = m.user_id
+                       WHERE m.event_id = :event AND m.role = 'EventAdmin' AND m.user_id <> :user
+                         AND a.status = 'Active')
+        """).param("event", eventId).param("user", userId).query(Boolean.class).single();
+  }
+
+  @Override
   public boolean insertIfAbsent(EventMembership membership, UUID actorUserId, Instant at) {
     // ON CONFLICT DO NOTHING, not a lock: the loser of two joins at once reads the winner's row (US-12 D5)
     return jdbc.sql("""
@@ -85,9 +104,9 @@ class JdbcEventMemberships implements EventMemberships {
   }
 
   /**
-   * The first EventAdmin of a new event, or an existing member promoted (US-06). One statement for both, so the
-   * two cases cannot drift: the role and the version are the use case's, and {@code team_assignment} is never
-   * touched, so a promoted member keeps the teams they were in.
+   * The first EventAdmin of a new event, or an existing member whose role changes (US-06, US-15). One statement for
+   * all, so the cases cannot drift: the role and the version are the use case's, and {@code team_assignment} is
+   * never touched, so the member keeps the teams they were in.
    */
   @Override
   public void upsertRole(EventMembership updated, UUID actorUserId, Instant at) {

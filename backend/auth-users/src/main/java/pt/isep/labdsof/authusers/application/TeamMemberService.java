@@ -47,7 +47,7 @@ public class TeamMemberService {
   @Transactional
   public void add(UUID actorUserId, UUID eventId, UUID userId, UUID teamId) {
     admins.require(actorUserId, eventId);
-    requireOpen(eventId);
+    events.requireOpen(eventId);
     if (!teams.isLiveTeamOf(eventId, teamId)) {
       audit.refused(actorUserId, eventId, Refusal.NO_SUCH_TEAM, now());
       throw new EventNotFoundException();
@@ -72,7 +72,7 @@ public class TeamMemberService {
   @Transactional
   public void remove(UUID actorUserId, UUID eventId, UUID userId, UUID teamId) {
     admins.require(actorUserId, eventId);
-    requireOpen(eventId);
+    events.requireOpen(eventId);
     var membership = locked(actorUserId, eventId, userId);
     var updated = membership.withoutTeam(teamId);
     if (updated == membership) {
@@ -85,16 +85,6 @@ public class TeamMemberService {
     memberships.removeFromTeam(updated, teamId, actorUserId, at);
     published(updated, at, actorUserId);
     audit.teamUnassigned(actorUserId, eventId, userId, teamId, at);
-  }
-
-  /**
-   * A suspended or closed event takes no change of its teams, here as in Events (US-18 D11). With no copy of the event
-   * yet there is nothing to refuse on: Events publishes an event before any of its teams.
-   */
-  private void requireOpen(UUID eventId) {
-    if (events.find(eventId).filter(event -> !event.acceptsChanges()).isPresent()) {
-      throw new EventNotOpenException();
-    }
   }
 
   /**

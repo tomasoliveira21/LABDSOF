@@ -11,7 +11,9 @@ member's next request in another service takes to see it:
 3. the EventAdmin puts the member back in the team: both answer again;
 4. the EventAdmin takes every permission away from the team: both refuse again;
 5. the FarolAdmin names the member EventAdmin (Auth & Users, MembershipChanged): Events lists the event's teams to
-   them and Transports answers the source status.
+   them and Transports answers the source status;
+6. the EventAdmin makes the member a RegularUser again (US-15): both refuse (403), and then the EventAdmin, the last one
+   left, cannot remove their own role (422).
 
 It writes: two Keycloak users signed up through the registration form (deleted at the end through the Admin API, as
 signup_smoke.py does; their Farol accounts stay, as account deletion is US-05), and one draft event named
@@ -206,6 +208,16 @@ def main(env_path: str) -> int:
         idp.check(status == 201, f"NFR-15 the FarolAdmin names the member EventAdmin ({status})")
         applied("the member named EventAdmin: Events lists the teams", events, 200, changed_at)
         applied("the member named EventAdmin: Transports answers", transports, 200, changed_at)
+
+        # 6. The role taken back by the event's own EventAdmin (US-15, MembershipChanged)
+        status, _ = send("PATCH", f"{event}/members/{member_id}", admin, {"role": "RegularUser"})
+        changed_at = time.monotonic()
+        idp.check(status == 200, f"US-15 AC-2 the EventAdmin makes the member a RegularUser again ({status})")
+        applied("the member a RegularUser again: Events refuses the teams", events, 403, changed_at)
+        applied("the member a RegularUser again: Transports refuses", transports, 403, changed_at)
+        status, text = send("PATCH", f"{event}/members/{idp.claims(admin)['sub']}", admin, {"role": "RegularUser"})
+        idp.check(status == 422 and "last-event-admin" in text,
+                  f"US-15 AC-3 the last EventAdmin cannot remove their own role ({status})")
     finally:
         delete_users(base, env, emails.values())
     return report()
