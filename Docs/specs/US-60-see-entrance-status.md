@@ -19,9 +19,9 @@
 | # | Decision | Why |
 |---|---|---|
 | D1 | **The status is written under the entrance's pin**, with the time: *Fila longa · 23:15*. The list and the details have the whole sentence, and so does the name a screen reader gives the pin | The criterion says *on the map*. A colour alone is not enough for whoever does not tell red from green (NFR-25) |
-| D2 | **After 30 minutes it says *pode ter mudado*** and loses its colour, but does not disappear | 30 minutes is how long a report of a queue lasts (features §6.1). US-59 D7 keeps the status and leaves this to the page. *Proposed* |
+| D2 | **After 30 minutes a queue says *pode ter mudado*** and loses its colour, but does not disappear. *2 January 2027 (review of #356):* a **closed** entrance does not get old: it keeps its colour and its time until the team changes it | 30 minutes is how long a report of a queue lasts (features §6.1). US-59 D7 keeps the status and leaves this to the page. A gate closed for the night is not a queue that changes in half an hour. *Proposed* |
 | D3 | **An entrance with no status shows nothing** | *Sem estado* on every gate would be noise until the team uses it |
-| D4 | **The page does not read the map again by itself.** It reads it when it opens and with *Atualizar mapa*; the time of the data is above the map | Every open phone asking again adds to a gateway that held 200 requests a second in our test (#282). If the team wants it live, the cheaper way is to send it with the notices the page already asks for every 10 s |
+| D4 | **The page does not read the map again by itself.** It reads it when it opens, when the participant comes back to *Mapa* from another tab of the event *(2 January 2027, review of #356)*, and with *Atualizar mapa*; the time of the data is above the map | Every open phone asking again adds to a gateway that held 200 requests a second in our test (#282). If the team wants it live, the cheaper way is to send it with the notices the page already asks for every 10 s |
 | D5 | **The saved copy for a weak network keeps the status**, with its time | Offline is when people are at the gate. D2 marks it when it gets old |
 
 ## 3. Edge-case matrix
@@ -30,6 +30,9 @@
 |---|---|---|
 | Porta 2 set to *long queue* by the team | On the participant's map, with the time | `desktop.spec.mjs`, `entranceView.test.mjs` · `US-60 AC-1 …` |
 | Exactly 30 minutes, and one second more | As it was; *pode ter mudado* | `entranceView.test.mjs` · `US-60 D2 …` |
+| A closed entrance, hours later | As it was | `entranceView.test.mjs` · `US-60 D2 a closed …` |
+| The status changes while the participant is in *Avisos* | The new one is there when they come back to *Mapa* | `desktop.spec.mjs` |
+| Back on *Mapa* while the full image downloads, or from a staff view | The download goes on and the map is read after it; one read | `desktop.spec.mjs` · `US-60 D4 …` |
 | A page left open | Checked again each minute | By reading; no test |
 | A status of another day | The tag has the day | `entranceView.test.mjs` · `US-60 D2 …` |
 | No status, or a place that is not an entrance | Nothing | `entranceView.test.mjs` · `US-60 AC-1 a place …` |

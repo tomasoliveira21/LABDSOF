@@ -3,10 +3,12 @@ import { startVisiblePolling } from "../session/polling";
 import { ApiError, awaitProjection, errorMessage, jsonApi } from "./api";
 import type { ApiPath } from "./api";
 
-type Result<T> = { path: ApiPath; data?: T; error?: string; forbidden?: boolean };
+type Result<T> = { path: ApiPath; data?: T; error?: string; forbidden?: boolean; missing?: boolean };
 
-export function useApi<T>(path?: ApiPath, { period, waitForProjection = false }: {
+export function useApi<T>(path?: ApiPath, { period, waitForProjection = false, mayAppear = false }: {
   period?: number; waitForProjection?: boolean;
+  /** A 404 may turn into an answer: keep asking. Without it, a 404 ends the polling, as a 401 and a 403 do. */
+  mayAppear?: boolean;
 } = {}) {
   const [result, setResult] = useState<Result<T>>();
   const [revision, setRevision] = useState(0);
@@ -14,21 +16,24 @@ export function useApi<T>(path?: ApiPath, { period, waitForProjection = false }:
   useEffect(() => {
     if (!path) return;
     const url = path;
-    let denied = false;
+    let stopped = false;
     async function read(signal: AbortSignal) {
-      if (denied) return;
+      if (stopped) return;
       try {
         const load = () => jsonApi<T>(url, { signal, cache: "no-store" });
         const data = await (waitForProjection ? awaitProjection(load, signal) : load());
         if (!signal.aborted) setResult({ path: url, data });
       } catch (error) {
         if (signal.aborted) return;
-        denied = error instanceof ApiError && [401, 403, 404].includes(error.response.status);
+        const status = error instanceof ApiError ? error.response.status : 0;
+        const denied = [401, 403, 404].includes(status);
+        stopped = denied && !(mayAppear && status === 404);
         setResult(previous => ({
           path: url,
           data: !denied && previous?.path === url ? previous.data : undefined,
           error: errorMessage(error),
           forbidden: denied,
+          missing: status === 404,
         }));
         return error instanceof ApiError ? error.response : undefined;
       }
@@ -37,7 +42,7 @@ export function useApi<T>(path?: ApiPath, { period, waitForProjection = false }:
     const controller = new AbortController();
     void read(controller.signal);
     return () => controller.abort();
-  }, [path, period, revision, waitForProjection]);
+  }, [path, period, revision, waitForProjection, mayAppear]);
 
   const current = result?.path === path ? result : undefined;
   return { ...current, loading: Boolean(path && !current), refresh: () => setRevision(value => value + 1) };

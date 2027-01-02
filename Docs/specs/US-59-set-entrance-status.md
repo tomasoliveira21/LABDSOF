@@ -45,10 +45,11 @@ Those of the [README](README.md) for `backend/events`, unchanged.
 | No state, an unknown one, or a time sent by the caller | `400` | `EntranceStatusIT` · `US-59 AC-1 a body …` |
 | Suspended or closed event | `409` | `EntranceStatusIT`, `EntranceServiceTest` · `US-59 D6 …` |
 | A row with a state and no time, or on a point that is not an entrance | Refused by the database | `EntranceStatusIT` · `US-59 AC-1 V10 …` |
+| No map yet; a refused read (`401`, `403`) | *Este evento ainda não tem mapa*, and it appears by itself within about 10 s of the upload; the reason of the refusal, with *Tentar novamente* *(2 January 2027, review of #355)* | `desktop.spec.mjs` |
 | A status of the day before | The page says the day | `entranceView.test.mjs` |
 
 ## 5. Handoff
 
-- **31 December 2026:** `mvn clean verify` green: 525 unit and 1048 integration tests, JaCoCo 2191 of 2198 lines and 610 of 617 branches, PIT 472 of 485. The type check and the 150 tests of the web app pass.
+- **31 December 2026:** `mvn clean verify` green: 536 unit and 1066 integration tests, JaCoCo 2217 of 2224 lines and 620 of 627 branches, PIT 483 of 496 (run again with #351 merged). The type check and the 150 tests of the web app pass.
 - The page was looked at in Chrome at 390 px, with a simulated API.
 - The new test of `desktop.spec.mjs` was not run locally; the *Build and check the stack* job of the pull request runs it.
