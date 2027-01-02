@@ -27,3 +27,17 @@ test("NFR-32 · participant pages on phone-width WebKit", async ({ participant: 
     await fits();
   }
 });
+
+test("US-22 AC-1 AC-2 · filter the map by type of place", async ({ participant: page, event }) => {
+  await openMap(page, event.url);
+  const pins = page.locator(".live-map-pin");
+  const message = page.getByText("Este mapa não tem nenhum ponto do tipo «WC».");
+  await button(page, "WC").tap();
+  await expect(message).toBeVisible();
+  await expect(pins).toHaveCount(0);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await button(page, "Primeiros socorros").tap();
+  await expect(message).toBeHidden();
+  await expect(pins).toHaveCount(1);
+  await expect(pins).toHaveAccessibleName("Posto médico");
+});
