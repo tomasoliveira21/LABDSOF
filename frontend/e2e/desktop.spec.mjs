@@ -194,4 +194,29 @@ test("US-59 AC-1 · set an entrance to long queue, US-60 AC-1 · and the partici
   await participant.goto(event.url, { waitUntil: "domcontentloaded" });
   const pin = participant.getByRole("button", { name: /^Porta 2 · Fila longa · atualizado às \d\d:\d\d$/ });
   await expect(pin).toHaveText(/Fila longa · \d\d:\d\d/);
+
+  // US-60 D4: read again on the way back to the map, with no reload
+  await button(participant, "Avisos").click();
+  await button(gate, "Fechada").click();
+  await expect(gate).toContainText(/Fechada · atualizado às \d\d:\d\d/);
+  await button(participant, "Mapa").click();
+  await expect(participant.getByRole("button", { name: /^Porta 2 · Fechada · atualizado às \d\d:\d\d$/ })).toBeVisible();
+});
+
+test("US-59 · the entrances tell a refusal from a map that is not there yet, and wait for the map", async ({ event }) => {
+  const { page } = event.admin;
+  const entrances = page.getByRole("region", { name: "Estado das entradas" });
+  const noMap = entrances.getByText("Este evento ainda não tem mapa.");
+  let status = 403;
+  const current = "**/map-versions/current";
+  await page.route(current, route => route.fulfill({ status, headers: { "access-control-allow-origin": "*" } }));
+  await page.goto(event.url + "?view=field", { waitUntil: "domcontentloaded" });
+  await expect(entrances.getByRole("alert")).toHaveText("Não tens permissão para esta operação.");
+  await expect(noMap).toBeHidden();
+  status = 404;
+  await button(entrances, "Tentar novamente").click();
+  await expect(noMap).toBeVisible();
+  await page.unroute(current);
+  await expect(noMap).toBeHidden({ timeout: 20_000 });
+  await expect(entrances.getByRole("alert")).toHaveCount(0);
 });

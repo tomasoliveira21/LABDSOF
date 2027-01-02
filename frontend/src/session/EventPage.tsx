@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { useOnline } from "./useOnline";
 import { Icon } from "../farol/icon";
 import { VenuePresentation } from "../farol/presentation";
@@ -57,6 +57,14 @@ export default function EventPage({ membership, preload, home, view, userId, onV
   const { feed, denied } = announcements;
   const venue = useVenue(eventId, event.loading ? undefined : Boolean(event.data) && participant && !denied, online, initial?.venue, preload);
   const refused = participant && (denied || venue.denied);
+
+  // Back on the map: an entrance may have another status by now (US-60 D4). A read still running is left alone.
+  const lastView = useRef(view);
+  const rereadMap = useEffectEvent(() => { if (!venue.loading) venue.refresh?.(); });
+  useEffect(() => {
+    if (view === "map" && lastView.current !== "map") rereadMap();
+    lastView.current = view;
+  }, [view]);
 
   useEffect(() => {
     if (!event.data && !event.forbidden) return;

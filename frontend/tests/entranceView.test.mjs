@@ -31,10 +31,15 @@ test("US-60 AC-1 Gate 2 marked as long queue is on the map with the time of the 
 });
 
 test("US-60 D2 after 30 minutes a status says that it may have changed", () => {
-  assert.equal(entranceNotice(gate("Closed", "2027-05-02T21:50:00Z"), now).old, false);
-  const old = entranceNotice(gate("Closed", "2027-05-02T21:49:59Z"), now);
+  assert.equal(entranceNotice(gate("LongQueue", "2027-05-02T21:50:00Z"), now).old, false);
+  const old = entranceNotice(gate("LongQueue", "2027-05-02T21:49:59Z"), now);
   assert.equal(old.old, true);
-  assert.equal(old.line, "Fechada · atualizado às 22:49 · pode ter mudado");
+  assert.equal(old.line, "Fila longa · atualizado às 22:49 · pode ter mudado");
+});
+
+test("US-60 D2 a closed entrance does not get old, and keeps its time", () => {
+  assert.deepEqual(entranceNotice(gate("Closed", "2027-05-02T19:00:00Z"), now),
+    { old: false, state: "Closed", tag: "Fechada · 20:00", line: "Fechada · atualizado às 20:00" });
 });
 
 test("US-60 D2 the tag of a status of another day has the day", () => {
