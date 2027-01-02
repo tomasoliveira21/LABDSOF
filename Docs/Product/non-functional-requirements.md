@@ -144,9 +144,9 @@ Rule (#176, 3 December 2026; *proposed, to be confirmed by the team*): **Sprint 
 | NFR-20 | B | [`TriagePackageIT`][package] (the prompt and schema are the evaluated files); [evaluation package][eval] | – | Verified on every PR |
 | NFR-21 | B; C for the metric labels | `LoggingIT` (Auth & Users, Events, Transports: no token, e-mail or name in the logs); [evidence 148][e148] | [#283] (metric labels) | Logs verified on every PR in three services; metric labels not tested |
 | NFR-22 | B | [evaluation package][eval]; [`TriageDecisionIT`][decision] | [#269] | Measured, not met (urgent cases under-prioritised on the holdout) |
-| NFR-23 | C | – | [#284] | Not measured |
+| NFR-23 | C | [Script of the test][e284] | [#284] | Not measured |
 | NFR-24 | C | [Information times and both warnings][browser] | [#281] | D1 and D2 on Compose |
-| NFR-25 | C | [axe on the map, help form and queue][browser] | [#281] (automated), [#284] (manual) | Automated part in CI |
+| NFR-25 | C | [axe on the map, help form and queue][browser]; [keyboard check][e284] | [#281] (automated), [#284] (manual) | Automated part in CI. *2 January 2027:* keyboard checked, ten defects corrected, test in CI; the screen reader is not checked |
 | NFR-26 | B | [`ci.yml`][ci] (each module built and tested on its own) | – | Verified on every PR |
 | NFR-27 | B | `ContractIT` in each service; [`ci.yml`][ci] | – | Verified on every PR |
 | NFR-28 | B | [`ci.yml`][ci]; [spec quality gates][gates] | – | Verified on every PR |
@@ -202,6 +202,7 @@ Playwright is proposed, to be confirmed by the team, because one tool covers the
 [eval]: ../Research/architecture-investigation/evaluation/README.md
 [e148]: ../Technical/evidence/148/README.md
 [e282]: ../Technical/evidence/282-k6-runs.md
+[e284]: ../Technical/evidence/284-usability-and-accessibility.md
 [skeleton]: ../Technical/evidence/walking-skeleton-2026-10-31.md
 [gates]: ../specs/README.md#quality-gates
 [peak]: ../Technical/architecture.md#101-peak-load-and-scaling-j3

@@ -8,6 +8,9 @@ import type { Venue } from "./weakNetwork";
 
 type Place = Point | PhonePoint;
 
+/** For a screen reader: without it, moving the point with the arrows says nothing. */
+const spokenPlace = ({ x, y }: Point) => `A ${Math.round(x * 100)} % da esquerda e ${Math.round(y * 100)} % do topo do mapa.`;
+
 /** Where the participant is: the phone's location first, the map when it cannot be used (US-23 AC-2). */
 export default function HelpLocation({ eventId, map, requestFull, point, busy, pins, unconfirmed, onChange }: {
   requestFull?: (version: number) => void;
@@ -51,7 +54,8 @@ export default function HelpLocation({ eventId, map, requestFull, point, busy, p
       : unconfirmed ? `Localização do pedido que não foi confirmado. ${phone ? "Usa «Corrigir»" : "Toca no mapa"} para a mudar.`
       : phone ? `Estás aqui · precisão ± ${phone.accuracyMetres} m`
       : point ? "Localização assinalada."
-      : problem ?? "Toca no mapa ou usa as setas e Enter para marcar o local."}</p>
+      : problem ?? "Toca no mapa ou usa as setas e Enter para marcar o local."}
+      {point && !phone && !locating && <span className="sr-only"> {spokenPlace(point)}</span>}</p>
     {locating && <button type="button" className="secondary-action" onClick={() => markByHand()}>Assinalar na planta em vez disso</button>}
     {phone && !locating && <button type="button" className="secondary-action" disabled={busy}
       onClick={() => { setProblem(undefined); markByHand(); }}>Corrigir</button>}

@@ -40,6 +40,8 @@ export default function HelpRequests({ map, eventId, canSubmit, open, showList, 
   const submission = useRef<AbortController>(undefined);
   const revision = useRef(0);
   const dialog = useRef<HTMLDialogElement>(null);
+  const failure = useRef<HTMLDivElement>(null);
+  const opener = useRef<HTMLButtonElement>(undefined);
 
   useEffect(() => {
     const modal = dialog.current;
@@ -75,6 +77,11 @@ export default function HelpRequests({ map, eventId, canSubmit, open, showList, 
   }, [denied, path, showList]);
 
   useEffect(() => () => submission.current?.abort(), []);
+
+  // The submit button is disabled while it sends, so a failure left the keyboard outside the form.
+  useEffect(() => {
+    if (!busy && submitError && !dialog.current?.contains(document.activeElement)) failure.current?.focus();
+  }, [busy, submitError]);
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -139,7 +146,7 @@ export default function HelpRequests({ map, eventId, canSubmit, open, showList, 
           map={map.data} requestFull={map.requestFull} point={point} busy={busy} pins={firstAid}
           unconfirmed={isUnconfirmedPlace(pending, fields?.location)}
           onChange={(place, version) => setPicked(place && { point: place, version })} />}
-        <Feedback error={busy ? undefined : submitError} />
+        <div ref={failure} tabIndex={-1}><Feedback error={busy ? undefined : submitError} /></div>
         {showAid && map.data && <p className="help-first-aid">{firstAid.length
           ? `Postos de primeiros socorros no mapa: ${firstAid.map(pin => pin.label).join(", ")}.`
           : "Não há postos de primeiros socorros assinalados neste mapa."}</p>}
@@ -162,13 +169,13 @@ export default function HelpRequests({ map, eventId, canSubmit, open, showList, 
             <RequestBadge status={item.status} /></div>
           <p className="request-description">{item.description}</p>
           <small>Última alteração <time dateTime={item.updatedAt}>{formatTime.format(new Date(item.updatedAt))}</time></small>
-          <button type="button" className="text-action" aria-pressed={selected === item.id} onClick={() => setSelected(item.id)}>
+          <button type="button" className="text-action" aria-pressed={selected === item.id} onClick={event => {opener.current = event.currentTarget; setSelected(item.id);}}>
             Ver detalhe <Icon name="chevronRight" size={16} />
           </button>
         </article>)}
         {selected && <section className="follow-card live-own-detail" aria-label="Detalhe do meu pedido">
           <div className="follow-title"><h2>Detalhe do meu pedido</h2>
-            <button type="button" className="close" aria-label="Fechar detalhe" onClick={() => setSelected(undefined)}><Icon name="x" /></button>
+            <button type="button" className="close" aria-label="Fechar detalhe" onClick={() => {setSelected(undefined); opener.current?.focus();}}><Icon name="x" /></button>
           </div>
           {detail.loading && <Loading />}
           <Feedback error={detail.error} retry={detail.refresh} />

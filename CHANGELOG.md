@@ -2,6 +2,20 @@
 
 All notable changes to the repository documentation. Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [Unreleased] · 2027-01-02 · Keyboard check of the main pages (#284), answers of the questionnaires (#207, Tiago Teixeira)
+
+**Why:** NFR-25 asks for a manual check besides axe, and the questionnaires for the event team had no count of answers. Evidence: [`284-usability-and-accessibility.md`](Docs/Technical/evidence/284-usability-and-accessibility.md).
+
+### Fixed
+- Web app, venue map, *Pedir ajuda* and control room: ten defects of the keyboard focus and of what a screen reader is told.
+
+### Added
+- `frontend/e2e/keyboard.spec.mjs`: the three pages used with the keyboard only, in CI.
+- Scripts for the screen-reader check and for the usability test with students. Neither was run yet.
+
+### Changed
+- `product-vision.md` §8 and `assumptions-and-dependencies.md` (A4): one answer from security staff and none from nurses by 2 January 2027, so nothing is concluded.
+
 ## [Unreleased] · 2027-01-02 · Entrance status, notes of the review (US-59, US-60, Tiago Teixeira)
 
 **Why:** the reviews of #355 and #356 left five notes that did not block the merge.
