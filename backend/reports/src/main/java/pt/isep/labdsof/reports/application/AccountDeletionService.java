@@ -64,7 +64,7 @@ public class AccountDeletionService {
     // one must be. A report that expires changes now, so the reviewers' next poll gets it however late this runs (D16)
     var anonymisedRequests = helpRequests.anonymiseRequester(userId, deletion.deletedAt());
     var anonymisedReports = reports.anonymiseReporter(userId, deletion.deletedAt(), now);
-    // The checks of their pending reports, which have no point left, and those they accepted (US-52 D9). After the
+    // The tasks of their live reports, which have no point left, and those they accepted (US-52 D9, US-53 D4). After the
     // reports, the order every decision locks them in: a report, then its task (US-52 D10)
     reportTasks.cancelOfEndedReports(now);
     reportTasks.cancelAcceptedBy(userId, now);

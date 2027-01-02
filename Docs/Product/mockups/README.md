@@ -31,6 +31,7 @@ Use the [domain lifecycles](../../Technical/domain-model.md#states-and-transitio
 
 | Story | Phone artboards |
 |---|---|
+| [US-22 · Filter the map by type of place](https://github.com/tomasoliveira21/LABDSOF/issues/95) | [Filter the map](US-22-filter-map.svg) |
 | [US-39 · See the event's shuttles](https://github.com/tomasoliveira21/LABDSOF/issues/100) | [See the event's shuttles](US-39-event-shuttles.svg) |
 | [US-42 · Out-of-date transport warning](https://github.com/tomasoliveira21/LABDSOF/issues/101) | [Out-of-date transport warning](US-42-out-of-date-transport.svg) |
 

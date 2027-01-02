@@ -55,6 +55,8 @@ Counters are kept in memory (Bucket4j with Caffeine) while there is one gateway 
 
 *18 December 2026 (#106, US-48): L-3 is built in Reports as written (account + event, 5 per 10 min), counted as L-2: only the reports Reports saved count, under a lock per account and event, so a retry with the same `clientRequestId` or a refused report uses nothing up ([record of 15 December 2026](../../Meetings/2026-12-15-sprint-c-planning.md), decision 3; [spec US-48](../../specs/US-48-report-rate-limit.md)). The values are the Reports settings `farol.reports.limit` and `farol.reports.limit-window`.*
 
+*31 December 2026: L-4 is built as a `RequestSize` filter on `POST /api/v1/events/*/map-versions`. It refuses, with `413` Problem Details, a request whose `Content-Length` is above 21 MB (20 MB of map and its multipart headers, the same setting as Events). Events still refuses the file itself, and a body sent without a length. The 1 MB default for the other routes is not built.*
+
 ### CORS and edge settings
 
 - **Allowed origins:** the web container's origin and `http://localhost:5173` (Vite dev server), from configuration.

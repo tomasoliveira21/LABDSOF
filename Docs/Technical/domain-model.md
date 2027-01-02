@@ -406,6 +406,7 @@ stateDiagram-v2
         Confirmed --> Expired : time of its type
         Confirmed --> Unconfirmed : reviewer (US-51)
         Expired --> Unconfirmed : reviewer, if it was confirmed (US-51, proposed)
+        Expired --> Resolved : field team, if it accepted the fix before (US-53)
     }
 ```
 
@@ -419,6 +420,7 @@ stateDiagram-v2
 | `Confirmed` | `Unconfirmed` | Reviewer with `Reports.Review` for the type, or EventAdmin, withdraws confirmation, also after its expiry time. The report leaves the map and loses badge credit | [US-51](https://github.com/tomasoliveira21/LABDSOF/issues/109) |
 | `Expired` (confirmed before it expired) | `Unconfirmed` | The same reviewer or EventAdmin: a false report found late loses its badge credit. *Proposed* ([spec US-51](../specs/US-51-unconfirm-a-report.md) D3, review of #298), built with US-49 ([spec US-49](../specs/US-49-confirmed-reports-on-the-map.md) D4) | [US-51](https://github.com/tomasoliveira21/LABDSOF/issues/109) |
 | `Confirmed` | `Resolved` | Field-team member who accepted the Fix task resolves it. The report leaves the map and keeps its badge credit | [US-53](https://github.com/tomasoliveira21/LABDSOF/issues/111) |
+| `Expired` (confirmed before it expired) | `Resolved` | The same member, who accepted the Fix task before the report expired. It is off the map already and keeps its badge credit. Agreed in the review of #344 ([spec US-53](../specs/US-53-fix-a-report.md) D4) | [US-53](https://github.com/tomasoliveira21/LABDSOF/issues/111) |
 
 Dispatching a Verify task and answering it leave the report `Pending` until the reviewer confirms or rejects it ([US-52](https://github.com/tomasoliveira21/LABDSOF/issues/110)). The event catalogue explains how Badges deduplicates repeat confirmations. An `Unconfirmed` report cannot be confirmed again: no transition leaves `Unconfirmed` ([spec US-51](../specs/US-51-unconfirm-a-report.md) D5; #198 closed without adding one).
 
@@ -434,8 +436,8 @@ stateDiagram-v2
         Accepted --> Resolved : Assist or Fix task (US-33, US-53)
         Open --> Cancelled : team deleted or requester account deleted (US-16, US-05)
         Accepted --> Cancelled : team deleted (US-16)
-        Open --> Cancelled : report decided or expired (US-52, proposed)
-        Accepted --> Cancelled : report decided or expired, member left (US-52, proposed)
+        Open --> Cancelled : report decided or expired (US-52, US-53, proposed)
+        Accepted --> Cancelled : report decided, expired (Verify), member left (US-52, US-53, proposed)
     }
 ```
 
@@ -447,6 +449,6 @@ stateDiagram-v2
 | `Accepted` | `Resolved` | The member who accepted an Assist or Fix task resolves it, and Reports resolves the target | [US-33](https://github.com/tomasoliveira21/LABDSOF/issues/80), US-53 |
 | `Open` or `Accepted` | `Cancelled` | Reports consumes the team deletion event. A help request routed to that team returns to the control-room queue | [US-16](https://github.com/tomasoliveira21/LABDSOF/issues/65), [#177](https://github.com/tomasoliveira21/LABDSOF/issues/177) |
 | `Open` | `Cancelled` | Reports consumes `UserDeleted` for the requester and cancels their open tasks | [US-05](https://github.com/tomasoliveira21/LABDSOF/issues/88), [API outline §7.4](api-outline.md#74-events) |
-| `Open` or `Accepted` | `Cancelled` | A Verify task whose report is confirmed, rejected, expired or anonymised, or whose team lost `Reports.Respond`; an `Accepted` one also when its member leaves the team or their account is disabled or deleted. The report stays as it is and can be sent again while `Pending`. *Proposed* ([spec US-52](../specs/US-52-check-a-report-on-site.md) D9) | US-52 |
+| `Open` or `Accepted` | `Cancelled` | A Verify task whose report is confirmed, rejected, expired or anonymised, or whose team lost `Reports.Respond`; an `Accepted` one also when its member leaves the team or their account is disabled or deleted. The report stays as it is and can be sent again while `Pending`. *Proposed* ([spec US-52](../specs/US-52-check-a-report-on-site.md) D9). A Fix task the same way, when its report is unconfirmed or anonymised, or expires while the task is `Open`; it can be sent again while `Confirmed`. An `Accepted` one goes on after the expiry ([spec US-53](../specs/US-53-fix-a-report.md) D4) | US-52, US-53 |
 
 `Answered`, `Resolved` and `Cancelled` end the task. A Verify answer supplies evidence to the reviewer, who decides the report's status.
