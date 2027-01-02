@@ -52,8 +52,8 @@ export function rememberEvent(snapshot: Snapshot) {
     }
     const metadata = venue && {
       version: venue.version, preview: savedPreview || venue.preview, checked: venue.checked,
-      pointsOfInterest: venue.pointsOfInterest.map(({ poiId, name, type, position: { x, y } }) =>
-        ({ poiId, name, type, position: { x, y } })),
+      pointsOfInterest: venue.pointsOfInterest.map(({ poiId, name, type, position: { x, y }, entranceStatus }) =>
+        ({ poiId, name, type, position: { x, y }, entranceStatus })),
       referencePoints: venue.referencePoints,
     };
     const details = JSON.stringify({ userId, eventId, name, home, venue: metadata, notices: feed });

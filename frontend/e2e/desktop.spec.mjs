@@ -179,7 +179,7 @@ test("NFR-24 · timestamps and D2 on both sides of a failed Porto Digital import
   });
 
 // Last: openMap expects the one pin the event starts with.
-test("US-59 AC-1 · set an entrance to long queue, saved with the time", async ({ event }) => {
+test("US-59 AC-1 · set an entrance to long queue, US-60 AC-1 · and the participant sees it on the map", async ({ participant, event }) => {
   const { page, setup } = event.admin;
   await setup(event.path + "/map-versions/1/points-of-interest", { method: "POST", data: {
     type: "Entrance", name: "Porta 2", position: { x: 0.7, y: 0.6 },
@@ -191,4 +191,7 @@ test("US-59 AC-1 · set an entrance to long queue, saved with the time", async (
   await expect(gate).toContainText(/Fila longa · atualizado às \d\d:\d\d/);
   await page.reload({ waitUntil: "domcontentloaded" });
   await expect(button(gate, "Fila longa")).toHaveAttribute("aria-pressed", "true");
+  await participant.goto(event.url, { waitUntil: "domcontentloaded" });
+  const pin = participant.getByRole("button", { name: /^Porta 2 · Fila longa · atualizado às \d\d:\d\d$/ });
+  await expect(pin).toHaveText(/Fila longa · \d\d:\d\d/);
 });

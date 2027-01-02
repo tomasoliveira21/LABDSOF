@@ -2,6 +2,13 @@
 
 All notable changes to the repository documentation. Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [Unreleased] · 2026-12-31 · See the status of the entrances (US-60, #119, Tiago Teixeira)
+
+**Why:** participants need the status the team sets (US-59) to choose a gate with a shorter queue. Spec: [`Docs/specs/US-60-see-entrance-status.md`](Docs/specs/US-60-see-entrance-status.md).
+
+### Added
+- Web app, *Mapa*: each entrance shows its status and the time of the update, on the map, in the list and in its details. After 30 minutes it also says that it may have changed.
+
 ## [Unreleased] · 2026-12-31 · Set the status of an entrance (US-59, #118, Tiago Teixeira)
 
 **Why:** waiting to get in is the most common problem in the student survey (80 %), and the team had no way to say which entrance is faster. Spec: [`Docs/specs/US-59-set-entrance-status.md`](Docs/specs/US-59-set-entrance-status.md).

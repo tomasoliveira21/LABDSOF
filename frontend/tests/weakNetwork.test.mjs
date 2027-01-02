@@ -124,3 +124,11 @@ test("US-46 · a full image that exceeds quota leaves the same version's preview
   const reload = await import("../src/session/weakNetwork.ts?preview");
   assert.deepEqual(reload.offlineEvent(path, now).venue, preview);
 });
+
+test("US-60 D5 the saved map keeps the status of an entrance, with its time", async () => {
+  const gate = { poiId: "g", type: "Entrance", name: "Porta 2", position: { x: 0.1, y: 0.2 },
+    entranceStatus: { state: "LongQueue", updatedAt: checked } };
+  rememberEvent({ ...snapshot, venue: { ...venue, pointsOfInterest: [gate] } });
+  const reload = await import("../src/session/weakNetwork.ts?entrances");
+  assert.deepEqual(reload.offlineEvent(path, now).venue.pointsOfInterest, [gate]);
+});
