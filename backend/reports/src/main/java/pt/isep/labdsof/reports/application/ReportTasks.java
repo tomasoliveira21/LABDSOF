@@ -3,14 +3,13 @@ package pt.isep.labdsof.reports.application;
 import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
-import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import pt.isep.labdsof.reports.domain.ReportTask;
 
 /**
- * Port: the Verify field tasks of Reports' own database, each with its community report (spec US-52). A cancel ends
- * live tasks only (Open or Accepted), so an answer is never lost, and returns how many it ended.
+ * Port: the Verify and Fix field tasks of Reports' own database, each with its community report (specs US-52, US-53).
+ * A cancel ends live tasks only (Open or Accepted), so an answer is never lost, and returns how many it ended.
  */
 public interface ReportTasks {
 
@@ -18,18 +17,18 @@ public interface ReportTasks {
   void dispatch(ReportTask task, String dispatchedBy);
 
   /** The task of the event; empty for an unknown one, one of another event or a help request's. */
-  Optional<ReportTask> findCheck(UUID eventId, UUID taskId);
+  Optional<ReportTask> findTask(UUID eventId, UUID taskId);
 
-  /** The live tasks of these teams whose report still needs a check at {@code now}, oldest dispatch first (D6). */
-  List<ReportTask> liveChecks(UUID eventId, Collection<UUID> teamIds, Instant now);
+  /** The live tasks of these teams whose report still needs them at {@code now}, oldest dispatch first (D6). */
+  List<ReportTask> liveTasks(UUID eventId, Collection<UUID> teamIds, Instant now);
 
-  /** The last task sent for each of these reports, by report; none for a report never sent (D8). */
-  Map<UUID, ReportTask> latestChecks(UUID eventId, Collection<UUID> reportIds);
+  /** The last task of each purpose sent for each of these reports; none for a report never sent (D8; US-53 D5). */
+  List<ReportTask> latestTasks(UUID eventId, Collection<UUID> reportIds);
 
-  /** Saves an accept or an answer over the status it was read in; false when it has changed since (D10). */
+  /** Saves an accept, an answer or a resolve over the status it was read in; false when it has changed since (D10). */
   boolean save(ReportTask changed, ReportTask.Status from);
 
-  /** The report was decided, or is sent to another team. */
+  /** The report was decided, or is sent to another team: its live task, whatever the purpose. */
   int cancelOfReport(UUID eventId, UUID reportId, Instant at);
 
   /** The team was deleted or lost Reports.Respond (D9). */
@@ -46,8 +45,9 @@ public interface ReportTasks {
   int cancelAcceptedBy(String userId, Instant at);
 
   /**
-   * The tasks whose report is no longer Pending, in every event: it expired or was anonymised (D9). Run by the expiry
-   * job and the {@code UserDeleted} handler, never from a member's request.
+   * The tasks whose report no longer needs them, in every event: it expired or was anonymised, so a check has no
+   * Pending report and a fix no Confirmed one (D9; US-53 D4). An accepted fix goes on when its report expires, and ends
+   * only when it is anonymised. Run by the expiry job and the {@code UserDeleted} handler, never from a member's request.
    */
   int cancelOfEndedReports(Instant at);
 }

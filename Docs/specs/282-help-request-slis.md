@@ -2,7 +2,7 @@
 
 > **Issue:** [#282](https://github.com/tomasoliveira21/LABDSOF/issues/282) · **Type:** test · **Service:** Reports (owner area: Reports, the AI triage and observability, decision 13 of the [meeting of 15 November 2026](../Meetings/2026-11-15-sprint-a-review-and-sprint-b-planning.md); Sprint C split, decision 1 of the [meeting of 15 December 2026](../Meetings/2026-12-15-sprint-c-planning.md)) · **Spec rules:** [README](README.md)
 > **Sources:** [NFRs](../Product/non-functional-requirements.md) NFR-06 (*API ingress to database/outbox commit: p95 ≤ 2 s over 15 min; histogram metric*), NFR-12 and §7.1 (one window per demo or k6 run, at least 200 creates); [local observability plan](../Technical/plans/local-observability.md) (*Durable help creation*, *Commit latency*); [observability research](../Research/architecture-investigation/observability.md) (SLIs); [`architecture.md`](../Technical/architecture.md) §10.1 (k6 L1–L5); [ADR-012](../Technical/adr/0012-observability.md).
-> **Base:** `main` at `8b6723d`. **Partial:** this PR is part 1 of #282. The k6 runs L1–L5 and their evidence are part 2, on the demo laptop with the whole stack (planned for 31 December 2026).
+> **Base:** `main` at `8b6723d`. **Partial:** this PR is part 1 of #282. The k6 runs L1–L5 and their evidence are part 2: [results of 29 December 2026](../Technical/evidence/282-k6-runs.md).
 
 ## 1. Source
 

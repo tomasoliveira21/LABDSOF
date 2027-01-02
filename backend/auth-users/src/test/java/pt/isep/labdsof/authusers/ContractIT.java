@@ -27,6 +27,7 @@ import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerMapping;
 import org.yaml.snakeyaml.Yaml;
 import pt.isep.labdsof.authusers.adapters.in.web.generated.model.AccountSummary;
+import pt.isep.labdsof.authusers.adapters.in.web.generated.model.ChangeMemberRole;
 import pt.isep.labdsof.authusers.adapters.in.web.generated.model.EventRole;
 import pt.isep.labdsof.authusers.adapters.in.web.generated.model.EventStatus;
 import pt.isep.labdsof.authusers.adapters.in.web.generated.model.Friend;
@@ -119,6 +120,7 @@ class ContractIT extends IntegrationTest {
             "{\"userId\":\"" + ID + "\",\"displayName\":\"Ana\""),
         model(new NameEventAdmin(ID, NameEventAdmin.RoleEnum.EventAdmin), Set.of("userId", "role"),
             "{\"userId\":\"" + ID + "\",\"role\":\"EventAdmin\""),
+        model(new ChangeMemberRole(EventRole.RegularUser), Set.of("role"), "{\"role\":\"RegularUser\""),
         model(new Problem("about:blank", "Not found", 404, "No such thing", "/api/v1/x"),
             Set.of("type", "title", "status", "detail", "instance"),
             "{\"type\":\"about:blank\",\"title\":\"Not found\",\"status\":404,"
@@ -268,6 +270,7 @@ class ContractIT extends IntegrationTest {
         "GET /api/v1/events/{eventId}/members",
         "POST /api/v1/events/{eventId}/members",
         "POST /api/v1/events/{eventId}/members/me",
+        "PATCH /api/v1/events/{eventId}/members/{userId}",
         "PUT /api/v1/events/{eventId}/members/{userId}/teams/{teamId}",
         "DELETE /api/v1/events/{eventId}/members/{userId}/teams/{teamId}",
         "GET /api/v1/me/friends",

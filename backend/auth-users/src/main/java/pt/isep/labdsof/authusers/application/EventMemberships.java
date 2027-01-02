@@ -21,6 +21,16 @@ public interface EventMemberships {
   Optional<EventMembership> lockForUpdate(UUID eventId, UUID userId);
 
   /**
+   * Locks the rows of the event's EventAdmins for the rest of the transaction (US-15 D2), in the order the deletion
+   * of an account locks them (US-05 D23). Whoever takes the role from an EventAdmin holds these locks before it
+   * counts the ones left.
+   */
+  void lockEventAdmins(UUID eventId);
+
+  /** Whether the event has an EventAdmin other than this user whose account is active (US-15 D2, as US-05 AC-3). */
+  boolean hasOtherActiveEventAdmin(UUID eventId, UUID userId);
+
+  /**
    * Stores a membership that is not there yet and answers true when it did (US-12 D5): a second join of the same
    * event stores nothing, and two joins at once leave one row, because the key serialises them.
    */
@@ -28,8 +38,8 @@ public interface EventMemberships {
 
   /**
    * Stores the membership with the role it must now have, and its next version, whether the member was there
-   * before or not (US-06): the first EventAdmin of a new event, or an existing member promoted. The teams are
-   * untouched, so a promoted member keeps them.
+   * before or not: the first EventAdmin of a new event or an existing member promoted (US-06), and a member made
+   * EventAdmin or RegularUser again (US-15). The teams are untouched, so the member keeps them.
    */
   void upsertRole(EventMembership updated, UUID actorUserId, Instant at);
 

@@ -235,7 +235,7 @@ Each report is a type, a point on the venue map and a time. It is not a help req
 6. A report never changes official information (map, announcements, transport) automatically. The team does that.
 7. If the problem needs action (a broken WC, broken glass), the reviewer sends it to a team with `Reports.Respond`, and a member of that team fixes it and marks the report *Resolved*: it leaves the map and still counts for badges. A report nobody confirms is removed when it expires and earns nothing.
 
-Report statuses **[PROPOSED]**: `Pending → Confirmed | Rejected | Expired`, then `Confirmed → Resolved | Expired | Unconfirmed`.
+Report statuses **[PROPOSED]**: `Pending → Confirmed | Rejected | Expired`, then `Confirmed → Resolved | Expired | Unconfirmed`. A fix accepted before the report expired can still be finished: `Expired → Resolved` (US-53).
 
 ### 6.3 Badges (decided)
 

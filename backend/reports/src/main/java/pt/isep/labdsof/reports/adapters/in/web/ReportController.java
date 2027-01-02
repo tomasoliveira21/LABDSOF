@@ -5,7 +5,6 @@ import static pt.isep.labdsof.reports.adapters.in.web.HelpRequestController.acto
 import com.fasterxml.jackson.annotation.JsonInclude;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotNull;
-import jakarta.validation.constraints.Pattern;
 import java.net.URI;
 import java.time.Instant;
 import java.util.List;
@@ -43,8 +42,8 @@ import pt.isep.labdsof.reports.domain.RequestConflictException;
 
 /**
  * Community reports (API outline §4, contracts/openapi.yaml): make one and the live list (spec US-47), confirm or reject
- * one (spec US-50), unconfirm one (spec US-51), send one to be checked on site (spec US-52). The caller is always the token's sub; no answer names the
- * reporter (US-47 D4).
+ * one (spec US-50), unconfirm one (spec US-51), send one to a team to be checked on site (spec US-52) or fixed (spec
+ * US-53). The caller is always the token's sub; no answer names the reporter (US-47 D4).
  */
 @RestController
 @RequestMapping("/api/v1/events/{eventId}/reports")
@@ -62,18 +61,22 @@ class ReportController {
   record SubmitBody(@NotNull ReportType type, @NotNull @Valid LocationBody location, @NotNull UUID clientRequestId) {}
 
   /**
-   * A report as every caller sees it, without the reporter (D4). {@code check} is only for who reviews the type, once
-   * the report was sent to a team; it is left out of every other answer (US-52 D8).
+   * A report as every caller sees it, without the reporter (D4). {@code check} and {@code fix} are only for who
+   * reviews the type, once the report was sent to a team for it; they are left out of every other answer (US-52 D8,
+   * US-53 D5).
    */
   record ReportView(UUID id, ReportType type, LocationBody location, ReportStatus status, Instant submittedAt,
-      Instant updatedAt, Instant expiresAt, @JsonInclude(JsonInclude.Include.NON_NULL) CheckView check) {}
+      Instant updatedAt, Instant expiresAt, @JsonInclude(JsonInclude.Include.NON_NULL) CheckView check,
+      @JsonInclude(JsonInclude.Include.NON_NULL) FixView fix) {}
 
   /** The last check of a report on site, without who sent or answered it (US-52 D8). */
   record CheckView(UUID taskId, UUID teamId, ReportTask.Status status, Boolean found, Instant dispatchedAt,
       Instant updatedAt) {}
 
-  /** Fix is US-53 (US-52 D1). */
-  record DispatchBody(@NotNull UUID teamId, @NotNull @Pattern(regexp = "Verify") String purpose) {}
+  /** The last fix of a report, without who sent or did it (US-53 D5). */
+  record FixView(UUID taskId, UUID teamId, ReportTask.Status status, Instant dispatchedAt, Instant updatedAt) {}
+
+  record DispatchBody(@NotNull UUID teamId, @NotNull ReportTask.Purpose purpose) {}
 
   @PostMapping(consumes = "application/json", produces = "application/json")
   ResponseEntity<ReportView> submit(@PathVariable UUID eventId, @AuthenticationPrincipal Jwt jwt,
@@ -82,7 +85,7 @@ class ReportController {
     var result = service.submit(eventId, actor(jwt).userId(), body.clientRequestId(), body.type(), location);
     return ResponseEntity.status(result.created() ? HttpStatus.CREATED : HttpStatus.OK)
         .location(URI.create("/api/v1/events/" + eventId + "/reports/" + result.report().id()))
-        .body(view(result.report(), null));
+        .body(view(result.report(), List.of()));
   }
 
   /** One poll of the live list (D3, D5). */
@@ -90,8 +93,8 @@ class ReportController {
   ListView<ReportView> list(@PathVariable UUID eventId, @RequestParam(required = false) Instant updatedSince,
       @AuthenticationPrincipal Jwt jwt) {
     var changes = service.list(eventId, actor(jwt).userId(), updatedSince);
-    var checks = tasks.checks(eventId, actor(jwt).userId(), changes.items());
-    return new ListView<>(changes.items().stream().map(r -> view(r, checks.get(r.id()))).toList(),
+    var sent = tasks.sent(eventId, actor(jwt).userId(), changes.items());
+    return new ListView<>(changes.items().stream().map(r -> view(r, sent.getOrDefault(r.id(), List.of()))).toList(),
         changes.serverTime());
   }
 
@@ -113,22 +116,32 @@ class ReportController {
     return reviewed(jwt, service.unconfirm(eventId, actor(jwt), reportId));
   }
 
-  /** A reviewer of the type sends a pending report to a team, to be checked on site (US-52 AC-1, spec D1 to D4). */
+  /** A reviewer sends a report to a team, to be checked on site (US-52 AC-1) or fixed (US-53 AC-1, spec D1). */
   @PostMapping(value = "/{reportId}/dispatch", consumes = "application/json", produces = "application/json")
   ReportView dispatch(@PathVariable UUID eventId, @PathVariable UUID reportId, @AuthenticationPrincipal Jwt jwt,
       @Valid @RequestBody DispatchBody body) {
-    return reviewed(jwt, service.dispatch(eventId, actor(jwt), reportId, body.teamId()));
+    return reviewed(jwt, service.dispatch(eventId, actor(jwt), reportId, body.teamId(), body.purpose()));
   }
 
-  /** The report after a reviewer's action, with its last check. */
+  /** The report after a reviewer's action, with its last check and fix. */
   private ReportView reviewed(Jwt jwt, CommunityReport report) {
-    return view(report, tasks.checks(report.eventId(), actor(jwt).userId(), List.of(report)).get(report.id()));
+    return view(report, tasks.sent(report.eventId(), actor(jwt).userId(), List.of(report))
+        .getOrDefault(report.id(), List.of()));
   }
 
-  private static ReportView view(CommunityReport r, ReportTask check) {
+  /** {@code sent}: at most one task of each purpose. */
+  private static ReportView view(CommunityReport r, List<ReportTask> sent) {
+    CheckView check = null;
+    FixView fix = null;
+    for (var t : sent) {
+      if (t.purpose() == ReportTask.Purpose.Verify) {
+        check = new CheckView(t.id(), t.teamId(), t.status(), t.found(), t.dispatchedAt(), t.updatedAt());
+      } else {
+        fix = new FixView(t.id(), t.teamId(), t.status(), t.dispatchedAt(), t.updatedAt());
+      }
+    }
     return new ReportView(r.id(), r.type(), LocationBody.of(r.location()), r.status(), r.submittedAt(),
-        r.updatedAt(), r.expiresAt(), check == null ? null : new CheckView(check.id(), check.teamId(),
-            check.status(), check.found(), check.dispatchedAt(), check.updatedAt()));
+        r.updatedAt(), r.expiresAt(), check, fix);
   }
 
   /** L-3 (ADR-013, spec US-48 D4, D5): 429 with Retry-After in seconds; the page says when to report again. */

@@ -104,4 +104,18 @@ class EventMembershipTest {
     assertThatThrownBy(() -> member().withTeam(null))
         .isInstanceOf(NullPointerException.class).hasMessage("teamId");
   }
+
+  @Test
+  @DisplayName("US-15 AC-1 another role is the next version of the membership with its teams; the same role is no change")
+  void anotherRoleIsTheNextVersion() {
+    var team = UUID.randomUUID();
+    var member = new EventMembership(UUID.randomUUID(), UUID.randomUUID(), EventRole.RegularUser, List.of(team), 4);
+
+    var admin = member.withRole(EventRole.EventAdmin);
+
+    assertThat(admin).isEqualTo(
+        new EventMembership(member.eventId(), member.userId(), EventRole.EventAdmin, List.of(team), 5));
+    assertThat(admin.withRole(EventRole.EventAdmin)).isSameAs(admin);
+    assertThatThrownBy(() -> member.withRole(null)).isInstanceOf(NullPointerException.class);
+  }
 }

@@ -23,6 +23,9 @@ x-hardening: &hardening
 # `environment`.
 x-spring-env: &spring-env
   JAVA_TOOL_OPTIONS: "-XX:MaxRAMPercentage=75.0"
+  # Below pids_limit: Tomcat's own 200 went over it under load, its Poller died and the service stopped answering until
+  # a restart (#282). Each database pool has at most 10 connections. The gateway uses virtual threads and ignores it.
+  SERVER_TOMCAT_THREADS_MAX: "40"
   MANAGEMENT_SERVER_PORT: "8081"
   MANAGEMENT_ENDPOINTS_WEB_EXPOSURE_INCLUDE: health,prometheus
   LOGGING_STRUCTURED_FORMAT_CONSOLE: logstash

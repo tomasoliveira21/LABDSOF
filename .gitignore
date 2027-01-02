@@ -15,3 +15,7 @@ __pycache__/
 # Web app
 node_modules/
 dist/
+
+# k6 runs (#282): tokens of the run in progress, and trials
+infra/load/.state/
+infra/load/trials/
