@@ -118,6 +118,14 @@ All notable changes to the repository documentation. Format based on [Keep a Cha
 - A request, report or check-in made after the end date keeps its own 30 days.
 - Events: an edit that moves the end date back to a day that has passed is `400`, so a mistyped date cannot delete an event's data (D14).
 
+## [Unreleased] · 2026-12-29 · Final presentation (#349, Bruno de Abreu Lopes)
+
+**Why:** the professor asked for a 30-minute final presentation with a set list of points ([record](Docs/Meetings/2026-12-29-final-presentation-format.md)).
+
+### Added
+- [Sprint C deck](Docs/Presentation/Farol_Sprint_C_Presentation.pptx), 21 slides with speaker notes in Portuguese. The retrospective, its actions and the Sprint 4 scope are drafts for the team to confirm, and the burndown has the data of 29 December 2026.
+- [Live demo script](Docs/Presentation/sprint-c-demo-script.md) and [`infra/demo/demo_data.py`](infra/demo/demo_data.py), which prepares the demo event on the local stack. Rehearsed in a browser by a script on 31 December 2026, in 6 min 55 s at the pace of the script; the rehearsal with people is still to do. Each run names its event with the date and time, and the event has five bus routes, so that every recorded snapshot has at least two buses.
+
 ## [Unreleased] · 2026-12-29 · Browser checks (#281, Tomás Oliveira)
 
 ### Added
