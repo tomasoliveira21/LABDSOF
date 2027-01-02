@@ -8,8 +8,8 @@ import { useAction, useApi } from "./useApi";
 /** The status of each entrance, set by whoever has Entrances.Update (US-59). */
 export default function Entrances({ eventId }: { eventId: string }) {
   const versions = `${eventApi(eventId)}/map-versions` as const;
-  // Another member may be setting them too
-  const current = useApi<MapVersion>(`${versions}/current`, { period: 10_000 });
+  // Another member may be setting them too, or uploading the first map
+  const current = useApi<MapVersion>(`${versions}/current`, { period: 10_000, mayAppear: true });
   const action = useAction();
   const map = current.data;
   const entrances = entrancesOf(map?.pointsOfInterest ?? []);
@@ -29,7 +29,7 @@ export default function Entrances({ eventId }: { eventId: string }) {
     <h2>Estado das entradas</h2>
     <p>Os participantes veem o estado de cada entrada, com a hora em que foi atualizado.</p>
     {current.loading && <Loading>A carregar as entradas…</Loading>}
-    {current.forbidden ? <p>Este evento ainda não tem mapa.</p> : <Feedback error={current.error} retry={current.refresh} />}
+    {current.missing ? <p>Este evento ainda não tem mapa.</p> : <Feedback error={current.error} retry={current.refresh} />}
     <Feedback {...action} />
     {map && !entrances.length && <p>O mapa ainda não tem entradas.</p>}
     <ul className="member-ops-list">

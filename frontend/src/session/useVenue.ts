@@ -6,6 +6,8 @@ import { accessDenied } from "./announcementFeed";
 import type { Venue } from "./weakNetwork";
 
 export type VenueState = { data?: Venue; loading?: boolean; verified?: boolean; error?: string; denied?: boolean; refresh?: () => void;
+  /** The full image is being downloaded. */
+  upgrading?: boolean;
   requestFull?: (version: number) => void };
 
 async function readImage(eventId: string, version: number, signal: AbortSignal, preview: boolean) {
@@ -119,8 +121,9 @@ export function useVenue(eventId: string, enabled: boolean | undefined, online: 
   // Both the help dialog and the main map upgrade the same version. The full
   // image then follows the normal refresh, tab storage and offline paths.
   const previewVersion = state.data?.preview ? state.data.version : undefined;
+  const upgrading = Boolean(enabled && online && state.verified && detail !== undefined && detail === previewVersion);
   useEffect(() => {
-    if (!enabled || !online || !state.verified || detail === undefined || detail !== previewVersion) return;
+    if (!upgrading || detail === undefined) return;
     const controller = new AbortController();
     const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(180_000)]);
     void readImage(eventId, detail, signal, false).then(image => {
@@ -136,11 +139,11 @@ export function useVenue(eventId: string, enabled: boolean | undefined, online: 
       if (!controller.signal.aborted) requestFull(undefined);
     });
     return () => controller.abort();
-  }, [eventId, detail, previewVersion, enabled, online, state.verified]);
+  }, [eventId, detail, upgrading]);
 
   function refresh() {
     setState(current => ({ ...current, verified: false, loading: true }));
     setRevision(n => n + 1);
   }
-  return { ...state, requestFull: state.data?.preview ? requestFull : undefined, refresh: online ? refresh : undefined };
+  return { ...state, upgrading, requestFull: state.data?.preview ? requestFull : undefined, refresh: online ? refresh : undefined };
 }

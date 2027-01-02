@@ -91,7 +91,7 @@ export default function ReferencePoints({ eventId }: { eventId: string }) {
   return <section>
     <h3>Localização do telemóvel{map && ` · mapa versão ${map.version}`}</h3>
     {current.loading && <Loading>A carregar o mapa do recinto…</Loading>}
-    {current.forbidden ? <p>Carrega primeiro o mapa do recinto.</p> : <Feedback error={current.error} retry={current.refresh} />}
+    {current.missing ? <p>Carrega primeiro o mapa do recinto.</p> : <Feedback error={current.error} retry={current.refresh} />}
     {map && <PointsForm key={JSON.stringify([map.version, map.referencePoints])} eventId={eventId} map={map}
       busy={action.busy} onSave={save} />}
     <Feedback {...action} />
