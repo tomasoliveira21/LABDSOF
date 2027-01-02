@@ -1,4 +1,4 @@
-import type { categories, permissions, poiTypes, priorities, reportTypes, requestStatuses, taskStatuses } from "./labels";
+import type { categories, entranceStates, permissions, poiTypes, priorities, reportTypes, requestStatuses, taskStatuses } from "./labels";
 import type { eventStatuses } from "../session/MembershipList";
 
 export type Category = keyof typeof categories;
@@ -25,7 +25,11 @@ export type Point = { x: number; y: number };
 export type Position = Point & { mapVersion: number };
 /** Marked on the map, or the phone's position with its accuracy (US-23 AC-2). */
 export type RequestLocation = Position & { source: "Map" | "Gps"; accuracyMetres: number | null };
-export type PointOfInterest = { poiId: string; type: keyof typeof poiTypes; name: string; position: Point };
+/** Set by the team on an entrance; absent until then (US-59). */
+export type EntranceStatus = { state: keyof typeof entranceStates; updatedAt: string };
+export type PointOfInterest = {
+  poiId: string; type: keyof typeof poiTypes; name: string; position: Point; entranceStatus?: EntranceStatus;
+};
 /** A place on the image and where it is on the ground; a version has none or three (ADR-007 decision 6). */
 export type ReferencePoint = { position: Point; latitude: number; longitude: number };
 export type MapVersion = {

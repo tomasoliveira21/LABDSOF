@@ -693,6 +693,47 @@ paths:
           $ref: '#/components/responses/NotFound'
         '409':
           $ref: '#/components/responses/Conflict'
+  /api/v1/events/{eventId}/map-versions/{version}/points-of-interest/{poiId}/entrance-status:
+    parameters:
+      - $ref: '#/components/parameters/EventId'
+      - $ref: '#/components/parameters/MapVersionNumber'
+      - name: poiId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    put:
+      tags: [Map]
+      operationId: setEntranceStatus
+      summary: Set the status of an entrance (US-59); Entrances.Update
+      description: >-
+        Replaces any status the entrance had, with the time of the update; the last one set stands. On the event's
+        current map version only, and a new version keeps the status. A point that is not an entrance is the same 404
+        as one that does not exist. 409 means the event is suspended or closed.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EntranceStatusChange'
+      responses:
+        '200':
+          description: The entrance with its new status
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PointOfInterest'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
   /api/v1/events/{eventId}/check-ins/venue-code:
     parameters:
       - $ref: '#/components/parameters/EventId'
@@ -1166,6 +1207,29 @@ components:
           maxLength: 100
         position:
           $ref: '#/components/schemas/MapPosition'
+        entranceStatus:
+          $ref: '#/components/schemas/EntranceStatus'
+    EntranceState:
+      type: string
+      enum: [ShortQueue, MediumQueue, LongQueue, Closed]
+    EntranceStatus:
+      type: object
+      additionalProperties: false
+      description: The status a member of the team set on an entrance; absent until one does (US-59)
+      required: [state, updatedAt]
+      properties:
+        state:
+          $ref: '#/components/schemas/EntranceState'
+        updatedAt:
+          type: string
+          format: date-time
+    EntranceStatusChange:
+      type: object
+      additionalProperties: false
+      required: [state]
+      properties:
+        state:
+          $ref: '#/components/schemas/EntranceState'
     NewPointOfInterest:
       type: object
       additionalProperties: false

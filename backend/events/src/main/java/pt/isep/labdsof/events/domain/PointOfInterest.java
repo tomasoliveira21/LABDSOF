@@ -7,9 +7,11 @@ import java.util.UUID;
  * A point placed on one map version (US-20 places and moves them; US-19 only copies the live ones onto the version
  * it creates). Soft deleted with a version, because {@code PointOfInterestChanged} carries {@code deleted} (API
  * outline §7.4, spec #192 D4).
+ *
+ * @param entrance the status of an entrance, or null: nobody has set one, or the point is not an entrance (US-59)
  */
 public record PointOfInterest(UUID poiId, UUID eventId, int mapVersion, PoiType type, String name,
-    MapPosition position, boolean deleted, long version) {
+    MapPosition position, boolean deleted, long version, EntranceStatus entrance) {
 
   /** The database's point_of_interest_name check: 1 to 100 characters once trimmed. */
   public static final int MAX_NAME_LENGTH = 100;
@@ -26,15 +28,29 @@ public record PointOfInterest(UUID poiId, UUID eventId, int mapVersion, PoiType 
     if (version < 1) {
       throw new IllegalArgumentException("version must be at least 1");
     }
+    if (entrance != null && type != PoiType.Entrance) {
+      throw new IllegalArgumentException("only an entrance has a status");
+    }
+  }
+
+  /** A point with no entrance status, which is how every point starts. */
+  public PointOfInterest(UUID poiId, UUID eventId, int mapVersion, PoiType type, String name, MapPosition position,
+      boolean deleted, long version) {
+    this(poiId, eventId, mapVersion, type, name, position, deleted, version, null);
+  }
+
+  /** The same entrance with the status a member set (US-59). The version stays: the point itself did not change. */
+  public PointOfInterest withEntrance(EntranceStatus status) {
+    return new PointOfInterest(poiId, eventId, mapVersion, type, name, position, deleted, version, status);
   }
 
   /**
    * The same point on a new map version (US-19 D8): a new id, version 1 and the member who uploaded the map as the
-   * one who wrote the row, keeping the type, the name and the position. A deleted point is never copied, so this
-   * always makes a live one.
+   * one who wrote the row, keeping the type, the name, the position and the status of an entrance, whose queue did
+   * not change with the drawing (US-59 D4). A deleted point is never copied, so this always makes a live one.
    */
   public PointOfInterest copiedTo(int newMapVersion, UUID newPoiId) {
-    return new PointOfInterest(newPoiId, eventId, newMapVersion, type, name, position, false, 1);
+    return new PointOfInterest(newPoiId, eventId, newMapVersion, type, name, position, false, 1, entrance);
   }
 
   /**
@@ -70,12 +86,12 @@ public record PointOfInterest(UUID poiId, UUID eventId, int mapVersion, PoiType 
       moved = new MapPosition(newX, newY);
     }
     return new PointOfInterest(poiId, eventId, mapVersion, type,
-        newName == null ? name : newName, moved, false, version + 1);
+        newName == null ? name : newName, moved, false, version + 1, entrance);
   }
 
   /** The same point removed, one version later: a soft delete, so PointOfInterestChanged can carry it (D4). */
   public PointOfInterest asDeleted() {
-    return new PointOfInterest(poiId, eventId, mapVersion, type, name, position, true, version + 1);
+    return new PointOfInterest(poiId, eventId, mapVersion, type, name, position, true, version + 1, entrance);
   }
 
   private static void checkCoordinate(double value, String name) {

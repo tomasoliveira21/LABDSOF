@@ -11,11 +11,13 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
 import pt.isep.labdsof.events.adapters.in.web.generated.api.MapApi;
+import pt.isep.labdsof.events.adapters.in.web.generated.model.EntranceStatusChange;
 import pt.isep.labdsof.events.adapters.in.web.generated.model.MapVersion;
 import pt.isep.labdsof.events.adapters.in.web.generated.model.NewPointOfInterest;
 import pt.isep.labdsof.events.adapters.in.web.generated.model.PointOfInterest;
 import pt.isep.labdsof.events.adapters.in.web.generated.model.PointOfInterestChange;
 import pt.isep.labdsof.events.adapters.in.web.generated.model.ReferencePoints;
+import pt.isep.labdsof.events.application.EntranceService;
 import pt.isep.labdsof.events.application.MapReader;
 import pt.isep.labdsof.events.application.MapService;
 import pt.isep.labdsof.events.application.PointService;
@@ -27,13 +29,15 @@ class MapController implements MapApi {
 
   private final MapService maps;
   private final PointService points;
+  private final EntranceService entrances;
 
   private final MapReader reader;
 
-  MapController(MapService maps, MapReader reader, PointService points) {
+  MapController(MapService maps, MapReader reader, PointService points, EntranceService entrances) {
     this.maps = maps;
     this.reader = reader;
     this.points = points;
+    this.entrances = entrances;
   }
 
   @Override
@@ -112,6 +116,15 @@ class MapController implements MapApi {
         pointOfInterestChange.name(), position == null ? null : position.x(),
         position == null ? null : position.y());
     return ResponseEntity.ok(MapResponse.point(changed));
+  }
+
+  /** US-59 AC-1: the entrance with its new status and the time of the update. */
+  @Override
+  public ResponseEntity<PointOfInterest> setEntranceStatus(UUID eventId, Integer version, UUID poiId,
+      EntranceStatusChange change) {
+    var entrance = entrances.set(TokenIdentity.currentUserId(), eventId, version, poiId,
+        pt.isep.labdsof.events.domain.EntranceState.valueOf(change.state().getValue()));
+    return ResponseEntity.ok(MapResponse.point(entrance));
   }
 
   /** US-20 AC-2: the removal, a soft delete so Transports learns the stop is gone (D4). */

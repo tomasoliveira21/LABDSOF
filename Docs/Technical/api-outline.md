@@ -101,7 +101,7 @@ See [AccountStatus](domain-model.md#accountstatus) and [MembershipStatus](domain
 
 ## 3. Events
 
-Stories: US-06, US-07, US-09 to US-11, US-13, US-16, US-17, US-19 to US-22, US-44, US-45, US-58.
+Stories: US-06, US-07, US-09 to US-11, US-13, US-16, US-17, US-19 to US-22, US-44, US-45, US-58, US-59.
 
 Owns events, teams with their permissions and help categories, map versions and points of interest, announcements and check-ins. Keeps local copies of the memberships and team assignments (`MembershipChanged`) and of the `FarolAdmin` grants (`GlobalRoleChanged`).
 
@@ -146,11 +146,13 @@ See [EventStatus](domain-model.md#eventstatus) for transition guards and who can
 | `POST` | `/events/{eventId}/map-versions/{version}/points-of-interest` | Place a point (`{ type, name, position }`) | `Map.Edit` (`Transport.Edit` for a transport stop, §5) | US-20, US-37 |
 | `PATCH` | `/events/{eventId}/map-versions/{version}/points-of-interest/{poiId}` | Move or rename a point | `Map.Edit` (`Transport.Edit` for a transport stop, §5) | US-20, US-37 |
 | `DELETE` | `/events/{eventId}/map-versions/{version}/points-of-interest/{poiId}` | Remove a point | `Map.Edit` (`Transport.Edit` for a transport stop, §5) | US-20, US-37 |
+| `PUT` | `/events/{eventId}/map-versions/{version}/points-of-interest/{poiId}/entrance-status` | Set the status of an entrance (`{ state }`: `ShortQueue`, `MediumQueue`, `LongQueue` or `Closed`), with the time of the update; the current version only | `Entrances.Update` | US-59 |
 | `PUT` | `/events/{eventId}/map-versions/{version}/reference-points` | Set the version's three reference points (`{ referencePoints: [{ position, latitude, longitude }] }`), in place of any it had; the current version only | `Map.Edit` | US-23 AC-2 (#251) |
 
 - Filtering by type of place (US-22) happens in the app, over the points the current version already returns.
 - A new map version starts with a copy of the previous version's points, which the team then moves.
 - The files stay in a volume of the Events service and their references in its database (ADR-011, local deployment).
+- **Entrance status, 31 December 2026 (#118, US-59):** an entrance of the current version carries `entranceStatus` (`state`, `updatedAt`) once a member sets it. The last one set stands, a new map version keeps it, and nothing is published on the bus ([spec](../specs/US-59-set-entrance-status.md)).
 - **Reference points, 22 December 2026 (#251, US-23 AC-2):** every map version carries `referencePoints`, empty until a member with `Map.Edit` sets three; a new version starts with none ([ADR-007](adr/0007-venue-map-representation.md) decision 6). The phone pages read them with the version and convert the phone's position in the browser. Three points almost on one line are `400` ([spec](../specs/US-23-AC-2-phone-location.md) D3). Nothing is published on the bus.
 
 **Announcements and check-in**
@@ -510,7 +512,7 @@ Each story from US-01 to US-58 and US-61 has at least one endpoint or event. `�
 ## 9. Could features
 
 - F11 · [Weak-network mode](../specs/US-46-weak-network-mode.md) (US-46) reuses the member reads of US-21 and US-44. The web app keeps a read-only copy of the last participant page in the same tab. No new endpoint or message.
-- F17 · Entrance status (US-59, US-60)
+- F17 · Entrance status (US-59, US-60): `PUT …/points-of-interest/{poiId}/entrance-status` and the current map version (§3). No new message.
 
 ## 10. Decisions to take
 

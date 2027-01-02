@@ -6,6 +6,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
 import pt.isep.labdsof.events.application.MapAudit;
+import pt.isep.labdsof.events.domain.EntranceStatus;
 import pt.isep.labdsof.events.domain.PoiType;
 import pt.isep.labdsof.events.domain.MapSourceType;
 
@@ -46,6 +47,18 @@ class LoggingMapAudit implements MapAudit {
         .addKeyValue("type", type.name())
         .addKeyValue("action", action)
         .log("Changed a point of interest (US-20)");
+  }
+
+  @Override
+  public void entranceSet(UUID eventId, int mapVersion, UUID poiId, EntranceStatus status) {
+    log.atInfo()
+        .addKeyValue("userId", status.updatedBy().toString())
+        .addKeyValue("eventId", eventId.toString())
+        .addKeyValue("at", status.updatedAt().toString())
+        .addKeyValue("mapVersion", mapVersion)
+        .addKeyValue("poiId", poiId.toString())
+        .addKeyValue("state", status.state().name())
+        .log("Set the status of an entrance (US-59)");
   }
 
   @Override

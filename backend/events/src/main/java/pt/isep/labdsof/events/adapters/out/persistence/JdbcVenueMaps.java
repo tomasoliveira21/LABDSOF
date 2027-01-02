@@ -3,6 +3,7 @@ package pt.isep.labdsof.events.adapters.out.persistence;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Timestamp;
+import java.sql.Types;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
@@ -10,6 +11,8 @@ import java.util.UUID;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
 import pt.isep.labdsof.events.application.VenueMaps;
+import pt.isep.labdsof.events.domain.EntranceState;
+import pt.isep.labdsof.events.domain.EntranceStatus;
 import pt.isep.labdsof.events.domain.MapPosition;
 import pt.isep.labdsof.events.domain.MapSourceType;
 import pt.isep.labdsof.events.domain.PoiType;
@@ -136,7 +139,8 @@ class JdbcVenueMaps implements VenueMaps {
   @Override
   public List<PointOfInterest> livePointsOf(UUID eventId, int mapVersion) {
     return jdbc.sql("""
-        SELECT poi_id, event_id, map_version, type, name, x, y, version
+        SELECT poi_id, event_id, map_version, type, name, x, y, version, entrance_state, entrance_state_at,
+               entrance_state_by
         FROM point_of_interest
         WHERE event_id = :eventId AND map_version = :mapVersion AND deleted_at IS NULL
         ORDER BY poi_id
@@ -150,10 +154,12 @@ class JdbcVenueMaps implements VenueMaps {
   @Override
   public void addPoints(List<PointOfInterest> points, UUID actor, Instant at) {
     for (var point : points) {
+      var entrance = point.entrance();
       jdbc.sql("""
           INSERT INTO point_of_interest (poi_id, event_id, map_version, type, name, x, y, version, updated_at,
-                                         updated_by)
-          VALUES (:poiId, :eventId, :mapVersion, :type, :name, :x, :y, :version, :at, :actor)
+                                         updated_by, entrance_state, entrance_state_at, entrance_state_by)
+          VALUES (:poiId, :eventId, :mapVersion, :type, :name, :x, :y, :version, :at, :actor, :state, :stateAt,
+                  :stateBy)
           """)
           .param("poiId", point.poiId())
           .param(EVENT_ID, point.eventId())
@@ -165,8 +171,28 @@ class JdbcVenueMaps implements VenueMaps {
           .param("version", point.version())
           .param("at", Timestamp.from(at))
           .param("actor", actor)
+          .param("state", entrance == null ? null : entrance.state().name(), Types.VARCHAR)
+          .param("stateAt", entrance == null ? null : Timestamp.from(entrance.updatedAt()), Types.TIMESTAMP)
+          .param("stateBy", entrance == null ? null : entrance.updatedBy(), Types.OTHER)
           .update();
     }
+  }
+
+  @Override
+  public boolean setEntranceStatus(UUID eventId, int mapVersion, UUID poiId, EntranceStatus status) {
+    return jdbc.sql("""
+        UPDATE point_of_interest
+        SET entrance_state = :state, entrance_state_at = :at, entrance_state_by = :actor
+        WHERE poi_id = :poiId AND event_id = :eventId AND map_version = :mapVersion AND type = 'Entrance'
+          AND deleted_at IS NULL
+        """)
+        .param("state", status.state().name())
+        .param("at", Timestamp.from(status.updatedAt()))
+        .param("actor", status.updatedBy())
+        .param("poiId", poiId)
+        .param(EVENT_ID, eventId)
+        .param(MAP_VERSION, mapVersion)
+        .update() == 1;
   }
 
   /**
@@ -199,7 +225,8 @@ class JdbcVenueMaps implements VenueMaps {
   public Optional<PointOfInterest> findLivePoint(UUID eventId, int mapVersion, UUID poiId) {
     // All three keys: another event's point, another version's and a deleted one are the same empty answer (D1)
     return jdbc.sql("""
-        SELECT poi_id, event_id, map_version, type, name, x, y, version
+        SELECT poi_id, event_id, map_version, type, name, x, y, version, entrance_state, entrance_state_at,
+               entrance_state_by
         FROM point_of_interest
         WHERE event_id = :eventId AND map_version = :mapVersion AND poi_id = :poiId AND deleted_at IS NULL
         """)
@@ -264,6 +291,7 @@ class JdbcVenueMaps implements VenueMaps {
   }
 
   private static PointOfInterest point(ResultSet rs, int row) throws SQLException {
+    var state = rs.getString("entrance_state");
     return new PointOfInterest(
         rs.getObject("poi_id", UUID.class),
         rs.getObject("event_id", UUID.class),
@@ -272,6 +300,8 @@ class JdbcVenueMaps implements VenueMaps {
         rs.getString("name"),
         new MapPosition(rs.getDouble("x"), rs.getDouble("y")),
         false,
-        rs.getLong("version"));
+        rs.getLong("version"),
+        state == null ? null : new EntranceStatus(EntranceState.valueOf(state),
+            rs.getTimestamp("entrance_state_at").toInstant(), rs.getObject("entrance_state_by", UUID.class)));
   }
 }

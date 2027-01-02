@@ -25,6 +25,7 @@ import pt.isep.labdsof.events.domain.GlobalRole;
 import pt.isep.labdsof.events.domain.GlobalRoleGrant;
 import pt.isep.labdsof.events.domain.MapSourceType;
 import pt.isep.labdsof.events.domain.Membership;
+import pt.isep.labdsof.events.domain.EntranceStatus;
 import pt.isep.labdsof.events.domain.PoiType;
 import pt.isep.labdsof.events.domain.PointOfInterest;
 import pt.isep.labdsof.events.domain.Team;
@@ -63,6 +64,9 @@ class InMemoryPorts implements Events, LocalCopies, ProcessedMessages, AccessAud
   /** #251: who set a version's reference points, and when; the line has no coordinate. */
   record ReferenceAudited(UUID userId, UUID eventId, Instant at, int mapVersion) {}
 
+  /** US-59: the status set on an entrance, with who and when. */
+  record EntranceAudited(UUID eventId, int mapVersion, UUID poiId, EntranceStatus status) {}
+
   record PointAudited(UUID userId, UUID eventId, Instant at, int mapVersion, UUID poiId, PoiType type,
       String action) {}
 
@@ -100,6 +104,7 @@ class InMemoryPorts implements Events, LocalCopies, ProcessedMessages, AccessAud
   final List<PointWrite> pointWrites = new ArrayList<>();
   /** The point changes recorded by the {@link MapAudit} port (US-20). */
   final List<PointAudited> pointAudits = new ArrayList<>();
+  final List<EntranceAudited> entranceAudits = new ArrayList<>();
   final List<ReferenceAudited> referenceAudits = new ArrayList<>();
   final Map<String, List<ReferencePoint>> referencePoints = new HashMap<>();
   final Map<String, byte[]> files = new LinkedHashMap<>();
@@ -548,6 +553,21 @@ class InMemoryPorts implements Events, LocalCopies, ProcessedMessages, AccessAud
   public void pointChanged(UUID userId, UUID eventId, Instant at, int mapVersion, UUID poiId, PoiType type,
       String action) {
     pointAudits.add(new PointAudited(userId, eventId, at, mapVersion, poiId, type, action));
+  }
+
+  @Override
+  public void entranceSet(UUID eventId, int mapVersion, UUID poiId, EntranceStatus status) {
+    entranceAudits.add(new EntranceAudited(eventId, mapVersion, poiId, status));
+  }
+
+  /** Set to simulate the entrance removed between the read and the write (US-59). */
+  boolean entranceVanishesOnWrite;
+
+  @Override
+  public boolean setEntranceStatus(UUID eventId, int mapVersion, UUID poiId, EntranceStatus status) {
+    if (entranceVanishesOnWrite) return false;
+    points.replaceAll(point -> point.poiId().equals(poiId) ? point.withEntrance(status) : point);
+    return true;
   }
 
   @Override

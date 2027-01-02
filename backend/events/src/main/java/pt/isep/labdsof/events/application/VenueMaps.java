@@ -4,6 +4,7 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import pt.isep.labdsof.events.domain.EntranceStatus;
 import pt.isep.labdsof.events.domain.PointOfInterest;
 import pt.isep.labdsof.events.domain.ReferencePoint;
 import pt.isep.labdsof.events.domain.VenueMapVersion;
@@ -60,6 +61,12 @@ public interface VenueMaps {
    * read (D2). A soft delete is a write of a deleted point, not a statement of its own (D4).
    */
   Write replacePoint(PointOfInterest point, UUID actor, Instant at);
+
+  /**
+   * Stores the status of a live entrance, in place of any it had, and says whether there was one to write on: false is
+   * a point removed since it was read, or one that is not an entrance. The version of the point stays (US-59 D2).
+   */
+  boolean setEntranceStatus(UUID eventId, int mapVersion, UUID poiId, EntranceStatus status);
 
   /** The version's reference points in their order, or none (#251). */
   List<ReferencePoint> referencePointsOf(UUID eventId, int mapVersion);

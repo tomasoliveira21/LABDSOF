@@ -177,3 +177,18 @@ test("NFR-24 · timestamps and D2 on both sides of a failed Porto Digital import
       expect((await request.delete(wiremock + "/" + id)).ok()).toBe(true);
     }
   });
+
+// Last: openMap expects the one pin the event starts with.
+test("US-59 AC-1 · set an entrance to long queue, saved with the time", async ({ event }) => {
+  const { page, setup } = event.admin;
+  await setup(event.path + "/map-versions/1/points-of-interest", { method: "POST", data: {
+    type: "Entrance", name: "Porta 2", position: { x: 0.7, y: 0.6 },
+  } });
+  await page.goto(event.url + "?view=field", { waitUntil: "domcontentloaded" });
+  const gate = page.getByRole("region", { name: "Estado das entradas" }).locator("li").filter({ hasText: "Porta 2" });
+  await expect(gate).toContainText("Sem estado definido");
+  await button(gate, "Fila longa").click();
+  await expect(gate).toContainText(/Fila longa · atualizado às \d\d:\d\d/);
+  await page.reload({ waitUntil: "domcontentloaded" });
+  await expect(button(gate, "Fila longa")).toHaveAttribute("aria-pressed", "true");
+});

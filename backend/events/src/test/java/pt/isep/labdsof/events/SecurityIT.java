@@ -292,7 +292,9 @@ class SecurityIT extends IntegrationTest {
         new String[] {"GET", "/map-versions/%s/image", null},
         new String[] {"POST", "/map-versions/%s/points-of-interest", NEW_POI + "}"},
         new String[] {"PATCH", "/map-versions/%s/points-of-interest/" + UUID.randomUUID(), "{\"name\":\"Main\"}"},
-        new String[] {"DELETE", "/map-versions/%s/points-of-interest/" + UUID.randomUUID(), null});
+        new String[] {"DELETE", "/map-versions/%s/points-of-interest/" + UUID.randomUUID(), null},
+        new String[] {"PUT", "/map-versions/%s/points-of-interest/" + UUID.randomUUID() + "/entrance-status",
+            "{\"state\":\"Closed\"}"});
     return versions.stream().flatMap(version -> operations.stream().map(operation -> Arguments.of(operation[0],
         base(operation[1].formatted(version)), operation[2])));
   }

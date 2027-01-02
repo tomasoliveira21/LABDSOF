@@ -2,6 +2,14 @@
 
 All notable changes to the repository documentation. Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [Unreleased] · 2026-12-31 · Set the status of an entrance (US-59, #118, Tiago Teixeira)
+
+**Why:** waiting to get in is the most common problem in the student survey (80 %), and the team had no way to say which entrance is faster. Spec: [`Docs/specs/US-59-set-entrance-status.md`](Docs/specs/US-59-set-entrance-status.md).
+
+### Added
+- Events: `PUT …/points-of-interest/{poiId}/entrance-status`, for `Entrances.Update`, sets an entrance to short, medium or long queue, or closed. The current map answers it with the time of the update. Flyway `V10`.
+- Web app: *Estado das entradas*, in the control room and in the field team's page.
+
 ## [Unreleased] · 2026-12-31 · Make or remove an EventAdmin (US-15, #94, Tiago Teixeira)
 
 **Why:** only the FarolAdmin could name an EventAdmin, and nobody could take the role back. Spec: [`Docs/specs/US-15-make-or-remove-an-eventadmin.md`](Docs/specs/US-15-make-or-remove-an-eventadmin.md).
