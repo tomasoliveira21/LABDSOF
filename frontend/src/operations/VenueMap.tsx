@@ -171,6 +171,12 @@ export default function VenueMap({ eventId, current, onVenue }: {
     if (selected && document.activeElement === document.body) heading.current?.focus();
   }, [selected]);
 
+  /** Opened from the list, the sheet has nothing to give the focus back to: the list is gone by then. */
+  function closeSheet() {
+    setDetailsOpen(false);
+    if (document.activeElement === document.body) heading.current?.focus();
+  }
+
   function choose(id: string) {
     setReturnTo(undefined);
     setSelected(id);
@@ -222,7 +228,7 @@ export default function VenueMap({ eventId, current, onVenue }: {
         <span><Icon name="cube" size={19} /> Explorar em 3D</span><Icon name="arrow-right" size={18} />
       </button>}
     </div>
-    {phone && place && detailsOpen && <Sheet label="Ponto de referência" closeOutside onClose={() => setDetailsOpen(false)}>
+    {phone && place && detailsOpen && <Sheet label="Ponto de referência" closeOutside onClose={closeSheet}>
       <div className="sheet-head"><div className="poi-heading"><span><Icon name={poiIcons[place.type]} /></span><h2>{place.name}</h2></div></div>
       <p>{poiTypes[place.type]}</p>
       {notice && <p>{notice.line}</p>}

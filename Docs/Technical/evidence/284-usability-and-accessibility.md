@@ -17,19 +17,19 @@
 | K1 | Venue map | Choosing a place in the list removed the list, and the keyboard started again at the top of the page | 2.4.3 | The focus goes to the name of the place |
 | K2 | Venue map | The same with *Ver pontos* | 2.4.3 | The focus goes back to the place in the list |
 | K3 | Venue map, phone | The sheet of a place opened without the focus, over a page the keyboard still walked through | 2.4.3 | The sheet is a modal dialog, as in the control room |
-| K4 | Venue map, phone | Escape did not close that sheet, and closing it lost the focus | 2.4.3 | Escape closes it, and the focus goes back to the pin |
+| K4 | Venue map, phone | Escape did not close that sheet, and closing it lost the focus | 2.4.3 | Escape closes it, and the focus goes back to the pin, or to the name of the place when it was opened from the list |
 | K5 | Map, everywhere | *Ampliar mapa* turned disabled at the maximum zoom and lost the focus | 2.4.3 | It stays in the keyboard's path, marked as not available |
 | K6 | Ask for help | Moving the point with the arrows told a screen reader nothing | 4.1.3 | It says where the point is, in % of the map |
 | K7 | Ask for help | After a request failed, the focus was outside the form | 2.4.3 | The focus goes to the message, next to *Reenviar* |
 | K8 | My requests | *Fechar detalhe* lost the focus | 2.4.3 | The focus goes back to *Ver detalhe* |
-| K9 | Control room | *Marcar como visto* lost the focus; the other actions of the request use the same code | 2.4.3 | The focus goes to *Detalhe do pedido* |
+| K9 | Control room | *Marcar como visto* lost the focus; the other actions of the request use the same code | 2.4.3 | The focus goes to *Detalhe do pedido*, or to the message when the action fails |
 | K10 | Control room, phone | Closing the request lost the focus | 2.4.3 | The focus goes back to the request in the queue |
 
 K7 was read in the code, not seen before the correction; the test covers it now.
 
 **No defect found in:** the visible focus and the order of the stops in the help form and in the control room, the way out of the form with Escape, and the width of 320 px (no page scrolls sideways).
 
-**Tests:** [`keyboard.spec.mjs`](../../../frontend/e2e/keyboard.spec.mjs), in CI with the other browser checks. Its three tests fail without the corrections. axe finds no violation in the sheet, the help form, the participant's request and the control room's request, the last one also at 390 px.
+**Tests:** [`keyboard.spec.mjs`](../../../frontend/e2e/keyboard.spec.mjs), in CI with the other browser checks. Its keyboard tests fail without the corrections. A fourth test checks that a long place name stays clear of the close button of the sheet. axe finds no violation in the sheet, the help form, the participant's request and the control room's request, the last one also at 390 px.
 
 ## 2. Screen reader: script
 

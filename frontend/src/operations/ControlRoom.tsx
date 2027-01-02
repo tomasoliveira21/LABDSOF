@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { FormEvent } from "react";
 import { Icon } from "../farol/icon";
 import DetailPanel, { EmptyPanel } from "./DetailPanel";
@@ -60,6 +60,8 @@ function ControlDetail({ eventId, requestId, onRefresh, teams }: {
   const [pickedTeam, setPickedTeam] = useState<string>();
   const request = detail.data;
   const heading = useRef<HTMLHeadingElement>(null);
+  const failure = useRef<HTMLDivElement>(null);
+  const pressed = useRef<Element>(null);
 
   function refresh() {
     detail.refresh();
@@ -69,10 +71,18 @@ function ControlDetail({ eventId, requestId, onRefresh, teams }: {
 
   /** The button pressed is disabled while it saves, and then often goes away: the focus goes to the top of the request. */
   async function act(work: () => Promise<unknown>, notice: string) {
-    const pressed = document.activeElement;
-    await action.run(work, notice);
-    if ([document.body, pressed].includes(document.activeElement)) heading.current?.focus();
+    pressed.current = document.activeElement;
+    if (await action.run(work, notice) && focusLeft()) heading.current?.focus();
   }
+
+  function focusLeft() {
+    return [document.body, pressed.current].includes(document.activeElement);
+  }
+
+  // When it fails, to the message, once it is there: on a phone the top of the request would leave it off the screen.
+  useEffect(() => {
+    if (action.error && !action.busy && focusLeft()) failure.current?.focus();
+  }, [action.error, action.busy]);
 
   function post(suffix: "acknowledge" | "accept-suggestion" | "route" | "close", notice: string, body?: unknown) {
     void act(async () => {
@@ -153,7 +163,7 @@ function ControlDetail({ eventId, requestId, onRefresh, teams }: {
           if (window.confirm("Fechar este pedido de ajuda?")) post("close", "Pedido fechado.");
         }}>Fechar pedido</button>
       </>}
-      <Feedback {...action} />
+      <div ref={failure} tabIndex={-1}><Feedback {...action} /></div>
       {history.loading && <Loading>A carregar histórico…</Loading>}
       <Feedback error={history.error} retry={history.refresh} />
       {history.data && <History changes={history.data.items} teams={teams} />}

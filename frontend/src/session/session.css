@@ -99,6 +99,7 @@ button.live-map-pin { pointer-events: auto; }
     padding-top: .65rem;
   }
   .live-operation-dialog .request-heading { padding-right: 2rem; }
+  .live-operation-dialog .sheet-head { padding-right: 2.75rem; }
   .dialog-actions .help-cta { width: auto; padding: 0 .7rem; }
 }
 

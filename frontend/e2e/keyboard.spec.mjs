@@ -44,6 +44,31 @@ test("NFR-25 · the sheet of a point on a phone takes the keyboard and gives it 
   await expect(sheet).toBeVisible();
   await page.mouse.click(195, 60); // outside the sheet
   await expect(sheet).toBeHidden();
+
+  // From the list: the button that opened the sheet is gone when it closes
+  const title = page.locator(".poi-details").getByRole("heading", { name: "Posto médico" });
+  for (const close of [() => page.keyboard.press("Escape"), () => press(button(sheet, "Fechar detalhes"))]) {
+    await press(button(page, "Ver pontos"));
+    await press(page.locator(".point-list button").filter({ hasText: "Posto médico" }));
+    await expect(button(sheet, "Fechar detalhes")).toBeFocused();
+    await close();
+    await expect(sheet).toBeHidden();
+    await expect(title).toBeFocused();
+  }
+});
+
+test("#284 · a long place name stays clear of the close button of the sheet", async ({ participant: page, event }) => {
+  const name = "Posto de primeiros socorros da entrada norte do recinto";
+  await event.admin.setup(event.path + "/map-versions/1/points-of-interest", { method: "POST", data: {
+    type: "FirstAid", name, position: { x: 0.6, y: 0.6 },
+  } });
+  await page.setViewportSize(phone);
+  await openMap(page, event.url);
+  await press(page.locator(".point-list button").filter({ hasText: name }));
+  const sheet = page.getByRole("dialog", { name: "Ponto de referência" });
+  const title = await sheet.getByRole("heading", { name }).boundingBox();
+  const close = await button(sheet, "Fechar detalhes").boundingBox();
+  expect(title.x + title.width).toBeLessThanOrEqual(close.x);
 });
 
 test("NFR-25 · ask for help and follow it, and handle it in the control room, with the keyboard only",
@@ -93,5 +118,18 @@ test("NFR-25 · ask for help and follow it, and handle it in the control room, w
     await expect(button(staff, "Fechar detalhes")).toBeFocused();
     await staff.keyboard.press("Escape");
     await expect(row).toBeFocused();
+
+    // A refused action on a short phone: the message is under the actions, and the keyboard and the screen go to it
+    await staff.setViewportSize({ width: 390, height: 600 });
+    await staff.route("**/close", route => route.request().method() === "POST"
+      ? route.fulfill({ status: 409, headers: { "access-control-allow-origin": "*" } }) : route.fallback());
+    staff.once("dialog", dialog => dialog.accept());
+    await press(row);
+    await press(button(staff, "Fechar pedido"));
+    const refusal = staff.getByRole("dialog").getByRole("alert");
+    await expect(refusal).toBeInViewport({ ratio: 1 });
+    await expect.poll(() => refusal.evaluate(message => document.activeElement !== document.body
+      && !document.activeElement.matches("dialog") && document.activeElement.contains(message))).toBe(true);
+    await staff.unroute("**/close");
     await staff.setViewportSize({ width: 1280, height: 720 });
   });
